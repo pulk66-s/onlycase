@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
-import { api, color, eur, RARITIES, type Collection, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
+import { api, color, eur, RARITIES, type Collection, type CreatorPublic, type CreatorSummary, type MarketCase, type MyCollection, type Photo } from "./types";
 
 /** Aperçu d'une carte de tirage : couverture, prix, raretés. */
 function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
@@ -37,6 +37,22 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
   const [cases, setCases] = useState<MarketCase[] | null>(null);
   const [creator, setCreator] = useState<CreatorPublic | null>(null);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<CreatorSummary[] | null>(null);
+  const seq = useRef(0); // ignore les réponses périmées quand on tape vite
+
+  useEffect(() => {
+    const id = ++seq.current;
+    const q = query.trim();
+    if (!q) { queueMicrotask(() => { if (id === seq.current) setFound(null); }); return; }
+    const t = setTimeout(async () => {
+      try {
+        const r = await api<{ creators: CreatorSummary[] }>(`/api/creators?q=${encodeURIComponent(q)}`);
+        if (id === seq.current) setFound(r.creators);
+      } catch (e) { if (id === seq.current) setError((e as Error).message); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query]);
 
   const load = useCallback(async () => {
     setError("");
@@ -78,6 +94,26 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
         <div className="eyebrow">Explorer</div>
         <h1>Tous les tirages</h1>
         <p className="sub">Choisis un créateur, un tirage, et ouvre une case : tu obtiens une photo au hasard de sa collection.</p>
+        <input
+          type="search" className="creator-search" placeholder="Rechercher un créateur…" value={query}
+          onChange={(e) => setQuery(e.target.value)} aria-label="Rechercher un créateur"
+        />
+        {found && (found.length === 0 ? <p className="note">Aucun créateur ne correspond à « {query.trim()} ».</p> : (
+          <ul className="creator-list">
+            {found.map((c) => (
+              <li key={c.handle}>
+                <button className="creator-row" onClick={() => onOpenCreator(c.handle)}>
+                  <span className="avatar sm">{c.displayName.slice(0, 2).toUpperCase()}</span>
+                  <span className="creator-name">
+                    <b>{c.displayName}{c.verified && <i className="vbadge" title="Identité vérifiée">✓</i>}</b>
+                    <small>@{c.handle}</small>
+                  </span>
+                  <small className="creator-meta">{c.seriesCount} série{c.seriesCount > 1 ? "s" : ""}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ))}
         {error && <p className="auth-msg error">{error}</p>}
       </section>
       <div className="mcases">

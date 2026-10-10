@@ -354,3 +354,21 @@ export async function listMyCollections(userId: string) {
     coverUrl: series.coverKey ? `/api/series/${series.slug}/cover` : null,
   }));
 }
+
+export const CREATOR_SEARCH_LIMIT = 20;
+
+/** Recherche par pseudo (@handle) ou nom affiché, insensible à la casse. Seuls les créateurs actifs avec une série publiée sont visibles. */
+export async function searchCreators(query: string) {
+  const q = query.trim().replace(/^@/, "").slice(0, 50);
+  const rows = await prisma.creator.findMany({
+    where: {
+      active: true,
+      series: { some: { status: { not: "DRAFT" } } },
+      ...(q ? { OR: [{ handle: { contains: q, mode: "insensitive" } }, { displayName: { contains: q, mode: "insensitive" } }] } : {}),
+    },
+    orderBy: [{ displayName: "asc" }, { handle: "asc" }],
+    take: CREATOR_SEARCH_LIMIT,
+    select: { handle: true, displayName: true, kycVerifiedAt: true, _count: { select: { series: { where: { status: { not: "DRAFT" } } } } } },
+  });
+  return rows.map((c) => ({ handle: c.handle, displayName: c.displayName, verified: c.kycVerifiedAt !== null, seriesCount: c._count.series }));
+}

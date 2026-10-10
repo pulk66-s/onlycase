@@ -100,6 +100,7 @@ export type MarketCase = {
   rarityCounts: Record<Rarity, number>;
 };
 export type CreatorPublic = { handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[] };
+export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
 export type StudioPhoto = { id: string; number: number; title: string; rarity: Rarity; isBonus: boolean; imageUrl: string };
