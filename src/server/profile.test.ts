@@ -1,0 +1,55 @@
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetDb } from "../../test/db";
+import { createDemoSeries } from "./demo";
+import { confirmPayment, createPurchase } from "./purchases";
+import { exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, setWeeklyLimit } from "./profile";
+import { prisma } from "./db";
+import { setClientSeed } from "./seeds";
+import { createUser } from "./users";
+
+let userId: string;
+
+beforeEach(async () => {
+  await resetDb();
+  await createDemoSeries();
+  userId = (await createUser({ email: "p@test.local", username: "p", ageVerifiedAt: new Date(), weeklySpendLimitCents: 5000 })).id;
+  await setClientSeed(userId, "graine-profil");
+});
+
+async function open(quantity: 1 | 10) {
+  const p = await createPurchase({ userId, caseSlug: "golden-hour", quantity, idempotencyKey: randomUUID(), provider: "mock" });
+  await confirmPayment(p.id, `ref_${p.id}`);
+}
+
+describe("profil", () => {
+  it("agrège les statistiques et l'historique", async () => {
+    await open(10);
+    const p = await getProfile(userId);
+    expect(p.stats.openings).toBe(10);
+    expect(p.stats.purchases).toBe(1);
+    expect(p.stats.totalSpentCents).toBe(2690);
+    expect(Object.values(p.stats.countsByRarity).reduce((a, b) => a + b, 0)).toBe(10);
+    expect((await getHistory(userId)).length).toBe(10);
+  });
+
+  it("la limite peut baisser mais pas monter, et reste plafonnée", async () => {
+    await setWeeklyLimit(userId, 2000);
+    expect((await getProfile(userId)).weeklySpendLimitCents).toBe(2000);
+    await expect(setWeeklyLimit(userId, 3000)).rejects.toMatchObject({ code: "INVALID_LIMIT" });
+    await setWeeklyLimit(userId, 0);
+    await expect(open(1)).rejects.toMatchObject({ code: "SPEND_LIMIT_REACHED" });
+    await prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: null } });
+    await expect(setWeeklyLimit(userId, MAX_WEEKLY_LIMIT_CENTS + 1)).rejects.toMatchObject({ code: "INVALID_LIMIT" });
+    await setWeeklyLimit(userId, MAX_WEEKLY_LIMIT_CENTS);
+  });
+
+  it("exporte les données de l'utilisateur uniquement", async () => {
+    const other = await createUser({ email: "o@test.local", username: "o", ageVerifiedAt: new Date() });
+    await open(1);
+    const data = await exportUserData(userId);
+    expect(data.user.email).toBe("p@test.local");
+    expect(data.openings.length).toBe(1);
+    expect((await exportUserData(other.id)).openings.length).toBe(0);
+  });
+});

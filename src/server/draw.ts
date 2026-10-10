@@ -1,0 +1,212 @@
+import { parseDrawConfig, parseShardConfig, RARITIES, type RarityName } from "@/lib/draw/config";
+import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
+import { drawFloats } from "@/lib/draw/fairness";
+import { completeSeriesIfDone, photoImageUrl } from "./collection";
+import { prisma, type Tx } from "./db";
+import { AppError } from "./errors";
+import { lockActiveSeed } from "./seeds";
+
+export type DrawResult = {
+  index: number;
+  nonce: number;
+  rarity: RarityName;
+  photo: { id: string; number: number; title: string; imageUrl: string };
+  isNew: boolean;
+  shardsGained: number;
+};
+
+export type FulfillResult = {
+  purchaseId: string;
+  openings: DrawResult[];
+  pity: Pity;
+  shardBalance: number;
+  seriesCompleted: boolean;
+};
+
+type LockedPurchase = { id: string; status: string; userId: string; caseId: string; quantity: number };
+
+export async function lockPurchase(tx: Tx, purchaseId: string): Promise<LockedPurchase> {
+  const [p] = await tx.$queryRaw<LockedPurchase[]>`
+    SELECT "id", "status"::text AS "status", "userId", "caseId", "quantity"
+    FROM "Purchase" WHERE "id" = ${purchaseId} FOR UPDATE`;
+  if (!p) throw new AppError("NOT_FOUND");
+  return p;
+}
+
+/** Distribue les tirages d'un achat payé. Idempotent : un achat déjà distribué renvoie ses tirages. */
+export function fulfillPurchase(purchaseId: string): Promise<FulfillResult> {
+  return prisma.$transaction((tx) => fulfillInTx(tx, purchaseId));
+}
+
+/**
+ * Ordre des verrous : Purchase → PityState → ServerSeed → ShardBalance.
+ * La fabrication ne verrouille que ShardBalance, donc pas d'interblocage possible.
+ */
+export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillResult> {
+  const purchase = await lockPurchase(tx, purchaseId);
+  if (purchase.status === "FULFILLED") return loadFulfilled(tx, purchase);
+  if (purchase.status !== "PAID") throw new AppError("PURCHASE_NOT_PAID");
+
+  const { userId, caseId } = purchase;
+  const kase = await tx.case.findUniqueOrThrow({
+    where: { id: caseId },
+    include: { series: { include: { photos: { where: { isBonus: false }, orderBy: { number: "asc" } } } } },
+  });
+  const drawCfg = parseDrawConfig(kase.drawConfig);
+  const shardCfg = parseShardConfig(kase.series.shardConfig);
+  const seriesId = kase.seriesId;
+
+  await tx.$executeRaw`
+    INSERT INTO "PityState" ("userId", "caseId") VALUES (${userId}, ${caseId}) ON CONFLICT DO NOTHING`;
+  const [pityRow] = await tx.$queryRaw<Pity[]>`
+    SELECT "sinceLegendary", "sinceRare" FROM "PityState"
+    WHERE "userId" = ${userId} AND "caseId" = ${caseId} FOR UPDATE`;
+  const seed = await lockActiveSeed(tx, userId);
+  await lockShardBalance(tx, userId, seriesId);
+
+  // Normalement impossible : l'achat refuse déjà une graine sans graine client, et la rotation est bloquée tant qu'un achat est en cours.
+  if (!seed.clientSeed) throw new AppError("CLIENT_SEED_REQUIRED");
+  const clientSeed = seed.clientSeed;
+  const owned = new Set(
+    (
+      await tx.inventoryItem.findMany({
+        where: { userId, photo: { seriesId } },
+        select: { photoId: true },
+      })
+    ).map((i) => i.photoId),
+  );
+
+  // 1. Tirages (calcul pur, rien n'est encore écrit)
+  let pity: Pity = { sinceLegendary: pityRow.sinceLegendary, sinceRare: pityRow.sinceRare };
+  const draws = [];
+  for (let index = 0; index < purchase.quantity; index++) {
+    const nonce = seed.nextNonce + index;
+    const [u1, u2] = drawFloats(seed.seed, clientSeed, nonce);
+    const rarity = rollRarity(u1, pity, drawCfg);
+    const pool = kase.series.photos.filter((p) => p.rarity === RARITIES[rarity]);
+    if (pool.length === 0) throw new Error(`Series ${seriesId} has no ${RARITIES[rarity]} photo`);
+    const photo = pickPhoto(u2, pool, owned);
+    const isNew = !owned.has(photo.id);
+    owned.add(photo.id);
+    draws.push({
+      index,
+      nonce,
+      rarity: RARITIES[rarity],
+      photo,
+      isNew,
+      shardsGained: isNew ? 0 : shardCfg.perDuplicate[rarity],
+      pityBefore: pity,
+    });
+    pity = nextPity(pity, rarity);
+  }
+
+  // 2. Écritures
+  const now = new Date();
+  const created = await tx.opening.createManyAndReturn({
+    data: draws.map((d) => ({
+      purchaseId,
+      index: d.index,
+      userId,
+      caseId,
+      serverSeedId: seed.id,
+      clientSeed,
+      nonce: d.nonce,
+      rarity: d.rarity,
+      photoId: d.photo.id,
+      isNew: d.isNew,
+      shardsGained: d.shardsGained,
+      pityLegendaryBefore: d.pityBefore.sinceLegendary,
+      pityRareBefore: d.pityBefore.sinceRare,
+      createdAt: now,
+    })),
+    select: { id: true, index: true },
+  });
+  const openingIdByIndex = new Map(created.map((o) => [o.index, o.id]));
+
+  const perPhoto = new Map<string, number>();
+  for (const d of draws) perPhoto.set(d.photo.id, (perPhoto.get(d.photo.id) ?? 0) + 1);
+  for (const [photoId, count] of perPhoto) {
+    await tx.inventoryItem.upsert({
+      where: { userId_photoId: { userId, photoId } },
+      create: { userId, photoId, quantity: count, source: "DRAW", firstObtainedAt: now },
+      update: { quantity: { increment: count } },
+    });
+  }
+
+  const duplicates = draws.filter((d) => d.shardsGained > 0);
+  const shardsTotal = duplicates.reduce((sum, d) => sum + d.shardsGained, 0);
+  const balance = await tx.shardBalance.update({
+    where: { userId_seriesId: { userId, seriesId } },
+    data: { balance: { increment: shardsTotal } },
+  });
+  if (duplicates.length > 0) {
+    await tx.shardTransaction.createMany({
+      data: duplicates.map((d) => ({
+        userId,
+        seriesId,
+        delta: d.shardsGained,
+        reason: "DUPLICATE" as const,
+        openingId: openingIdByIndex.get(d.index),
+        createdAt: now,
+      })),
+    });
+  }
+
+  await tx.pityState.update({ where: { userId_caseId: { userId, caseId } }, data: pity });
+  await tx.serverSeed.update({ where: { id: seed.id }, data: { nextNonce: seed.nextNonce + draws.length } });
+  await tx.purchase.update({ where: { id: purchaseId }, data: { status: "FULFILLED", fulfilledAt: now } });
+  const seriesCompleted = await completeSeriesIfDone(tx, userId, seriesId, now);
+
+  return {
+    purchaseId,
+    openings: draws.map((d) => ({
+      index: d.index,
+      nonce: d.nonce,
+      rarity: d.rarity,
+      photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: photoImageUrl(d.photo.id) },
+      isNew: d.isNew,
+      shardsGained: d.shardsGained,
+    })),
+    pity,
+    shardBalance: balance.balance,
+    seriesCompleted,
+  };
+}
+
+export async function lockShardBalance(tx: Tx, userId: string, seriesId: string): Promise<number> {
+  await tx.$executeRaw`
+    INSERT INTO "ShardBalance" ("userId", "seriesId", "balance") VALUES (${userId}, ${seriesId}, 0)
+    ON CONFLICT DO NOTHING`;
+  const [row] = await tx.$queryRaw<{ balance: number }[]>`
+    SELECT "balance" FROM "ShardBalance" WHERE "userId" = ${userId} AND "seriesId" = ${seriesId} FOR UPDATE`;
+  return row.balance;
+}
+
+/** Réponse d'un achat déjà distribué (rejeu d'un webhook ou d'une requête). */
+async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillResult> {
+  const p = await tx.purchase.findUniqueOrThrow({
+    where: { id: purchase.id },
+    include: {
+      openings: { orderBy: { index: "asc" }, include: { photo: true } },
+      case: { select: { seriesId: true } },
+    },
+  });
+  const key = { userId: p.userId, seriesId: p.case.seriesId };
+  const pity = await tx.pityState.findUniqueOrThrow({ where: { userId_caseId: { userId: p.userId, caseId: p.caseId } } });
+  const balance = await tx.shardBalance.findUnique({ where: { userId_seriesId: key } });
+  const completion = await tx.seriesCompletion.findUnique({ where: { userId_seriesId: key } });
+  return {
+    purchaseId: p.id,
+    openings: p.openings.map((o) => ({
+      index: o.index,
+      nonce: o.nonce,
+      rarity: o.rarity,
+      photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: photoImageUrl(o.photo.id) },
+      isNew: o.isNew,
+      shardsGained: o.shardsGained,
+    })),
+    pity: { sinceLegendary: pity.sinceLegendary, sinceRare: pity.sinceRare },
+    shardBalance: balance?.balance ?? 0,
+    seriesCompleted: completion !== null && completion.completedAt.getTime() === p.fulfilledAt?.getTime(),
+  };
+}

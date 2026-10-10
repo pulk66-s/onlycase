@@ -1,0 +1,331 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  CREATOR
+  ADMIN
+}
+
+enum Rarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum SeriesStatus {
+  DRAFT
+  LIVE
+  ARCHIVED
+}
+
+enum PurchaseStatus {
+  PENDING
+  PAID
+  FULFILLED
+  FAILED
+  REFUNDED
+  CHARGEBACK
+}
+
+enum EmailTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum ItemSource {
+  DRAW
+  CRAFT
+  REWARD
+}
+
+enum ShardReason {
+  DUPLICATE
+  CRAFT
+  ADMIN
+}
+
+model User {
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  username              String    @unique
+  role                  Role      @default(USER)
+  ageVerifiedAt         DateTime?
+  /// Hash scrypt du mot de passe ; null pour un compte créé uniquement via Google.
+  passwordHash          String?
+  /// Rempli quand l'adresse e-mail est prouvée (lien reçu par e-mail ou e-mail vérifié par Google).
+  emailVerifiedAt       DateTime?
+  /// Identifiant Google (« sub ») du compte lié.
+  googleId              String?   @unique
+  /// Preuve d'acceptation des CGU/CGV et de la déclaration de majorité à l'inscription.
+  termsAcceptedAt       DateTime?
+  adultDeclaredAt       DateTime?
+  /// Limite de dépense hebdomadaire fixée par l'utilisateur (null = pas de limite perso).
+  weeklySpendLimitCents Int?
+  createdAt             DateTime  @default(now())
+
+  creator           Creator?
+  purchases         Purchase[]
+  openings          Opening[]
+  seeds             ServerSeed[]
+  pity              PityState[]
+  inventory         InventoryItem[]
+  shardBalances     ShardBalance[]
+  shardTransactions ShardTransaction[]
+  completions       SeriesCompletion[]
+  sessions          Session[]
+  emailTokens       EmailToken[]
+}
+
+/// Session de connexion. Seul le hash du jeton est stocké ; le jeton lui-même vit dans un cookie httpOnly.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Jeton à usage unique envoyé par e-mail (vérification d'adresse, réinitialisation du mot de passe).
+model EmailToken {
+  id        String            @id @default(cuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime          @default(now())
+
+  @@index([userId, purpose])
+}
+
+model Creator {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  handle          String    @unique
+  displayName     String
+  bio             String?
+  /// Mode créateur activé. Désactivé : les cases sont retirées de la vente, les collections des acheteurs restent intactes.
+  active          Boolean   @default(true)
+  kycVerifiedAt   DateTime?
+  /// Part reversée au créateur, en points de base (8000 = 80 %).
+  revenueShareBps Int       @default(8000)
+  createdAt       DateTime  @default(now())
+
+  series Series[]
+}
+
+model Series {
+  id               String       @id @default(cuid())
+  creatorId        String
+  creator          Creator      @relation(fields: [creatorId], references: [id])
+  slug             String       @unique
+  title            String
+  description      String?
+  /// Image de couverture publique (stockage), distincte des photos à collectionner.
+  coverKey         String?
+  /// Le créateur a certifié les droits, la majorité et le consentement des personnes représentées.
+  rightsAttestedAt DateTime?
+  status           SeriesStatus @default(DRAFT)
+  /// ShardConfig (src/lib/draw/config.ts) : éclats par doublon et coûts de fabrication.
+  shardConfig      Json
+  createdAt        DateTime     @default(now())
+
+  photos            Photo[]
+  cases             Case[]
+  shardBalances     ShardBalance[]
+  shardTransactions ShardTransaction[]
+  completions       SeriesCompletion[]
+}
+
+model Photo {
+  id         String   @id @default(cuid())
+  seriesId   String
+  series     Series   @relation(fields: [seriesId], references: [id])
+  number     Int
+  title      String
+  rarity     Rarity
+  /// Clé dans le stockage privé. Ne jamais l'exposer à un utilisateur qui ne possède pas la photo.
+  storageKey String
+  /// Photo bonus : jamais tirée, offerte quand la série est complétée.
+  isBonus    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  inventory InventoryItem[]
+  openings  Opening[]
+
+  @@unique([seriesId, number])
+  @@index([seriesId, rarity])
+}
+
+model Case {
+  id               String   @id @default(cuid())
+  seriesId         String
+  series           Series   @relation(fields: [seriesId], references: [id])
+  slug             String   @unique
+  name             String
+  priceCents       Int
+  /// Prix du lot de 10.
+  bundlePriceCents Int
+  /// DrawConfig (src/lib/draw/config.ts) : probabilités et pitié.
+  drawConfig       Json
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  purchases Purchase[]
+  openings  Opening[]
+  pity      PityState[]
+}
+
+/// Graine serveur du tirage vérifiable. Une seule active (revealedAt null) par utilisateur,
+/// garanti par un index partiel ajouté à la main dans la migration.
+model ServerSeed {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  /// Graine en clair : vide tant qu'elle est active (elle se recalcule depuis `salt` + SEED_MASTER_KEY) ;
+  /// remplie à la révélation. Les graines historiques actives gardent leur valeur en clair jusqu'à leur rotation.
+  seed       String
+  /// Sel aléatoire d'où dérive la graine : sans la clé maître, la base seule ne permet pas de prédire les tirages.
+  salt       String?
+  hash       String    @unique
+  /// Graine client liée à cette graine serveur : choisie APRÈS la publication du hash (null = pas encore choisie).
+  clientSeed String?
+  nextNonce  Int       @default(0)
+  revealedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  openings Opening[]
+
+  @@index([userId, revealedAt])
+}
+
+model Purchase {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id])
+  caseId         String
+  case           Case           @relation(fields: [caseId], references: [id])
+  quantity       Int
+  amountCents    Int
+  currency       String         @default("EUR")
+  status         PurchaseStatus @default(PENDING)
+  provider       String
+  providerRef    String?        @unique
+  idempotencyKey String
+  createdAt      DateTime       @default(now())
+  paidAt         DateTime?
+  fulfilledAt    DateTime?
+
+  openings Opening[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+}
+
+/// Journal des tirages. Uniquement en ajout : jamais modifié ni supprimé.
+model Opening {
+  id                  String     @id @default(cuid())
+  purchaseId          String
+  purchase            Purchase   @relation(fields: [purchaseId], references: [id])
+  /// Position dans l'achat (0..quantity-1).
+  index               Int
+  userId              String
+  user                User       @relation(fields: [userId], references: [id])
+  caseId              String
+  case                Case       @relation(fields: [caseId], references: [id])
+  serverSeedId        String
+  serverSeed          ServerSeed @relation(fields: [serverSeedId], references: [id])
+  clientSeed          String
+  nonce               Int
+  rarity              Rarity
+  photoId             String
+  photo               Photo      @relation(fields: [photoId], references: [id])
+  isNew               Boolean
+  shardsGained        Int
+  pityLegendaryBefore Int
+  pityRareBefore      Int
+  createdAt           DateTime   @default(now())
+
+  shardTransaction ShardTransaction?
+
+  @@unique([serverSeedId, nonce])
+  @@unique([purchaseId, index])
+  @@index([caseId, rarity])
+  @@index([userId, createdAt])
+}
+
+model PityState {
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  caseId         String
+  case           Case     @relation(fields: [caseId], references: [id])
+  sinceLegendary Int      @default(0)
+  sinceRare      Int      @default(0)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@id([userId, caseId])
+}
+
+model InventoryItem {
+  userId          String
+  user            User       @relation(fields: [userId], references: [id])
+  photoId         String
+  photo           Photo      @relation(fields: [photoId], references: [id])
+  quantity        Int
+  /// Comment la photo a été obtenue la première fois.
+  source          ItemSource
+  firstObtainedAt DateTime   @default(now())
+
+  @@id([userId, photoId])
+}
+
+model ShardBalance {
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+  seriesId String
+  series   Series @relation(fields: [seriesId], references: [id])
+  balance  Int    @default(0)
+
+  @@id([userId, seriesId])
+}
+
+model ShardTransaction {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id])
+  seriesId  String
+  series    Series      @relation(fields: [seriesId], references: [id])
+  delta     Int
+  reason    ShardReason
+  openingId String?     @unique
+  opening   Opening?    @relation(fields: [openingId], references: [id])
+  /// Photo fabriquée (reason = CRAFT).
+  photoId   String?
+  createdAt DateTime    @default(now())
+
+  @@index([userId, seriesId])
+}
+
+model SeriesCompletion {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  seriesId    String
+  series      Series   @relation(fields: [seriesId], references: [id])
+  completedAt DateTime @default(now())
+
+  @@id([userId, seriesId])
+}

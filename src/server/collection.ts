@@ -1,0 +1,72 @@
+import { parseShardConfig, rarityIndex } from "@/lib/draw/config";
+import { prisma, type Tx } from "./db";
+import { AppError } from "./errors";
+
+/**
+ * Enregistre la complétion de la série si l'utilisateur possède toutes les photos tirables,
+ * et lui donne les photos bonus. Renvoie true uniquement la première fois.
+ */
+export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: string, now: Date): Promise<boolean> {
+  const total = await tx.photo.count({ where: { seriesId, isBonus: false } });
+  const owned = await tx.inventoryItem.count({ where: { userId, photo: { seriesId, isBonus: false } } });
+  if (owned < total) return false;
+
+  const created = await tx.seriesCompletion.createMany({
+    data: [{ userId, seriesId, completedAt: now }],
+    skipDuplicates: true,
+  });
+  if (created.count === 0) return false;
+
+  const bonuses = await tx.photo.findMany({ where: { seriesId, isBonus: true }, select: { id: true } });
+  for (const b of bonuses) {
+    await tx.inventoryItem.upsert({
+      where: { userId_photoId: { userId, photoId: b.id } },
+      create: { userId, photoId: b.id, quantity: 1, source: "REWARD", firstObtainedAt: now },
+      update: {},
+    });
+  }
+  return true;
+}
+
+export const photoImageUrl = (photoId: string) => `/api/photos/${photoId}/image`;
+
+/** Collection d'un utilisateur. L'URL d'image n'est fournie que pour les photos possédées. */
+export async function getCollection(userId: string, seriesSlug: string) {
+  const series = await prisma.series.findUnique({
+    where: { slug: seriesSlug },
+    include: { photos: { orderBy: { number: "asc" } } },
+  });
+  if (!series || series.status === "DRAFT") throw new AppError("NOT_FOUND");
+
+  const [items, balance, completion] = await Promise.all([
+    prisma.inventoryItem.findMany({ where: { userId, photo: { seriesId: series.id } } }),
+    prisma.shardBalance.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
+    prisma.seriesCompletion.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
+  ]);
+  const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
+  const shardCfg = parseShardConfig(series.shardConfig);
+
+  const photos = series.photos.map((p) => {
+    const quantity = qty.get(p.id) ?? 0;
+    return {
+      id: p.id,
+      number: p.number,
+      title: p.title,
+      rarity: p.rarity,
+      isBonus: p.isBonus,
+      quantity,
+      imageUrl: quantity > 0 ? photoImageUrl(p.id) : null,
+      craftCost: p.isBonus ? null : shardCfg.craftCost[rarityIndex(p.rarity)],
+    };
+  });
+  const drawable = photos.filter((p) => !p.isBonus);
+
+  return {
+    series: { id: series.id, slug: series.slug, title: series.title },
+    owned: drawable.filter((p) => p.quantity > 0).length,
+    total: drawable.length,
+    shardBalance: balance?.balance ?? 0,
+    completedAt: completion?.completedAt ?? null,
+    photos,
+  };
+}

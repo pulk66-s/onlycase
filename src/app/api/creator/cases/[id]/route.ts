@@ -1,0 +1,23 @@
+import { z } from "zod";
+import { requireUser } from "@/server/auth";
+import { deleteCase, updateCase } from "@/server/creator";
+import { handle } from "@/server/http";
+
+const body = z.object({
+  name: z.string().max(120).optional(),
+  priceCents: z.number().int().optional(),
+  bundlePriceCents: z.number().int().optional(),
+  active: z.boolean().optional(),
+});
+
+export const PATCH = handle(async (req, ctx: RouteContext<"/api/creator/cases/[id]">) => {
+  const user = await requireUser();
+  await updateCase(user.id, (await ctx.params).id, body.parse(await req.json()));
+  return Response.json({ ok: true });
+});
+
+export const DELETE = handle(async (_req, ctx: RouteContext<"/api/creator/cases/[id]">) => {
+  const user = await requireUser();
+  await deleteCase(user.id, (await ctx.params).id);
+  return Response.json({ ok: true });
+});

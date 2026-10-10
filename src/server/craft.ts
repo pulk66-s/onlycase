@@ -1,0 +1,49 @@
+import { Prisma } from "@/generated/prisma/client";
+import { parseShardConfig, rarityIndex } from "@/lib/draw/config";
+import { completeSeriesIfDone, photoImageUrl } from "./collection";
+import { prisma } from "./db";
+import { lockShardBalance } from "./draw";
+import { AppError } from "./errors";
+
+/** Fabrique une photo manquante avec les éclats de sa série. */
+export async function craftPhoto(userId: string, photoId: string) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const photo = await tx.photo.findUnique({ where: { id: photoId }, include: { series: true } });
+      if (!photo) throw new AppError("NOT_FOUND");
+      if (photo.isBonus || photo.series.status !== "LIVE") throw new AppError("NOT_CRAFTABLE");
+
+      const { seriesId } = photo;
+      const cost = parseShardConfig(photo.series.shardConfig).craftCost[rarityIndex(photo.rarity)];
+
+      // Le verrou sur le solde sérialise fabrications et tirages de la même série.
+      const balance = await lockShardBalance(tx, userId, seriesId);
+      const owned = await tx.inventoryItem.findUnique({ where: { userId_photoId: { userId, photoId } } });
+      if (owned) throw new AppError("ALREADY_OWNED");
+      if (balance < cost) throw new AppError("INSUFFICIENT_SHARDS");
+
+      const now = new Date();
+      const updated = await tx.shardBalance.update({
+        where: { userId_seriesId: { userId, seriesId } },
+        data: { balance: { decrement: cost } },
+      });
+      await tx.shardTransaction.create({
+        data: { userId, seriesId, delta: -cost, reason: "CRAFT", photoId, createdAt: now },
+      });
+      await tx.inventoryItem.create({
+        data: { userId, photoId, quantity: 1, source: "CRAFT", firstObtainedAt: now },
+      });
+      const seriesCompleted = await completeSeriesIfDone(tx, userId, seriesId, now);
+
+      return {
+        photo: { id: photo.id, number: photo.number, title: photo.title, rarity: photo.rarity, imageUrl: photoImageUrl(photo.id) },
+        cost,
+        shardBalance: updated.balance,
+        seriesCompleted,
+      };
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("ALREADY_OWNED");
+    throw e;
+  }
+}
