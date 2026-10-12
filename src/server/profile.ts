@@ -17,7 +17,7 @@ export async function getProfile(userId: string) {
     prisma.shardBalance.aggregate({ where: { userId }, _sum: { balance: true } }),
     prisma.seriesCompletion.count({ where: { userId } }),
   ]);
-  // Les raretés sont propres à chaque collection : on les classe par niveau relatif (0 = la plus commune … 4 = la plus rare).
+  // Rarities are specific to each collection: they are ranked by relative level (0 = most common ... 4 = rarest).
   const cases = await prisma.case.findMany({ where: { id: { in: [...new Set(byRarity.map((b) => b.caseId))] } }, select: { id: true, series: { select: { rarities: true } } } });
   const tiersByCase = new Map(cases.map((c) => [c.id, parseTiers(c.series.rarities)]));
   const countsByLevel = [0, 0, 0, 0, 0];

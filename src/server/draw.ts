@@ -11,7 +11,7 @@ export type DrawResult = {
   index: number;
   nonce: number;
   rarity: string;
-  /** Nom, couleur et niveau d'effets de la rareté (propres à la collection). */
+  /** Name, color and effects level of the rarity (specific to the collection). */
   tier: TierInfo;
   photo: { id: string; number: number; title: string; imageUrl: string };
   isNew: boolean;

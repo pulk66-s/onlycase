@@ -3,16 +3,16 @@ import { DEFAULT_TIERS } from "@/lib/rarity";
 import { prisma } from "./db";
 import { createUser } from "./users";
 
-/** Les 18 photos de la série du prototype : 7 communes, 5 peu communes, 3 rares, 2 épiques, 1 légendaire. */
+/** The 18 photos of the prototype series: 7 common, 5 uncommon, 3 rare, 2 epic, 1 legendary. */
 export const DEMO_PHOTOS: [title: string, rarity: number][] = [
-  ["Café du matin", 0], ["Balcon", 0], ["Reflet", 0], ["Ruelle", 0], ["Lecture", 0], ["Fenêtre", 0], ["Terrasse", 0],
-  ["Plage", 1], ["Miroir", 1], ["Vélo", 1], ["Toits", 1], ["Marché", 1],
-  ["Coucher de soleil", 2], ["Néons", 2], ["Piscine", 2],
-  ["Heure dorée", 3], ["Contre-jour", 3],
+  ["Morning coffee", 0], ["Balcony", 0], ["Reflection", 0], ["Alley", 0], ["Reading", 0], ["Window", 0], ["Terrace", 0],
+  ["Beach", 1], ["Mirror", 1], ["Bicycle", 1], ["Rooftops", 1], ["Market", 1],
+  ["Sunset", 2], ["Neon lights", 2], ["Pool", 2],
+  ["Golden hour", 3], ["Backlight", 3],
   ["Golden Hour — Signature", 4],
 ];
 
-/** Crée une créatrice, la série Golden Hour (LIVE) et sa case. */
+/** Creates a creator, the Golden Hour series (LIVE) and its case. */
 export async function createDemoSeries(opts: { suffix?: string; drawConfig?: DrawConfig } = {}) {
   const s = opts.suffix ?? "";
   const creatorUser = await createUser({
@@ -41,7 +41,7 @@ export async function createDemoSeries(opts: { suffix?: string; drawConfig?: Dra
           })),
           {
             number: 99,
-            title: "Backstage — Bonus exclusif",
+            title: "Backstage — Exclusive bonus",
             rarity: "LEGENDARY",
             storageKey: "demo/golden-hour/bonus.jpg",
             isBonus: true,

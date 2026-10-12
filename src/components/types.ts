@@ -1,19 +1,19 @@
-/** Rareté d'une collection (nom et couleur choisis par son créateur). */
+/** Rarity of a collection (name and color chosen by its creator). */
 export type TierRef = { key: string; label: string; color: string };
-/** Rareté telle qu'elle sort d'un tirage : `level` (0-4) règle l'intensité des effets, `index` est sa position dans la collection. */
+/** Rarity as it comes out of a draw: `level` (0-4) sets the effect intensity, `index` is its position in the collection. */
 export type TierFx = TierRef & { level: number; index: number };
 export type TierDef = TierRef & { shards: number };
 export type PityCfgInput = { topHard: number | null; guaranteeEvery: number | null; guaranteeFrom: number };
 
-/** Palette des niveaux d'effets (sert aux montées en puissance de l'ouverture et au profil). */
+/** Effect level palette (used for the opening build-up and the profile). */
 export const LEVEL_COLORS = ["#9aa5b1", "#22c55e", "#3b82f6", "#a855f7", "#f5b301"];
-export const LEVEL_NAMES = ["Plus communes", "Communes+", "Intermédiaires", "Rares", "Plus rares"];
+export const LEVEL_NAMES = ["Most common", "Common+", "Intermediate", "Rare", "Rarest"];
 const tierLookup = (tiers: readonly TierRef[], key: string): TierRef => tiers.find((t) => t.key === key) ?? { key, label: key, color: "#9aa5b1" };
 export const tierOf = tierLookup;
-export const eur = (cents: number) => (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-export const pct = (x: number, d = 1) => (x * 100).toLocaleString("fr-FR", { maximumFractionDigits: d }) + " %";
+export const eur = (cents: number) => (cents / 100).toLocaleString("en-GB", { style: "currency", currency: "EUR" });
+export const pct = (x: number, d = 1) => (x * 100).toLocaleString("en-GB", { maximumFractionDigits: d }) + "%";
 
-/** Graine client aléatoire, générée dans le navigateur : le serveur ne peut pas la connaître avant que le hash de sa graine soit publié. */
+/** Random client seed, generated in the browser: the server cannot know it before the hash of its seed is published. */
 export const randomClientSeed = () => {
   const a = new Uint8Array(12);
   crypto.getRandomValues(a);
@@ -60,7 +60,7 @@ export type PublicStats = {
   totalOpenings: number;
   rarities: (TierRef & { baseRate: number; consolidatedRate: number; observedCount: number; observedRate: number })[];
 };
-/** Carte à afficher seule (fabrication ou consultation). */
+/** Card shown on its own (crafting or viewing). */
 export type ShowCard = {
   tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string };
   badge: string; completed?: boolean;
@@ -70,17 +70,17 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const body = await res.json().catch(() => ({}));
   if (res.status === 401 && typeof window !== "undefined" && !url.startsWith("/api/auth/")) {
-    window.dispatchEvent(new Event("oc-unauth")); // session expirée : on revient à l'écran de connexion
+    window.dispatchEvent(new Event("oc-unauth")); // session expired: back to the login screen
   }
   if (!res.ok) {
     const code = body?.error?.code as string | undefined;
     const friendly: Record<string, string> = {
-      SPEND_LIMIT_REACHED: "Limite de dépense hebdomadaire atteinte.",
-      INSUFFICIENT_SHARDS: "Pas assez d’éclats.",
-      ALREADY_OWNED: "Tu possèdes déjà cette photo.",
-      AGE_NOT_VERIFIED: "Ta majorité n'est pas encore vérifiée : tu ne peux pas acheter de case.",
+      SPEND_LIMIT_REACHED: "Weekly spending limit reached.",
+      INSUFFICIENT_SHARDS: "Not enough shards.",
+      ALREADY_OWNED: "You already own this photo.",
+      AGE_NOT_VERIFIED: "Your age is not verified yet: you cannot buy a case.",
     };
-    throw Object.assign(new Error((code && friendly[code]) || body?.error?.message || code || `Erreur ${res.status}`), { code });
+    throw Object.assign(new Error((code && friendly[code]) || body?.error?.message || code || `Error ${res.status}`), { code });
   }
   return body as T;
 }
@@ -98,7 +98,7 @@ export type HistoryItem = {
   isNew: boolean; shardsGained: number; nonce: number; bundle: number;
 };
 
-/** Valeur de pity.hard / pity.rareEvery quand la garantie est désactivée (même constante que src/lib/draw/config.ts). */
+/** Value of pity.hard / pity.rareEvery when the guarantee is disabled (same constant as src/lib/draw/config.ts). */
 export const PITY_DISABLED = 1_000_000;
 
 export type MarketCase = {

@@ -8,7 +8,7 @@ const body = z.object({
   reassign: z.record(z.string(), z.string()).optional(),
 });
 
-/** Remplace les raretés (nom, couleur, éclats, ordre) d'une collection en brouillon. */
+/** Replaces a draft collection's rarities (name, color, shards, order). */
 export const PUT = handle(async (req, ctx: RouteContext<"/api/creator/series/[id]/rarities">) => {
   const user = await requireUser();
   const b = body.parse(await req.json());

@@ -144,13 +144,13 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="auth">
       <aside className="auth-brand desktop-only">
         <div className="logo">Only<b>Case</b></div>
-        <h2>Ouvre une case.<br />Collectionne la photo.</h2>
+        <h2>Open a case.<br />Collect the photo.</h2>
         <ul>
-          <li><b>Des créateurs</b><span>Chacun publie ses collections, fixe ses raretés et ses prix.</span></li>
-          <li><b>Un tirage vérifiable</b><span>Les résultats sont prouvables : graine publiée avant, révélée après.</span></li>
-          <li><b>Des doublons utiles</b><span>Ils deviennent des éclats ✦ pour fabriquer la photo qui te manque.</span></li>
+          <li><b>Creators</b><span>Each one publishes their collections and sets their own rarities and prices.</span></li>
+          <li><b>Verifiable draws</b><span>Results are provable: seed published before, revealed after.</span></li>
+          <li><b>Useful duplicates</b><span>They turn into shards ✦ to craft the photo you are missing.</span></li>
         </ul>
-        <p className="note">Réservé aux adultes · Limite de dépense réglable · Jeu responsable</p>
+        <p className="note">Adults only · Adjustable spending limit · Responsible gaming</p>
       </aside>
       <div className="auth-card">
         <div className="logo center mobile-only">Only<b>Case</b></div>

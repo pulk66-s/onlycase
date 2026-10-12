@@ -6,11 +6,11 @@ import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
 import { api, eur, type Collection, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
 
-/** Aperçu d'une carte de tirage : couverture, prix, raretés. */
+/** Preview card of a drop: cover, price, rarities. */
 function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
   return (
     <article className="mcase">
-      <button className="mcase-cover" onClick={() => onOpen(c.slug)} aria-label={`Voir ${c.name}`}>
+      <button className="mcase-cover" onClick={() => onOpen(c.slug)} aria-label={`View ${c.name}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {c.series.coverUrl ? <img src={c.series.coverUrl} alt="" /> : <Pack title={c.series.title} still />}
         <span className="mcase-price">{eur(c.priceCents)}</span>
@@ -18,7 +18,7 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
       <div className="mcase-body">
         <h3>{c.name}</h3>
         <p className="note">
-          {c.series.title} · {c.series.photoCount} photos
+          {c.series.title} · {c.series.photoCount} {c.series.photoCount === 1 ? "photo" : "photos"}
           {onCreator && <> · <button className="auth-link inline" onClick={() => onCreator(c.creator.handle)}>{c.creator.displayName}</button></>}
         </p>
         <div className="dots">
@@ -26,7 +26,7 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
             <span key={t.label} className="rate" style={{ "--c": t.color } as CSSProperties} title={t.label}><i className="dot" />{t.count} {t.label}</span>
           ))}
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => onOpen(c.slug)}>Voir · ×10 {eur(c.bundlePriceCents)}</button>
+        <button className="btn btn-primary btn-sm" onClick={() => onOpen(c.slug)}>View · ×10 {eur(c.bundlePriceCents)}</button>
       </div>
     </article>
   );
@@ -51,13 +51,13 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
     return (
       <>
         <section className="section">
-          <button className="auth-link" onClick={onBack}>← Tous les tirages</button>
+          <button className="auth-link" onClick={onBack}>← All drops</button>
           {error && <p className="auth-msg error">{error}</p>}
           {creator && (
             <div className="profile-head">
               <div className="avatar">{creator.displayName.slice(0, 2).toUpperCase()}</div>
               <div>
-                <h1>{creator.displayName} {creator.verified && <span className="status ok" title="Identité vérifiée">✓ vérifié</span>}</h1>
+                <h1>{creator.displayName} {creator.verified && <span className="status ok" title="Identity verified">✓ verified</span>}</h1>
                 <p className="note">@{creator.handle}</p>
                 {creator.bio && <p className="sub">{creator.bio}</p>}
               </div>
@@ -65,7 +65,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
           )}
         </section>
         <div className="mcases">
-          {creator?.cases.length === 0 && <p className="section note">Aucun tirage en vente pour le moment.</p>}
+          {creator?.cases.length === 0 && <p className="section note">No drops on sale right now.</p>}
           {creator?.cases.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} />)}
         </div>
       </>
@@ -75,22 +75,22 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
   return (
     <>
       <section className="section explore-hero">
-        <div className="eyebrow">Explorer</div>
-        <h1>Tous les tirages</h1>
-        <p className="sub">Choisis un créateur, un tirage, et ouvre une case : tu obtiens une photo au hasard de sa collection.</p>
+        <div className="eyebrow">Explore</div>
+        <h1>All drops</h1>
+        <p className="sub">Pick a creator, pick a drop, and open a case: you get a random photo from their collection.</p>
         <SearchBar onSelect={onOpenCreator} />
         {error && <p className="auth-msg error">{error}</p>}
       </section>
       <div className="mcases">
-        {cases === null && !error && <p className="section note">Chargement…</p>}
-        {cases?.length === 0 && <p className="section note">Aucun tirage en vente pour le moment. Les créateurs publient depuis l’onglet « Créateur ».</p>}
+        {cases === null && !error && <p className="section note">Loading…</p>}
+        {cases?.length === 0 && <p className="section note">No drops on sale right now. Creators publish from the Studio tab.</p>}
         {cases?.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} onCreator={onOpenCreator} />)}
       </div>
     </>
   );
 }
 
-/** Onglet Collection : choix de la collection (une par créateur/série) puis grille des photos. */
+/** Collection tab: pick a collection (one per creator/series), then the photo grid. */
 export function CollectionsTab({ version, onCraft, onView, onExplore }: {
   version: number;
   onCraft: (seriesSlug: string, c: Collection, p: Photo) => void;
@@ -118,13 +118,13 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
     return () => { alive = false; };
   }, [slug, version]);
 
-  if (list === null) return <p className="section note">Chargement…</p>;
+  if (list === null) return <p className="section note">Loading…</p>;
   if (list.length === 0) {
     return (
       <section className="section">
-        <h2>Ta collection est vide</h2>
-        <p className="sub">Ouvre ta première case pour obtenir une photo.</p>
-        <button className="btn btn-primary" onClick={onExplore}>Explorer les tirages</button>
+        <h2>Your collection is empty</h2>
+        <p className="sub">Open your first case to get a photo.</p>
+        <button className="btn btn-primary" onClick={onExplore}>Explore drops</button>
       </section>
     );
   }
@@ -142,7 +142,7 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
       {coll && coll.series.slug === slug && (
         <CollectionView coll={coll} onCraft={(p) => onCraft(coll.series.slug, coll, p)} onView={(p) => onView(coll, p)} />
       )}
-      <p className="section note" hidden={!!coll}>Chargement…</p>
+      <p className="section note" hidden={!!coll}>Loading…</p>
     </>
   );
 }

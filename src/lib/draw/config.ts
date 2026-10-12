@@ -1,37 +1,37 @@
 import { z } from "zod";
 import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS } from "../rarity";
 
-/** Index des raretés de la configuration historique à 5 raretés (tests et collection de démonstration). */
+/** Rarity indexes of the legacy 5-rarity configuration (tests and demo collection). */
 export const COMMON = 0, UNCOMMON = 1, RARE = 2, EPIC = 3, LEGENDARY = 4;
 
-/** Valeur de `pity.hard` / `pity.rareEvery` qui désactive la garantie correspondante. */
+/** Value of `pity.hard` / `pity.rareEvery` that disables the matching guarantee. */
 export const PITY_DISABLED = 1_000_000;
-/** Palier minimal garanti par défaut (index 2 = « Rare » dans la configuration historique à 5 raretés). */
+/** Default minimum guaranteed tier (index 2 = "Rare" in the legacy 5-rarity configuration). */
 export const DEFAULT_RARE_FROM = 2;
 
 export const rareFromOf = (c: { pity: { rareFrom?: number } }) => c.pity.rareFrom ?? DEFAULT_RARE_FROM;
-/** Somme des taux des raretés couvertes par la garantie « rare ou mieux » (de rareFrom jusqu'à celle juste sous la plus haute). */
+/** Sum of the rates of the rarities covered by the "rare or better" guarantee (from rareFrom up to the one just below the highest). */
 export const guaranteeMass = (rates: readonly number[], rareFrom: number) => rates.slice(rareFrom, rates.length - 1).reduce((a, b) => a + b, 0);
 
 /**
- * Probabilités et pitié d'une case (colonne Case.drawConfig). Les taux suivent l'ordre des raretés de la collection
- * (de la plus commune à la plus rare). La pitié « légendaire » vise la rareté la plus haute ; la garantie « rare ou mieux »
- * porte sur les raretés de `rareFrom` jusqu'à celle juste sous la plus haute.
+ * Probabilities and pity of a case (Case.drawConfig column). Rates follow the order of the collection's rarities
+ * (from most common to rarest). The "legendary" pity targets the highest rarity; the "rare or better" guarantee
+ * applies to the rarities from `rareFrom` up to the one just below the highest.
  */
 export const drawConfigSchema = z
   .object({
-    /** Probabilités de base par rareté, somme = 1. */
+    /** Base probabilities per rarity, sum = 1. */
     rates: z.array(z.number().min(0).max(1)).min(MIN_TIERS).max(MAX_TIERS),
     pity: z.object({
-      /** La pitié douce commence après ce nombre d'ouvertures sans la rareté la plus haute. */
+      /** Soft pity starts after this many openings without the highest rarity. */
       softStart: z.int().min(1),
-      /** Probabilité ajoutée à la rareté la plus haute à chaque ouverture en pitié douce. */
+      /** Probability added to the highest rarity on each opening under soft pity. */
       softStep: z.number().gt(0).max(1),
-      /** Rareté la plus haute garantie à cette ouverture. */
+      /** Highest rarity guaranteed at this opening. */
       hard: z.int().min(2),
-      /** Rare ou mieux garanti toutes les N ouvertures. */
+      /** Rare or better guaranteed every N openings. */
       rareEvery: z.int().min(1),
-      /** Index de la première rareté couverte par la garantie (2 par défaut). */
+      /** Index of the first rarity covered by the guarantee (2 by default). */
       rareFrom: z.int().min(1).optional(),
     }),
   })
@@ -49,11 +49,11 @@ export const drawConfigSchema = z
   });
 export type DrawConfig = z.infer<typeof drawConfigSchema>;
 
-/** Économie des éclats d'une collection (colonne Series.shardConfig), indexée comme les raretés. */
+/** Shard economy of a collection (Series.shardConfig column), indexed like the rarities. */
 export const shardConfigSchema = z.object({
-  /** Éclats gagnés par doublon, par rareté. */
+  /** Shards earned per duplicate, per rarity. */
   perDuplicate: z.array(z.int().min(0)).min(MIN_TIERS).max(MAX_TIERS),
-  /** Coût de fabrication d'une photo manquante, par rareté. */
+  /** Crafting cost of a missing photo, per rarity. */
   craftCost: z.array(z.int().min(1)).min(MIN_TIERS).max(MAX_TIERS),
 });
 export type ShardConfig = z.infer<typeof shardConfigSchema>;

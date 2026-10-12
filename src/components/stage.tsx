@@ -14,7 +14,7 @@ export type Job =
 export type StageCtx = {
   seriesTitle: string; total: number; ownedBefore: number; pityCfg: PityCfg;
   canBuy: (q: 1 | 10) => boolean; labels: { one: string; ten: string };
-  /** Noms des raretés visées par la pitié (propres à la collection). */
+  /** Names of the rarities targeted by pity (specific to the collection). */
   topLabel?: string; guaranteeLabel?: string;
 };
 
@@ -78,7 +78,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     return () => { fx.destroy(); fxRef.current = null; };
   }, []);
 
-  /* ---------- Utilitaires de séquence ---------- */
+  /* ---------- Sequence helpers ---------- */
   const dead = useRef(false);
   useEffect(() => {
     const ws = waiters.current;
@@ -147,7 +147,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       await sleep(t === maxR ? stepMs + 120 : stepMs);
     }
     setGlow(finalColor);
-    if (maxR === 4) { // le légendaire se joue toujours en entier
+    if (maxR === 4) { // the legendary reveal always plays in full
       protectedRef.current = true; skipRef.current = false; setCanSkip(false);
       setBlackout(true); vibrate(20);
       await sleep(800);
@@ -175,14 +175,14 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     await sleep(700);
     sfx.complete(); fxRef.current?.confetti(["#00aff0", "#8fe6ff", "#f5b301", "#a855f7", "#22c55e"], 220);
     vibrate([60, 40, 60, 40, 200]); shake(8, 400);
-    addBadge("SÉRIE COMPLÈTE · BONUS DÉBLOQUÉ", "complete");
+    addBadge("SERIES COMPLETE · BONUS UNLOCKED", "complete");
   }, [addBadge, shake, sleep]);
 
   const finish = useCallback(() => {
     protectedRef.current = false; skipRef.current = false; setCanSkip(false); setPhase("done");
   }, []);
 
-  /* ---------- Révélation d'une carte seule ---------- */
+  /* ---------- Revealing a single card ---------- */
   const revealSingle = useCallback(async (vm: CardVM, label?: string) => {
     const r = vm.tier.level;
     setGlow(vm.tier.color);
@@ -198,7 +198,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     setTitle({ label: label ?? vm.tier.label, sub: `#${vm.number} · ${vm.title}`, big: r >= 3 });
   }, [sleep]);
 
-  /* ---------- Scénarios ---------- */
+  /* ---------- Scenarios ---------- */
   useEffect(() => {
     async function run() {
       try {
@@ -209,9 +209,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           const r = vm.tier.level;
           if (r >= 3) setRays(true);
           sfx.tier(r);
-          if (c.badge === "Fabriquée") {
+          if (c.badge === "Crafted") {
             await revealSingle(vm);
-            addBadge("Fabriquée avec ✦", "shard"); sfx.ding();
+            addBadge("Crafted with ✦", "shard"); sfx.ding();
             await showProgress(1);
             if (c.completed) await celebrate();
           } else {
@@ -243,8 +243,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           await explode(best, false, bestOp.tier.color);
           if (best === 4) await sleep(300);
           await revealSingle(toVM(o));
-          if (o.isNew) { addBadge("NOUVELLE !", "new"); sfx.ding(); }
-          else await countUp(o.shardsGained, (v) => `Doublon · +${v} ✦`, "shards", "shard");
+          if (o.isNew) { addBadge("NEW!", "new"); sfx.ding(); }
+          else await countUp(o.shardsGained, (v) => `Duplicate · +${v} ✦`, "shards", "shard");
           await showProgress(newCount);
           setPityNow(pity);
           if (result.seriesCompleted) await celebrate();
@@ -256,20 +256,20 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         protectedRef.current = false; setCanSkip(false);
         const sorted = ops.map(toVM).sort((a, b) => a.tier.level - b.tier.level || a.tier.index - b.tier.index);
         setPhase("cards"); setMulti(sorted);
-        setTitle({ label: "Ouverture ×10", sub: `Meilleur tirage : ${bestOp.tier.label}`, big: false });
-        setHint("Touche une carte pour la retourner"); setRevealAll(true);
+        setTitle({ label: "Opening ×10", sub: `Best pull: ${bestOp.tier.label}`, big: false });
+        setHint("Tap a card to flip it"); setRevealAll(true);
         await new Promise<void>((resolve) => { flipResolve.current = resolve; });
         await sleep(700);
         setHint(""); setRevealAll(false); setRecapList(sorted);
-        setTitle({ label: "Récapitulatif", sub: `Meilleur tirage : ${bestOp.tier.label}`, big: false });
-        if (newCount) addBadge(`${newCount} nouvelle${newCount > 1 ? "s" : ""} !`, "new");
-        if (shardTotal) await countUp(shardTotal, (v) => `+${v} ✦ éclats`, "shards", "shard");
+        setTitle({ label: "Recap", sub: `Best pull: ${bestOp.tier.label}`, big: false });
+        if (newCount) addBadge(`${newCount} new!`, "new");
+        if (shardTotal) await countUp(shardTotal, (v) => `+${v} ✦ shards`, "shards", "shard");
         await showProgress(newCount);
         setPityNow(pity);
         if (result.seriesCompleted) await celebrate();
         finish();
       } catch (e) {
-        if (e !== CANCEL) { console.error(e); setError("Un problème est survenu."); setPhase("error"); }
+        if (e !== CANCEL) { console.error(e); setError("Something went wrong."); setPhase("error"); }
       }
     }
     const t = setTimeout(run, 0);
@@ -334,22 +334,22 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       <div key={flashKey} className={`flash${flashKey ? " go" : ""}`} />
       <div className={`blackout${blackout ? " on" : ""}`} />
       <div className="stage-top">
-        {canSkip && <button className="btn btn-ghost btn-sm" onClick={doSkip}>Passer ⏭</button>}
-        {closable && <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Fermer">✕</button>}
+        {canSkip && <button className="btn btn-ghost btn-sm" onClick={doSkip}>Skip ⏭</button>}
+        {closable && <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>}
       </div>
 
       <div className="stage-inner" ref={innerRef}>
         {!packGone && job.kind === "open" && phase !== "error" && (
           <div ref={packRef} className={`stage-pack${charged ? " charged" : ""}`}>
             <Pack title={ctx.seriesTitle} cracks={charged} still />
-            {phase === "wait" && <div className="hint wait">Ouverture en cours…</div>}
+            {phase === "wait" && <div className="hint wait">Opening…</div>}
           </div>
         )}
         {phase === "error" && (
           <div className="info">
-            <div className="rlabel">Oups</div>
+            <div className="rlabel">Oops</div>
             <div className="ptitle">{error}</div>
-            <button className="btn btn-ghost" onClick={onClose}>Fermer</button>
+            <button className="btn btn-ghost" onClick={onClose}>Close</button>
           </div>
         )}
 
@@ -388,24 +388,24 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             )}
             {prog && (
               <div className="sprog">
-                <div className="sprog-top"><span>Série {ctx.seriesTitle}</span><b>{prog.owned}/{ctx.total}</b></div>
+                <div className="sprog-top"><span>{ctx.seriesTitle} series</span><b>{prog.owned}/{ctx.total}</b></div>
                 <div className="bar"><i style={{ width: `${(prog.shown / ctx.total) * 100}%` }} /></div>
               </div>
             )}
             {pityNow && (pityNow.leg !== null || pityNow.rare !== null) && (
               <div className="hint">
-                {pityNow.leg !== null && <>{ctx.topLabel ?? "Rareté max"} garantie dans <b>{pityNow.leg}</b></>}
+                {pityNow.leg !== null && <>{ctx.topLabel ?? "Top rarity"} guaranteed in <b>{pityNow.leg}</b></>}
                 {pityNow.leg !== null && pityNow.rare !== null && " · "}
-                {pityNow.rare !== null && <>{ctx.guaranteeLabel ?? "Rare+"} ou mieux garanti dans <b>{pityNow.rare}</b></>}
+                {pityNow.rare !== null && <>{ctx.guaranteeLabel ?? "Rare+"} or better guaranteed in <b>{pityNow.rare}</b></>}
               </div>
             )}
             {hint && <div className="hint">{hint}</div>}
-            {revealAll && <button className="btn btn-ghost" onClick={flipAll}>Tout révéler</button>}
+            {revealAll && <button className="btn btn-ghost" onClick={flipAll}>Reveal all</button>}
             {phase === "done" && (
               <div className="actions">
                 {job.kind === "open" && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
                 {job.kind === "open" && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
-                <button className="btn btn-ghost" onClick={onClose}>Fermer</button>
+                <button className="btn btn-ghost" onClick={onClose}>Close</button>
               </div>
             )}
           </div>

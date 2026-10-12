@@ -27,7 +27,7 @@ async function newUser(email: string, username: string) {
   return u.id;
 }
 async function makeSeries(userId: string, rarities: ("COMMON" | "UNCOMMON" | "RARE" | "EPIC" | "LEGENDARY")[], bonus = false) {
-  const s = await createSeries(userId, { title: "Ma série", description: "desc" });
+  const s = await createSeries(userId, { title: "My series", description: "desc" });
   for (const [i, r] of rarities.entries()) await addPhoto(userId, s.id, await png(i), { title: `P${i}`, rarity: r });
   if (bonus) await addPhoto(userId, s.id, await png(99), { title: "Bonus", isBonus: true });
   return s;
@@ -40,12 +40,12 @@ async function open(quantity: 1 | 10, slug: string, uid = buyerId) {
 beforeEach(async () => {
   await resetDb();
   creatorId = await newUser("c@test.local", "lea");
-  await enableCreator(creatorId, { handle: "lea_x", displayName: "Léa", acceptTerms: true });
+  await enableCreator(creatorId, { handle: "lea_x", displayName: "Lea", acceptTerms: true });
   buyerId = await newUser("b@test.local", "buyer");
 });
 
-describe("mode créateur", () => {
-  it("s'active avec les conditions et une identité vérifiée (mock), et se désactive sans toucher aux collections", async () => {
+describe("creator mode", () => {
+  it("is enabled with the terms and a verified identity (mock), and disables without touching collections", async () => {
     await expect(enableCreator(buyerId, { handle: "x", displayName: "X", acceptTerms: false })).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
     await expect(enableCreator(buyerId, { handle: "Pas Valide", displayName: "Xx", acceptTerms: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await expect(enableCreator(buyerId, { handle: "lea_x", displayName: "Autre", acceptTerms: true })).rejects.toMatchObject({ code: "HANDLE_TAKEN" });
@@ -66,31 +66,31 @@ describe("mode créateur", () => {
     expect(await listMarketplace()).toHaveLength(0);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: creatorId } })).role).toBe("USER");
     await expect(open(1, c.slug)).rejects.toMatchObject({ code: "CASE_UNAVAILABLE" });
-    expect(await prisma.inventoryItem.count({ where: { userId: buyerId } })).toBe(1); // la collection de l'acheteur reste
+    expect(await prisma.inventoryItem.count({ where: { userId: buyerId } })).toBe(1); // the buyer's collection remains
 
-    await enableCreator(creatorId, { handle: "ignoré", displayName: "Léa 2", acceptTerms: true });
-    expect((await getStudio(creatorId)).creator?.handle).toBe("lea_x"); // même profil retrouvé
-    expect((await listMarketplace())).toHaveLength(0); // les cases restent désactivées jusqu'à réactivation manuelle
+    await enableCreator(creatorId, { handle: "ignored", displayName: "Lea 2", acceptTerms: true });
+    expect((await getStudio(creatorId)).creator?.handle).toBe("lea_x"); // same profile found again
+    expect((await listMarketplace())).toHaveLength(0); // cases stay disabled until manually reactivated
   });
 });
 
-describe("collection, prix et publication", () => {
-  it("valide les prix", async () => {
+describe("collection, prices and publication", () => {
+  it("validates prices", async () => {
     const s = await makeSeries(creatorId, ["COMMON"]);
     const bad = (priceCents: number, bundlePriceCents: number) => createCase(creatorId, s.id, { name: "Test", priceCents, bundlePriceCents });
     await expect(bad(50, 400)).rejects.toMatchObject({ code: "INVALID_PRICE" });
     await expect(bad(20000, 100000)).rejects.toMatchObject({ code: "INVALID_PRICE" });
-    await expect(bad(300, 3500)).rejects.toMatchObject({ code: "INVALID_PRICE" }); // plus cher que 10 unités
-    await expect(bad(300, 1000)).rejects.toMatchObject({ code: "INVALID_PRICE" }); // moins de 5 unités
+    await expect(bad(300, 3500)).rejects.toMatchObject({ code: "INVALID_PRICE" }); // more expensive than 10 units
+    await expect(bad(300, 1000)).rejects.toMatchObject({ code: "INVALID_PRICE" }); // less than 5 units
     await bad(300, 2700);
   });
 
-  it("exige assez de photos, un tirage, l'attestation et fige ensuite la collection", async () => {
+  it("requires enough photos, a draw, the attestation, then freezes the collection", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "RARE"]);
     await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "SERIES_NOT_READY" });
     await addPhoto(creatorId, s.id, await png(7), { rarity: "COMMON" });
     await addPhoto(creatorId, s.id, await png(8), { rarity: "UNCOMMON" });
-    await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "SERIES_NOT_READY" }); // pas de tirage
+    await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "SERIES_NOT_READY" }); // no draw
     await createCase(creatorId, s.id, { name: "Tirage", priceCents: 200, bundlePriceCents: 1800 });
     await expect(publishSeries(creatorId, s.id, false)).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
     await publishSeries(creatorId, s.id, true);
@@ -98,21 +98,21 @@ describe("collection, prix et publication", () => {
     const photo = await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } });
     await expect(updatePhoto(creatorId, photo.id, { rarity: "LEGENDARY" })).rejects.toMatchObject({ code: "SERIES_LOCKED" });
     await expect(addPhoto(creatorId, s.id, await png(9), {})).rejects.toMatchObject({ code: "SERIES_LOCKED" });
-    await updatePhoto(creatorId, photo.id, { title: "Nouveau titre" }); // le titre reste modifiable
+    await updatePhoto(creatorId, photo.id, { title: "New title" }); // the title stays editable
   });
 
-  it("refuse les fichiers qui ne sont pas des images", async () => {
+  it("rejects files that are not images", async () => {
     const s = await createSeries(creatorId, { title: "Test" });
     await expect(addPhoto(creatorId, s.id, Buffer.from("<?php echo 1; ?>"), {})).rejects.toMatchObject({ code: "INVALID_IMAGE" });
     await expect(addPhoto(creatorId, s.id, Buffer.alloc(0), {})).rejects.toMatchObject({ code: "INVALID_IMAGE" });
   });
 
-  it("un créateur ne touche qu'à ses propres éléments", async () => {
+  it("a creator only touches their own items", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "RARE"]);
     const other = await newUser("o@test.local", "otherc");
     await enableCreator(other, { handle: "other_c", displayName: "Other", acceptTerms: true });
     const photo = await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } });
-    await expect(updatePhoto(other, photo.id, { title: "volé" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(updatePhoto(other, photo.id, { title: "stolen" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(createCase(other, s.id, { name: "Intrus", priceCents: 300, bundlePriceCents: 2500 })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(publishSeries(buyerId, s.id, true)).rejects.toMatchObject({ code: "CREATOR_REQUIRED" });
   });
@@ -120,27 +120,27 @@ describe("collection, prix et publication", () => {
 
 const PITY_OFF = { topHard: null, guaranteeEvery: null, guaranteeFrom: 1 };
 
-describe("raretés et probabilités personnalisées", () => {
-  it("le créateur définit ses raretés (nom, couleur, éclats) et en change le nombre ; les photos suivent", async () => {
+describe("custom rarities and probabilities", () => {
+  it("the creator defines their rarities (name, color, shards) and changes their number; photos follow", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
     const tiers = [
-      { key: "COMMON", label: "Basique", color: "#aaaaaa", shards: 1 },
+      { key: "COMMON", label: "Basic", color: "#aaaaaa", shards: 1 },
       { label: "Argent", color: "#c0c0c0", shards: 4 },
       { key: "LEGENDARY", label: "Or massif", color: "#ffd700", shards: 50 },
     ];
-    await expect(setRarities(creatorId, s.id, tiers)).rejects.toMatchObject({ code: "INVALID_INPUT" }); // photos « RARE » orphelines
+    await expect(setRarities(creatorId, s.id, tiers)).rejects.toMatchObject({ code: "INVALID_INPUT" }); // orphaned "RARE" photos
     const r = await setRarities(creatorId, s.id, tiers, { RARE: "ARGENT" });
-    expect(r.ratesReset).toBe(true); // 5 → 3 paliers : les taux des tirages sont remis à jour
+    expect(r.ratesReset).toBe(true); // 5 -> 3 tiers: the draws' rates are reset
     const stored = parseTiers((await prisma.series.findUniqueOrThrow({ where: { id: s.id } })).rarities);
     expect(stored.map((t) => t.key)).toEqual(["COMMON", "ARGENT", "LEGENDARY"]);
     expect((await prisma.photo.findMany({ where: { seriesId: s.id }, orderBy: { number: "asc" } })).map((p) => p.rarity)).toEqual(["COMMON", "COMMON", "COMMON", "ARGENT", "LEGENDARY"]);
     const cfg = (await prisma.series.findUniqueOrThrow({ where: { id: s.id } })).shardConfig as { craftCost: number[] };
     expect(cfg.craftCost).toEqual([5, 20, 250]);
-    await expect(setRarities(creatorId, s.id, [tiers[0], { label: "Basique", color: "#123456", shards: 2 }])).rejects.toMatchObject({ code: "INVALID_INPUT" }); // même nom
+    await expect(setRarities(creatorId, s.id, [tiers[0], { label: "Basic", color: "#123456", shards: 2 }])).rejects.toMatchObject({ code: "INVALID_INPUT" }); // same name
     await expect(updatePhoto(creatorId, (await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } })).id, { rarity: "INCONNUE" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
-  it("changer le nombre de raretés remet les taux des tirages à zéro de réglage (valeurs par défaut)", async () => {
+  it("changing the number of rarities resets the draws' rates to their defaults", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "RARE"]);
     const c = await createCase(creatorId, s.id, { name: "Tirage", priceCents: 200, bundlePriceCents: 1800 });
     expect(parseDrawConfig((await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).drawConfig).rates).toHaveLength(5);
@@ -149,11 +149,11 @@ describe("raretés et probabilités personnalisées", () => {
     expect(parseDrawConfig((await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).drawConfig).rates).toHaveLength(2);
   });
 
-  it("taux libres par tirage : somme 100 %, pas de photo sans taux ni de taux sans photo", async () => {
+  it("free rates per draw: sum 100%, no photo without a rate and no rate without a photo", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "UNCOMMON", "UNCOMMON"]);
     await setRarities(creatorId, s.id, [
-      { key: "COMMON", label: "Commune", color: "#9aa5b1", shards: 1 },
-      { key: "UNCOMMON", label: "Spéciale", color: "#22c55e", shards: 3 },
+      { key: "COMMON", label: "Common", color: "#9aa5b1", shards: 1 },
+      { key: "UNCOMMON", label: "Special", color: "#22c55e", shards: 3 },
     ]);
     const base = { name: "Libre", priceCents: 200, bundlePriceCents: 1800, pity: PITY_OFF };
     await expect(createCase(creatorId, s.id, { ...base, rates: [70, 20] })).rejects.toMatchObject({ code: "INVALID_INPUT" }); // 90 %
@@ -171,15 +171,15 @@ describe("raretés et probabilités personnalisées", () => {
     for (let i = 0; i < 4; i++) await open(10, c.slug);
     const counts = await prisma.opening.groupBy({ by: ["rarity"], where: { caseId: c.id }, _count: { _all: true } });
     expect(counts.map((x) => x.rarity).sort()).toEqual(["COMMON", "UNCOMMON"]);
-    // Après un achat, les taux sont figés ; le prix reste modifiable.
+    // After a purchase, rates are frozen; the price stays editable.
     await expect(updateCase(creatorId, c.id, { rates: [20, 80], pity: PITY_OFF })).rejects.toMatchObject({ code: "SERIES_LOCKED" });
     await updateCase(creatorId, c.id, { priceCents: 250, bundlePriceCents: 2000 });
   });
 
-  it("refuse de publier si les taux d'un tirage ne collent plus aux photos, et accepte après correction", async () => {
+  it("refuses to publish if a draw's rates no longer match the photos, and accepts after correction", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "COMMON"]);
-    const c = await createCase(creatorId, s.id, { name: "Défaut", priceCents: 200, bundlePriceCents: 1800 }); // suggéré : 100 % commune
-    await addPhoto(creatorId, s.id, await png(50), { rarity: "RARE" }); // une photo rare ajoutée après coup : taux 0 %
+    const c = await createCase(creatorId, s.id, { name: "Default", priceCents: 200, bundlePriceCents: 1800 }); // suggested: 100% common
+    await addPhoto(creatorId, s.id, await png(50), { rarity: "RARE" }); // a rare photo added afterwards: 0% rate
     await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "SERIES_NOT_READY" });
     const studio = (await getStudio(creatorId)).series[0];
     expect(studio.cases[0].issues.length).toBeGreaterThan(0);
@@ -187,25 +187,25 @@ describe("raretés et probabilités personnalisées", () => {
     await publishSeries(creatorId, s.id, true);
   });
 
-  it("pitié configurable : rareté la plus haute garantie à N ouvertures", async () => {
+  it("configurable pity: highest rarity guaranteed at N openings", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "LEGENDARY"]);
     await setRarities(creatorId, s.id, [
-      { key: "COMMON", label: "Commune", color: "#9aa5b1", shards: 1 },
+      { key: "COMMON", label: "Common", color: "#9aa5b1", shards: 1 },
       { key: "LEGENDARY", label: "Jackpot", color: "#f5b301", shards: 100 },
     ]);
-    const c = await createCase(creatorId, s.id, { name: "Pitié courte", priceCents: 200, bundlePriceCents: 1800, rates: [99.9, 0.1], pity: { topHard: 12, guaranteeEvery: null, guaranteeFrom: 1 } });
+    const c = await createCase(creatorId, s.id, { name: "Short pity", priceCents: 200, bundlePriceCents: 1800, rates: [99.9, 0.1], pity: { topHard: 12, guaranteeEvery: null, guaranteeFrom: 1 } });
     await publishSeries(creatorId, s.id, true);
     const cfg = parseDrawConfig((await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).drawConfig);
     expect(cfg.pity.hard).toBe(12);
     await open(10, c.slug); await open(10, c.slug);
     const jackpots = await prisma.opening.findMany({ where: { caseId: c.id, rarity: "LEGENDARY" }, orderBy: { nonce: "asc" } });
     expect(jackpots.length).toBeGreaterThanOrEqual(1);
-    expect(jackpots[0].nonce).toBeLessThanOrEqual(11); // garanti à la 12ᵉ ouverture au plus tard
+    expect(jackpots[0].nonce).toBeLessThanOrEqual(11); // guaranteed by the 12th opening at the latest
   });
 });
 
-describe("tirages d'un créateur", () => {
-  it("plusieurs tirages pour une même collection, achetables au choix ; on ne peut pas acheter les siens", async () => {
+describe("creator draws", () => {
+  it("several draws for the same collection, purchasable at will; you cannot buy your own", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC"], true);
     const a = await createCase(creatorId, s.id, { name: "Petit tirage", priceCents: 100, bundlePriceCents: 900 });
     const b = await createCase(creatorId, s.id, { name: "Gros tirage", priceCents: 1000, bundlePriceCents: 9000 });
@@ -224,16 +224,16 @@ describe("tirages d'un créateur", () => {
     expect((await prisma.case.findUniqueOrThrow({ where: { id: a.id } })).priceCents).toBe(150);
     await updateCase(creatorId, a.id, { active: false });
     await expect(open(1, a.slug)).rejects.toMatchObject({ code: "CASE_UNAVAILABLE" });
-    await expect(deleteCase(creatorId, b.id)).rejects.toMatchObject({ code: "SERIES_LOCKED" }); // a déjà des achats
+    await expect(deleteCase(creatorId, b.id)).rejects.toMatchObject({ code: "SERIES_LOCKED" }); // already has purchases
 
     const studio = await getStudio(creatorId);
     const stats = studio.series[0].cases.find((x) => x.id === b.id)!;
     expect(stats).toMatchObject({ purchases: 1, openings: 10, grossCents: 9000, creatorShareCents: 7200 });
   });
 
-  it("la vérification du tirage fonctionne sur une collection de créateur", async () => {
+  it("draw verification works on a creator collection", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC"]);
-    const c = await createCase(creatorId, s.id, { name: "Vérifiable", priceCents: 200, bundlePriceCents: 1800 });
+    const c = await createCase(creatorId, s.id, { name: "Verifiable", priceCents: 200, bundlePriceCents: 1800 });
     await publishSeries(creatorId, s.id, true);
     await open(10, c.slug); await open(10, c.slug);
     const report = await rotateSeed(buyerId);
