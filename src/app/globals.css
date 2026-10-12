@@ -463,3 +463,4 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 /* ---------- Simple collection editor ---------- */
 .btn.wide { width: 100%; }
 @media (min-width: 900px) { .editor-cols.one { grid-template-columns: minmax(0, 680px); } }
+.simple-odds { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; } .simple-odds li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .simple-odds small { color: var(--muted); font-weight: 400; }

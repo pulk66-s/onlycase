@@ -142,11 +142,10 @@ type Run = (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>;
 const fmtPct = (n: number) => String(Math.round(n * 100) / 100);
 const parsePct = (v: string) => parseFloat(v.replace(",", "."));
 
-/** True when the collection uses anything beyond the basics: the simple view would hide it, so we start in the full view. */
+/** True when the collection uses anything beyond the basics: the simple view would hide it, so we start in the full view. Per-photo rarities are not "custom": the simple view handles them with the default rarities. */
 function isCustomized(s: StudioSeries) {
-  const first = s.tiers[0]?.key;
   return (
-    s.photos.some((p) => p.isBonus || p.rarity !== first) || s.cases.length > 1 || !!s.description || !!s.coverUrl ||
+    s.photos.some((p) => p.isBonus) || s.cases.length > 1 || !!s.description || !!s.coverUrl ||
     JSON.stringify(s.tiers) !== JSON.stringify(DEFAULT_TIERS)
   );
 }
@@ -158,7 +157,7 @@ function SeriesEditor({ s, kyc, run, onBack }: { s: StudioSeries; kyc: boolean; 
   return <FullEditor s={s} kyc={kyc} run={run} onBack={onBack} onSimple={draft && !isCustomized(s) ? () => setAdvanced(false) : undefined} />;
 }
 
-/** Minimal creation: a title, photos and a price. Every photo is equally likely; the drop is created for you. */
+/** Minimal creation: a title, photos (each with one of the default rarities) and a price. The drop and its odds are derived for you. */
 function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void; onMore: () => void }) {
   const drop = s.cases[0];
   const [title, setTitle] = useState(s.title);
@@ -168,6 +167,8 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
   const fileRef = useRef<HTMLInputElement>(null);
 
   const drawable = s.photos.length;
+  const counts: Record<string, number> = {};
+  for (const p of s.photos) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
   const priceCents = toCents(price);
   const bundleCents = Math.round(priceCents * 10 * 0.9); // 10% off the bundle of 10
   const priceErr = priceError(priceCents, bundleCents);
@@ -223,7 +224,16 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
             <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
             <button className="btn btn-primary btn-sm" disabled={!!uploading} onClick={() => fileRef.current?.click()}>{uploading ? `Uploading ${uploading}…` : "+ Add photos"}</button>
           </div>
-          <p className="note">Every photo has the same chance of being drawn. JPEG, PNG or WebP, 12 MB max.</p>
+          <p className="note">Set each photo&apos;s rarity: the rarer it is, the less often it is drawn. Photos of the same rarity have the same chance. JPEG, PNG or WebP, 12 MB max.</p>
+          {drawable > 0 && (
+            <ul className="simple-odds">
+              {s.tiers.map((t, i) => (counts[t.key] ?? 0) > 0 && (
+                <li key={t.key} style={{ "--c": t.color } as CSSProperties}>
+                  <i className="dot" />{t.label} <small>{counts[t.key]} {counts[t.key] === 1 ? "photo" : "photos"} · {fmtPct(s.suggested.ratesPercent[i] ?? 0)}% of openings</small>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="photogrid">
             {s.photos.map((p) => <PhotoCard key={p.id} p={p} tiers={s.tiers} draft run={run} simple />)}
           </div>
@@ -539,7 +549,12 @@ function PhotoCard({ p, tiers, draft, run, simple }: { p: StudioPhoto; tiers: Ti
       <div className="pimg"><img src={p.imageUrl} alt={p.title} />{!simple && <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>}</div>
       <input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== p.title && patch({ title })} aria-label="Title" />
       {draft && simple && (
-        <div className="row between"><span /><button className="auth-link danger" onClick={() => run(() => api(`/api/creator/photos/${p.id}`, json("DELETE")))}>Delete</button></div>
+        <>
+          <select value={p.rarity} onChange={(e) => patch({ rarity: e.target.value })} aria-label="Rarity">
+            {tiers.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+          <div className="row between"><span /><button className="auth-link danger" onClick={() => run(() => api(`/api/creator/photos/${p.id}`, json("DELETE")))}>Delete</button></div>
+        </>
       )}
       {draft && !simple && (
         <>
