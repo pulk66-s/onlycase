@@ -34,6 +34,7 @@ export async function getProfile(userId: string) {
 
   return {
     username: user.username,
+    role: user.role,
     email: user.email,
     memberSince: user.createdAt,
     ageVerifiedAt: user.ageVerifiedAt,

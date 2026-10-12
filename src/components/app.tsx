@@ -6,6 +6,7 @@ import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab } from "./explore";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
+import { AdminView } from "./admin";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { Pack } from "./pack";
@@ -17,7 +18,7 @@ import {
   type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard,
 } from "./types";
 
-type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile";
+type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile" | "admin";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
@@ -26,6 +27,8 @@ const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "fairness", label: "Fairness", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4" },
   { key: "profile", label: "Profile", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-7 8-7s8 3 8 7" },
 ];
+/** Shown to moderators only. */
+const ADMIN_NAV = { key: "admin" as const, label: "Moderation", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM12 8v5M12 16v.5" };
 
 type JobSeries = { title: string; total: number; owned: number };
 /** A crafted opening can belong to a case other than the page being viewed: no pity hint is shown for it. */
@@ -48,8 +51,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [collVersion, setCollVersion] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const toTop = () => { window.scrollTo({ top: 0 }); scrollRef.current?.scrollTo({ top: 0 }); };
-  const [me, setMe] = useState<{ username: string; email: string } | null>(null);
-  useEffect(() => { fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => m && setMe({ username: m.username, email: m.email })).catch(() => {}); }, []);
+  const [me, setMe] = useState<{ username: string; email: string; role: string } | null>(null);
+  useEffect(() => { fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => m && setMe({ username: m.username, email: m.email, role: m.role })).catch(() => {}); }, []);
 
   useEffect(() => {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
@@ -165,8 +168,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const labels = useMemo(() => ({ one: `Open again · ${eur(price(1))}`, ten: `×10 · ${eur(price(10))}` }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data]);
+  const navItems = me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV;
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: "Messages", explore: caseSlug && data ? data.case.name : creatorHandle ? "Creator" : "Explore", collection: "My collection", studio: "Creator studio", fairness: "Fairness & verifiable draws", profile: "My profile" }[tab];
+  const pageTitle = { messages: "Messages", explore: caseSlug && data ? data.case.name : creatorHandle ? "Creator" : "Explore", collection: "My collection", studio: "Creator studio", fairness: "Fairness & verifiable draws", profile: "My profile", admin: "Moderation" }[tab];
   const crumb = tab === "explore" && caseSlug && data ? `by ${data.creator.displayName}` : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -174,7 +178,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       <aside className="rail">
         <div className="logo">Only<b>Case</b></div>
         <nav>
-          {NAV.map((n) => (
+          {navItems.map((n) => (
             <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
               <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
             </button>
@@ -217,6 +221,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
           {tab === "messages" && <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} />}
           {tab === "studio" && <StudioView toast={toast} onOpenCreator={openCreator} />}
+          {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">Loading…</p>)}
         </main>
@@ -230,7 +235,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
         )}
         <nav className="tabbar">
-          {NAV.map((n) => (
+          {navItems.map((n) => (
             <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); }}>
               <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
             </button>

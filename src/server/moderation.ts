@@ -1,0 +1,241 @@
+import type { ModerationActionType, ReportReason } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
+import { prisma, type Tx } from "./db";
+import { AppError } from "./errors";
+import { rateLimit } from "./ratelimit";
+
+export const REPORT_REASONS = ["MINOR", "NON_CONSENSUAL", "COPYRIGHT", "ILLEGAL", "OTHER"] as const satisfies readonly ReportReason[];
+export const MAX_REPORT_DETAILS = 500;
+export const MAX_NOTE = 300;
+/** A single report for these reasons hides the photo right away, pending review; other reasons need several members. */
+const URGENT: ReadonlySet<ReportReason> = new Set(["MINOR", "NON_CONSENSUAL", "ILLEGAL"]);
+export const AUTO_HIDE_THRESHOLD = 3;
+
+const note = (raw?: string | null) => {
+  const n = raw?.trim().slice(0, MAX_NOTE);
+  return n || null;
+};
+
+async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user", targetId: string, targetLabel: string, n?: string | null) {
+  await tx.moderationLog.create({ data: { adminId, action, targetType, targetId, targetLabel, note: note(n) } });
+}
+
+/* ---------- Reporting (any member) ---------- */
+
+/** A member reports a photo they own. Hides it automatically when the report is serious or when enough members agree. */
+export async function reportPhoto(userId: string, photoId: string, input: { reason: ReportReason; details?: string | null }) {
+  if (!REPORT_REASONS.includes(input.reason)) throw new AppError("INVALID_INPUT", "Pick a reason.");
+  const details = input.details?.trim().slice(0, MAX_REPORT_DETAILS) || null;
+  if (input.reason === "OTHER" && !details) throw new AppError("INVALID_INPUT", "Tell us what is wrong with this photo.");
+  // Only someone who can see the photo can report it (same answer as "does not exist" otherwise).
+  const photo = await prisma.photo.findFirst({
+    where: { id: photoId, inventory: { some: { userId } }, series: { creator: { userId: { not: userId } } } },
+    select: { id: true, number: true, title: true, hiddenAt: true, series: { select: { title: true } } },
+  });
+  if (!photo) throw new AppError("NOT_FOUND");
+  rateLimit(`report:${userId}`, 10, 3_600_000);
+
+  try {
+    await prisma.report.create({ data: { reporterId: userId, photoId, reason: input.reason, details } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("ALREADY_REPORTED", "You already reported this photo.");
+    throw e;
+  }
+
+  if (photo.hiddenAt) return { hidden: true };
+  const open = await prisma.report.count({ where: { photoId, status: "OPEN" } });
+  if (!URGENT.has(input.reason) && open < AUTO_HIDE_THRESHOLD) return { hidden: false };
+  const hidden = await prisma.photo.updateMany({ where: { id: photoId, hiddenAt: null }, data: { hiddenAt: new Date() } });
+  if (hidden.count > 0) await log(prisma, null, "HIDE_PHOTO", "photo", photoId, `#${photo.number} ${photo.title} (${photo.series.title})`, URGENT.has(input.reason) ? "Automatic: serious report" : `Automatic: ${open} reports`);
+  return { hidden: true };
+}
+
+/* ---------- Queue ---------- */
+
+export type ReportQueueItem = Awaited<ReturnType<typeof listReportQueue>>[number];
+
+/** One entry per reported photo, with all its reports. `open` = awaiting review, `done` = already handled (latest first). */
+export async function listReportQueue(view: "open" | "done") {
+  const photos = await prisma.photo.findMany({
+    where: view === "open" ? { reports: { some: { status: "OPEN" } } } : { reports: { some: {} }, NOT: { reports: { some: { status: "OPEN" } } } },
+    take: 100,
+    orderBy: view === "open" ? { createdAt: "asc" } : { createdAt: "desc" },
+    include: {
+      reports: { orderBy: { createdAt: "asc" }, include: { reporter: { select: { username: true } } } },
+      series: { select: { id: true, slug: true, title: true, status: true, creator: { select: { handle: true, displayName: true, user: { select: { id: true, username: true, bannedAt: true } } } } } },
+    },
+  });
+  const items = photos.map((p) => {
+    const reports = p.reports.filter((r) => (view === "open" ? r.status === "OPEN" : true));
+    return {
+      photo: { id: p.id, number: p.number, title: p.title, hidden: p.hiddenAt !== null, imageUrl: `/api/photos/${p.id}/image` },
+      series: { id: p.series.id, slug: p.series.slug, title: p.series.title, status: p.series.status },
+      creator: { handle: p.series.creator.handle, displayName: p.series.creator.displayName, userId: p.series.creator.user.id, banned: p.series.creator.user.bannedAt !== null },
+      urgent: reports.some((r) => URGENT.has(r.reason)),
+      lastReportAt: reports.at(-1)?.createdAt.toISOString() ?? "",
+      reports: reports.map((r) => ({ id: r.id, reason: r.reason, details: r.details, status: r.status, reporter: r.reporter.username, createdAt: r.createdAt.toISOString() })),
+    };
+  });
+  // Most serious first, then oldest first.
+  if (view === "open") items.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.lastReportAt.localeCompare(b.lastReportAt));
+  return items;
+}
+
+export async function moderationCounts() {
+  const [photos, hidden, suspended, banned] = await Promise.all([
+    prisma.photo.count({ where: { reports: { some: { status: "OPEN" } } } }),
+    prisma.photo.count({ where: { hiddenAt: { not: null } } }),
+    prisma.series.count({ where: { status: "SUSPENDED" } }),
+    prisma.user.count({ where: { bannedAt: { not: null } } }),
+  ]);
+  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned };
+}
+
+/* ---------- Decisions on a reported photo ---------- */
+
+export type PhotoDecision = "dismiss" | "remove" | "suspend_series" | "ban_creator";
+
+/**
+ * Settles the open reports of a photo.
+ *  - dismiss: the photo is fine (and is shown again if it had been hidden automatically);
+ *  - remove: the photo is hidden for everyone;
+ *  - suspend_series: remove + the whole collection is taken down;
+ *  - ban_creator: suspend_series + the creator's account is banned.
+ */
+export async function decideOnPhoto(adminId: string, photoId: string, decision: PhotoDecision, rawNote?: string | null) {
+  const photo = await prisma.photo.findUnique({
+    where: { id: photoId },
+    include: { series: { select: { id: true, title: true, creator: { select: { userId: true } } } } },
+  });
+  if (!photo) throw new AppError("NOT_FOUND");
+  const label = `#${photo.number} ${photo.title} (${photo.series.title})`;
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    const settled = await tx.report.updateMany({
+      where: { photoId, status: "OPEN" },
+      data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: now },
+    });
+    if (settled.count === 0) throw new AppError("NOT_FOUND", "These reports were already handled.");
+
+    if (decision === "dismiss") {
+      if (photo.hiddenAt) {
+        await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: null } });
+        await log(tx, adminId, "RESTORE_PHOTO", "photo", photoId, label, rawNote);
+      }
+      await log(tx, adminId, "DISMISS_REPORTS", "photo", photoId, label, rawNote);
+      return;
+    }
+    if (!photo.hiddenAt) await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: now } });
+    await log(tx, adminId, "HIDE_PHOTO", "photo", photoId, label, rawNote);
+    if (decision === "remove") return;
+    await suspendSeriesTx(tx, adminId, photo.series.id, rawNote);
+    if (decision === "ban_creator") await banUserTx(tx, adminId, photo.series.creator.userId, rawNote);
+  });
+}
+
+/* ---------- Direct actions ---------- */
+
+async function suspendSeriesTx(tx: Tx, adminId: string, seriesId: string, rawNote?: string | null) {
+  const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true } });
+  if (!s) throw new AppError("NOT_FOUND");
+  if (s.status === "DRAFT") throw new AppError("INVALID_INPUT", "A draft is not public: there is nothing to suspend.");
+  if (s.status === "SUSPENDED") return;
+  await tx.series.update({ where: { id: seriesId }, data: { status: "SUSPENDED" } });
+  await log(tx, adminId, "SUSPEND_SERIES", "series", seriesId, s.title, rawNote);
+}
+
+export async function suspendSeries(adminId: string, seriesId: string, note?: string | null) {
+  await prisma.$transaction((tx) => suspendSeriesTx(tx, adminId, seriesId, note));
+}
+
+export async function restoreSeries(adminId: string, seriesId: string, rawNote?: string | null) {
+  await prisma.$transaction(async (tx) => {
+    const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true, creator: { select: { user: { select: { bannedAt: true } } } } } });
+    if (!s || s.status !== "SUSPENDED") throw new AppError("NOT_FOUND");
+    if (s.creator.user.bannedAt) throw new AppError("INVALID_INPUT", "The creator is banned: lift the ban first.");
+    await tx.series.update({ where: { id: seriesId }, data: { status: "LIVE" } });
+    await log(tx, adminId, "RESTORE_SERIES", "series", seriesId, s.title, rawNote);
+  });
+}
+
+export async function restorePhoto(adminId: string, photoId: string, rawNote?: string | null) {
+  await prisma.$transaction(async (tx) => {
+    const p = await tx.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
+    if (!p || !p.hiddenAt) throw new AppError("NOT_FOUND");
+    await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: null } });
+    await log(tx, adminId, "RESTORE_PHOTO", "photo", photoId, `#${p.number} ${p.title} (${p.series.title})`, rawNote);
+  });
+}
+
+/** Bans the account: sessions are revoked, creator mode is switched off and its published collections are suspended. */
+async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote?: string | null) {
+  const user = await tx.user.findUnique({ where: { id: userId }, include: { creator: { select: { id: true } } } });
+  if (!user) throw new AppError("NOT_FOUND");
+  if (user.role === "ADMIN") throw new AppError("FORBIDDEN", "Moderators cannot be banned.");
+  if (user.id === adminId) throw new AppError("FORBIDDEN", "You cannot ban yourself.");
+  if (user.bannedAt) return;
+  await tx.user.update({ where: { id: userId }, data: { bannedAt: new Date(), banReason: note(rawNote) } });
+  await tx.session.deleteMany({ where: { userId } });
+  if (user.creator) {
+    await tx.creator.update({ where: { id: user.creator.id }, data: { active: false } });
+    await tx.case.updateMany({ where: { series: { creatorId: user.creator.id } }, data: { active: false } });
+    await tx.series.updateMany({ where: { creatorId: user.creator.id, status: { in: ["LIVE", "ARCHIVED"] } }, data: { status: "SUSPENDED" } });
+  }
+  await log(tx, adminId, "BAN_USER", "user", userId, user.username, rawNote);
+}
+
+export async function banUser(adminId: string, userId: string, note?: string | null) {
+  await prisma.$transaction((tx) => banUserTx(tx, adminId, userId, note));
+}
+
+/** Lifts a ban. Suspended collections stay suspended: restore them one by one after review. */
+export async function unbanUser(adminId: string, userId: string, rawNote?: string | null) {
+  await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: userId } });
+    if (!user || !user.bannedAt) throw new AppError("NOT_FOUND");
+    await tx.user.update({ where: { id: userId }, data: { bannedAt: null, banReason: null } });
+    await log(tx, adminId, "UNBAN_USER", "user", userId, user.username, rawNote);
+  });
+}
+
+/* ---------- Lookups ---------- */
+
+/** Users by username or email (admin search). Returns who they are, their state and what they published. */
+export async function searchUsers(query: string) {
+  const q = query.trim().slice(0, 60);
+  const users = await prisma.user.findMany({
+    where: q ? { OR: [{ username: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : { bannedAt: { not: null } },
+    orderBy: q ? { username: "asc" } : { bannedAt: "desc" },
+    take: 30,
+    select: {
+      id: true, username: true, email: true, role: true, bannedAt: true, banReason: true,
+      creator: { select: { handle: true, series: { where: { status: { not: "DRAFT" } }, select: { id: true, slug: true, title: true, status: true } } } },
+      _count: { select: { reports: true } },
+    },
+  });
+  return users.map((u) => ({
+    id: u.id, username: u.username, email: u.email, role: u.role, banned: u.bannedAt !== null, banReason: u.banReason,
+    reportsMade: u._count.reports, creator: u.creator ? { handle: u.creator.handle, series: u.creator.series } : null,
+  }));
+}
+
+/** Series and photos currently taken down, so they can be reviewed and restored. */
+export async function listTakedowns() {
+  const [series, photos] = await Promise.all([
+    prisma.series.findMany({ where: { status: "SUSPENDED" }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, title: true, creator: { select: { handle: true } } } }),
+    prisma.photo.findMany({ where: { hiddenAt: { not: null } }, orderBy: { hiddenAt: "desc" }, take: 50, select: { id: true, number: true, title: true, series: { select: { title: true } } } }),
+  ]);
+  return {
+    series: series.map((s) => ({ id: s.id, title: s.title, creator: s.creator.handle })),
+    photos: photos.map((p) => ({ id: p.id, label: `#${p.number} ${p.title}`, series: p.series.title })),
+  };
+}
+
+export async function listModerationLog() {
+  const rows = await prisma.moderationLog.findMany({ orderBy: { createdAt: "desc" }, take: 100, include: { admin: { select: { username: true } } } });
+  return rows.map((r) => ({
+    id: r.id, action: r.action, targetType: r.targetType, target: r.targetLabel, note: r.note,
+    by: r.admin?.username ?? "system", createdAt: r.createdAt.toISOString(),
+  }));
+}

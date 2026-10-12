@@ -43,6 +43,8 @@ export type CaseData = {
 export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
   imageUrl: string | null; thumbUrl: string | null;
+  /** Taken down by moderation: still counted as owned, but the image is no longer available. */
+  removed: boolean;
 };
 /** A case of the collection that can be crafted with shards (a free opening). */
 export type CraftCase = { slug: string; name: string; cost: number };
@@ -92,7 +94,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export type Profile = {
-  username: string; email: string; memberSince: string; ageVerifiedAt: string | null; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
+  username: string; role: "USER" | "CREATOR" | "ADMIN"; email: string; memberSince: string; ageVerifiedAt: string | null; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
   weeklySpendLimitCents: number | null; maxWeeklyLimitCents: number; weeklySpentCents: number;
   stats: {
     openings: number; purchases: number; totalSpentCents: number; distinctPhotos: number; totalPhotos: number;
@@ -117,14 +119,14 @@ export type CreatorPublic = { handle: string; displayName: string; bio: string |
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
-export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string };
+export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; hidden: boolean; imageUrl: string };
 export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;
   ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
 };
 export type StudioSeries = {
-  id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "LIVE" | "ARCHIVED";
+  id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "LIVE" | "ARCHIVED" | "SUSPENDED";
   coverUrl: string | null; rightsAttested: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
   photos: StudioPhoto[]; cases: StudioCase[];
 };

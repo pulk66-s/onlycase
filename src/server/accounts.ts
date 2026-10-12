@@ -89,10 +89,15 @@ export async function resendVerification(emailRaw: string) {
   if (user && !user.emailVerifiedAt && user.passwordHash) await sendVerification(user);
 }
 
+export function assertNotBanned(user: { bannedAt: Date | null }) {
+  if (user.bannedAt) throw new AppError("ACCOUNT_BANNED", "This account has been suspended by a moderator.");
+}
+
 export async function login(emailRaw: string, password: string) {
   const user = await prisma.user.findUnique({ where: { email: normalizeEmail(emailRaw) } });
   const ok = await verifyPassword(password, user?.passwordHash ?? null);
   if (!user || !ok) throw new AppError("INVALID_CREDENTIALS", "Incorrect email or password.");
+  assertNotBanned(user);
   if (!user.emailVerifiedAt) throw new AppError("EMAIL_NOT_VERIFIED", "First confirm your email address using the link we sent you.");
   return user;
 }
@@ -122,10 +127,11 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
   const email = normalizeEmail(g.email);
 
   const byGoogle = await prisma.user.findUnique({ where: { googleId: g.sub } });
-  if (byGoogle) return byGoogle;
+  if (byGoogle) { assertNotBanned(byGoogle); return byGoogle; }
 
   const byEmail = await prisma.user.findUnique({ where: { email } });
   if (byEmail) {
+    assertNotBanned(byEmail);
     if (byEmail.googleId && byEmail.googleId !== g.sub) throw new AppError("INVALID_CREDENTIALS", "This account is linked to another Google identity.");
     return prisma.user.update({
       where: { id: byEmail.id },

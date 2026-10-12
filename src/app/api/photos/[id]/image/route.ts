@@ -13,8 +13,11 @@ export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image"
   const { id } = await ctx.params;
   const user = await requireUser();
   // Photo owner, or creator of the collection (preview in their studio).
+  // Moderators can see any photo (including hidden ones); a photo taken down by moderation is served to nobody else.
   const photo = await prisma.photo.findFirst({
-    where: { id, OR: [{ inventory: { some: { userId: user.id } } }, { series: { creator: { userId: user.id } } }] },
+    where: user.role === "ADMIN"
+      ? { id }
+      : { id, hiddenAt: null, OR: [{ inventory: { some: { userId: user.id } } }, { series: { creator: { userId: user.id } } }] },
   });
   // Same response as "photo doesn't exist" so nothing is revealed.
   if (!photo) throw new AppError("NOT_FOUND");

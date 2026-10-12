@@ -33,7 +33,10 @@ export type ErrorCode =
   | "KYC_REQUIRED"
   | "INVALID_PRICE"
   | "OWN_CASE"
-  | "PAYMENT_PROVIDER_UNAVAILABLE";
+  | "PAYMENT_PROVIDER_UNAVAILABLE"
+  | "FORBIDDEN"
+  | "ACCOUNT_BANNED"
+  | "ALREADY_REPORTED";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -71,6 +74,9 @@ const STATUS: Record<ErrorCode, number> = {
   INVALID_PRICE: 400,
   OWN_CASE: 409,
   PAYMENT_PROVIDER_UNAVAILABLE: 503,
+  FORBIDDEN: 403,
+  ACCOUNT_BANNED: 403,
+  ALREADY_REPORTED: 409,
 };
 
 export class AppError extends Error {

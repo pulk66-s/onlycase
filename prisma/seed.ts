@@ -12,10 +12,11 @@ async function ensureDevUser() {
   const data = {
     passwordHash: await hashPassword(DEV_PASSWORD),
     emailVerifiedAt: now, ageVerifiedAt: now, termsAcceptedAt: now, adultDeclaredAt: now,
+    role: "ADMIN" as const, // the dev account can open the moderation panel
   };
   const existing = await prisma.user.findUnique({ where: { email: DEV_EMAIL } });
   if (existing) {
-    if (!existing.passwordHash) await prisma.user.update({ where: { id: existing.id }, data });
+    if (!existing.passwordHash || existing.role !== "ADMIN") await prisma.user.update({ where: { id: existing.id }, data });
     return;
   }
   const user = await createUser({ email: DEV_EMAIL, username: "dev", ageVerifiedAt: now });

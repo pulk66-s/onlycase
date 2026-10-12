@@ -23,11 +23,18 @@ export async function getCurrentUser() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const user = await findSessionUser(token);
-  return user?.emailVerifiedAt ? user : null;
+  return user?.emailVerifiedAt && !user.bannedAt ? user : null;
 }
 
 export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  return user;
+}
+
+/** Moderator-only endpoints. Anyone else gets the same answer as for a route that does not exist. */
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (user.role !== "ADMIN") throw new AppError("NOT_FOUND");
   return user;
 }

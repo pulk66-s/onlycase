@@ -60,8 +60,9 @@ export async function getCollection(userId: string, seriesSlug: string) {
       rarity: p.rarity,
       isBonus: p.isBonus,
       quantity,
-      imageUrl: quantity > 0 ? photoImageUrl(p.id) : null,
-      thumbUrl: quantity > 0 ? `${photoImageUrl(p.id)}?size=thumb` : null,
+      removed: p.hiddenAt !== null,
+      imageUrl: quantity > 0 && !p.hiddenAt ? photoImageUrl(p.id) : null,
+      thumbUrl: quantity > 0 && !p.hiddenAt ? `${photoImageUrl(p.id)}?size=thumb` : null,
     };
   });
   const drawable = photos.filter((p) => !p.isBonus);

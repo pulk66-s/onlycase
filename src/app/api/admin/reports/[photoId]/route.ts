@@ -1,0 +1,14 @@
+import { z } from "zod";
+import { requireAdmin } from "@/server/auth";
+import { handle } from "@/server/http";
+import { decideOnPhoto, MAX_NOTE } from "@/server/moderation";
+
+const body = z.object({ decision: z.enum(["dismiss", "remove", "suspend_series", "ban_creator"]), note: z.string().max(MAX_NOTE).nullish() });
+
+/** Settles all the open reports of a photo. */
+export const POST = handle(async (req, ctx: RouteContext<"/api/admin/reports/[photoId]">) => {
+  const admin = await requireAdmin();
+  const b = body.parse(await req.json());
+  await decideOnPhoto(admin.id, (await ctx.params).photoId, b.decision, b.note);
+  return Response.json({ ok: true });
+});

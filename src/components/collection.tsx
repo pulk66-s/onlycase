@@ -50,6 +50,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
               {owned && p.imageUrl && <img src={p.thumbUrl ?? p.imageUrl} alt={p.title} loading="lazy" decoding="async" />}
               <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>
               {p.quantity > 1 && <span className="count">×{p.quantity}</span>}
+              {p.removed && <span className="removed-tag" title="Taken down by a moderator">Removed</span>}
               {owned ? <span className="ttl">#{p.number} {p.title}</span> : (
                 <div className="lock">
                   <span className="num">#{p.number}</span>

@@ -17,6 +17,8 @@ enum SeriesStatus {
   DRAFT
   LIVE
   ARCHIVED
+  /// Taken down by a moderator: off sale, cover hidden, restorable.
+  SUSPENDED
 }
 
 enum PurchaseStatus {
@@ -37,6 +39,30 @@ enum ItemSource {
   DRAW
   CRAFT
   REWARD
+}
+
+enum ReportReason {
+  MINOR
+  NON_CONSENSUAL
+  COPYRIGHT
+  ILLEGAL
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  DISMISS_REPORTS
+  HIDE_PHOTO
+  RESTORE_PHOTO
+  SUSPEND_SERIES
+  RESTORE_SERIES
+  BAN_USER
+  UNBAN_USER
 }
 
 enum ShardReason {
@@ -62,6 +88,9 @@ model User {
   adultDeclaredAt       DateTime?
   /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?
+  /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).
+  bannedAt              DateTime?
+  banReason             String?
   createdAt             DateTime  @default(now())
 
   creator           Creator?
@@ -77,6 +106,8 @@ model User {
   emailTokens       EmailToken[]
   conversations     Conversation[]
   messages          Message[]
+  reports           Report[]           @relation("Reporter")
+  moderationLog     ModerationLog[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -149,20 +180,23 @@ model Series {
 }
 
 model Photo {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   seriesId   String
-  series     Series   @relation(fields: [seriesId], references: [id])
+  series     Series    @relation(fields: [seriesId], references: [id])
   number     Int
   title      String
   rarity     String
   /// Key in private storage. Never expose it to a user who does not own the photo.
   storageKey String
   /// Bonus photo: never drawn, granted when the series is completed.
-  isBonus    Boolean  @default(false)
-  createdAt  DateTime @default(now())
+  isBonus    Boolean   @default(false)
+  /// Set by a moderator (or automatically once enough reports come in): the image is no longer served to anyone but moderators.
+  hiddenAt   DateTime?
+  createdAt  DateTime  @default(now())
 
   inventory InventoryItem[]
   openings  Opening[]
+  reports   Report[]
 
   @@unique([seriesId, number])
   @@index([seriesId, rarity])
@@ -358,4 +392,42 @@ model Message {
   createdAt      DateTime     @default(now())
 
   @@index([conversationId, createdAt])
+}
+
+/// A member's report about a photo they own. One per member and photo.
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String
+  reporter     User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  photoId      String
+  photo        Photo        @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  reason       ReportReason
+  details      String?
+  status       ReportStatus @default(OPEN)
+  /// Moderator who handled it, and when.
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  @@unique([reporterId, photoId])
+  @@index([status, createdAt])
+  @@index([photoId])
+}
+
+/// Audit trail of every moderator action. Append-only.
+model ModerationLog {
+  id          String               @id @default(cuid())
+  adminId     String?
+  admin       User?                @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  action      ModerationActionType
+  /// What the action applied to: "photo", "series" or "user", and its id.
+  targetType  String
+  targetId    String
+  /// Human-readable label of the target at the time (title, username…), kept even if it is later deleted.
+  targetLabel String
+  note        String?
+  /// "auto" for an action taken by the system (report threshold).
+  createdAt   DateTime             @default(now())
+
+  @@index([createdAt])
 }

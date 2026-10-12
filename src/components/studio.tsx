@@ -74,7 +74,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
                 <div>
                   <b>{s.title}</b>
                   <p className="note">{s.photos.filter((p) => !p.isBonus).length} {s.photos.filter((p) => !p.isBonus).length === 1 ? "photo" : "photos"} · {s.cases.length} {s.cases.length === 1 ? "drop" : "drops"}</p>
-                  <span className={`status ${s.status === "LIVE" ? "ok" : "draft"}`}>{s.status === "LIVE" ? "Live" : "Draft"}</span>
+                  <span className={`status ${s.status === "LIVE" ? "ok" : s.status === "SUSPENDED" ? "ko" : "draft"}`}>{s.status === "LIVE" ? "Live" : s.status === "SUSPENDED" ? "Suspended" : "Draft"}</span>
                 </div>
               </button>
             ))}
@@ -546,7 +546,7 @@ function PhotoCard({ p, tiers, draft, run, simple }: { p: StudioPhoto; tiers: Ti
   const patch = (body: object) => run(() => api(`/api/creator/photos/${p.id}`, json("PATCH", body)));
   return (
     <div className={`pcard${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}>
-      <div className="pimg"><img src={p.imageUrl} alt={p.title} />{!simple && <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>}</div>
+      <div className="pimg"><img src={p.imageUrl} alt={p.title} />{p.hidden && <span className="removed-tag" title="Taken down by a moderator">Removed</span>}{!simple && <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>}</div>
       <input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== p.title && patch({ title })} aria-label="Title" />
       {draft && simple && (
         <>

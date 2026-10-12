@@ -13,7 +13,9 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/series/[slug]/cov
   const series = await prisma.series.findUnique({ where: { slug }, include: { creator: { select: { userId: true } } } });
   if (!series || (series.status === "DRAFT" && series.creator.userId !== user.id)) throw new AppError("NOT_FOUND");
 
-  if (series.coverKey && isStoredKey(series.coverKey)) {
+  // A suspended collection keeps its placeholder cover for everyone except its creator and moderators.
+  const coverVisible = series.status !== "SUSPENDED" || series.creator.userId === user.id || user.role === "ADMIN";
+  if (coverVisible && series.coverKey && isStoredKey(series.coverKey)) {
     return new Response(new Uint8Array(await readImage(series.coverKey)), {
       headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" },
     });

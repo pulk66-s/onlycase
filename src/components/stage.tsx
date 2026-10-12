@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { createParticles, sfx, vibrate, type Particles } from "./fx";
 import { Emblem, Pack } from "./pack";
+import { ReportDialog } from "./report";
 import {
   LEVEL_COLORS, PITY_DISABLED, type OpenResult, type Opening, type PityCfg, type ShowCard, type TierFx,
 } from "./types";
@@ -48,6 +49,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const miniRefs = useRef<(HTMLDivElement | null)[]>([]);
   const fxRef = useRef<Particles | null>(null);
   const skipRef = useRef(false);
+  const [reporting, setReporting] = useState(false);
   const protectedRef = useRef(false);
   const waiters = useRef(new Set<() => void>());
   const flipResolve = useRef<(() => void) | null>(null);
@@ -406,12 +408,14 @@ export function Stage({ job, ctx, onClose, onAgain }: {
               <div className="actions">
                 {job.kind === "open" && !job.free && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
                 {job.kind === "open" && !job.free && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
+                {job.kind === "show" && <button className="btn btn-ghost" onClick={() => setReporting(true)}>⚑ Report</button>}
                 <button className="btn btn-ghost" onClick={onClose}>Close</button>
               </div>
             )}
           </div>
         )}
       </div>
+      {reporting && job.kind === "show" && <ReportDialog photoId={job.card.photo.id} onClose={() => setReporting(false)} />}
     </div>
   );
 }

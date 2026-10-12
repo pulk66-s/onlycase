@@ -446,7 +446,7 @@ export async function getStudio(userId: string) {
           pity: { topHard: c.pity.hard >= PITY_DISABLED ? null : c.pity.hard, guaranteeEvery: c.pity.rareEvery >= PITY_DISABLED ? null : c.pity.rareEvery, guaranteeFrom: rareFromOf(c) },
         };
       })(),
-      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, imageUrl: `/api/photos/${p.id}/image` })),
+      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, hidden: p.hiddenAt !== null, imageUrl: `/api/photos/${p.id}/image` })),
       cases: s.cases.map((c) => {
         const sale = salesBy.get(c.id);
         const gross = sale?._sum.amountCents ?? 0;
@@ -525,12 +525,12 @@ export async function searchCreators(query: string) {
   const rows = await prisma.creator.findMany({
     where: {
       active: true,
-      series: { some: { status: { not: "DRAFT" } } },
+      series: { some: { status: { in: ["LIVE", "ARCHIVED"] } } },
       ...(q ? { OR: [{ handle: { contains: q, mode: "insensitive" } }, { displayName: { contains: q, mode: "insensitive" } }] } : {}),
     },
     orderBy: [{ displayName: "asc" }, { handle: "asc" }],
     take: CREATOR_SEARCH_LIMIT,
-    select: { handle: true, displayName: true, kycVerifiedAt: true, _count: { select: { series: { where: { status: { not: "DRAFT" } } } } } },
+    select: { handle: true, displayName: true, kycVerifiedAt: true, _count: { select: { series: { where: { status: { in: ["LIVE", "ARCHIVED"] } } } } } },
   });
   return rows.map((c) => ({ handle: c.handle, displayName: c.displayName, verified: c.kycVerifiedAt !== null, seriesCount: c._count.series }));
 }
