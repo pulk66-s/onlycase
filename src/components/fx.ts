@@ -73,6 +73,21 @@ export const sfx = {
     [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, 2.4, "sine", 0.06, 0.55));
     noise(1.6, 0.08, 6000, "highpass", 0.5);
   },
+  /** Riser: filtered noise + sine sweep that climbs for the whole build-up. */
+  charge(d: number, level: number) {
+    if (!enabled) return;
+    const a = ac(); if (!a) return;
+    const t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(900 + level * 500, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 + level * 0.02, t + d * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.1);
+    noise(d, 0.07 + level * 0.02, 3000, "highpass", 0);
+  },
+  /** Heartbeat thump, used in the dark before a legendary. */
+  thump() { tone(70, 0.22, "sine", 0.4); tone(48, 0.3, "sine", 0.3, 0.01); },
+  /** Sub drop at the moment the pack bursts. */
+  boom(r: number) { tone(130, 0.9 + r * 0.2, "sine", 0.4 + r * 0.04); tone(38, 1.2 + r * 0.2, "sine", 0.35); noise(0.5 + r * 0.15, 0.3, 300, "lowpass"); },
+  sparkle() { for (let i = 0; i < 5; i++) tone(2000 + Math.random() * 2500, 0.18, "sine", 0.04, i * 0.05); },
   flip() { noise(0.09, 0.18, 2500, "bandpass"); },
   tick() { tone(1900, 0.05, "square", 0.025); },
   ding() { tone(1318.5, 0.25, "sine", 0.12); tone(1975.5, 0.35, "sine", 0.08, 0.08); },
@@ -84,7 +99,7 @@ export const sfx = {
 
 /* ---------- Particles ---------- */
 type Part = {
-  kind: "spark" | "conf"; x: number; y: number; vx: number; vy: number; g: number; drag: number;
+  kind: "spark" | "conf" | "ring"; x: number; y: number; vx: number; vy: number; g: number; drag: number;
   life: number; decay: number; size: number; color: string; rot?: number; vr?: number;
 };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -107,7 +122,12 @@ export function createParticles(canvas: HTMLCanvasElement) {
     for (const p of parts) {
       p.vx *= p.drag; p.vy = p.vy * p.drag + p.g; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
-      if (p.kind === "conf") {
+      if (p.kind === "ring") {
+        p.size += p.vr ?? 0; p.vr = (p.vr ?? 0) * 0.965;
+        ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = p.color; ctx.lineWidth = 2 + 10 * Math.max(0, p.life);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+      } else if (p.kind === "conf") {
         p.rot = (p.rot ?? 0) + (p.vr ?? 0);
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
         ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 4, p.size, (p.size / 2) * Math.abs(Math.cos(p.rot * 2)) + 1);
@@ -130,6 +150,34 @@ export function createParticles(canvas: HTMLCanvasElement) {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
         parts.push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.06, drag: 0.965, life: 1, decay: 0.012 + Math.random() * 0.02, size: 2 + Math.random() * 3, color });
+      }
+      start();
+    },
+    /** Expanding shockwave ring. */
+    ring(x: number, y: number, color: string, speed = 14) {
+      parts.push({ kind: "ring", x, y, vx: 0, vy: 0, g: 0, drag: 1, life: 1, decay: 0.022, size: 8, vr: speed, color });
+      start();
+    },
+    /** Sparks sucked into the point (x, y): the pack "charging". */
+    implode(x: number, y: number, color: string, n: number, radius = 300, frames = 40) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, r = radius * (0.5 + Math.random() * 0.7), dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+        parts.push({ kind: "spark", x: x + dx, y: y + dy, vx: -dx / frames, vy: -dy / frames, g: 0, drag: 1, life: 1, decay: 1 / frames, size: 2.5 + Math.random() * 3, color });
+      }
+      start();
+    },
+    /** Upward jet of sparks (falls back down with gravity). */
+    fountain(x: number, y: number, colors: string[], n: number, power = 13) {
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + rnd(-0.55, 0.55), v = power * (0.45 + Math.random() * 0.7);
+        parts.push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.22, drag: 0.985, life: 1.3, decay: 0.008 + Math.random() * 0.008, size: 2 + Math.random() * 3.5, color: colors[i % colors.length] });
+      }
+      start();
+    },
+    /** Embers drifting up from the bottom of the screen. */
+    embers(colors: string[], n: number) {
+      for (let i = 0; i < n; i++) {
+        parts.push({ kind: "spark", x: Math.random() * w, y: h + 10, vx: rnd(-0.6, 0.6), vy: rnd(-4.5, -1.5), g: -0.01, drag: 0.995, life: 1.4, decay: 0.004 + Math.random() * 0.004, size: 2 + Math.random() * 3, color: colors[i % colors.length] });
       }
       start();
     },

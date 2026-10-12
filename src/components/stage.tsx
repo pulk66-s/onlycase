@@ -29,6 +29,7 @@ const toVM = (o: Opening): CardVM => ({
 const LEGEND_CONFETTI = ["#f5b301", "#ffd966", "#fff3c4", "#ff9f1c"];
 const EPIC_CONFETTI = ["#a855f7", "#d8b4fe", "#ffffff"];
 const CANCEL = Symbol("cancel");
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function preload(urls: string[]) {
   return Promise.race([
@@ -63,6 +64,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [rays, setRays] = useState(false);
   const [blackout, setBlackout] = useState(false);
   const [flashKey, setFlashKey] = useState(0);
+  const [flashWhite, setFlashWhite] = useState(false);
+  const [beam, setBeam] = useState(0);
   const [single, setSingle] = useState<{ vm: CardVM; flipped: boolean; blur: boolean; holo: boolean } | null>(null);
   const [multi, setMulti] = useState<CardVM[]>([]);
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
@@ -102,12 +105,23 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 };
   };
   const shake = useCallback((a: number, ms: number) => {
+    if (reducedMotion()) return;
     const kf: Keyframe[] = [];
     for (let i = 0; i < 8; i++) kf.push({ transform: `translate(${(Math.random() * 2 - 1) * a}px,${(Math.random() * 2 - 1) * a}px)` });
     kf.push({ transform: "none" });
     innerRef.current?.animate(kf, { duration: ms });
   }, []);
-  const flash = useCallback(() => setFlashKey((k) => k + 1), []);
+  const flash = useCallback((white = false) => { setFlashWhite(white); setFlashKey((k) => k + 1); }, []);
+  /** Zoom "punch" on the whole stage: the impact feel. */
+  const punch = useCallback((amount: number, ms = 420) => {
+    if (reducedMotion()) return;
+    innerRef.current?.animate([{ scale: 1 }, { scale: 1 + amount, offset: 0.18 }, { scale: 1 }], { duration: ms, easing: "ease-out" });
+  }, []);
+  const setCharge = useCallback((v: number) => stageRef.current?.style.setProperty("--charge", String(v)), []);
+  /** Shockwave rings staggered from a point. */
+  const rings = useCallback((x: number, y: number, color: string, n: number, speed = 14) => {
+    for (let i = 0; i < n; i++) setTimeout(() => fxRef.current?.ring(x, y, i % 2 ? "#ffffff" : color, speed * (1 - i * 0.12)), i * 110);
+  }, []);
   const addBadge = useCallback((text: string, cls = "", key = text) => setBadges((b) => [...b.filter((x) => x.key !== key), { key, text, cls }]), []);
 
   const countUp = useCallback((target: number, fmt: (v: number) => string, key: string, cls: string) => new Promise<void>((resolve) => {
@@ -132,54 +146,80 @@ export function Stage({ job, ctx, onClose, onAgain }: {
 
   const tierSteps = useCallback(async (maxR: number, ms: number, stepMs: number, finalColor: string) => {
     await sleep(200);
-    sfx.rumble(ms / 1000); vibrate(30);
+    const total = ms + stepMs * (maxR + 1);
+    sfx.rumble(ms / 1000); sfx.charge(total / 1000, maxR); vibrate(30);
+    setCharge(0.15);
     packRef.current?.animate(
-      Array.from({ length: 20 }, (_, i) => {
-        const a = (i / 20) ** 1.5 * 8, r = () => (Math.random() * 2 - 1) * a;
-        return { transform: `translate(${r()}px,${r()}px) rotate(${r() / 2}deg) scale(${1 + (i / 20) * 0.06})` };
-      }).concat([{ transform: "scale(1.06)" }]),
+      Array.from({ length: 24 }, (_, i) => {
+        const a = (i / 24) ** 1.5 * (8 + maxR * 2), r = () => (Math.random() * 2 - 1) * a;
+        return { transform: `translate(${r()}px,${r()}px) rotate(${r() / 2}deg) scale(${1 + (i / 24) * 0.08})` };
+      }).concat([{ transform: "scale(1.08)" }]),
       { duration: ms, fill: "forwards" },
     );
-    await sleep(ms);
+    // energy is sucked into the pack during the rumble
+    const { x, y } = center(packRef.current);
+    const pulls = 5;
+    for (let i = 0; i < pulls; i++) {
+      if (skipRef.current) break;
+      fxRef.current?.implode(x, y, LEVEL_COLORS[Math.min(maxR, Math.round((i / pulls) * maxR))], 10 + i * 5 + maxR * 3, 260 + i * 25, 34);
+      setCharge(0.15 + (i / pulls) * 0.25);
+      await sleep(ms / pulls);
+    }
     setCharged(true);
     for (let t = 0; t <= maxR; t++) {
       if (skipRef.current) break;
-      setGlow(t === maxR ? finalColor : LEVEL_COLORS[t]); sfx.tier(t); vibrate(20 + t * 20); shake(2 + t * 2.5, 260);
-      const { x, y } = center(packRef.current);
-      fxRef.current?.burst(x, y, t === maxR ? finalColor : LEVEL_COLORS[t], 12 + t * 10, 2.5 + t);
+      const col = t === maxR ? finalColor : LEVEL_COLORS[t];
+      setGlow(col); setCharge(0.4 + ((t + 1) / (maxR + 1)) * 0.6); sfx.tier(t); vibrate(20 + t * 20); shake(2 + t * 2.5, 260);
+      packRef.current?.firstElementChild?.animate([{ scale: 1 }, { scale: 1.12 + t * 0.02, offset: 0.3 }, { scale: 1 }], { duration: stepMs, easing: "ease-out" });
+      const c = center(packRef.current);
+      fxRef.current?.burst(c.x, c.y, col, 12 + t * 10, 2.5 + t);
+      fxRef.current?.ring(c.x, c.y, col, 8 + t * 2);
+      if (t >= 2) fxRef.current?.implode(c.x, c.y, col, 30 + t * 10, 340, 24);
       await sleep(t === maxR ? stepMs + 120 : stepMs);
     }
     setGlow(finalColor);
-    if (maxR === 4) { // the legendary reveal always plays in full
-      protectedRef.current = true; skipRef.current = false; setCanSkip(false);
+    if (maxR >= 3) { // rare+ reveals go dark for a beat: tension before the burst
+      const legend = maxR === 4;
+      if (legend) { protectedRef.current = true; skipRef.current = false; setCanSkip(false); }
       setBlackout(true); vibrate(20);
-      await sleep(800);
+      if (legend) { sfx.thump(); await sleep(430); sfx.thump(); vibrate([40, 80, 80]); await sleep(430); sfx.thump(); await sleep(260); }
+      else { sfx.thump(); await sleep(520); }
       setBlackout(false);
     }
-  }, [shake, sleep]);
+  }, [shake, sleep, setCharge]);
 
   const explode = useCallback(async (r: number, light: boolean, c: string) => {
     const { x, y } = center(packRef.current);
-    flash(); setCharged(false);
-    packRef.current?.animate([{ transform: "scale(1.06)", opacity: 1 }, { transform: "scale(1.6)", opacity: 0 }], { duration: 300, easing: "ease-out", fill: "forwards" });
-    sfx.pop(r); vibrate(r >= 3 ? [80, 40, 160] : 50); shake(6 + r * 4, 450);
-    fxRef.current?.burst(x, y, c, 50 + r * 45, 6 + r * 2.2);
-    fxRef.current?.burst(x, y, "#ffffff", 20 + r * 10, 4);
+    flash(r >= 3); setCharged(false); setCharge(1);
+    packRef.current?.animate([{ transform: "scale(1.08)", opacity: 1 }, { transform: "scale(2)", opacity: 0, filter: "brightness(3)" }], { duration: 340, easing: "ease-out", fill: "forwards" });
+    sfx.pop(r); sfx.boom(r); vibrate(r >= 3 ? [80, 40, 160] : 50); shake(6 + r * 4, 450); punch(0.03 + r * 0.02);
+    fxRef.current?.burst(x, y, c, 60 + r * 55, 6 + r * 2.4);
+    fxRef.current?.burst(x, y, "#ffffff", 24 + r * 12, 4.5);
+    rings(x, y, c, 1 + Math.ceil(r / 2), 15 + r * 2);
+    if (r >= 2) { setBeam((k) => k + 1); fxRef.current?.fountain(x, y, [c, "#ffffff"], 30 + r * 20, 12 + r * 1.5); }
     if (!light) {
       if (r >= 3) setRays(true);
-      if (r === 4) { sfx.legend(); fxRef.current?.confetti(LEGEND_CONFETTI, 180); vibrate([100, 50, 100, 50, 300]); }
-      else if (r === 3) fxRef.current?.confetti(EPIC_CONFETTI, 70);
+      if (r >= 3) fxRef.current?.embers([c, "#ffffff"], 40 + r * 15);
+      if (r === 4) {
+        sfx.legend(); vibrate([100, 50, 100, 50, 300]);
+        fxRef.current?.confetti(LEGEND_CONFETTI, 220);
+        for (const d of [350, 800, 1300]) setTimeout(() => { fxRef.current?.confetti(LEGEND_CONFETTI, 90); fxRef.current?.fountain(x, y, LEGEND_CONFETTI, 60, 15); sfx.sparkle(); }, d);
+      } else if (r === 3) fxRef.current?.confetti(EPIC_CONFETTI, 90);
     }
     await sleep(300);
     setPackGone(true);
-  }, [flash, shake, sleep]);
+    setCharge(r >= 3 ? 0.8 : 0.4);
+  }, [flash, shake, sleep, punch, rings, setCharge]);
 
   const celebrate = useCallback(async () => {
     await sleep(700);
-    sfx.complete(); fxRef.current?.confetti(["#00aff0", "#8fe6ff", "#f5b301", "#a855f7", "#22c55e"], 220);
+    const cols = ["#00aff0", "#8fe6ff", "#f5b301", "#a855f7", "#22c55e"];
+    sfx.complete(); fxRef.current?.confetti(cols, 220); flash(true); punch(0.04);
+    for (const d of [300, 700, 1100]) setTimeout(() => { fxRef.current?.confetti(cols, 120); sfx.sparkle(); }, d);
+    rings(innerWidth / 2, innerHeight / 2, "#f5b301", 3, 16);
     vibrate([60, 40, 60, 40, 200]); shake(8, 400);
     addBadge("SERIES COMPLETE · BONUS UNLOCKED", "complete");
-  }, [addBadge, shake, sleep]);
+  }, [addBadge, shake, sleep, flash, punch, rings]);
 
   const finish = useCallback(() => {
     protectedRef.current = false; skipRef.current = false; setCanSkip(false); setPhase("done");
@@ -191,15 +231,42 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     setGlow(vm.tier.color);
     setPhase("cards");
     setSingle({ vm, flipped: false, blur: true, holo: false });
-    cardRef.current?.animate([{ transform: "scale(.3)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1 }, { transform: "scale(1)" }], { duration: 450, easing: "cubic-bezier(.2,.9,.3,1.3)" });
-    await sleep(380);
+    // the card spirals in from the burst, overshoots, then settles
+    cardRef.current?.animate([
+      { transform: "translateY(70px) rotate(-30deg) scale(.15)", opacity: 0 },
+      { transform: "translateY(-14px) rotate(6deg) scale(1.12)", opacity: 1, offset: 0.65 },
+      { transform: "none" },
+    ], { duration: 650, easing: "cubic-bezier(.2,.9,.3,1)" });
+    await sleep(520);
+    // suspense: the higher the tier, the longer the card trembles face-down
+    if (r >= 2) {
+      const wait = r === 4 ? 1100 : r === 3 ? 750 : 380;
+      sfx.rumble(wait / 1000); vibrate(25);
+      cardRef.current?.animate(
+        Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * (3 + r * 1.5), q = () => (Math.random() * 2 - 1) * a; return { transform: `translate(${q()}px,${q()}px) rotate(${q() / 3}deg) scale(${1 + (i / 16) * 0.05})` }; }),
+        { duration: wait },
+      );
+      const c = center(cardRef.current);
+      fxRef.current?.implode(c.x, c.y, vm.tier.color, 20 + r * 12, 220, Math.round(wait / 16));
+      await sleep(wait);
+    }
     sfx.flip(); setSingle((s) => s && { ...s, flipped: true });
+    cardRef.current?.animate([{ scale: 1 }, { scale: 1.16, offset: 0.4 }, { scale: 1 }], { duration: 800, easing: "ease-out" });
     await sleep(450);
     setSingle((s) => s && { ...s, blur: false, holo: r >= 2 });
     const { x, y } = center(cardRef.current);
     fxRef.current?.burst(x, y, vm.tier.color, 20 + r * 15, 3 + r);
+    fxRef.current?.ring(x, y, vm.tier.color, 10 + r * 2.5);
+    sfx.sparkle(); punch(0.015 + r * 0.012, 360);
+    if (r >= 1) shake(r * 2.5, 300);
+    if (r >= 3) {
+      flash(); sfx.tier(r); vibrate([40, 30, 80]);
+      fxRef.current?.fountain(x, y + 40, [vm.tier.color, "#ffffff"], 50 + r * 15, 14);
+      rings(x, y, vm.tier.color, 3, 17);
+    }
+    if (r === 4) for (const d of [450, 950]) setTimeout(() => fxRef.current?.fountain(x, y + 40, LEGEND_CONFETTI, 55, 15), d);
     setTitle({ label: label ?? vm.tier.label, sub: `#${vm.number} · ${vm.title}`, big: r >= 3 });
-  }, [sleep]);
+  }, [sleep, punch, shake, flash, rings]);
 
   /* ---------- Scenarios ---------- */
   useEffect(() => {
@@ -288,9 +355,15 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     const vm = multi[i], r = vm.tier.level, col = vm.tier.color;
     const { x, y } = center(miniRefs.current[i]);
     sfx.flip();
-    if (r >= 2) fxRef.current?.burst(x, y, col, 15 + r * 15, 3 + r);
-    if (r === 3) { sfx.tier(3); fxRef.current?.confetti(EPIC_CONFETTI, 40); vibrate(60); setGlow(col); }
-    if (r === 4) { sfx.legend(); fxRef.current?.confetti(LEGEND_CONFETTI, 170); setRays(true); setGlow(col); vibrate([100, 50, 100, 50, 300]); shake(10, 500); }
+    miniRefs.current[i]?.animate([{ scale: 1 }, { scale: 1.18, offset: 0.4 }, { scale: 1 }], { duration: 600, easing: "ease-out" });
+    if (r >= 1) fxRef.current?.burst(x, y, col, 8 + r * 15, 3 + r);
+    if (r >= 2) { fxRef.current?.ring(x, y, col, 8 + r * 2); sfx.sparkle(); }
+    if (r === 3) { sfx.tier(3); sfx.boom(2); fxRef.current?.confetti(EPIC_CONFETTI, 60); fxRef.current?.fountain(x, y, [col, "#fff"], 40, 13); vibrate(60); setGlow(col); flash(); shake(6, 350); punch(0.03); }
+    if (r === 4) {
+      sfx.legend(); sfx.boom(4); fxRef.current?.confetti(LEGEND_CONFETTI, 200); fxRef.current?.fountain(x, y, LEGEND_CONFETTI, 90, 16); fxRef.current?.embers(LEGEND_CONFETTI, 60);
+      setRays(true); setGlow(col); vibrate([100, 50, 100, 50, 300]); shake(12, 550); flash(true); punch(0.06, 520); rings(x, y, col, 4, 18);
+      for (const d of [400, 900]) setTimeout(() => fxRef.current?.confetti(LEGEND_CONFETTI, 80), d);
+    }
     if (next.size === multi.length) flipResolve.current?.();
   };
   const flipAll = async () => {
@@ -334,7 +407,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     <div className="stage" ref={stageRef} style={{ "--glow": glow } as CSSProperties} onPointerMove={onMove} role="dialog" aria-modal="true">
       <div className={`rays${rays ? " on" : ""}`} />
       <canvas ref={canvasRef} className="fx" />
-      <div key={flashKey} className={`flash${flashKey ? " go" : ""}`} />
+      <div key={flashKey} className={`flash${flashKey ? " go" : ""}${flashWhite ? " white" : ""}`} />
+      {beam > 0 && <div key={`b${beam}`} className="beam" />}
       <div className={`blackout${blackout ? " on" : ""}`} />
       <div className="stage-top">
         {canSkip && <button className="btn btn-ghost btn-sm" onClick={doSkip}>Skip ⏭</button>}
@@ -357,7 +431,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         )}
 
         {single && (
-          <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
+          <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}${single.vm.tier.level >= 3 ? " aura-on" : ""}${single.vm.tier.level === 4 ? " legend" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
+            <div className="aura" />
             <div className="tilt" ref={tiltRef}>
               <CardFaces vm={single.vm} blur={single.blur} />
             </div>
@@ -378,7 +453,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
 
         {(title || hint || revealAll) && (
           <div className="info">
-            {title && <div className={`rlabel${title.big ? " big" : ""}`}>{title.label}</div>}
+            {title && <div key={title.label} className={`rlabel${title.big ? " big" : ""}`}>{title.label}</div>}
             {title && <div className="ptitle">{title.sub}</div>}
             {badges.length > 0 && <div className="badges">{badges.map((b) => <span key={b.key} className={`badge ${b.cls}`}>{b.text}</span>)}</div>}
             {recapList.length > 0 && allFlipped && (
