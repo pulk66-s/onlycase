@@ -20,7 +20,10 @@ b { font-weight: 700; }
 /* ---------- Layout : mobile d'abord ---------- */
 .layout { min-height: 100dvh; }
 .rail, .side { display: none; }
-.content { min-width: 0; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+/* Full-height column: when a page is short, <main> takes the spare room and the footer stays at the bottom. */
+.content { display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+.content main { flex: 1 0 auto; }
+.content .footer { flex: none; }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .logo { font-weight: 800; font-size: 22px; letter-spacing: -.6px; } .logo b { color: var(--accent); }
 .chips { display: flex; gap: 8px; }
@@ -170,7 +173,7 @@ input[type=text] { font: inherit; font-size: 16px; border: 1px solid var(--line)
 }
 @media (max-height: 640px) and (orientation: landscape) { .stage-inner { flex-direction: row; flex-wrap: wrap; justify-content: center; } }
 
-/* ---------- Tablette ---------- */
+/* ---------- Tablet ---------- */
 @media (min-width: 640px) {
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 16px; }
   .content { max-width: 720px; margin: 0 auto; border-inline: 1px solid var(--line); }
@@ -271,13 +274,13 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
 .note a, .sub a { color: var(--accent); }
 .consent { font-size: 12px; }
 
-/* ---------- Pied de page ---------- */
+/* ---------- Footer ---------- */
 
 /* ---------- Legal pages ---------- */
-.legal { min-height: 100dvh; max-width: 980px; margin: 0 auto; }
+.legal { display: flex; flex-direction: column; min-height: 100dvh; max-width: 980px; margin: 0 auto; }
 .legal-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .legal-top .logo { text-decoration: none; color: var(--text); } .back { color: var(--accent); font-weight: 700; text-decoration: none; font-size: 14px; }
-.legal-body { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
+.legal-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
 .legal-nav { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0; margin: 0 -16px; padding-inline: 16px; }
 .legal-nav a { white-space: nowrap; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; font-size: 13px; font-weight: 700; color: var(--text); text-decoration: none; } .legal-nav a:hover { border-color: var(--accent); color: var(--accent); }
 .legal main { min-width: 0; }
@@ -404,12 +407,12 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
   .rail { height: 100dvh; overflow-y: auto; scrollbar-width: thin; }
   .content { height: 100dvh; min-height: 0; overflow: hidden; }
   .topbar { position: relative; flex: none; }
-  .scroll { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #c3ccd6 transparent; overscroll-behavior: contain; }
+  .scroll { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #c3ccd6 transparent; overscroll-behavior: contain; }
   .case-page .hero-sec { top: 24px; }
   .studio-nav { top: 24px; max-height: calc(100dvh - 72px - 48px); scrollbar-width: thin; }
 }
 
-/* ---------- Pied de page ---------- */
+/* ---------- Footer ---------- */
 .footer { margin-top: 24px; padding: 0; font-size: 14px; color: #4a5766; background: #fff; border-top: 1px solid var(--line); max-width: none; width: 100%; }
 .footer-in { max-width: 1840px; margin: 0 auto; padding: 36px 16px 28px; }
 .footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
