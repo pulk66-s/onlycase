@@ -1,4 +1,4 @@
-import { parseDrawConfig, parseShardConfig } from "@/lib/draw/config";
+import { caseCraftCost, parseDrawConfig, parseShardConfig } from "@/lib/draw/config";
 import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
@@ -26,11 +26,14 @@ export type FulfillResult = {
   seriesCompleted: boolean;
 };
 
-type LockedPurchase = { id: string; status: string; userId: string; caseId: string; quantity: number };
+/** `Purchase.provider` of a case crafted with shards instead of being paid for (amount 0, shards debited at fulfilment). */
+export const SHARDS_PROVIDER = "shards";
+
+type LockedPurchase = { id: string; status: string; userId: string; caseId: string; quantity: number; provider: string };
 
 export async function lockPurchase(tx: Tx, purchaseId: string): Promise<LockedPurchase> {
   const [p] = await tx.$queryRaw<LockedPurchase[]>`
-    SELECT "id", "status"::text AS "status", "userId", "caseId", "quantity"
+    SELECT "id", "status"::text AS "status", "userId", "caseId", "quantity", "provider"
     FROM "Purchase" WHERE "id" = ${purchaseId} FOR UPDATE`;
   if (!p) throw new AppError("NOT_FOUND");
   return p;
@@ -43,7 +46,8 @@ export function fulfillPurchase(purchaseId: string): Promise<FulfillResult> {
 
 /**
  * Lock order: Purchase → PityState → ServerSeed → ShardBalance.
- * Crafting only locks ShardBalance, so no deadlock is possible.
+ * A case crafted with shards goes through this same function (its shards are debited here, after the balance lock),
+ * so crafts and purchases can never deadlock each other.
  */
 export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillResult> {
   const purchase = await lockPurchase(tx, purchaseId);
@@ -66,7 +70,9 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     SELECT "sinceLegendary", "sinceRare" FROM "PityState"
     WHERE "userId" = ${userId} AND "caseId" = ${caseId} FOR UPDATE`;
   const seed = await lockActiveSeed(tx, userId);
-  await lockShardBalance(tx, userId, seriesId);
+  const balanceBefore = await lockShardBalance(tx, userId, seriesId);
+  const craftCost = purchase.provider === SHARDS_PROVIDER ? caseCraftCost(drawCfg, shardCfg) : 0;
+  if (balanceBefore < craftCost) throw new AppError("INSUFFICIENT_SHARDS");
 
   // Normally impossible: the purchase already rejects a seed without a client seed, and rotation is blocked while a purchase is in progress.
   if (!seed.clientSeed) throw new AppError("CLIENT_SEED_REQUIRED");
@@ -141,8 +147,11 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   const shardsTotal = duplicates.reduce((sum, d) => sum + d.shardsGained, 0);
   const balance = await tx.shardBalance.update({
     where: { userId_seriesId: { userId, seriesId } },
-    data: { balance: { increment: shardsTotal } },
+    data: { balance: { increment: shardsTotal - craftCost } },
   });
+  if (craftCost > 0) {
+    await tx.shardTransaction.create({ data: { userId, seriesId, delta: -craftCost, reason: "CRAFT", createdAt: now } });
+  }
   if (duplicates.length > 0) {
     await tx.shardTransaction.createMany({
       data: duplicates.map((d) => ({

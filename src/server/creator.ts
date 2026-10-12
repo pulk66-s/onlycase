@@ -4,6 +4,7 @@ import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
+import { SHARDS_PROVIDER } from "./draw";
 import { AppError } from "./errors";
 import { deleteImage, saveImage } from "./storage";
 
@@ -421,7 +422,7 @@ export async function getStudio(userId: string) {
   });
   const caseIds = series.flatMap((s) => s.cases.map((c) => c.id));
   const [sales, openings] = await Promise.all([
-    prisma.purchase.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds }, status: "FULFILLED" }, _sum: { amountCents: true }, _count: { _all: true } }),
+    prisma.purchase.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds }, status: "FULFILLED", provider: { not: SHARDS_PROVIDER } }, _sum: { amountCents: true }, _count: { _all: true } }),
     prisma.opening.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds } }, _count: { _all: true } }),
   ]);
   const salesBy = new Map(sales.map((s) => [s.caseId, s]));

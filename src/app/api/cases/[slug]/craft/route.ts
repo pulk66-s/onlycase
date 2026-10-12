@@ -1,0 +1,16 @@
+import { requireUser } from "@/server/auth";
+import { craftCase } from "@/server/craft";
+import { AppError } from "@/server/errors";
+import { handle } from "@/server/http";
+
+/**
+ * Crafts a case: spends the collection's shards to open it once for free.
+ * The Idempotency-Key header is required, as for a purchase: a replay returns the same draw without spending again.
+ */
+export const POST = handle(async (req, ctx: RouteContext<"/api/cases/[slug]/craft">) => {
+  const { slug } = await ctx.params;
+  const user = await requireUser();
+  const idempotencyKey = req.headers.get("idempotency-key");
+  if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");
+  return Response.json(await craftCase(user.id, slug, idempotencyKey));
+});

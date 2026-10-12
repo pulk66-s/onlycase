@@ -4,11 +4,10 @@ import { z } from "zod";
  * Rarities of a collection: defined by the creator (name, color, shards), ordered from most common to rarest.
  * The position in the list is the index used by the draw engine; `key` is what is stored on photos and openings.
  */
-export type Tier = { key: string; label: string; color: string; /** Shards earned per duplicate (crafting costs 5x). */ shards: number };
+export type Tier = { key: string; label: string; color: string; /** Shards earned per duplicate; spent to craft free case openings. */ shards: number };
 
 export const MIN_TIERS = 2;
 export const MAX_TIERS = 7;
-export const CRAFT_FACTOR = 5;
 export const SHARD_LADDER = [1, 3, 10, 30, 100, 300, 1000];
 export const TIER_PALETTE = ["#9aa5b1", "#22c55e", "#3b82f6", "#a855f7", "#f5b301", "#ef4444", "#14b8a6"];
 
@@ -38,7 +37,6 @@ export const fxLevel = (index: number, count: number) => (count <= 1 ? 0 : Math.
 /** Shard economy derived from the rarities (stored in Series.shardConfig). */
 export const shardConfigFromTiers = (tiers: readonly Tier[]) => ({
   perDuplicate: tiers.map((t) => t.shards),
-  craftCost: tiers.map((t) => t.shards * CRAFT_FACTOR),
 });
 
 /** Default rates for n rarities: each tier is ~2.5x less frequent than the previous one, rounded to 0.1%. */

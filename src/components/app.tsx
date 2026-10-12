@@ -14,7 +14,7 @@ import { Stage, type Job } from "./stage";
 import { StudioView } from "./studio";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
-  type CaseCollection, type CaseData, type Collection, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard, type TierFx,
+  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard,
 } from "./types";
 
 type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile";
@@ -28,6 +28,8 @@ const NAV: { key: Tab; label: string; icon: string }[] = [
 ];
 
 type JobSeries = { title: string; total: number; owned: number };
+/** A crafted opening can belong to a case other than the page being viewed: no pity hint is shown for it. */
+const NO_PITY = { softStart: PITY_DISABLED - 2, softStep: 0, hard: PITY_DISABLED, rareEvery: PITY_DISABLED };
 
 export function App({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("explore");
@@ -131,16 +133,19 @@ export function App({ onLogout }: { onLogout: () => void }) {
     if (c) start(q, { title: data.series.title, total: c.total, owned: c.owned });
   }
 
-  async function craft(seriesSlug: string, c: Collection, p: Photo) {
+  /** Crafts a case: spends the collection's shards on a free opening, shown on the same stage as a purchased one. */
+  function craft(c: Collection, k: CraftCase) {
     unlockAudio();
-    try {
-      const r = await api<{ photo: { id: string; number: number; title: string; tier: TierFx; imageUrl: string }; seriesCompleted: boolean }>(
-        `/api/series/${seriesSlug}/craft`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photoId: p.id }) },
-      );
-      setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
-      setJob({ kind: "show", id: crypto.randomUUID(), card: { tier: r.photo.tier, photo: r.photo, badge: "Crafted", completed: r.seriesCompleted } });
-    } catch (e) { toast((e as Error).message); }
+    setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
+    const idem = crypto.randomUUID();
+    const run = () => api<OpenResult>(`/api/cases/${k.slug}/craft`, { method: "POST", headers: { "Idempotency-Key": idem } });
+    const promise = run().catch(async (e: Error & { code?: string }) => {
+      if (e.code !== "CLIENT_SEED_REQUIRED") throw e;
+      await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
+      return run();
+    });
+    promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
+    setJob({ kind: "open", id: crypto.randomUUID(), quantity: 1, promise, free: true });
   }
   function view(c: Collection, p: Photo) {
     if (!p.imageUrl) return;
@@ -236,7 +241,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       {job && (
         <Stage
           key={job.id} job={job} onClose={closeStage} onAgain={again}
-          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
+          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
         />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
@@ -296,7 +301,7 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
         {data.series.description && <p className="sub">{data.series.description}</p>}
         <p className="sub">
           {data.series.photoCount} {data.series.photoCount === 1 ? "photo" : "photos"} to collect · {missing > 0 ? <b>{missing} missing</b> : <b>series complete 🎉</b>}.
-          Every duplicate gives you shards ✦ to craft the photo of your choice.
+          Every duplicate gives you shards ✦ to craft free case openings.
         </p>
         <div className="case-hero" onClick={() => canBuy(1) && onBuy(1)} role="button" tabIndex={0}
           onKeyDown={(e) => e.key === "Enter" && canBuy(1) && onBuy(1)} aria-label="Open a case">

@@ -1,7 +1,7 @@
 # OnlyCase
 
 Photo case platform: the user opens a case and gets a random photo
-(5 rarities), with pity, a collection, shards to craft missing photos, and a verifiable draw.
+(5 rarities), with pity, a collection, shards to craft free case openings, and a verifiable draw.
 
 The visual prototype (opening animation) is in `prototype/index.html`.
 
@@ -69,12 +69,12 @@ npm run lint
 | Base rate | 60 % | 25 % | 10 % | 4 % | 1 % |
 | Actual rate with pity | 57.1 % | 23.8 % | 12.3 % | 5.0 % | 1.8 % |
 | Shards per duplicate | 1 | 3 | 10 | 30 | 100 |
-| Crafting cost | 5 | 15 | 50 | 150 | 500 |
 
 - Soft pity: from the 76th opening without a legendary, +6 % per opening. Legendary guaranteed at the 90th.
 - Rare or better guaranteed every 10 openings.
 - Anti-duplicate: within the drawn rarity, missing photos are prioritized.
 - Completing a series grants the bonus photo.
+- Shards (earned from duplicates) craft cases: a free opening of a case of the same collection, costing ten times the average shards a duplicate of that case yields (`caseCraftCost`).
 
 The probabilities (`Case.drawConfig`) and the shard economy (`Series.shardConfig`) are stored
 as JSON and validated by zod (`src/lib/draw/config.ts`). **Never modify the `drawConfig` of a case
@@ -112,7 +112,7 @@ that already has openings**: verification of past draws depends on it. New confi
 | POST | `/api/cases/:slug/open` | `{ quantity: 1 \| 10 }` + `Idempotency-Key` header |
 | GET | `/api/cases/:slug/stats` | Public stats (announced / actual / observed), no personal data |
 | GET | `/api/series/:slug/collection` | Collection, shards, completion |
-| POST | `/api/series/:slug/craft` | `{ photoId }` |
+| POST | `/api/cases/:slug/craft` | Spends shards to open the case once for free; `Idempotency-Key` header |
 | GET | `/api/fairness` | Active seed hash, client seed, nonce, revealed seeds |
 | PUT | `/api/fairness/client-seed` | `{ clientSeed }` |
 | POST | `/api/fairness/rotate` | Reveals the active seed, creates a new one, verifies its draws |

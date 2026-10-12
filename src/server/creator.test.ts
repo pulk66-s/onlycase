@@ -125,19 +125,19 @@ describe("custom rarities and probabilities", () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
     const tiers = [
       { key: "COMMON", label: "Basic", color: "#aaaaaa", shards: 1 },
-      { label: "Argent", color: "#c0c0c0", shards: 4 },
-      { key: "LEGENDARY", label: "Or massif", color: "#ffd700", shards: 50 },
+      { label: "Silver", color: "#c0c0c0", shards: 4 },
+      { key: "LEGENDARY", label: "Solid gold", color: "#ffd700", shards: 50 },
     ];
     await expect(setRarities(creatorId, s.id, tiers)).rejects.toMatchObject({ code: "INVALID_INPUT" }); // orphaned "RARE" photos
-    const r = await setRarities(creatorId, s.id, tiers, { RARE: "ARGENT" });
+    const r = await setRarities(creatorId, s.id, tiers, { RARE: "SILVER" });
     expect(r.ratesReset).toBe(true); // 5 -> 3 tiers: the draws' rates are reset
     const stored = parseTiers((await prisma.series.findUniqueOrThrow({ where: { id: s.id } })).rarities);
-    expect(stored.map((t) => t.key)).toEqual(["COMMON", "ARGENT", "LEGENDARY"]);
-    expect((await prisma.photo.findMany({ where: { seriesId: s.id }, orderBy: { number: "asc" } })).map((p) => p.rarity)).toEqual(["COMMON", "COMMON", "COMMON", "ARGENT", "LEGENDARY"]);
-    const cfg = (await prisma.series.findUniqueOrThrow({ where: { id: s.id } })).shardConfig as { craftCost: number[] };
-    expect(cfg.craftCost).toEqual([5, 20, 250]);
+    expect(stored.map((t) => t.key)).toEqual(["COMMON", "SILVER", "LEGENDARY"]);
+    expect((await prisma.photo.findMany({ where: { seriesId: s.id }, orderBy: { number: "asc" } })).map((p) => p.rarity)).toEqual(["COMMON", "COMMON", "COMMON", "SILVER", "LEGENDARY"]);
+    const cfg = (await prisma.series.findUniqueOrThrow({ where: { id: s.id } })).shardConfig as { perDuplicate: number[] };
+    expect(cfg.perDuplicate).toEqual([1, 4, 50]);
     await expect(setRarities(creatorId, s.id, [tiers[0], { label: "Basic", color: "#123456", shards: 2 }])).rejects.toMatchObject({ code: "INVALID_INPUT" }); // same name
-    await expect(updatePhoto(creatorId, (await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } })).id, { rarity: "INCONNUE" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(updatePhoto(creatorId, (await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } })).id, { rarity: "UNKNOWN" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
   it("changing the number of rarities resets the draws' rates to their defaults", async () => {

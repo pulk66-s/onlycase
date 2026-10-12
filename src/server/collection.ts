@@ -1,5 +1,5 @@
-import { parseShardConfig } from "@/lib/draw/config";
-import { parseTiers, tierInfo } from "@/lib/rarity";
+import { parseTiers } from "@/lib/rarity";
+import { craftCostOf } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
@@ -35,7 +35,11 @@ export const photoImageUrl = (photoId: string) => `/api/photos/${photoId}/image`
 export async function getCollection(userId: string, seriesSlug: string) {
   const series = await prisma.series.findUnique({
     where: { slug: seriesSlug },
-    include: { photos: { orderBy: { number: "asc" } } },
+    include: {
+      photos: { orderBy: { number: "asc" } },
+      cases: { where: { active: true }, orderBy: { priceCents: "asc" } },
+      creator: { select: { active: true, userId: true } },
+    },
   });
   if (!series || series.status === "DRAFT") throw new AppError("NOT_FOUND");
 
@@ -45,7 +49,6 @@ export async function getCollection(userId: string, seriesSlug: string) {
     prisma.seriesCompletion.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
-  const shardCfg = parseShardConfig(series.shardConfig);
   const tiers = parseTiers(series.rarities);
 
   const photos = series.photos.map((p) => {
@@ -59,10 +62,12 @@ export async function getCollection(userId: string, seriesSlug: string) {
       quantity,
       imageUrl: quantity > 0 ? photoImageUrl(p.id) : null,
       thumbUrl: quantity > 0 ? `${photoImageUrl(p.id)}?size=thumb` : null,
-      craftCost: p.isBonus ? null : shardCfg.craftCost[tierInfo(tiers, p.rarity).index],
     };
   });
   const drawable = photos.filter((p) => !p.isBonus);
+  // Cases the user can craft with this collection's shards (a creator can't open their own).
+  const craftable = series.status === "LIVE" && series.creator.active && series.creator.userId !== userId;
+  const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }) })) : [];
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },
@@ -71,6 +76,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
     total: drawable.length,
     shardBalance: balance?.balance ?? 0,
     completedAt: completion?.completedAt ?? null,
+    craftCases,
     photos,
   };
 }

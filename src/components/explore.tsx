@@ -6,7 +6,7 @@ import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
 import { prefetchCase } from "./case-cache";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
-import { api, eur, type Collection, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
+import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
 
 /** Preview card of a drop: cover, price, rarities. */
 function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
@@ -96,7 +96,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
 /** Collection tab: pick a collection (one per creator/series), then the photo grid. */
 export function CollectionsTab({ version, onCraft, onView, onExplore }: {
   version: number;
-  onCraft: (seriesSlug: string, c: Collection, p: Photo) => void;
+  onCraft: (c: Collection, k: CraftCase) => void;
   onView: (c: Collection, p: Photo) => void;
   onExplore: () => void;
 }) {
@@ -149,7 +149,7 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
         </div>
       </section>
       {coll && coll.series.slug === slug
-        ? <CollectionView coll={coll} onCraft={(p) => onCraft(coll.series.slug, coll, p)} onView={(p) => onView(coll, p)} />
+        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} onView={(p) => onView(coll, p)} />
         : <CollectionSkeleton grid />}
     </>
   );

@@ -4,7 +4,7 @@ import { fulfillInTx, lockPurchase, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
+export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
 export type CreatePurchaseInput = {
   userId: string;
