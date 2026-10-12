@@ -27,8 +27,8 @@ function Col({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * Pied de page. Dans l'application, `onNavigate` change d'onglet sans recharger ;
- * ailleurs (pages légales), les liens ramènent à l'accueil.
+ * Footer. Inside the app, `onNavigate` switches tab without reloading;
+ * elsewhere (legal pages), the links lead back to the home page.
  */
 export function Footer({ onNavigate }: { onNavigate?: (tab: FooterTab) => void }) {
   return (

@@ -100,12 +100,12 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
   onView: (c: Collection, p: Photo) => void;
   onExplore: () => void;
 }) {
-  // Données déjà vues : affichées immédiatement, puis rafraîchies en arrière-plan.
+  // Data already seen: shown immediately, then refreshed in the background.
   const [list, setList] = useState<MyCollection[] | null>(() => cachedListing()?.collections ?? null);
   const [slug, setSlug] = useState<string | null>(() => cachedListing()?.collections[0]?.slug ?? null);
   const [coll, setColl] = useState<Collection | null>(() => { const l = cachedListing(); return l?.first ?? null; });
 
-  // Liste + détail de la plus récente en une seule requête.
+  // List + details of the most recent one in a single request.
   useEffect(() => {
     let alive = true;
     loadListing().then((l) => {
@@ -117,7 +117,7 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
     return () => { alive = false; };
   }, [version]);
 
-  // Détail d'une autre collection (après un clic sur sa pastille) et rafraîchissement après un achat.
+  // Details of another collection (after clicking its chip) and refresh after a purchase.
   useEffect(() => {
     if (!slug) return;
     let alive = true;

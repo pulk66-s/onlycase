@@ -1,8 +1,8 @@
 import { api, type CaseData } from "./types";
 
 /**
- * Cache court des pages de tirage : survoler une carte lance le chargement, le clic affiche alors la page immédiatement.
- * Après un achat ou un changement de limite, `fresh` / `invalidateCases` forcent une donnée à jour.
+ * Short-lived cache of draw pages: hovering a card starts loading, so the click shows the page immediately.
+ * After a purchase or a limit change, `fresh` / `invalidateCases` force up-to-date data.
  */
 const TTL_MS = 20_000;
 const cache = new Map<string, { at: number; promise: Promise<CaseData> }>();

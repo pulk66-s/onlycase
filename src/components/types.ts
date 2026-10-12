@@ -23,7 +23,7 @@ export const randomClientSeed = () => {
 export type PityCfg = { softStart: number; softStep: number; hard: number; rareEvery: number; rareFrom?: number };
 export type Pity = { sinceLegendary: number; sinceRare: number };
 
-/** Résumé de la collection du joueur pour la série d'un tirage (renvoyé avec la page du tirage). */
+/** Summary of the player's collection for a draw's series (returned with the draw page). */
 export type CaseCollection = { series: { id: string; slug: string; title: string }; owned: number; total: number; shardBalance: number; completedAt: string | null };
 
 export type CaseData = {

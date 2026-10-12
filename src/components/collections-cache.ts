@@ -1,8 +1,8 @@
 import { api, type Collection, type MyCollection } from "./types";
 
 /**
- * Cache de l'onglet Collection : on ré-affiche tout de suite ce qu'on a déjà vu, puis on rafraîchit en arrière-plan.
- * Les requêtes en cours sont partagées (pas de doublon), et le détail de la collection la plus récente arrive avec la liste.
+ * Cache of the Collection tab: what was already seen is shown again right away, then refreshed in the background.
+ * In-flight requests are shared (no duplicates), and the details of the most recent collection arrive with the list.
  */
 type Listing = { collections: MyCollection[]; first: Collection | null };
 let listing: Listing | null = null;

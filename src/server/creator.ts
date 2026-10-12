@@ -131,7 +131,7 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   const { series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
   const count = await prisma.photo.count({ where: { seriesId } });
-  if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", `Une collection contient ${MAX_PHOTOS_PER_SERIES} photos maximum.`);
+  if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", `A collection can hold at most ${MAX_PHOTOS_PER_SERIES} photos.`);
   const isBonus = meta.isBonus ?? false;
   if (isBonus && (await prisma.photo.count({ where: { seriesId, isBonus: true } })) > 0) {
     throw new AppError("INVALID_INPUT", "There can only be one bonus photo per collection.");
@@ -392,7 +392,7 @@ export async function seriesReadiness(creatorKyc: boolean, seriesId: string): Pr
   const tiers = parseTiers(series.rarities);
   const counts = await photoCountsBy(seriesId);
   const photoCount = Object.values(counts).reduce((a, b) => a + b, 0);
-  const issues = series.cases.flatMap((c) => caseIssues(tiers, counts, drawConfigSchema.parse(c.drawConfig)).map((m) => `${c.name} : ${m}`));
+  const issues = series.cases.flatMap((c) => caseIssues(tiers, counts, drawConfigSchema.parse(c.drawConfig)).map((m) => `${c.name}: ${m}`));
   return { photos: photoCount >= MIN_PHOTOS_TO_PUBLISH, photoCount, cases: series.cases.length > 0, kyc: creatorKyc, issues };
 }
 
@@ -408,7 +408,7 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
   await prisma.series.update({ where: { id: seriesId }, data: { status: "LIVE", rightsAttestedAt: new Date() } });
 }
 
-/* ---------- Lecture ---------- */
+/* ---------- Reading ---------- */
 
 /** Everything the creator studio needs: profile, collections with photos and draws, sales. */
 export async function getStudio(userId: string) {
@@ -499,7 +499,7 @@ export async function getCreatorPublic(handle: string) {
 
 /** Collections in which the user owns at least one photo. */
 export async function listMyCollections(userId: string) {
-  // Une ligne par collection (comptage en base), plutôt que de charger chaque photo de chaque série pour chaque objet possédé.
+  // One row per collection (counted in the database), rather than loading every photo of every series for each owned item.
   const owned = await prisma.$queryRaw<{ seriesId: string; owned: bigint; last: Date }[]>`
     SELECT p."seriesId", count(*) AS owned, max(i."firstObtainedAt") AS last
     FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"

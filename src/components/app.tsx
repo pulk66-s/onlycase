@@ -74,7 +74,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       setChatId(r.id); setTab("messages"); toTop();
     } catch (e) { toast((e as Error).message); }
   }
-  /** Page d'un tirage : une seule requête (le résumé de collection y est inclus). `fresh` ignore le cache. */
+  /** Draw page: a single request (the collection summary is included). `fresh` bypasses the cache. */
   const refreshCase = useCallback(async (fresh = false) => {
     if (!caseSlug) { setData(null); setColl(null); return; }
     try {
@@ -84,7 +84,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   }, [toast, caseSlug]);
   useEffect(() => { queueMicrotask(() => void refreshCase()); }, [refreshCase]);
 
-  /** Équité : chargée seulement quand on ouvre l'onglet (et après une rotation de graine). */
+  /** Fairness: loaded only when the tab is opened (and after a seed rotation). */
   const refreshFair = useCallback(async () => {
     try {
       const [f, s] = await Promise.all([

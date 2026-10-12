@@ -8,7 +8,7 @@ import { consolidated, getUserCaseState } from "@/server/stats";
 
 export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) => {
   const { slug } = await ctx.params;
-  // Session et case en parallèle (deux allers-retours en moins sur le chemin critique).
+  // Session and case in parallel (two fewer round trips on the critical path).
   const [kase, user] = await Promise.all([
     prisma.case.findUnique({
       where: { slug },
@@ -23,7 +23,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
   const sim = consolidated(cfg);
   const drawable = kase.series.photos.filter((p) => !p.isBonus);
 
-  // État du joueur : pitié/dépenses et résumé de sa collection, en parallèle. Le résumé évite un second appel côté navigateur.
+  // Player state: pity/spending and a summary of their collection, in parallel. The summary saves the browser a second call.
   const [me, collection] = user
     ? await Promise.all([
         getUserCaseState(user.id, kase),

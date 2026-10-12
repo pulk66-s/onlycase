@@ -3,7 +3,7 @@ import { getCollection } from "@/server/collection";
 import { listMyCollections } from "@/server/creator";
 import { handle } from "@/server/http";
 
-/** Mes collections. Avec `?first=1`, renvoie aussi le détail de la plus récente (un aller-retour de moins pour l'onglet Collection). */
+/** My collections. With `?first=1`, also returns the details of the most recent one (one fewer round trip for the Collection tab). */
 export const GET = handle(async (req) => {
   const user = await requireUser();
   const collections = await listMyCollections(user.id);

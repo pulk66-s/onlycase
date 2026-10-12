@@ -36,7 +36,7 @@ export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise
   const key = `${kind}s/${randomBytes(16).toString("hex")}.webp`;
   await mkdir(path.join(root(), `${kind}s`), { recursive: true });
   await writeFile(path.join(root(), key), out, { mode: 0o600 });
-  // Miniature pour les grilles (quelques dizaines de Ko au lieu de la photo complète).
+  // Thumbnail for grids (a few dozen KB instead of the full photo).
   if (kind === "photo") await writeFile(path.join(root(), thumbKey(key)), await makeThumb(out), { mode: 0o600 });
   return key;
 }
@@ -48,7 +48,7 @@ export async function readImage(key: string, size: "full" | "thumb" = "full"): P
       try {
         return await readFile(path.join(root(), thumbKey(key)));
       } catch {
-        // Photo envoyée avant l'existence des miniatures : on la génère une fois et on la garde.
+        // Photo uploaded before thumbnails existed: generate it once and keep it.
         const thumb = await makeThumb(await readFile(path.join(root(), key)));
         await writeFile(path.join(root(), thumbKey(key)), thumb, { mode: 0o600 }).catch(() => {});
         return thumb;

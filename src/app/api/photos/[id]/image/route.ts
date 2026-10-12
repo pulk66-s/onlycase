@@ -21,7 +21,7 @@ export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image"
 
   if (isStoredKey(photo.storageKey)) {
     const size = new URL(req.url).searchParams.get("size") === "thumb" ? "thumb" : "full";
-    // L'image d'une photo ne change jamais : cache navigateur privé (jamais partagé), il évite de tout retélécharger à chaque visite.
+    // A photo's image never changes: private browser cache (never shared), so it isn't downloaded again on every visit.
     return new Response(new Uint8Array(await readImage(photo.storageKey, size)), {
       headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff", Vary: "Cookie" },
     });
