@@ -491,3 +491,11 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .admin .report .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .admin .row { display: flex; gap: 8px; align-items: center; }
 .admin-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); } .admin-row > div { min-width: 0; } .admin-row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+
+/* ---------- Message reports / blocking ---------- */
+.thread-actions { display: flex; gap: 10px; flex: none; }
+.bubble-flag { display: block; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; opacity: .75; } .bubble-flag:hover, .bubble-flag:focus-visible { opacity: 1; color: #ef4444; text-decoration: underline; } .bubble-flag.done { display: inline; cursor: default; text-decoration: none; color: var(--muted); }
+.report-panel { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-left: 4px solid #ef4444; border-radius: 12px; background: var(--bg-2); }
+.report-panel textarea { font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: none; background: var(--bg); color: var(--text); }
+.report-reasons { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; } .report-reasons legend { padding: 0; margin-bottom: 4px; }
+.blocked-note { padding: 12px; border-radius: 12px; background: var(--bg-2); text-align: center; }
