@@ -414,3 +414,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
   .case-page .hero-sec { top: 24px; }
   .studio-nav { top: 24px; max-height: calc(100dvh - 72px - 48px); scrollbar-width: thin; }
 }
+
+/* ---------- Simple collection editor ---------- */
+.btn.wide { width: 100%; }
+@media (min-width: 900px) { .editor-cols.one { grid-template-columns: minmax(0, 680px); } }

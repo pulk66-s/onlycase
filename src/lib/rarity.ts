@@ -52,7 +52,7 @@ export function defaultRates(n: number): number[] {
 
 /** Stable key from a name ("Super rare" -> SUPER_RARE), unique among `taken`. */
 export function tierKey(label: string, taken: readonly string[]): string {
-  const base = label.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "RARETE";
+  const base = label.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "RARITY";
   let key = base, i = 2;
   while (taken.includes(key)) key = `${base}_${i++}`;
   return key;

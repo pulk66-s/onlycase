@@ -47,8 +47,8 @@ beforeEach(async () => {
 describe("creator mode", () => {
   it("is enabled with the terms and a verified identity (mock), and disables without touching collections", async () => {
     await expect(enableCreator(buyerId, { handle: "x", displayName: "X", acceptTerms: false })).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
-    await expect(enableCreator(buyerId, { handle: "Pas Valide", displayName: "Xx", acceptTerms: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
-    await expect(enableCreator(buyerId, { handle: "lea_x", displayName: "Autre", acceptTerms: true })).rejects.toMatchObject({ code: "HANDLE_TAKEN" });
+    await expect(enableCreator(buyerId, { handle: "Not Valid", displayName: "Xx", acceptTerms: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(enableCreator(buyerId, { handle: "lea_x", displayName: "Another", acceptTerms: true })).rejects.toMatchObject({ code: "HANDLE_TAKEN" });
     const minor = await createUser({ email: "m@test.local", username: "m" });
     await expect(enableCreator(minor.id, { handle: "mm", displayName: "Mm", acceptTerms: true })).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
 
@@ -243,3 +243,24 @@ describe("creator draws", () => {
     void verifySeed;
   });
 });
+
+describe("simple creation flow", () => {
+  it("publishes with only photos in the first rarity and a price, re-syncing the suggested odds", async () => {
+    const s = await createSeries(creatorId, { title: "Quick set" });
+    // The price is saved before the photos are added: the drop starts with generic odds...
+    const c = await createCase(creatorId, s.id, { name: "Quick set", priceCents: 299, bundlePriceCents: 2691 });
+    for (let i = 0; i < 5; i++) await addPhoto(creatorId, s.id, await png(i), { title: `P${i}`, rarity: "COMMON" });
+    await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "SERIES_NOT_READY" });
+
+    // ...and saving the price again sends the odds suggested for the current photos, as the simple editor does.
+    const { suggested } = (await getStudio(creatorId)).series[0];
+    expect(suggested.ratesPercent).toEqual([100, 0, 0, 0, 0]);
+    await updateCase(creatorId, c.id, { priceCents: 299, bundlePriceCents: 2691, rates: suggested.ratesPercent, pity: suggested.pity });
+    await publishSeries(creatorId, s.id, true);
+
+    expect((await getStudio(creatorId)).series[0]).toMatchObject({ status: "LIVE", cases: [{ issues: [] }] });
+    const r = await open(10, c.slug);
+    expect(r.openings.every((o) => o.rarity === "COMMON")).toBe(true);
+  });
+});
+

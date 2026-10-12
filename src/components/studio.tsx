@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
-import { MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
+import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
 import { api, eur, tierOf, type PityCfgInput, type Studio, type StudioCase, type StudioPhoto, type StudioSeries, type TierDef } from "./types";
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -142,7 +142,125 @@ type Run = (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>;
 const fmtPct = (n: number) => String(Math.round(n * 100) / 100);
 const parsePct = (v: string) => parseFloat(v.replace(",", "."));
 
+/** True when the collection uses anything beyond the basics: the simple view would hide it, so we start in the full view. */
+function isCustomized(s: StudioSeries) {
+  const first = s.tiers[0]?.key;
+  return (
+    s.photos.some((p) => p.isBonus || p.rarity !== first) || s.cases.length > 1 || !!s.description || !!s.coverUrl ||
+    JSON.stringify(s.tiers) !== JSON.stringify(DEFAULT_TIERS)
+  );
+}
+
 function SeriesEditor({ s, kyc, run, onBack }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void }) {
+  const draft = s.status === "DRAFT";
+  const [advanced, setAdvanced] = useState(() => !draft || isCustomized(s));
+  if (!advanced) return <SimpleEditor s={s} kyc={kyc} run={run} onBack={onBack} onMore={() => setAdvanced(true)} />;
+  return <FullEditor s={s} kyc={kyc} run={run} onBack={onBack} onSimple={draft && !isCustomized(s) ? () => setAdvanced(false) : undefined} />;
+}
+
+/** Minimal creation: a title, photos and a price. Every photo is equally likely; the drop is created for you. */
+function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void; onMore: () => void }) {
+  const drop = s.cases[0];
+  const [title, setTitle] = useState(s.title);
+  const [price, setPrice] = useState(fromCents(drop?.priceCents ?? 299));
+  const [attest, setAttest] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const drawable = s.photos.length;
+  const priceCents = toCents(price);
+  const bundleCents = Math.round(priceCents * 10 * 0.9); // 10% off the bundle of 10
+  const priceErr = priceError(priceCents, bundleCents);
+  const missing = [
+    drawable < MIN_PHOTOS_TO_PUBLISH && `add ${MIN_PHOTOS_TO_PUBLISH - drawable} more ${MIN_PHOTOS_TO_PUBLISH - drawable === 1 ? "photo" : "photos"} (at least ${MIN_PHOTOS_TO_PUBLISH})`,
+    priceErr,
+    !kyc && "verify your identity",
+    !attest && "certify your rights below",
+  ].filter(Boolean) as string[];
+
+  async function upload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const list = [...files];
+    let done = 0, fail = 0;
+    for (const f of list) {
+      setUploading(`${done + fail + 1}/${list.length}`);
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("title", f.name.replace(/\.[^.]+$/, ""));
+      fd.append("rarity", s.tiers[0].key);
+      try { await api(`/api/creator/series/${s.id}/photos`, { method: "POST", body: fd }); done++; } catch (e) { fail++; window.alert(`${f.name}: ${(e as Error).message}`); }
+    }
+    setUploading(null);
+    await run(async () => {}, fail ? undefined : `${done} ${done === 1 ? "file" : "files"} uploaded ✓`);
+  }
+
+  /** Creates the drop on first save; afterwards updates the price (and re-syncs the odds with the photos while nothing was sold). */
+  async function savePrice() {
+    const prices = { priceCents, bundlePriceCents: bundleCents };
+    if (!drop) await api(`/api/creator/series/${s.id}/cases`, json("POST", { name: s.title, ...prices }));
+    else if (drop.locked) await api(`/api/creator/cases/${drop.id}`, json("PATCH", prices));
+    else await api(`/api/creator/cases/${drop.id}`, json("PATCH", { ...prices, rates: s.suggested.ratesPercent.map((n) => parsePct(fmtPct(n))), pity: s.suggested.pity }));
+  }
+
+  return (
+    <div className="editor-cols one">
+      <div className="col-a">
+        <section className="section">
+          <button className="auth-link mobile-only" onClick={onBack}>← My collections</button>
+          <div className="row between">
+            <h2>New collection</h2>
+            <span className="status draft">Draft</span>
+          </div>
+          <div className="row">
+            <input type="text" value={title} maxLength={60} minLength={2} aria-label="Title" placeholder="Collection title" onChange={(e) => setTitle(e.target.value)} />
+            <button className="btn btn-outline btn-sm" disabled={title.trim().length < 2 || title === s.title} onClick={() => run(() => api(`/api/creator/series/${s.id}`, json("PATCH", { title })), "Saved")}>Save</button>
+          </div>
+        </section>
+
+        <section className="section">
+          <div className="row between">
+            <h2>Photos ({drawable}/{MAX_PHOTOS_PER_SERIES})</h2>
+            <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+            <button className="btn btn-primary btn-sm" disabled={!!uploading} onClick={() => fileRef.current?.click()}>{uploading ? `Uploading ${uploading}…` : "+ Add photos"}</button>
+          </div>
+          <p className="note">Every photo has the same chance of being drawn. JPEG, PNG or WebP, 12 MB max.</p>
+          <div className="photogrid">
+            {s.photos.map((p) => <PhotoCard key={p.id} p={p} tiers={s.tiers} draft run={run} simple />)}
+          </div>
+        </section>
+
+        <section className="section">
+          <h2>Price</h2>
+          <div className="row">
+            <label className="inline-label">Price per opening (€)<input type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+            <button className="btn btn-outline btn-sm" disabled={!!priceErr || (!!drop && toCents(price) === drop.priceCents)} onClick={() => run(savePrice, "Price saved ✓")}>Save price</button>
+          </div>
+          {priceErr ? <p className="auth-msg error">{priceErr}</p> : <p className="note">A bundle of 10 openings is offered at {eur(bundleCents)} (10% off).</p>}
+        </section>
+
+        <section className="section">
+          <h2>Publish</h2>
+          <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
+            <span>I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.</span>
+          </label>
+          {missing.length > 0 && <p className="note">To publish: {missing.join(", ")}.</p>}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn btn-gold" disabled={missing.length > 0}
+              onClick={() => run(async () => { await savePrice(); await api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })); }, "Collection published 🎉")}>Publish the collection</button>
+            <button className="btn btn-outline btn-sm danger" onClick={() => { if (window.confirm("Delete this collection and its photos?")) void run(async () => { await api(`/api/creator/series/${s.id}`, json("DELETE")); onBack(); }, "Collection deleted"); }}>Delete</button>
+          </div>
+        </section>
+
+        <section className="section">
+          <button className="btn btn-outline wide" onClick={onMore}>More customization</button>
+          <p className="note">Cover and description, your own rarities, odds, guarantees and a bonus photo.</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void; onSimple?: () => void }) {
   const draft = s.status === "DRAFT";
   const [title, setTitle] = useState(s.title);
   const [desc, setDesc] = useState(s.description ?? "");
@@ -182,6 +300,7 @@ function SeriesEditor({ s, kyc, run, onBack }: { s: StudioSeries; kyc: boolean; 
           <h2>{s.title}</h2>
           <span className={`status ${draft ? "draft" : "ok"}`}>{draft ? "Draft" : "Live"}</span>
         </div>
+        {onSimple && <button className="auth-link" onClick={onSimple}>← Back to the simple view</button>}
         <div className="auth-form">
           <label>Title<input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
           <label>Description<textarea rows={2} maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
@@ -411,15 +530,18 @@ function CaseEditor({ tiers, counts, suggested, c, seriesId, run }: {
   );
 }
 
-function PhotoCard({ p, tiers, draft, run }: { p: StudioPhoto; tiers: TierDef[]; draft: boolean; run: Run }) {
+function PhotoCard({ p, tiers, draft, run, simple }: { p: StudioPhoto; tiers: TierDef[]; draft: boolean; run: Run; simple?: boolean }) {
   const [title, setTitle] = useState(p.title);
   const tier = tierOf(tiers, p.rarity);
   const patch = (body: object) => run(() => api(`/api/creator/photos/${p.id}`, json("PATCH", body)));
   return (
     <div className={`pcard${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}>
-      <div className="pimg"><img src={p.imageUrl} alt={p.title} /><span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span></div>
+      <div className="pimg"><img src={p.imageUrl} alt={p.title} />{!simple && <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>}</div>
       <input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== p.title && patch({ title })} aria-label="Title" />
-      {draft && (
+      {draft && simple && (
+        <div className="row between"><span /><button className="auth-link danger" onClick={() => run(() => api(`/api/creator/photos/${p.id}`, json("DELETE")))}>Delete</button></div>
+      )}
+      {draft && !simple && (
         <>
           <select value={p.rarity} disabled={p.isBonus} onChange={(e) => patch({ rarity: e.target.value })} aria-label="Rarity">
             {tiers.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
