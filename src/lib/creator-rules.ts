@@ -5,6 +5,8 @@ export const PRICE_MAX_CENTS = 9_999;
 export const BUNDLE_MIN_FACTOR = 5;
 export const MIN_PHOTOS_TO_PUBLISH = 5;
 export const MAX_PHOTOS_PER_SERIES = 60;
+/** Photos a creator can offer as a blurred teaser on the case page. */
+export const MAX_PREVIEWS_PER_SERIES = 6;
 export const HANDLE_RE = /^[a-z0-9_]{3,24}$/;
 
 export function priceError(priceCents: number, bundlePriceCents: number): string | null {

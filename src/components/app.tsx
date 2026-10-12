@@ -328,6 +328,24 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
       </section>
 
       <div className="case-col">
+      {data.previews.length > 0 && (
+        <section className="section">
+          <h2>Sneak peek</h2>
+          <p className="sub">A glimpse of what&apos;s inside. Open cases to reveal the full photos.</p>
+          <div className="peek-grid">
+            {data.previews.map((p) => (
+              <figure key={p.id} className="peek" style={{ "--c": p.rarity.color } as CSSProperties}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.previewUrl} alt="" loading="lazy" draggable={false} onContextMenu={(e) => e.preventDefault()} />
+                <span className="rtag">{p.rarity.label}</span>
+                <span className="lock" aria-hidden>🔒</span>
+              </figure>
+            ))}
+          </div>
+          <button className="btn btn-primary peek-cta" disabled={!canBuy(1)} onClick={() => onBuy(1)}>Unlock yours · {eur(data.case.priceCents)}</button>
+        </section>
+      )}
+
       <section className="section">
         <h2>Your odds</h2>
         <p className="sub">Advertised rates and actual rates, pity included.</p>

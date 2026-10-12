@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/lib/draw/config";
-import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
+import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
 import { SHARDS_PROVIDER } from "./draw";
@@ -162,10 +162,17 @@ async function ownedPhoto(userId: string, photoId: string) {
   return photo;
 }
 
-export async function updatePhoto(userId: string, photoId: string, input: { title?: string; rarity?: string; isBonus?: boolean }) {
+export async function updatePhoto(userId: string, photoId: string, input: { title?: string; rarity?: string; isBonus?: boolean; isPreview?: boolean }) {
   const photo = await ownedPhoto(userId, photoId);
   const data: Prisma.PhotoUpdateInput = {};
   if (input.title !== undefined) data.title = input.title.trim().slice(0, 60) || photo.title;
+  // The teaser doesn't affect the draw, so it stays editable after publication.
+  if (input.isPreview !== undefined && input.isPreview !== photo.isPreview) {
+    if (input.isPreview && (await prisma.photo.count({ where: { seriesId: photo.seriesId, isPreview: true } })) >= MAX_PREVIEWS_PER_SERIES) {
+      throw new AppError("INVALID_INPUT", `At most ${MAX_PREVIEWS_PER_SERIES} photos can be used as a preview.`);
+    }
+    data.isPreview = input.isPreview;
+  }
   if (input.rarity !== undefined || input.isBonus !== undefined) {
     requireDraft(photo.series.status);
     if (input.isBonus !== undefined && input.isBonus !== photo.isBonus) {
@@ -446,7 +453,7 @@ export async function getStudio(userId: string) {
           pity: { topHard: c.pity.hard >= PITY_DISABLED ? null : c.pity.hard, guaranteeEvery: c.pity.rareEvery >= PITY_DISABLED ? null : c.pity.rareEvery, guaranteeFrom: rareFromOf(c) },
         };
       })(),
-      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, hidden: p.hiddenAt !== null, imageUrl: `/api/photos/${p.id}/image` })),
+      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, isPreview: p.isPreview, hidden: p.hiddenAt !== null, imageUrl: `/api/photos/${p.id}/image` })),
       cases: s.cases.map((c) => {
         const sale = salesBy.get(c.id);
         const gross = sale?._sum.amountCents ?? 0;
