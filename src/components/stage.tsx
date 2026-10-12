@@ -70,7 +70,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [flashWhite, setFlashWhite] = useState(false);
   const [beam, setBeam] = useState(0);
   const [ready, setReady] = useState(false);
-  const [tearing, setTearing] = useState(false);
+  const [tearPos, setTearPos] = useState<{ x: number; y: number } | null>(null);
   const [single, setSingle] = useState<{ vm: CardVM; flipped: boolean; blur: boolean; holo: boolean } | null>(null);
   const [multi, setMulti] = useState<CardVM[]>([]);
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
@@ -193,12 +193,15 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     }
   }, [shake, sleep, setCharge]);
 
-  /** Single opening: the pack is torn in two along a jagged seam and light spills out. */
+  /**
+   * Single opening: the pack is torn in two along a jagged seam, light floods out and the card is "developed" out of it
+   * (see `revealSingle(.., emerge)`). The halves live in a fixed layer so the card can take the pack's place at once.
+   */
   const tear = useCallback(async (r: number, c: string) => {
     const { x, y } = center(packRef.current);
-    setTearing(true); setCharged(false); setCharge(1); flash(r >= 3);
+    setTearPos({ x, y }); setPackGone(true); setCharged(false); setCharge(1); flash(r >= 3);
     sfx.pop(r); sfx.boom(r); vibrate(r >= 3 ? [80, 40, 160] : 50); shake(5 + r * 3, 450); punch(0.03 + r * 0.02);
-    const opts = { duration: 750, easing: "cubic-bezier(.3,.1,.2,1)", fill: "forwards" as const };
+    const opts = { duration: 950, easing: "cubic-bezier(.3,.1,.2,1)", fill: "forwards" as const };
     await new Promise((res) => requestAnimationFrame(res));
     topRef.current?.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-46vh) rotate(-16deg) scale(1.15)", opacity: 0 }], opts);
     botRef.current?.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(46vh) rotate(11deg) scale(1.1)", opacity: 0 }], opts);
@@ -212,9 +215,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       sfx.legend(); vibrate([100, 50, 100, 50, 300]); fxRef.current?.confetti(LEGEND_CONFETTI, 220);
       for (const d of [350, 800, 1300]) setTimeout(() => { fxRef.current?.confetti(LEGEND_CONFETTI, 90); fxRef.current?.fountain(x, y, LEGEND_CONFETTI, 60, 15); sfx.sparkle(); }, d);
     } else if (r === 3) fxRef.current?.confetti(EPIC_CONFETTI, 90);
-    await sleep(520);
-    setPackGone(true); setTearing(false);
+    setTimeout(() => setTearPos(null), 1000);
     setCharge(r >= 3 ? 0.8 : 0.4);
+    await sleep(260); // the card starts to develop while the halves are still flying apart
   }, [flash, shake, sleep, punch, rings, setCharge]);
 
   const explode = useCallback(async (r: number, light: boolean, c: string) => {
@@ -255,18 +258,28 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   }, []);
 
   /* ---------- Revealing a single card ---------- */
-  const revealSingle = useCallback(async (vm: CardVM, label?: string) => {
+  const revealSingle = useCallback(async (vm: CardVM, label?: string, emerge = false) => {
     const r = vm.tier.level;
     setGlow(vm.tier.color);
     setPhase("cards");
     setSingle({ vm, flipped: false, blur: true, holo: false });
     // the card spirals in from the burst, overshoots, then settles
-    cardRef.current?.animate([
-      { transform: "translateY(70px) rotate(-30deg) scale(.15)", opacity: 0 },
-      { transform: "translateY(-14px) rotate(6deg) scale(1.12)", opacity: 1, offset: 0.65 },
-      { transform: "none" },
-    ], { duration: 650, easing: "cubic-bezier(.2,.9,.3,1)" });
-    await sleep(520);
+    if (emerge) {
+      // overexposed to pure light, then "develops" while rising out of the pack
+      cardRef.current?.animate([
+        { opacity: 0, filter: "brightness(7) saturate(0)", transform: "translateY(46px) scale(.8)" },
+        { opacity: 1, filter: "brightness(2.4) saturate(.5)", transform: "translateY(-10px) scale(1.05)", offset: 0.5 },
+        { opacity: 1, filter: "none", transform: "none" },
+      ], { duration: 1200, easing: "cubic-bezier(.2,.8,.2,1)" });
+      await sleep(1000);
+    } else {
+      cardRef.current?.animate([
+        { transform: "translateY(70px) rotate(-30deg) scale(.15)", opacity: 0 },
+        { transform: "translateY(-14px) rotate(6deg) scale(1.12)", opacity: 1, offset: 0.65 },
+        { transform: "none" },
+      ], { duration: 650, easing: "cubic-bezier(.2,.9,.3,1)" });
+      await sleep(520);
+    }
     // suspense: the higher the tier, the longer the card trembles face-down
     if (r >= 2) {
       const wait = r === 4 ? 1100 : r === 3 ? 750 : 380;
@@ -345,8 +358,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           setReady(false); setCanSkip(true); skipRef.current = false;
           await tierSteps(best, 1100, 430, bestOp.tier.color);
           await tear(best, bestOp.tier.color);
-          if (best === 4) await sleep(300);
-          await revealSingle(toVM(o));
+          await revealSingle(toVM(o), undefined, true);
           if (o.isNew) { addBadge("NEW!", "new"); sfx.ding(); }
           else await countUp(o.shardsGained, (v) => `Duplicate · +${v} ✦`, "shards", "shard");
           await showProgress(newCount);
@@ -450,19 +462,20 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         {closable && <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>}
       </div>
 
+      {tearPos && (
+        <div className="tear" style={{ left: tearPos.x, top: tearPos.y }}>
+          <div ref={topRef} className="half top"><Pack title={ctx.seriesTitle} still /></div>
+          <div ref={botRef} className="half bot"><Pack title={ctx.seriesTitle} still /></div>
+          <div className="seam" />
+        </div>
+      )}
       <div className="stage-inner" ref={innerRef}>
         {!packGone && job.kind === "open" && phase !== "error" && (
           <div ref={packRef} className={`stage-pack${charged ? " charged" : ""}${ready ? " ready" : ""}`}
             onClick={ready ? tap : undefined} role={ready ? "button" : undefined} tabIndex={ready ? 0 : undefined}
             onKeyDown={ready ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } } : undefined}
             aria-label={ready ? "Tap to open the pack" : undefined}>
-            {tearing ? (
-              <div className="tear">
-                <div ref={topRef} className="half top"><Pack title={ctx.seriesTitle} still /></div>
-                <div ref={botRef} className="half bot"><Pack title={ctx.seriesTitle} still /></div>
-                <div className="seam" />
-              </div>
-            ) : <Pack title={ctx.seriesTitle} cracks={charged} still />}
+            <Pack title={ctx.seriesTitle} cracks={charged} still />
             {phase === "wait" && <div className="hint wait">Opening…</div>}
             {ready && <div className="hint tap">Tap the pack to open it</div>}
           </div>

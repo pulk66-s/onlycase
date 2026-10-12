@@ -528,12 +528,12 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .stage-pack.ready:hover .pack { filter: brightness(1.15); }
 @keyframes idle { 0%, 100% { transform: translateY(0) scale(1); box-shadow: inset 0 0 0 2px rgba(255,255,255,.3), 0 0 30px rgba(0,175,240,.35); } 50% { transform: translateY(-8px) scale(1.03); box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 0 80px rgba(0,175,240,.8); } }
 .hint.tap { font-weight: 800; letter-spacing: 3px; text-transform: uppercase; opacity: 1; animation: blink 1.4s ease-in-out infinite; }
-.tear { position: relative; width: 210px; height: 294px; isolation: isolate; }
+.tear { position: fixed; z-index: 4; width: 210px; height: 294px; transform: translate(-50%, -50%); pointer-events: none; isolation: isolate; }
 .stage .tear .pack { position: absolute; inset: 0; }
 .half { position: absolute; inset: 0; will-change: transform; }
 .half.top { clip-path: polygon(0 0, 100% 0, 100% 44%, 86% 50%, 71% 43%, 57% 52%, 43% 44%, 29% 53%, 14% 46%, 0 52%); }
 .half.bot { clip-path: polygon(0 52%, 14% 46%, 29% 53%, 43% 44%, 57% 52%, 71% 43%, 86% 50%, 100% 44%, 100% 100%, 0 100%); }
-.seam { position: absolute; left: -10%; right: -10%; top: 46%; height: 8%; background: #fff; filter: blur(8px); box-shadow: 0 0 60px 20px var(--glow); animation: seam .75s ease-out forwards; z-index: -1; }
+.seam { position: absolute; left: -10%; right: -10%; top: 46%; height: 8%; background: #fff; filter: blur(8px); box-shadow: 0 0 60px 20px var(--glow); animation: seam .95s ease-out forwards; z-index: -1; }
 @keyframes seam { 0% { transform: scaleY(.2); opacity: 0; } 25% { transform: scaleY(9); opacity: 1; } 100% { transform: scaleY(22); opacity: 0; } }
 @media (max-width: 480px) { .tear { width: 190px; height: 266px; } }
 @media (min-width: 900px) { .tear { width: 230px; height: 322px; } }
