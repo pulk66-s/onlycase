@@ -7,6 +7,16 @@ const POLL_MS = 5000;
 const time = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const initials = (name: string) => name.slice(0, 2).toUpperCase();
 
+/** Floating bubble (bottom right, on every page) shown while there are unread messages. */
+export function MessageBubble({ count, lifted, onOpen }: { count: number; lifted: boolean; onOpen: () => void }) {
+  return (
+    <button key={count} className={`msg-bubble${lifted ? " lifted" : ""}`} onClick={onOpen} aria-label={`${count} unread ${count === 1 ? "message" : "messages"}. Open messages`}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" /></svg>
+      <span className="msg-bubble-count">{count > 99 ? "99+" : count}</span>
+    </button>
+  );
+}
+
 /** Messages tab: inbox, then the thread with one creator / user. */
 export function MessagesView({ openId, toast, onRead }: { openId: string | null; toast: (m: string) => void; onRead: () => void }) {
   const [list, setList] = useState<ConversationSummary[] | null>(null);

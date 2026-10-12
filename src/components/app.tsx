@@ -6,7 +6,7 @@ import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab } from "./explore";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
-import { MessagesView } from "./messages";
+import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
@@ -243,6 +243,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
           key={job.id} job={job} onClose={closeStage} onAgain={again}
           ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
         />
+      )}
+      {unread > 0 && tab !== "messages" && !job && (
+        <MessageBubble count={unread} lifted={showBuy} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
     </div>
