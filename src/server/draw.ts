@@ -1,4 +1,5 @@
-import { parseDrawConfig, parseShardConfig, RARITIES, type RarityName } from "@/lib/draw/config";
+import { parseDrawConfig, parseShardConfig } from "@/lib/draw/config";
+import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
 import { completeSeriesIfDone, photoImageUrl } from "./collection";
@@ -9,7 +10,9 @@ import { lockActiveSeed } from "./seeds";
 export type DrawResult = {
   index: number;
   nonce: number;
-  rarity: RarityName;
+  rarity: string;
+  /** Nom, couleur et niveau d'effets de la rareté (propres à la collection). */
+  tier: TierInfo;
   photo: { id: string; number: number; title: string; imageUrl: string };
   isNew: boolean;
   shardsGained: number;
@@ -54,6 +57,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   });
   const drawCfg = parseDrawConfig(kase.drawConfig);
   const shardCfg = parseShardConfig(kase.series.shardConfig);
+  const tiers = parseTiers(kase.series.rarities);
   const seriesId = kase.seriesId;
 
   await tx.$executeRaw`
@@ -83,21 +87,21 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     const nonce = seed.nextNonce + index;
     const [u1, u2] = drawFloats(seed.seed, clientSeed, nonce);
     const rarity = rollRarity(u1, pity, drawCfg);
-    const pool = kase.series.photos.filter((p) => p.rarity === RARITIES[rarity]);
-    if (pool.length === 0) throw new Error(`Series ${seriesId} has no ${RARITIES[rarity]} photo`);
+    const pool = kase.series.photos.filter((p) => p.rarity === tiers[rarity].key);
+    if (pool.length === 0) throw new Error(`Series ${seriesId} has no ${tiers[rarity].key} photo`);
     const photo = pickPhoto(u2, pool, owned);
     const isNew = !owned.has(photo.id);
     owned.add(photo.id);
     draws.push({
       index,
       nonce,
-      rarity: RARITIES[rarity],
+      rarity: tiers[rarity].key,
       photo,
       isNew,
       shardsGained: isNew ? 0 : shardCfg.perDuplicate[rarity],
       pityBefore: pity,
     });
-    pity = nextPity(pity, rarity);
+    pity = nextPity(pity, rarity, drawCfg);
   }
 
   // 2. Écritures
@@ -163,6 +167,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       index: d.index,
       nonce: d.nonce,
       rarity: d.rarity,
+      tier: tierInfo(tiers, d.rarity),
       photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: photoImageUrl(d.photo.id) },
       isNew: d.isNew,
       shardsGained: d.shardsGained,
@@ -188,9 +193,10 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
     where: { id: purchase.id },
     include: {
       openings: { orderBy: { index: "asc" }, include: { photo: true } },
-      case: { select: { seriesId: true } },
+      case: { select: { seriesId: true, series: { select: { rarities: true } } } },
     },
   });
+  const tiers: Tier[] = parseTiers(p.case.series.rarities);
   const key = { userId: p.userId, seriesId: p.case.seriesId };
   const pity = await tx.pityState.findUniqueOrThrow({ where: { userId_caseId: { userId: p.userId, caseId: p.caseId } } });
   const balance = await tx.shardBalance.findUnique({ where: { userId_seriesId: key } });
@@ -201,6 +207,7 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
       index: o.index,
       nonce: o.nonce,
       rarity: o.rarity,
+      tier: tierInfo(tiers, o.rarity),
       photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: photoImageUrl(o.photo.id) },
       isNew: o.isNew,
       shardsGained: o.shardsGained,

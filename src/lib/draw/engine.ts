@@ -1,4 +1,6 @@
-import { EPIC, LEGENDARY, RARE, type DrawConfig, type RarityIndex } from "./config";
+import { rareFromOf, type DrawConfig } from "./config";
+
+export type RarityIndex = number;
 
 /** Compteurs de pitié d'un utilisateur pour une case. */
 export type Pity = {
@@ -14,7 +16,7 @@ export const EMPTY_PITY: Pity = { sinceLegendary: 0, sinceRare: 0 };
 export function legendaryChance(pity: Pity, cfg: DrawConfig): number {
   const n = pity.sinceLegendary + 1;
   if (n >= cfg.pity.hard) return 1;
-  let p = cfg.rates[LEGENDARY];
+  let p = cfg.rates[cfg.rates.length - 1];
   if (n > cfg.pity.softStart) p += cfg.pity.softStep * (n - cfg.pity.softStart);
   return Math.min(1, p);
 }
@@ -27,30 +29,39 @@ export function legendaryChance(pity: Pity, cfg: DrawConfig): number {
  * 3. Sinon, tirage dans les autres raretés au prorata de leurs taux de base.
  */
 export function rollRarity(u: number, pity: Pity, cfg: DrawConfig): RarityIndex {
-  const pLeg = legendaryChance(pity, cfg);
-  if (u < pLeg) return LEGENDARY;
+  const top = cfg.rates.length - 1;
+  const pTop = legendaryChance(pity, cfg);
+  if (u < pTop) return top;
 
-  // Ramène u dans [0, 1) pour la partie non légendaire.
-  const w = (u - pLeg) / (1 - pLeg);
+  // Ramène u dans [0, 1) pour la partie hors rareté la plus haute.
+  const w = (u - pTop) / (1 - pTop);
 
   if (pity.sinceRare + 1 >= cfg.pity.rareEvery) {
-    const epicShare = cfg.rates[EPIC] / (cfg.rates[RARE] + cfg.rates[EPIC]);
-    return w < epicShare ? EPIC : RARE;
+    // Garantie : parmi les raretés de rareFrom à top-1, de la plus haute à la plus basse, au prorata de leurs taux.
+    const from = rareFromOf(cfg);
+    let mass = 0;
+    for (let r = from; r < top; r++) mass += cfg.rates[r];
+    let acc = 0;
+    for (let r = top - 1; r >= from; r--) {
+      acc += cfg.rates[r] / mass;
+      if (w < acc) return r;
+    }
+    return from; // arrondi flottant
   }
 
-  const v = w * (1 - cfg.rates[LEGENDARY]);
+  const v = w * (1 - cfg.rates[top]);
   let acc = 0;
-  for (let r = 0; r < LEGENDARY; r++) {
+  for (let r = 0; r < top; r++) {
     acc += cfg.rates[r];
-    if (v < acc) return r as RarityIndex;
+    if (v < acc) return r;
   }
-  return EPIC; // arrondi flottant
+  return top - 1; // arrondi flottant
 }
 
-export function nextPity(pity: Pity, rarity: RarityIndex): Pity {
+export function nextPity(pity: Pity, rarity: RarityIndex, cfg: DrawConfig): Pity {
   return {
-    sinceLegendary: rarity === LEGENDARY ? 0 : pity.sinceLegendary + 1,
-    sinceRare: rarity >= RARE ? 0 : pity.sinceRare + 1,
+    sinceLegendary: rarity === cfg.rates.length - 1 ? 0 : pity.sinceLegendary + 1,
+    sinceRare: rarity >= rareFromOf(cfg) ? 0 : pity.sinceRare + 1,
   };
 }
 
@@ -75,14 +86,14 @@ export type Simulation = {
 
 /** Simule `draws` ouvertures d'un même joueur (pour calculer les taux réels avec pitié). */
 export function simulate(cfg: DrawConfig, draws: number, rng: () => number = Math.random): Simulation {
-  const counts = [0, 0, 0, 0, 0];
+  const counts = cfg.rates.map(() => 0);
   const legendaryGaps: number[] = [];
   let pity = EMPTY_PITY;
   for (let i = 0; i < draws; i++) {
     const r = rollRarity(rng(), pity, cfg);
     counts[r]++;
-    if (r === LEGENDARY) legendaryGaps.push(pity.sinceLegendary + 1);
-    pity = nextPity(pity, r);
+    if (r === cfg.rates.length - 1) legendaryGaps.push(pity.sinceLegendary + 1);
+    pity = nextPity(pity, r, cfg);
   }
   return { draws, counts, legendaryGaps };
 }

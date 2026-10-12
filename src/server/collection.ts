@@ -1,4 +1,5 @@
-import { parseShardConfig, rarityIndex } from "@/lib/draw/config";
+import { parseShardConfig } from "@/lib/draw/config";
+import { parseTiers, tierInfo } from "@/lib/rarity";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
@@ -45,6 +46,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
   const shardCfg = parseShardConfig(series.shardConfig);
+  const tiers = parseTiers(series.rarities);
 
   const photos = series.photos.map((p) => {
     const quantity = qty.get(p.id) ?? 0;
@@ -56,13 +58,14 @@ export async function getCollection(userId: string, seriesSlug: string) {
       isBonus: p.isBonus,
       quantity,
       imageUrl: quantity > 0 ? photoImageUrl(p.id) : null,
-      craftCost: p.isBonus ? null : shardCfg.craftCost[rarityIndex(p.rarity)],
+      craftCost: p.isBonus ? null : shardCfg.craftCost[tierInfo(tiers, p.rarity).index],
     };
   });
   const drawable = photos.filter((p) => !p.isBonus);
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },
+    tiers: tiers.map(({ key, label, color }) => ({ key, label, color })),
     owned: drawable.filter((p) => p.quantity > 0).length,
     total: drawable.length,
     shardBalance: balance?.balance ?? 0,

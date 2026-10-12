@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
-import { createParticles, RARITY_COLORS, sfx, vibrate, type Particles } from "./fx";
+import { createParticles, sfx, vibrate, type Particles } from "./fx";
 import { Emblem, Pack } from "./pack";
 import {
-  color, RARITY_LABEL, rank, type OpenResult, type Opening, type PityCfg, type Rarity, type ShowCard,
+  LEVEL_COLORS, PITY_DISABLED, type OpenResult, type Opening, type PityCfg, type ShowCard, type TierFx,
 } from "./types";
 
 export type Job =
@@ -14,13 +14,15 @@ export type Job =
 export type StageCtx = {
   seriesTitle: string; total: number; ownedBefore: number; pityCfg: PityCfg;
   canBuy: (q: 1 | 10) => boolean; labels: { one: string; ten: string };
+  /** Noms des raretés visées par la pitié (propres à la collection). */
+  topLabel?: string; guaranteeLabel?: string;
 };
 
-type CardVM = { rarity: Rarity; number: number; title: string; imageUrl: string; isNew: boolean; shards: number };
+type CardVM = { tier: TierFx; number: number; title: string; imageUrl: string; isNew: boolean; shards: number };
 type Badge = { key: string; text: string; cls: string };
 
 const toVM = (o: Opening): CardVM => ({
-  rarity: o.rarity, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, isNew: o.isNew, shards: o.shardsGained,
+  tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, isNew: o.isNew, shards: o.shardsGained,
 });
 const LEGEND_CONFETTI = ["#f5b301", "#ffd966", "#fff3c4", "#ff9f1c"];
 const EPIC_CONFETTI = ["#a855f7", "#d8b4fe", "#ffffff"];
@@ -65,7 +67,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [hint, setHint] = useState("");
   const [badges, setBadges] = useState<Badge[]>([]);
   const [prog, setProg] = useState<{ owned: number; shown: number } | null>(null);
-  const [pityNow, setPityNow] = useState<{ leg: number; rare: number } | null>(null);
+  const [pityNow, setPityNow] = useState<{ leg: number | null; rare: number | null } | null>(null);
   const [canSkip, setCanSkip] = useState(false);
   const [revealAll, setRevealAll] = useState(false);
   const [recapList, setRecapList] = useState<CardVM[]>([]);
@@ -125,7 +127,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     setProg({ owned: before + newCount, shown: before + newCount });
   }, [ctx.ownedBefore]);
 
-  const tierSteps = useCallback(async (maxR: number, ms: number, stepMs: number) => {
+  const tierSteps = useCallback(async (maxR: number, ms: number, stepMs: number, finalColor: string) => {
     await sleep(200);
     sfx.rumble(ms / 1000); vibrate(30);
     packRef.current?.animate(
@@ -139,12 +141,12 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     setCharged(true);
     for (let t = 0; t <= maxR; t++) {
       if (skipRef.current) break;
-      setGlow(Object.values(RARITY_COLORS)[t]); sfx.tier(t); vibrate(20 + t * 20); shake(2 + t * 2.5, 260);
+      setGlow(t === maxR ? finalColor : LEVEL_COLORS[t]); sfx.tier(t); vibrate(20 + t * 20); shake(2 + t * 2.5, 260);
       const { x, y } = center(packRef.current);
-      fxRef.current?.burst(x, y, Object.values(RARITY_COLORS)[t], 12 + t * 10, 2.5 + t);
+      fxRef.current?.burst(x, y, t === maxR ? finalColor : LEVEL_COLORS[t], 12 + t * 10, 2.5 + t);
       await sleep(t === maxR ? stepMs + 120 : stepMs);
     }
-    setGlow(Object.values(RARITY_COLORS)[maxR]);
+    setGlow(finalColor);
     if (maxR === 4) { // le légendaire se joue toujours en entier
       protectedRef.current = true; skipRef.current = false; setCanSkip(false);
       setBlackout(true); vibrate(20);
@@ -153,8 +155,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     }
   }, [shake, sleep]);
 
-  const explode = useCallback(async (r: number, light: boolean) => {
-    const c = Object.values(RARITY_COLORS)[r], { x, y } = center(packRef.current);
+  const explode = useCallback(async (r: number, light: boolean, c: string) => {
+    const { x, y } = center(packRef.current);
     flash(); setCharged(false);
     packRef.current?.animate([{ transform: "scale(1.06)", opacity: 1 }, { transform: "scale(1.6)", opacity: 0 }], { duration: 300, easing: "ease-out", fill: "forwards" });
     sfx.pop(r); vibrate(r >= 3 ? [80, 40, 160] : 50); shake(6 + r * 4, 450);
@@ -182,8 +184,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
 
   /* ---------- Révélation d'une carte seule ---------- */
   const revealSingle = useCallback(async (vm: CardVM, label?: string) => {
-    const r = rank(vm.rarity);
-    setGlow(Object.values(RARITY_COLORS)[r]);
+    const r = vm.tier.level;
+    setGlow(vm.tier.color);
     setPhase("cards");
     setSingle({ vm, flipped: false, blur: true, holo: false });
     cardRef.current?.animate([{ transform: "scale(.3)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1 }, { transform: "scale(1)" }], { duration: 450, easing: "cubic-bezier(.2,.9,.3,1.3)" });
@@ -192,8 +194,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     await sleep(450);
     setSingle((s) => s && { ...s, blur: false, holo: r >= 2 });
     const { x, y } = center(cardRef.current);
-    fxRef.current?.burst(x, y, Object.values(RARITY_COLORS)[r], 20 + r * 15, 3 + r);
-    setTitle({ label: label ?? RARITY_LABEL[vm.rarity], sub: `#${vm.number} · ${vm.title}`, big: r >= 3 });
+    fxRef.current?.burst(x, y, vm.tier.color, 20 + r * 15, 3 + r);
+    setTitle({ label: label ?? vm.tier.label, sub: `#${vm.number} · ${vm.title}`, big: r >= 3 });
   }, [sleep]);
 
   /* ---------- Scénarios ---------- */
@@ -201,10 +203,10 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     async function run() {
       try {
         if (job.kind === "show") {
-          const c = job.card, vm: CardVM = { rarity: c.rarity, number: c.photo.number, title: c.photo.title, imageUrl: c.photo.imageUrl, isNew: false, shards: 0 };
+          const c = job.card, vm: CardVM = { tier: c.tier, number: c.photo.number, title: c.photo.title, imageUrl: c.photo.imageUrl, isNew: false, shards: 0 };
           await preload([vm.imageUrl]);
           setPackGone(true); setCanSkip(false);
-          const r = rank(vm.rarity);
+          const r = vm.tier.level;
           if (r >= 3) setRays(true);
           sfx.tier(r);
           if (c.badge === "Fabriquée") {
@@ -213,9 +215,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             await showProgress(1);
             if (c.completed) await celebrate();
           } else {
-            setPhase("cards"); setGlow(Object.values(RARITY_COLORS)[r]);
+            setPhase("cards"); setGlow(vm.tier.color);
             setSingle({ vm, flipped: true, blur: false, holo: r >= 2 });
-            setTitle({ label: RARITY_LABEL[vm.rarity], sub: `#${vm.number} · ${vm.title}`, big: false });
+            setTitle({ label: vm.tier.label, sub: `#${vm.number} · ${vm.title}`, big: false });
             addBadge(c.badge);
           }
           return finish();
@@ -226,15 +228,19 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         const ops = result.openings;
         await preload(ops.map((o) => o.photo.imageUrl));
         setPhase("pack"); setCanSkip(true);
-        const best = Math.max(...ops.map((o) => rank(o.rarity)));
+        const bestOp = ops.reduce((a, o) => (o.tier.level > a.tier.level || (o.tier.level === a.tier.level && o.tier.index > a.tier.index) ? o : a), ops[0]);
+        const best = bestOp.tier.level;
         const newCount = ops.filter((o) => o.isNew).length;
         const shardTotal = ops.reduce((a, o) => a + o.shardsGained, 0);
-        const pity = { leg: ctx.pityCfg.hard - result.pity.sinceLegendary, rare: ctx.pityCfg.rareEvery - result.pity.sinceRare };
+        const pity = {
+          leg: ctx.pityCfg.hard < PITY_DISABLED ? ctx.pityCfg.hard - result.pity.sinceLegendary : null,
+          rare: ctx.pityCfg.rareEvery < PITY_DISABLED ? ctx.pityCfg.rareEvery - result.pity.sinceRare : null,
+        };
 
         if (ops.length === 1) {
           const o = ops[0];
-          await tierSteps(best, 1100, 430);
-          await explode(best, false);
+          await tierSteps(best, 1100, 430, bestOp.tier.color);
+          await explode(best, false, bestOp.tier.color);
           if (best === 4) await sleep(300);
           await revealSingle(toVM(o));
           if (o.isNew) { addBadge("NOUVELLE !", "new"); sfx.ding(); }
@@ -245,17 +251,17 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           return finish();
         }
 
-        await tierSteps(best, 900, 320);
-        await explode(best, true);
+        await tierSteps(best, 900, 320, bestOp.tier.color);
+        await explode(best, true, bestOp.tier.color);
         protectedRef.current = false; setCanSkip(false);
-        const sorted = ops.map(toVM).sort((a, b) => rank(a.rarity) - rank(b.rarity));
+        const sorted = ops.map(toVM).sort((a, b) => a.tier.level - b.tier.level || a.tier.index - b.tier.index);
         setPhase("cards"); setMulti(sorted);
-        setTitle({ label: "Ouverture ×10", sub: `Meilleur tirage : ${RARITY_LABEL[Object.keys(RARITY_COLORS)[best] as Rarity]}`, big: false });
+        setTitle({ label: "Ouverture ×10", sub: `Meilleur tirage : ${bestOp.tier.label}`, big: false });
         setHint("Touche une carte pour la retourner"); setRevealAll(true);
         await new Promise<void>((resolve) => { flipResolve.current = resolve; });
         await sleep(700);
         setHint(""); setRevealAll(false); setRecapList(sorted);
-        setTitle({ label: "Récapitulatif", sub: `Meilleur tirage : ${RARITY_LABEL[Object.keys(RARITY_COLORS)[best] as Rarity]}`, big: false });
+        setTitle({ label: "Récapitulatif", sub: `Meilleur tirage : ${bestOp.tier.label}`, big: false });
         if (newCount) addBadge(`${newCount} nouvelle${newCount > 1 ? "s" : ""} !`, "new");
         if (shardTotal) await countUp(shardTotal, (v) => `+${v} ✦ éclats`, "shards", "shard");
         await showProgress(newCount);
@@ -276,7 +282,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     if (phase !== "cards" || flippedRef.current.has(i) || multi.length === 0) return;
     const next = flippedRef.current.add(i);
     setFlipped(new Set(next));
-    const vm = multi[i], r = rank(vm.rarity), col = Object.values(RARITY_COLORS)[r];
+    const vm = multi[i], r = vm.tier.level, col = vm.tier.color;
     const { x, y } = center(miniRefs.current[i]);
     sfx.flip();
     if (r >= 2) fxRef.current?.burst(x, y, col, 15 + r * 15, 3 + r);
@@ -287,7 +293,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const flipAll = async () => {
     setRevealAll(false);
     for (let i = 0; i < multi.length; i++) {
-      if (i === multi.length - 1 && rank(multi[i].rarity) >= 3) await new Promise((r) => setTimeout(r, 450));
+      if (i === multi.length - 1 && multi[i].tier.level >= 3) await new Promise((r) => setTimeout(r, 450));
       flipMini(i);
       await new Promise((r) => setTimeout(r, 170));
     }
@@ -348,7 +354,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         )}
 
         {single && (
-          <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}`} style={{ "--rc": color(single.vm.rarity) } as CSSProperties}>
+          <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
             <div className="tilt" ref={tiltRef}>
               <CardFaces vm={single.vm} blur={single.blur} />
             </div>
@@ -358,8 +364,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         {isMulti && multi.length > 0 && (
           <div className="multi">
             {multi.map((vm, i) => (
-              <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": color(vm.rarity), animationDelay: `${i * 60}ms` } as CSSProperties}
-                className={`mcard r${rank(vm.rarity)}${flipped.has(i) ? " flipped" : ""}`} onClick={() => flipMini(i)}>
+              <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": vm.tier.color, animationDelay: `${i * 60}ms` } as CSSProperties}
+                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => flipMini(i)}>
                 {flipped.has(i) && (vm.isNew ? <span className="tag">NEW</span> : <span className="tag shard">+{vm.shards}✦</span>)}
                 <CardFaces vm={vm} mini />
               </div>
@@ -374,9 +380,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             {badges.length > 0 && <div className="badges">{badges.map((b) => <span key={b.key} className={`badge ${b.cls}`}>{b.text}</span>)}</div>}
             {recapList.length > 0 && allFlipped && (
               <div className="recap">
-                {(["LEGENDARY", "EPIC", "RARE", "UNCOMMON", "COMMON"] as Rarity[]).map((r) => {
-                  const n = recapList.filter((c) => c.rarity === r).length;
-                  return n ? <span key={r} className="rate dark" style={{ "--c": color(r) } as CSSProperties}><i className="dot" />{n}× {RARITY_LABEL[r]}</span> : null;
+                {[...new Map(recapList.map((c) => [c.tier.key, c.tier])).values()].sort((a, b) => b.index - a.index).map((t) => {
+                  const n = recapList.filter((c) => c.tier.key === t.key).length;
+                  return <span key={t.key} className="rate dark" style={{ "--c": t.color } as CSSProperties}><i className="dot" />{n}× {t.label}</span>;
                 })}
               </div>
             )}
@@ -386,8 +392,12 @@ export function Stage({ job, ctx, onClose, onAgain }: {
                 <div className="bar"><i style={{ width: `${(prog.shown / ctx.total) * 100}%` }} /></div>
               </div>
             )}
-            {pityNow && (
-              <div className="hint">Légendaire garanti dans <b>{pityNow.leg}</b> · Rare+ garanti dans <b>{pityNow.rare}</b></div>
+            {pityNow && (pityNow.leg !== null || pityNow.rare !== null) && (
+              <div className="hint">
+                {pityNow.leg !== null && <>{ctx.topLabel ?? "Rareté max"} garantie dans <b>{pityNow.leg}</b></>}
+                {pityNow.leg !== null && pityNow.rare !== null && " · "}
+                {pityNow.rare !== null && <>{ctx.guaranteeLabel ?? "Rare+"} ou mieux garanti dans <b>{pityNow.rare}</b></>}
+              </div>
             )}
             {hint && <div className="hint">{hint}</div>}
             {revealAll && <button className="btn btn-ghost" onClick={flipAll}>Tout révéler</button>}
@@ -413,7 +423,7 @@ function CardFaces({ vm, blur, mini }: { vm: CardVM; blur?: boolean; mini?: bool
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={vm.imageUrl} alt={vm.title} className={blur ? "blur" : ""} />
         <div className="holo" />
-        <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : RARITY_LABEL[vm.rarity]}</span></div>
+        <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : vm.tier.label}</span></div>
       </div>
     </div>
   );

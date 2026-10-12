@@ -7,7 +7,7 @@ import { rateLimit } from "@/server/ratelimit";
 
 const meta = z.object({
   title: z.string().max(60).optional(),
-  rarity: z.enum(["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]).optional(),
+  rarity: z.string().max(24).optional(),
   isBonus: z.enum(["true", "false"]).optional(),
 });
 

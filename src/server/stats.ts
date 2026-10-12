@@ -1,4 +1,5 @@
-import { LEGENDARY, parseDrawConfig, PITY_DISABLED, RARITIES, type DrawConfig } from "@/lib/draw/config";
+import { parseDrawConfig, PITY_DISABLED, type DrawConfig } from "@/lib/draw/config";
+import { parseTiers } from "@/lib/rarity";
 import { legendaryChance, simulate } from "@/lib/draw/engine";
 import { prisma } from "./db";
 import { AppError } from "./errors";
@@ -56,26 +57,27 @@ function histogram<T>(items: T[], max: number, gapOf: (item: T) => number, weigh
 
 /** Stats publiques d'une case : annoncé, consolidé, observé. Aucune donnée personnelle. */
 export async function getCaseStats(caseSlug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug: caseSlug } });
+  const kase = await prisma.case.findUnique({ where: { slug: caseSlug }, include: { series: { select: { rarities: true } } } });
   if (!kase) throw new AppError("NOT_FOUND");
   const cfg = parseDrawConfig(kase.drawConfig);
+  const tiers = parseTiers(kase.series.rarities);
 
   const [byRarity, legendaryGaps, recentHighlights] = await Promise.all([
     prisma.opening.groupBy({ by: ["rarity"], where: { caseId: kase.id }, _count: { _all: true } }),
     prisma.opening.groupBy({
       by: ["pityLegendaryBefore"],
-      where: { caseId: kase.id, rarity: "LEGENDARY" },
+      where: { caseId: kase.id, rarity: tiers[tiers.length - 1].key },
       _count: { _all: true },
     }),
     prisma.opening.findMany({
-      where: { caseId: kase.id, rarity: { in: ["EPIC", "LEGENDARY"] } },
+      where: { caseId: kase.id, rarity: { in: tiers.slice(-2).map((t) => t.key) } },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: { rarity: true, createdAt: true, photo: { select: { number: true, title: true } } },
     }),
   ]);
 
-  const counts = RARITIES.map((r) => byRarity.find((g) => g.rarity === r)?._count._all ?? 0);
+  const counts = tiers.map((t) => byRarity.find((g) => g.rarity === t.key)?._count._all ?? 0);
   const total = counts.reduce((a, b) => a + b, 0);
   const sim = consolidated(cfg);
   const pityOn = cfg.pity.hard < PITY_DISABLED;
@@ -89,8 +91,8 @@ export async function getCaseStats(caseSlug: string) {
   return {
     case: { slug: kase.slug, name: kase.name },
     pity: cfg.pity,
-    rarities: RARITIES.map((rarity, i) => ({
-      rarity,
+    rarities: tiers.map((t, i) => ({
+      key: t.key, label: t.label, color: t.color,
       baseRate: cfg.rates[i],
       consolidatedRate: sim.consolidatedRates[i],
       observedCount: counts[i],
@@ -101,7 +103,7 @@ export async function getCaseStats(caseSlug: string) {
       meanDraws: sim.meanDrawsPerLegendary,
       maxDraws: pityOn ? cfg.pity.hard : null,
       expectedHistogram: sim.histogram,
-      observedHistogram: counts[LEGENDARY] && pityOn ? observedGaps : null,
+      observedHistogram: counts[tiers.length - 1] && pityOn ? observedGaps : null,
     },
     /** Fil anonyme des derniers tirages Épique / Légendaire. */
     recentHighlights,

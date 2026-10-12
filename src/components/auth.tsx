@@ -142,8 +142,18 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth">
+      <aside className="auth-brand desktop-only">
+        <div className="logo">Only<b>Case</b></div>
+        <h2>Ouvre une case.<br />Collectionne la photo.</h2>
+        <ul>
+          <li><b>Des créateurs</b><span>Chacun publie ses collections, fixe ses raretés et ses prix.</span></li>
+          <li><b>Un tirage vérifiable</b><span>Les résultats sont prouvables : graine publiée avant, révélée après.</span></li>
+          <li><b>Des doublons utiles</b><span>Ils deviennent des éclats ✦ pour fabriquer la photo qui te manque.</span></li>
+        </ul>
+        <p className="note">Réservé aux adultes · Limite de dépense réglable · Jeu responsable</p>
+      </aside>
       <div className="auth-card">
-        <div className="logo center">Only<b>Case</b></div>
+        <div className="logo center mobile-only">Only<b>Case</b></div>
         <div className="auth-body">{children}</div>
         <p className="auth-legal"><b>18+</b> Contenu réservé aux adultes · <Link href="/legal/mentions-legales">Mentions légales</Link> · <Link href="/legal/jeu-responsable">Jeu responsable</Link></p>
       </div>

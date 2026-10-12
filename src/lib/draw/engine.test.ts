@@ -56,10 +56,10 @@ describe("rollRarity", () => {
 
 describe("nextPity", () => {
   it("remet les compteurs à zéro selon la rareté", () => {
-    expect(nextPity(pity(10, 5), COMMON)).toEqual(pity(11, 6));
-    expect(nextPity(pity(10, 5), RARE)).toEqual(pity(11, 0));
-    expect(nextPity(pity(10, 5), EPIC)).toEqual(pity(11, 0));
-    expect(nextPity(pity(10, 5), LEGENDARY)).toEqual(pity(0, 0));
+    expect(nextPity(pity(10, 5), COMMON, cfg)).toEqual(pity(11, 6));
+    expect(nextPity(pity(10, 5), RARE, cfg)).toEqual(pity(11, 0));
+    expect(nextPity(pity(10, 5), EPIC, cfg)).toEqual(pity(11, 0));
+    expect(nextPity(pity(10, 5), LEGENDARY, cfg)).toEqual(pity(0, 0));
   });
 });
 
@@ -76,7 +76,7 @@ describe("simulate (taux réels avec pitié)", () => {
       const r = rollRarity(rng(), p, cfg);
       run = r >= RARE ? 0 : run + 1;
       maxRun = Math.max(maxRun, run);
-      p = nextPity(p, r);
+      p = nextPity(p, r, cfg);
     }
     expect(maxRun).toBeLessThan(cfg.pity.rareEvery);
   });
@@ -136,3 +136,32 @@ function mulberry(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+describe("raretés personnalisées (nombre quelconque de paliers)", () => {
+  const custom: DrawConfig = { rates: [0.7, 0.2, 0.1], pity: { softStart: 40, softStep: 0.1, hard: 50, rareEvery: 8, rareFrom: 1 } };
+
+  it("tire dans les trois paliers selon leurs taux", () => {
+    expect(drawConfigSchema.safeParse(custom).success).toBe(true);
+    // Sans pitié (compteurs à zéro) : palier 2 (rare, 10 %) avant 0,1, puis paliers 0 et 1.
+    expect(rollRarity(0.0, EMPTY_PITY, custom)).toBe(2);
+    expect(rollRarity(0.5, EMPTY_PITY, custom)).toBe(0);
+    expect(rollRarity(0.95, EMPTY_PITY, custom)).toBe(1);
+  });
+
+  it("garantit le palier le plus haut à la pitié dure et un palier ≥ rareFrom tous les rareEvery", () => {
+    expect(rollRarity(0.99, pity(custom.pity.hard - 1), custom)).toBe(2);
+    for (const u of [0, 0.4, 0.99]) expect(rollRarity(u, { sinceLegendary: 0, sinceRare: custom.pity.rareEvery - 1 }, custom)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("rejette une garantie sans palier couvert, accepte une pitié désactivée", () => {
+    const two: DrawConfig = { rates: [0.9, 0.1], pity: { softStart: 40, softStep: 0.1, hard: 50, rareEvery: 5, rareFrom: 1 } };
+    expect(drawConfigSchema.safeParse(two).success).toBe(false); // aucun palier entre rareFrom et le plus haut
+    expect(drawConfigSchema.safeParse({ ...two, pity: { ...two.pity, rareEvery: 1_000_000 } }).success).toBe(true);
+  });
+
+  it("deux paliers : les taux observés collent aux taux annoncés", () => {
+    const cfg2: DrawConfig = { rates: [0.8, 0.2], pity: { softStart: 40, softStep: 0.1, hard: 1_000_000, rareEvery: 1_000_000, rareFrom: 1 } };
+    const sim = simulate(cfg2, 100_000, ((s) => () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296))(7));
+    expect(sim.counts[1] / sim.draws).toBeCloseTo(0.2, 1);
+  });
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CollectionsTab } from "./explore";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
@@ -11,8 +11,8 @@ import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import { StudioView } from "./studio";
 import {
-  api, color, eur, PITY_DISABLED, pct, randomClientSeed, RARITY_LABEL,
-  type CaseData, type Collection, type Fairness, type OpenResult, type Photo, type PublicStats, type Rarity, type ShowCard,
+  api, eur, PITY_DISABLED, pct, randomClientSeed,
+  type CaseData, type Collection, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard, type TierFx,
 } from "./types";
 
 type Tab = "explore" | "collection" | "studio" | "fairness" | "profile";
@@ -39,6 +39,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [sound, setSound] = useState(true);
   const [collVersion, setCollVersion] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const toTop = () => { window.scrollTo({ top: 0 }); scrollRef.current?.scrollTo({ top: 0 }); };
+  const [me, setMe] = useState<{ username: string; email: string } | null>(null);
+  useEffect(() => { fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => m && setMe({ username: m.username, email: m.email })).catch(() => {}); }, []);
 
   useEffect(() => {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignoré */ } });
@@ -103,30 +107,35 @@ export function App({ onLogout }: { onLogout: () => void }) {
   async function craft(seriesSlug: string, c: Collection, p: Photo) {
     unlockAudio();
     try {
-      const r = await api<{ photo: { id: string; number: number; title: string; rarity: Rarity; imageUrl: string }; seriesCompleted: boolean }>(
+      const r = await api<{ photo: { id: string; number: number; title: string; tier: TierFx; imageUrl: string }; seriesCompleted: boolean }>(
         `/api/series/${seriesSlug}/craft`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photoId: p.id }) },
       );
       setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
-      setJob({ kind: "show", id: crypto.randomUUID(), card: { rarity: r.photo.rarity, photo: r.photo, badge: "Fabriquée", completed: r.seriesCompleted } });
+      setJob({ kind: "show", id: crypto.randomUUID(), card: { tier: r.photo.tier, photo: r.photo, badge: "Fabriquée", completed: r.seriesCompleted } });
     } catch (e) { toast((e as Error).message); }
   }
   function view(c: Collection, p: Photo) {
     if (!p.imageUrl) return;
     unlockAudio();
-    const card: ShowCard = { rarity: p.rarity, photo: { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl }, badge: `Possédée ×${p.quantity}` };
+    const t = c.tiers.findIndex((x) => x.key === p.rarity);
+    const ref = c.tiers[Math.max(0, t)];
+    const level = c.tiers.length <= 1 ? 0 : Math.round((Math.max(0, t) * 4) / (c.tiers.length - 1));
+    const card: ShowCard = { tier: { ...ref, level, index: Math.max(0, t) }, photo: { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl }, badge: `Possédée ×${p.quantity}` };
     setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
     setJob({ kind: "show", id: crypto.randomUUID(), card });
   }
 
-  const openCase = (slug: string) => { setCaseSlug(slug); setCreatorHandle(null); setTab("explore"); window.scrollTo({ top: 0 }); };
-  const openCreator = (handle: string) => { setCreatorHandle(handle); setCaseSlug(null); setTab("explore"); window.scrollTo({ top: 0 }); };
+  const openCase = (slug: string) => { setCaseSlug(slug); setCreatorHandle(null); setTab("explore"); toTop(); };
+  const openCreator = (handle: string) => { setCreatorHandle(handle); setCaseSlug(null); setTab("explore"); toTop(); };
   const backToList = () => { setCaseSlug(null); setCreatorHandle(null); };
 
   const labels = useMemo(() => ({ one: `Rouvrir · ${eur(price(1))}`, ten: `×10 · ${eur(price(10))}` }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data]);
   const showBuy = tab === "explore" && !!data && !!caseSlug;
+  const pageTitle = { explore: caseSlug && data ? data.case.name : creatorHandle ? "Créateur" : "Explorer", collection: "Ma collection", studio: "Espace créateur", fairness: "Équité & tirage vérifiable", profile: "Mon profil" }[tab];
+  const crumb = tab === "explore" && caseSlug && data ? `par ${data.creator.displayName}` : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
     <div className="layout">
@@ -134,25 +143,38 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <div className="logo">Only<b>Case</b></div>
         <nav>
           {NAV.map((n) => (
-            <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); }}>
+            <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); toTop(); }}>
               <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>
             </button>
           ))}
         </nav>
-        {showBuy && <button className="btn btn-primary rail-cta" disabled={!canBuy(1)} onClick={() => buy(1)}>+ Ouvrir une case</button>}
-        <button className="nav-item sound" onClick={toggleSound}>{sound ? "🔊" : "🔇"}<span>Son {sound ? "activé" : "coupé"}</span></button>
-        <button className="nav-item logout" onClick={onLogout}>⎋<span>Se déconnecter</span></button>
+        <div className="rail-foot">
+          <button className="nav-item sound" onClick={toggleSound}>{sound ? "🔊" : "🔇"}<span>Son {sound ? "activé" : "coupé"}</span></button>
+          {me && (
+            <div className="usercard">
+              <div className="avatar sm">{me.username.slice(0, 2).toUpperCase()}</div>
+              <div className="who"><b>@{me.username}</b><small>{me.email}</small></div>
+              <button className="iconbtn" onClick={onLogout} title="Se déconnecter" aria-label="Se déconnecter">⎋</button>
+            </div>
+          )}
+        </div>
       </aside>
 
       <div className="content">
         <header className="topbar">
-          <div className="logo">Only<b>Case</b></div>
+          <div className="logo mobile-only">Only<b>Case</b></div>
+          <div className="page-title desktop-only">
+            <h1>{pageTitle}</h1>
+            {crumb && <span>{crumb}</span>}
+          </div>
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
-            <button className="chip" onClick={toggleSound} aria-label="Son">{sound ? "🔊" : "🔇"}</button>
+            {showBuy && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>+ Ouvrir · {eur(price(1))}</button>}
+            <button className="chip mobile-only" onClick={toggleSound} aria-label="Son">{sound ? "🔊" : "🔇"}</button>
           </div>
         </header>
 
+        <div className="scroll" ref={scrollRef}>
         <main>
           {tab === "explore" && (
             caseSlug ? (
@@ -166,6 +188,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refresh} toast={toast} /> : <p className="section note">Chargement…</p>)}
         </main>
         <Footer />
+        </div>
 
         {showBuy && data && (
           <div className="buybar">
@@ -182,12 +205,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
         </nav>
       </div>
 
-      <aside className="side">{tab === "explore" && caseSlug && data && coll && <SideBoxes data={data} coll={coll} remaining={remaining} />}</aside>
-
       {job && (
         <Stage
           key={job.id} job={job} onClose={closeStage} onAgain={again}
-          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels }}
+          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
         />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
@@ -205,19 +226,19 @@ function PityBlock({ data }: { data: CaseData }) {
     <div className="pity">
       {legOn && (
         <>
-          <div className="kv"><span>🏆 Légendaire dans</span><b>{me.legendaryGuaranteedIn} ouvertures</b></div>
+          <div className="kv"><span>🏆 {data.topTier.label} dans</span><b>{me.legendaryGuaranteedIn} ouvertures</b></div>
           <div className="bar gold"><i style={{ width: `${Math.min(100, (me.pity.sinceLegendary / data.pity.hard) * 100)}%` }} /></div>
         </>
       )}
       {rareOn && (
         <>
-          <div className="kv"><span>⭐ Rare+ dans</span><b className={rareLeft <= 1 ? "hot" : ""}>{rareLeft <= 1 ? "la prochaine !" : `${rareLeft} ouvertures`}</b></div>
+          <div className="kv"><span>⭐ {data.guaranteeTier.label} ou mieux dans</span><b className={rareLeft <= 1 ? "hot" : ""}>{rareLeft <= 1 ? "la prochaine !" : `${rareLeft} ouvertures`}</b></div>
           <div className="bar"><i style={{ width: `${((data.pity.rareEvery - rareLeft) / data.pity.rareEvery) * 100}%` }} /></div>
         </>
       )}
       {legOn && (me.softPityActive
-        ? <p className="soft">🔥 Pitié douce active : {pct(me.nextLegendaryChance)} de légendaire à la prochaine !</p>
-        : <p className="note">Dès {data.pity.softStart + 1} ouvertures sans légendaire, tes chances montent à chaque ouverture.</p>)}
+        ? <p className="soft">🔥 Pitié douce active : {pct(me.nextLegendaryChance)} de « {data.topTier.label} » à la prochaine !</p>
+        : <p className="note">Dès {data.pity.softStart + 1} ouvertures sans « {data.topTier.label} », tes chances montent à chaque ouverture.</p>)}
     </div>
   );
 }
@@ -229,7 +250,7 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
   const save = Math.round((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
   const missing = coll.total - coll.owned;
   return (
-    <>
+    <div className="case-page">
       <section className="section hero-sec">
         <button className="auth-link" onClick={onBack}>← Tous les tirages</button>
         <div className="eyebrow">Collection {data.series.title}</div>
@@ -256,13 +277,14 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
         <p className="note consent">En ouvrant une case, tu demandes la fourniture immédiate du contenu numérique et tu renonces à ton droit de rétractation (<Link href="/legal/cgv">CGV</Link>). Résultat aléatoire, aucune valeur monétaire (<Link href="/legal/jeu-responsable">probabilités</Link>). Paiement simulé en local.</p>
       </section>
 
+      <div className="case-col">
       <section className="section">
         <h2>Tes chances</h2>
         <p className="sub">Taux annoncés et taux réels, pitié comprise.</p>
         <div className="rates">
           {data.rarities.map((r) => (
-            <div key={r.rarity} className="rate-row" style={{ "--c": color(r.rarity) } as CSSProperties}>
-              <span className="rname"><i className="dot" />{RARITY_LABEL[r.rarity]}</span>
+            <div key={r.key} className="rate-row" style={{ "--c": r.color } as CSSProperties}>
+              <span className="rname"><i className="dot" />{r.label}</span>
               <div className="rbar"><i style={{ width: `${Math.max(2, r.consolidatedRate * 100)}%` }} /></div>
               <b>{pct(r.consolidatedRate)}</b>
               <small>{r.photoCount} photo{r.photoCount > 1 ? "s" : ""}</small>
@@ -272,7 +294,9 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
       </section>
 
       <section className="section pity-sec"><h2>Pitié</h2><PityBlock data={data} /></section>
-    </>
+      <div className="side-boxes"><SideBoxes data={data} coll={coll} remaining={remaining} /></div>
+      </div>
+    </div>
   );
 }
 
@@ -300,7 +324,6 @@ function SideBoxes({ data, coll, remaining }: { data: CaseData; coll: Collection
         <div className="kv"><span>{data.series.title}</span><b>{coll.owned}/{coll.total}</b></div>
         <div className="bar"><i style={{ width: `${(coll.owned / coll.total) * 100}%` }} /></div>
       </div>
-      <div className="box"><h3>Pitié</h3><PityBlock data={data} /></div>
     </>
   );
 }
@@ -321,7 +344,7 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
     } catch (e) { toast((e as Error).message); }
   }
   return (
-    <>
+    <div className="page-grid">
       <section className="section">
         <h2>Tirage vérifiable</h2>
         <p className="sub">Chaque tirage vient d’un calcul HMAC-SHA256 (graine serveur + ta graine + n° de tirage). Le hash de la graine est publié <b>avant</b> tes tirages, puis ta graine client est choisie <b>après</b> : le serveur ne peut donc pas truquer sa graine pour toi. La graine est révélée à la rotation pour que tu puisses tout revérifier (rareté et photo).</p>
@@ -342,8 +365,8 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
               <thead><tr><th>Rareté</th><th>Annoncé</th><th>Réel</th><th>Observé</th></tr></thead>
               <tbody>
                 {stats.rarities.map((r) => (
-                  <tr key={r.rarity}>
-                    <td><i className="dot" style={{ "--c": color(r.rarity) } as CSSProperties} /> {RARITY_LABEL[r.rarity]}</td>
+                  <tr key={r.key}>
+                    <td><i className="dot" style={{ "--c": r.color } as CSSProperties} /> {r.label}</td>
                     <td>{pct(r.baseRate)}</td><td>{pct(r.consolidatedRate)}</td><td>{pct(r.observedRate)} <small>({r.observedCount})</small></td>
                   </tr>
                 ))}
@@ -364,7 +387,7 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
           </div>
         ))}
       </section>
-    </>
+    </div>
   );
 }
 

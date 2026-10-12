@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
-import { parseShardConfig, rarityIndex } from "@/lib/draw/config";
+import { parseShardConfig } from "@/lib/draw/config";
+import { parseTiers, tierInfo } from "@/lib/rarity";
 import { completeSeriesIfDone, photoImageUrl } from "./collection";
 import { prisma } from "./db";
 import { lockShardBalance } from "./draw";
@@ -14,7 +15,8 @@ export async function craftPhoto(userId: string, photoId: string) {
       if (photo.isBonus || photo.series.status !== "LIVE") throw new AppError("NOT_CRAFTABLE");
 
       const { seriesId } = photo;
-      const cost = parseShardConfig(photo.series.shardConfig).craftCost[rarityIndex(photo.rarity)];
+      const tiers = parseTiers(photo.series.rarities);
+      const cost = parseShardConfig(photo.series.shardConfig).craftCost[tierInfo(tiers, photo.rarity).index];
 
       // Le verrou sur le solde sérialise fabrications et tirages de la même série.
       const balance = await lockShardBalance(tx, userId, seriesId);
@@ -36,7 +38,7 @@ export async function craftPhoto(userId: string, photoId: string) {
       const seriesCompleted = await completeSeriesIfDone(tx, userId, seriesId, now);
 
       return {
-        photo: { id: photo.id, number: photo.number, title: photo.title, rarity: photo.rarity, imageUrl: photoImageUrl(photo.id) },
+        photo: { id: photo.id, number: photo.number, title: photo.title, rarity: photo.rarity, tier: tierInfo(tiers, photo.rarity), imageUrl: photoImageUrl(photo.id) },
         cost,
         shardBalance: updated.balance,
         seriesCompleted,

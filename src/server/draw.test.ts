@@ -305,7 +305,7 @@ describe("stats publiques", () => {
     const stats = await getCaseStats(CASE);
     expect(stats.totalOpenings).toBe(10);
     expect(stats.rarities.reduce((s, r) => s + r.observedCount, 0)).toBe(10);
-    expect(stats.rarities.find((r) => r.rarity === "LEGENDARY")!.consolidatedRate).toBeCloseTo(0.018, 2);
+    expect(stats.rarities.find((r) => r.key === "LEGENDARY")!.consolidatedRate).toBeCloseTo(0.018, 2);
     expect(JSON.stringify(stats)).not.toContain(userId);
   });
 });

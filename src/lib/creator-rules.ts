@@ -17,17 +17,5 @@ export function priceError(priceCents: number, bundlePriceCents: number): string
   return null;
 }
 
-export const RARITY_ORDER = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"] as const;
-const BASE_WEIGHTS = [0.6, 0.25, 0.1, 0.04, 0.01];
-
-/** Aperçu des taux annoncés d'une collection d'après le nombre de photos par rareté (même calcul que le serveur). */
-export function previewRates(counts: Record<string, number>) {
-  const present = RARITY_ORDER.map((r) => (counts[r] ?? 0) > 0);
-  const w = BASE_WEIGHTS.map((x, i) => (present[i] ? x : 0));
-  const total = w.reduce((a, b) => a + b, 0);
-  return {
-    rates: w.map((x) => (total ? x / total : 0)),
-    legendaryPity: present[4],
-    rarePity: present[2] || present[3],
-  };
-}
+/** Taux minimal d'une rareté qui contient des photos (sinon elles ne sortiraient pratiquement jamais). */
+export const MIN_RATE = 0.001;

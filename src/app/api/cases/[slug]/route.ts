@@ -1,4 +1,5 @@
-import { parseDrawConfig, RARITIES } from "@/lib/draw/config";
+import { parseDrawConfig, rareFromOf } from "@/lib/draw/config";
+import { parseTiers } from "@/lib/rarity";
 import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
@@ -14,6 +15,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
   if (!kase || kase.series.status === "DRAFT") throw new AppError("NOT_FOUND");
 
   const cfg = parseDrawConfig(kase.drawConfig);
+  const tiers = parseTiers(kase.series.rarities);
   const sim = consolidated(cfg);
   const drawable = kase.series.photos.filter((p) => !p.isBonus);
   const user = await getCurrentUser();
@@ -32,13 +34,15 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
       coverUrl: kase.series.coverKey ? `/api/series/${kase.series.slug}/cover` : null,
     },
     creator: { handle: kase.series.creator.handle, displayName: kase.series.creator.displayName },
-    rarities: RARITIES.map((rarity, i) => ({
-      rarity,
+    rarities: tiers.map((t, i) => ({
+      key: t.key, label: t.label, color: t.color,
       baseRate: cfg.rates[i],
       consolidatedRate: sim.consolidatedRates[i],
-      photoCount: drawable.filter((p) => p.rarity === rarity).length,
+      photoCount: drawable.filter((p) => p.rarity === t.key).length,
     })),
-    pity: cfg.pity,
+    pity: { ...cfg.pity, rareFrom: rareFromOf(cfg) },
+    topTier: { label: tiers[tiers.length - 1].label, color: tiers[tiers.length - 1].color },
+    guaranteeTier: { label: tiers[Math.min(rareFromOf(cfg), tiers.length - 1)].label, color: tiers[Math.min(rareFromOf(cfg), tiers.length - 1)].color },
     me: user ? await getUserCaseState(user.id, slug) : null,
   });
 });

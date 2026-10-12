@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
+import { DEFAULT_TIERS } from "@/lib/rarity";
 import { disableCreator, searchCreators } from "./creator";
 import { createDemoSeries } from "./demo";
 import { prisma } from "./db";
@@ -15,7 +16,7 @@ beforeEach(async () => {
   // Créatrice qui n'a qu'un brouillon : invisible.
   const u = await createUser({ email: "draft@test.local", username: "lunadraft", ageVerifiedAt: new Date() });
   const c = await prisma.creator.create({ data: { userId: u.id, handle: "lunadraft", displayName: "Luna Brouillon" } });
-  await prisma.series.create({ data: { creatorId: c.id, slug: "brouillon", title: "Brouillon", status: "DRAFT", shardConfig: DEFAULT_SHARD_CONFIG } });
+  await prisma.series.create({ data: { creatorId: c.id, slug: "brouillon", title: "Brouillon", status: "DRAFT", shardConfig: DEFAULT_SHARD_CONFIG, rarities: DEFAULT_TIERS } });
 });
 
 describe("recherche de créateurs", () => {

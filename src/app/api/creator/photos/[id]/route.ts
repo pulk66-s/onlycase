@@ -5,7 +5,7 @@ import { handle } from "@/server/http";
 
 const body = z.object({
   title: z.string().max(60).optional(),
-  rarity: z.enum(["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]).optional(),
+  rarity: z.string().max(24).optional(),
   isBonus: z.boolean().optional(),
 });
 

@@ -1,10 +1,15 @@
-export type Rarity = "COMMON" | "UNCOMMON" | "RARE" | "EPIC" | "LEGENDARY";
-export const RARITIES: Rarity[] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"];
-export const rank = (r: Rarity) => RARITIES.indexOf(r);
-export const RARITY_LABEL: Record<Rarity, string> = {
-  COMMON: "Commune", UNCOMMON: "Peu commune", RARE: "Rare", EPIC: "Épique", LEGENDARY: "Légendaire",
-};
-export const color = (r: Rarity) => `var(--r-${r})`;
+/** Rareté d'une collection (nom et couleur choisis par son créateur). */
+export type TierRef = { key: string; label: string; color: string };
+/** Rareté telle qu'elle sort d'un tirage : `level` (0-4) règle l'intensité des effets, `index` est sa position dans la collection. */
+export type TierFx = TierRef & { level: number; index: number };
+export type TierDef = TierRef & { shards: number };
+export type PityCfgInput = { topHard: number | null; guaranteeEvery: number | null; guaranteeFrom: number };
+
+/** Palette des niveaux d'effets (sert aux montées en puissance de l'ouverture et au profil). */
+export const LEVEL_COLORS = ["#9aa5b1", "#22c55e", "#3b82f6", "#a855f7", "#f5b301"];
+export const LEVEL_NAMES = ["Plus communes", "Communes+", "Intermédiaires", "Rares", "Plus rares"];
+const tierLookup = (tiers: readonly TierRef[], key: string): TierRef => tiers.find((t) => t.key === key) ?? { key, label: key, color: "#9aa5b1" };
+export const tierOf = tierLookup;
 export const eur = (cents: number) => (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 export const pct = (x: number, d = 1) => (x * 100).toLocaleString("fr-FR", { maximumFractionDigits: d }) + " %";
 
@@ -15,30 +20,33 @@ export const randomClientSeed = () => {
   return [...a].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
-export type PityCfg = { softStart: number; softStep: number; hard: number; rareEvery: number };
+export type PityCfg = { softStart: number; softStep: number; hard: number; rareEvery: number; rareFrom?: number };
 export type Pity = { sinceLegendary: number; sinceRare: number };
 
 export type CaseData = {
   case: { slug: string; name: string; active: boolean; priceCents: number; bundlePriceCents: number };
   series: { slug: string; title: string; description: string | null; photoCount: number; coverUrl: string | null };
   creator: { handle: string; displayName: string };
-  rarities: { rarity: Rarity; baseRate: number; consolidatedRate: number; photoCount: number }[];
+  rarities: (TierRef & { baseRate: number; consolidatedRate: number; photoCount: number })[];
   pity: PityCfg;
+  topTier: { label: string; color: string };
+  guaranteeTier: { label: string; color: string };
   me: {
     pity: Pity; legendaryGuaranteedIn: number; rareGuaranteedIn: number; nextLegendaryChance: number; softPityActive: boolean;
     weeklySpentCents: number; weeklySpendLimitCents: number | null;
   } | null;
 };
 export type Photo = {
-  id: string; number: number; title: string; rarity: Rarity; isBonus: boolean; quantity: number;
+  id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
   imageUrl: string | null; craftCost: number | null;
 };
 export type Collection = {
   series: { id: string; slug: string; title: string };
+  tiers: TierRef[];
   owned: number; total: number; shardBalance: number; completedAt: string | null; photos: Photo[];
 };
 export type Opening = {
-  index: number; rarity: Rarity; photo: { id: string; number: number; title: string; imageUrl: string };
+  index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string };
   isNew: boolean; shardsGained: number;
 };
 export type OpenResult = {
@@ -50,11 +58,11 @@ export type Fairness = {
 };
 export type PublicStats = {
   totalOpenings: number;
-  rarities: { rarity: Rarity; baseRate: number; consolidatedRate: number; observedCount: number; observedRate: number }[];
+  rarities: (TierRef & { baseRate: number; consolidatedRate: number; observedCount: number; observedRate: number })[];
 };
 /** Carte à afficher seule (fabrication ou consultation). */
 export type ShowCard = {
-  rarity: Rarity; photo: { id: string; number: number; title: string; imageUrl: string };
+  tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string };
   badge: string; completed?: boolean;
 };
 
@@ -82,11 +90,11 @@ export type Profile = {
   weeklySpendLimitCents: number | null; maxWeeklyLimitCents: number; weeklySpentCents: number;
   stats: {
     openings: number; purchases: number; totalSpentCents: number; distinctPhotos: number; totalPhotos: number;
-    shards: number; completedSeries: number; bestRarity: Rarity | null; countsByRarity: Record<Rarity, number>;
+    shards: number; completedSeries: number; bestRarity: { label: string; color: string } | null; countsByLevel: number[];
   };
 };
 export type HistoryItem = {
-  id: string; at: string; rarity: Rarity; photo: { number: number; title: string };
+  id: string; at: string; rarity: { label: string; color: string }; photo: { number: number; title: string };
   isNew: boolean; shardsGained: number; nonce: number; bundle: number;
 };
 
@@ -97,20 +105,22 @@ export type MarketCase = {
   slug: string; name: string; priceCents: number; bundlePriceCents: number;
   series: { slug: string; title: string; photoCount: number; coverUrl: string | null };
   creator: { handle: string; displayName: string };
-  rarityCounts: Record<Rarity, number>;
+  tiers: { label: string; color: string; count: number }[];
 };
 export type CreatorPublic = { handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[] };
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
-export type StudioPhoto = { id: string; number: number; title: string; rarity: Rarity; isBonus: boolean; imageUrl: string };
+export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string };
 export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;
+  ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
 };
 export type StudioSeries = {
   id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "LIVE" | "ARCHIVED";
-  coverUrl: string | null; rightsAttested: boolean; photos: StudioPhoto[]; cases: StudioCase[];
+  coverUrl: string | null; rightsAttested: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
+  photos: StudioPhoto[]; cases: StudioCase[];
 };
 export type Studio = {
   creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number } | null;

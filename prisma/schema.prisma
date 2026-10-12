@@ -13,14 +13,6 @@ enum Role {
   ADMIN
 }
 
-enum Rarity {
-  COMMON
-  UNCOMMON
-  RARE
-  EPIC
-  LEGENDARY
-}
-
 enum SeriesStatus {
   DRAFT
   LIVE
@@ -139,6 +131,8 @@ model Series {
   coverKey         String?
   /// Le créateur a certifié les droits, la majorité et le consentement des personnes représentées.
   rightsAttestedAt DateTime?
+  /// Raretés définies par le créateur (src/lib/rarity.ts), de la plus commune à la plus rare. Figées à la publication.
+  rarities         Json
   status           SeriesStatus @default(DRAFT)
   /// ShardConfig (src/lib/draw/config.ts) : éclats par doublon et coûts de fabrication.
   shardConfig      Json
@@ -157,7 +151,7 @@ model Photo {
   series     Series   @relation(fields: [seriesId], references: [id])
   number     Int
   title      String
-  rarity     Rarity
+  rarity     String
   /// Clé dans le stockage privé. Ne jamais l'exposer à un utilisateur qui ne possède pas la photo.
   storageKey String
   /// Photo bonus : jamais tirée, offerte quand la série est complétée.
@@ -251,7 +245,7 @@ model Opening {
   serverSeed          ServerSeed @relation(fields: [serverSeedId], references: [id])
   clientSeed          String
   nonce               Int
-  rarity              Rarity
+  rarity              String
   photoId             String
   photo               Photo      @relation(fields: [photoId], references: [id])
   isNew               Boolean

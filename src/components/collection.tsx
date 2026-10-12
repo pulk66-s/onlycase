@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { color, RARITY_LABEL, type Collection, type Photo } from "./types";
+import { tierOf, type Collection, type Photo } from "./types";
 
 export function CollectionView({ coll, onCraft, onView }: { coll: Collection; onCraft: (p: Photo) => void; onView: (p: Photo) => void }) {
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
@@ -25,13 +25,14 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
       <div className="grid">
         {photos.map((p) => {
           const owned = p.quantity > 0;
+          const tier = tierOf(coll.tiers, p.rarity);
           const missingShards = p.craftCost != null ? p.craftCost - coll.shardBalance : 0;
           return (
-            <div key={p.id} className={`tile r-${p.rarity}${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": color(p.rarity) } as CSSProperties}
+            <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}
               onClick={() => owned && onView(p)} role={owned ? "button" : undefined}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {owned && p.imageUrl && <img src={p.imageUrl} alt={p.title} />}
-              <span className="rtag">{p.isBonus ? "Bonus" : RARITY_LABEL[p.rarity]}</span>
+              <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>
               {p.quantity > 1 && <span className="count">×{p.quantity}</span>}
               {owned ? <span className="ttl">#{p.number} {p.title}</span> : (
                 <div className="lock">

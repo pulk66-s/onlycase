@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { api, color, eur, RARITIES, RARITY_LABEL, type HistoryItem, type Profile } from "./types";
+import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type HistoryItem, type Profile } from "./types";
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -30,13 +30,13 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
 
   if (!p) return <p className="section note">Chargement…</p>;
   const s = p.stats;
-  const maxCount = Math.max(1, ...RARITIES.map((r) => s.countsByRarity[r]));
+  const maxCount = Math.max(1, ...s.countsByLevel);
   const lim = p.weeklySpendLimitCents;
   const presets = [10, 25, 50, 100].filter((v) => lim == null || v * 100 <= lim);
 
   return (
-    <>
-      <section className="section profile-head">
+    <div className="page-grid">
+      <section className="section profile-head wide">
         <div className="avatar">{p.username.slice(0, 2).toUpperCase()}</div>
         <div>
           <h1>@{p.username}</h1>
@@ -47,25 +47,26 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         </div>
       </section>
 
-      <section className="section">
+      <section className="section wide">
         <div className="kpis">
           <div className="kpi"><b>{s.openings}</b><span>ouvertures</span></div>
           <div className="kpi"><b>{s.distinctPhotos}</b><span>photos différentes</span></div>
           <div className="kpi"><b className="shards">✦ {s.shards}</b><span>éclats</span></div>
           <div className="kpi"><b>{eur(s.totalSpentCents)}</b><span>dépensés au total</span></div>
           <div className="kpi"><b>{s.completedSeries}</b><span>série{s.completedSeries > 1 ? "s" : ""} complétée{s.completedSeries > 1 ? "s" : ""}</span></div>
-          <div className="kpi"><b style={s.bestRarity ? ({ color: color(s.bestRarity) } as CSSProperties) : undefined}>{s.bestRarity ? RARITY_LABEL[s.bestRarity] : "–"}</b><span>meilleur tirage</span></div>
+          <div className="kpi"><b style={s.bestRarity ? ({ color: s.bestRarity.color } as CSSProperties) : undefined}>{s.bestRarity ? s.bestRarity.label : "–"}</b><span>meilleur tirage</span></div>
         </div>
       </section>
 
       <section className="section">
-        <h2>Tes tirages par rareté</h2>
+        <h2>Tes tirages par rang de rareté</h2>
+        <p className="sub">Chaque collection a ses propres raretés : elles sont classées ici de la plus commune à la plus rare.</p>
         <div className="rates">
-          {RARITIES.map((r) => (
-            <div key={r} className="rate-row simple" style={{ "--c": color(r) } as CSSProperties}>
-              <span className="rname"><i className="dot" />{RARITY_LABEL[r]}</span>
-              <div className="rbar"><i style={{ width: `${(s.countsByRarity[r] / maxCount) * 100}%` }} /></div>
-              <b>{s.countsByRarity[r]}</b>
+          {LEVEL_NAMES.map((name, lvl) => (
+            <div key={name} className="rate-row simple" style={{ "--c": LEVEL_COLORS[lvl] } as CSSProperties}>
+              <span className="rname"><i className="dot" />{name}</span>
+              <div className="rbar"><i style={{ width: `${(s.countsByLevel[lvl] / maxCount) * 100}%` }} /></div>
+              <b>{s.countsByLevel[lvl]}</b>
             </div>
           ))}
         </div>
@@ -94,9 +95,9 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         {history.length === 0 && <p className="note">Aucune ouverture pour l’instant.</p>}
         <ul className="history">
           {history.map((h) => (
-            <li key={h.id} style={{ "--c": color(h.rarity) } as CSSProperties}>
+            <li key={h.id} style={{ "--c": h.rarity.color } as CSSProperties}>
               <i className="dot" />
-              <span className="t"><b>#{h.photo.number}</b> {h.photo.title} <small>· {RARITY_LABEL[h.rarity]}{h.bundle === 10 ? " · ×10" : ""}</small></span>
+              <span className="t"><b>#{h.photo.number}</b> {h.photo.title} <small>· {h.rarity.label}{h.bundle === 10 ? " · ×10" : ""}</small></span>
               <span className={`pill ${h.isNew ? "new" : "dup"}`}>{h.isNew ? "NEW" : `+${h.shardsGained} ✦`}</span>
               <time>{dateFmt.format(new Date(h.at))}</time>
             </li>
@@ -116,6 +117,6 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
           doivent être conservées. Voir la <Link href="/legal/confidentialite">politique de confidentialité</Link>.
         </p>
       </section>
-    </>
+    </div>
   );
 }

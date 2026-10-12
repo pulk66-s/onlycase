@@ -29,7 +29,7 @@ describe("profil", () => {
     expect(p.stats.openings).toBe(10);
     expect(p.stats.purchases).toBe(1);
     expect(p.stats.totalSpentCents).toBe(2690);
-    expect(Object.values(p.stats.countsByRarity).reduce((a, b) => a + b, 0)).toBe(10);
+    expect(p.stats.countsByLevel.reduce((a, b) => a + b, 0)).toBe(10);
     expect((await getHistory(userId)).length).toBe(10);
   });
 

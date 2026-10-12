@@ -1,4 +1,5 @@
-import { DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG, RARITIES, type DrawConfig } from "@/lib/draw/config";
+import { DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG, type DrawConfig } from "@/lib/draw/config";
+import { DEFAULT_TIERS } from "@/lib/rarity";
 import { prisma } from "./db";
 import { createUser } from "./users";
 
@@ -29,18 +30,19 @@ export async function createDemoSeries(opts: { suffix?: string; drawConfig?: Dra
       title: "Golden Hour",
       status: "LIVE",
       shardConfig: DEFAULT_SHARD_CONFIG,
+      rarities: DEFAULT_TIERS,
       photos: {
         create: [
           ...DEMO_PHOTOS.map(([title, r], i) => ({
             number: i + 1,
             title,
-            rarity: RARITIES[r],
+            rarity: DEFAULT_TIERS[r].key,
             storageKey: `demo/golden-hour/${i + 1}.jpg`,
           })),
           {
             number: 99,
             title: "Backstage — Bonus exclusif",
-            rarity: "LEGENDARY" as const,
+            rarity: "LEGENDARY",
             storageKey: "demo/golden-hour/bonus.jpg",
             isBonus: true,
           },

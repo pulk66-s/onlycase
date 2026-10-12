@@ -3,7 +3,10 @@ import { requireUser } from "@/server/auth";
 import { deleteCase, updateCase } from "@/server/creator";
 import { handle } from "@/server/http";
 
+const pity = z.object({ topHard: z.number().int().nullable(), guaranteeEvery: z.number().int().nullable(), guaranteeFrom: z.number().int() });
 const body = z.object({
+  rates: z.array(z.number()).min(2).max(7).optional(),
+  pity: pity.optional(),
   name: z.string().max(120).optional(),
   priceCents: z.number().int().optional(),
   bundlePriceCents: z.number().int().optional(),

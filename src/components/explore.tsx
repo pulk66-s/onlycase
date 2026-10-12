@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
-import { api, color, eur, RARITIES, type Collection, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
+import { api, eur, type Collection, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
 
 /** Aperçu d'une carte de tirage : couverture, prix, raretés. */
 function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
@@ -22,8 +22,8 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
           {onCreator && <> · <button className="auth-link inline" onClick={() => onCreator(c.creator.handle)}>{c.creator.displayName}</button></>}
         </p>
         <div className="dots">
-          {RARITIES.filter((r) => c.rarityCounts[r] > 0).map((r) => (
-            <span key={r} className="rate" style={{ "--c": color(r) } as CSSProperties}><i className="dot" />{c.rarityCounts[r]}</span>
+          {c.tiers.filter((t) => t.count > 0).map((t) => (
+            <span key={t.label} className="rate" style={{ "--c": t.color } as CSSProperties} title={t.label}><i className="dot" />{t.count} {t.label}</span>
           ))}
         </div>
         <button className="btn btn-primary btn-sm" onClick={() => onOpen(c.slug)}>Voir · ×10 {eur(c.bundlePriceCents)}</button>
@@ -74,7 +74,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
 
   return (
     <>
-      <section className="section">
+      <section className="section explore-hero">
         <div className="eyebrow">Explorer</div>
         <h1>Tous les tirages</h1>
         <p className="sub">Choisis un créateur, un tirage, et ouvre une case : tu obtiens une photo au hasard de sa collection.</p>

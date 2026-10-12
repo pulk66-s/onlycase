@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { parseDrawConfig, RARITIES, rarityIndex } from "@/lib/draw/config";
+import { parseDrawConfig } from "@/lib/draw/config";
+import { parseTiers } from "@/lib/rarity";
 import { pickPhoto, rollRarity } from "@/lib/draw/engine";
 import { deriveServerSeed, drawFloats, hashSeed, newSalt } from "@/lib/draw/fairness";
 import { prisma, type Tx } from "./db";
@@ -114,7 +115,7 @@ export async function verifySeed(userId: string, seedId: string) {
   const openings = await prisma.opening.findMany({
     where: { serverSeedId: seed.id },
     orderBy: { nonce: "asc" },
-    include: { case: { select: { drawConfig: true, seriesId: true } } },
+    include: { case: { select: { drawConfig: true, seriesId: true, series: { select: { rarities: true } } } } },
   });
 
   const mismatches: { openingId: string; nonce: number; expected: string; actual: string }[] = [];
@@ -126,9 +127,10 @@ export async function verifySeed(userId: string, seedId: string) {
   for (const o of openings) {
     const [u1, u2] = drawFloats(seed.seed, o.clientSeed, o.nonce);
     const pity = { sinceLegendary: o.pityLegendaryBefore, sinceRare: o.pityRareBefore };
+    const tiers = parseTiers(o.case.series.rarities);
     const expected = rollRarity(u1, pity, parseDrawConfig(o.case.drawConfig));
-    if (expected !== rarityIndex(o.rarity)) {
-      mismatches.push({ openingId: o.id, nonce: o.nonce, expected: RARITIES[expected], actual: o.rarity });
+    if (tiers[expected]?.key !== o.rarity) {
+      mismatches.push({ openingId: o.id, nonce: o.nonce, expected: tiers[expected]?.key ?? "?", actual: o.rarity });
       continue; // la photo dépend de la rareté : inutile de la comparer
     }
 

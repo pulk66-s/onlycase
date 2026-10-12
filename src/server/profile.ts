@@ -1,4 +1,4 @@
-import { RARITIES } from "@/lib/draw/config";
+import { fxLevel, parseTiers } from "@/lib/rarity";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
@@ -12,14 +12,24 @@ export async function getProfile(userId: string) {
     weeklySpendCents(prisma, userId),
     prisma.purchase.aggregate({ where: { userId, status: { in: ["PAID", "FULFILLED"] } }, _sum: { amountCents: true } }),
     prisma.purchase.count({ where: { userId, status: "FULFILLED" } }),
-    prisma.opening.groupBy({ by: ["rarity"], where: { userId }, _count: { _all: true } }),
+    prisma.opening.groupBy({ by: ["caseId", "rarity"], where: { userId }, _count: { _all: true } }),
     prisma.inventoryItem.aggregate({ where: { userId }, _count: { _all: true }, _sum: { quantity: true } }),
     prisma.shardBalance.aggregate({ where: { userId }, _sum: { balance: true } }),
     prisma.seriesCompletion.count({ where: { userId } }),
   ]);
-  const counts = Object.fromEntries(RARITIES.map((r) => [r, byRarity.find((b) => b.rarity === r)?._count._all ?? 0]));
-  const openings = Object.values(counts).reduce((a, b) => a + b, 0);
-  const best = [...RARITIES].reverse().find((r) => counts[r] > 0) ?? null;
+  // Les raretés sont propres à chaque collection : on les classe par niveau relatif (0 = la plus commune … 4 = la plus rare).
+  const cases = await prisma.case.findMany({ where: { id: { in: [...new Set(byRarity.map((b) => b.caseId))] } }, select: { id: true, series: { select: { rarities: true } } } });
+  const tiersByCase = new Map(cases.map((c) => [c.id, parseTiers(c.series.rarities)]));
+  const countsByLevel = [0, 0, 0, 0, 0];
+  let best: { label: string; color: string; level: number } | null = null;
+  for (const b of byRarity) {
+    const tiers = tiersByCase.get(b.caseId)!;
+    const i = Math.max(0, tiers.findIndex((t) => t.key === b.rarity));
+    const level = fxLevel(i, tiers.length);
+    countsByLevel[level] += b._count._all;
+    if (!best || level > best.level) best = { label: tiers[i].label, color: tiers[i].color, level };
+  }
+  const openings = countsByLevel.reduce((a, b) => a + b, 0);
 
   return {
     username: user.username,
@@ -40,8 +50,8 @@ export async function getProfile(userId: string) {
       totalPhotos: items._sum.quantity ?? 0,
       shards: shards._sum.balance ?? 0,
       completedSeries: completions,
-      bestRarity: best,
-      countsByRarity: counts,
+      bestRarity: best ? { label: best.label, color: best.color } : null,
+      countsByLevel,
     },
   };
 }
@@ -65,12 +75,12 @@ export async function getHistory(userId: string, limit = 50) {
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: limit,
-    include: { photo: { select: { number: true, title: true } }, purchase: { select: { quantity: true } } },
+    include: { photo: { select: { number: true, title: true } }, purchase: { select: { quantity: true } }, case: { select: { series: { select: { rarities: true } } } } },
   });
   return rows.map((o) => ({
     id: o.id,
     at: o.createdAt,
-    rarity: o.rarity,
+    rarity: (() => { const t = parseTiers(o.case.series.rarities).find((x) => x.key === o.rarity); return { label: t?.label ?? o.rarity, color: t?.color ?? "#9aa5b1" }; })(),
     photo: { number: o.photo.number, title: o.photo.title },
     isNew: o.isNew,
     shardsGained: o.shardsGained,
