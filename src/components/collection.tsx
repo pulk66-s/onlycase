@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { tierOf, type Collection, type Photo } from "./types";
+import { tierOf, type Collection, type CraftCase, type Photo } from "./types";
 
-export function CollectionView({ coll, onCraft, onView }: { coll: Collection; onCraft: (p: Photo) => void; onView: (p: Photo) => void }) {
+export function CollectionView({ coll, onCraft, onView }: { coll: Collection; onCraft: (c: CraftCase) => void; onView: (p: Photo) => void }) {
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
   const photos = coll.photos.filter((p) => filter === "all" || (filter === "owned" ? p.quantity > 0 : p.quantity === 0));
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
@@ -22,11 +22,27 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           ))}
         </div>
       </section>
+
+      <section className="section craftbox">
+        <h2>Craft a case</h2>
+        <p className="note">Duplicates give shards ✦. Spend them to open one of this collection&apos;s cases for free.</p>
+        {coll.craftCases.length === 0 && <p className="note">No case of this collection is available to craft right now.</p>}
+        {coll.craftCases.map((c) => {
+          const missing = c.cost - coll.shardBalance;
+          return (
+            <div key={c.slug} className="craftrow">
+              <div className="craftname"><b>{c.name}</b><small>✦ {c.cost}</small></div>
+              {missing > 0 && <small className="craftmiss">{missing} ✦ more</small>}
+              <button className="btn btn-primary btn-sm" disabled={missing > 0} onClick={() => onCraft(c)}>Craft &amp; open</button>
+            </div>
+          );
+        })}
+      </section>
+
       <div className="grid">
         {photos.map((p) => {
           const owned = p.quantity > 0;
           const tier = tierOf(coll.tiers, p.rarity);
-          const missingShards = p.craftCost != null ? p.craftCost - coll.shardBalance : 0;
           return (
             <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}
               onClick={() => owned && onView(p)} role={owned ? "button" : undefined}>
@@ -37,12 +53,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
               {owned ? <span className="ttl">#{p.number} {p.title}</span> : (
                 <div className="lock">
                   <span className="num">#{p.number}</span>
-                  {p.craftCost != null ? (
-                    <>
-                      <button className="craft" disabled={missingShards > 0} onClick={(e) => { e.stopPropagation(); onCraft(p); }}>Craft · ✦ {p.craftCost}</button>
-                      {missingShards > 0 && <small>{missingShards} ✦ more</small>}
-                    </>
-                  ) : <small>Complete the series</small>}
+                  {p.isBonus && <small>Complete the series</small>}
                 </div>
               )}
             </div>

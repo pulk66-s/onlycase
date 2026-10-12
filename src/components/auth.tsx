@@ -148,7 +148,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <ul>
           <li><b>Creators</b><span>Each one publishes their collections and sets their own rarities and prices.</span></li>
           <li><b>Verifiable draws</b><span>Results are provable: seed published before, revealed after.</span></li>
-          <li><b>Useful duplicates</b><span>They turn into shards ✦ to craft the photo you are missing.</span></li>
+          <li><b>Useful duplicates</b><span>They turn into shards ✦ to craft free case openings.</span></li>
         </ul>
         <p className="note">Adults only · Adjustable spending limit · Responsible gaming</p>
       </aside>

@@ -56,7 +56,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>4. How cases work</h2>
       <ul>
         <li>Each opening draws a photo according to published probabilities for each rarity (see “Responsible play and odds”).</li>
-        <li>Duplicates are converted into shards ✦, which you can spend to craft a missing photo from the same series.</li>
+        <li>Duplicates are converted into shards ✦, which you can spend to craft a case from the same collection: a free opening, drawn at random like any other.</li>
         <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be traded, resold or refunded in cash.</li>
         <li>Every draw is verifiable thanks to a cryptographic seed system; you can check it at any time.</li>
       </ul>
@@ -186,15 +186,20 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>Published odds</h2>
       <p>The base rates for the “Golden Hour” series are:</p>
       <table>
-        <thead><tr><th>Rarity</th><th>Base rate</th><th>Actual rate with pity</th><th>Shards per duplicate</th><th>Crafting cost</th></tr></thead>
+        <thead><tr><th>Rarity</th><th>Base rate</th><th>Actual rate with pity</th><th>Shards per duplicate</th></tr></thead>
         <tbody>
-          <tr><td>Common</td><td>60 %</td><td>57.1 %</td><td>1</td><td>5</td></tr>
-          <tr><td>Uncommon</td><td>25 %</td><td>23.8 %</td><td>3</td><td>15</td></tr>
-          <tr><td>Rare</td><td>10 %</td><td>12.3 %</td><td>10</td><td>50</td></tr>
-          <tr><td>Epic</td><td>4 %</td><td>5.0 %</td><td>30</td><td>150</td></tr>
-          <tr><td>Legendary</td><td>1 %</td><td>1.8 %</td><td>100</td><td>500</td></tr>
+          <tr><td>Common</td><td>60 %</td><td>57.1 %</td><td>1</td></tr>
+          <tr><td>Uncommon</td><td>25 %</td><td>23.8 %</td><td>3</td></tr>
+          <tr><td>Rare</td><td>10 %</td><td>12.3 %</td><td>10</td></tr>
+          <tr><td>Epic</td><td>4 %</td><td>5.0 %</td><td>30</td></tr>
+          <tr><td>Legendary</td><td>1 %</td><td>1.8 %</td><td>100</td></tr>
         </tbody>
       </table>
+      <p>
+        <b>Crafting a case:</b> shards can be exchanged for a free opening of a case from the same collection. It follows the
+        same odds and the same verifiable draw as a purchased opening. Its cost is ten times the average shards a duplicate
+        of that case yields (46 shards for the standard Golden Hour case), and is shown on the collection page before you confirm.
+      </p>
       <p>
         <b>Pity:</b> a Legendary is guaranteed on the 90th opening without one (odds increase from the 76th), and a
         Rare or better is guaranteed every 10 openings. Within a drawn rarity, photos you don’t own yet are

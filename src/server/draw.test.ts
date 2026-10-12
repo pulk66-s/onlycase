@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
-import { craftPhoto } from "./craft";
+import { caseCraftCost, DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
+import { craftCase } from "./craft";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { fulfillPurchase } from "./draw";
-import { confirmPayment, createPurchase } from "./purchases";
+import { getProfile } from "./profile";
+import { confirmPayment, createPurchase, weeklySpendCents } from "./purchases";
 import { getFairnessState, rotateSeed, setClientSeed, verifySeed } from "./seeds";
 import { getCaseStats } from "./stats";
 import { createUser } from "./users";
@@ -154,59 +156,111 @@ describe("dealing the draws", () => {
   });
 });
 
-describe("crafting and completion", () => {
-  const photoByNumber = (n: number) => prisma.photo.findFirstOrThrow({ where: { seriesId, number: n } });
+describe("crafting cases with shards", () => {
   const giveShards = (balance: number) =>
     prisma.shardBalance.upsert({
       where: { userId_seriesId: { userId, seriesId } },
       create: { userId, seriesId, balance },
       update: { balance },
     });
+  const balance = async () => (await prisma.shardBalance.findUniqueOrThrow({ where: { userId_seriesId: { userId, seriesId } } })).balance;
+  const craft = (idem = key()) => craftCase(userId, CASE, idem);
+  // Default odds and shard values: 10 x (0.6*1 + 0.25*3 + 0.1*10 + 0.04*30 + 0.01*100) = 45.5, rounded up.
+  const COST = 46;
 
-  it("refuses without enough shards", async () => {
-    const legendary = await photoByNumber(18);
-    await giveShards(499);
-    await expect(craftPhoto(userId, legendary.id)).rejects.toMatchObject({ code: "INSUFFICIENT_SHARDS" });
+  it("costs ten average duplicates of the case", () => {
+    expect(caseCraftCost(DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG)).toBe(COST);
   });
 
-  it("debits the cost, adds the photo, refuses a second craft", async () => {
-    const legendary = await photoByNumber(18);
-    await giveShards(600);
-    const res = await craftPhoto(userId, legendary.id);
-    expect(res).toMatchObject({ cost: 500, shardBalance: 100, seriesCompleted: false });
-    await expect(craftPhoto(userId, legendary.id)).rejects.toMatchObject({ code: "ALREADY_OWNED" });
+  it("refuses without enough shards, and leaves no trace", async () => {
+    await giveShards(COST - 1);
+    await expect(craft()).rejects.toMatchObject({ code: "INSUFFICIENT_SHARDS" });
+    expect(await balance()).toBe(COST - 1);
+    expect(await prisma.purchase.count()).toBe(0);
+    expect(await prisma.opening.count()).toBe(0);
   });
 
-  it("simultaneous crafts: only one goes through", async () => {
-    const legendary = await photoByNumber(18);
-    await giveShards(1000);
-    const attempts = await Promise.allSettled([craftPhoto(userId, legendary.id), craftPhoto(userId, legendary.id)]);
+  it("debits the cost and deals one normal opening, recorded as a free 'shards' purchase", async () => {
+    await giveShards(100);
+    const res = await craft();
+    expect(res.cost).toBe(COST);
+    expect(res.openings).toHaveLength(1);
+    expect(res.shardBalance).toBe(100 - COST + res.openings[0].shardsGained);
+
+    const purchase = await prisma.purchase.findUniqueOrThrow({ where: { id: res.purchaseId } });
+    expect(purchase).toMatchObject({ provider: "shards", amountCents: 0, quantity: 1, status: "FULFILLED" });
+    expect(await prisma.shardTransaction.count({ where: { userId, reason: "CRAFT", delta: -COST } })).toBe(1);
+    expect(await prisma.inventoryItem.count({ where: { userId } })).toBe(1);
+  });
+
+  it("is idempotent per key: a replay returns the same draw without spending again", async () => {
+    await giveShards(200);
+    const idem = key();
+    const first = await craft(idem);
+    const after = await balance();
+    const again = await craft(idem);
+    expect(again.purchaseId).toBe(first.purchaseId);
+    expect(again.openings.map((o) => o.photo.id)).toEqual(first.openings.map((o) => o.photo.id));
+    expect(await balance()).toBe(after);
+    expect(await prisma.opening.count()).toBe(1);
+  });
+
+  it("simultaneous crafts with shards for only one: exactly one goes through", async () => {
+    await giveShards(COST + 10);
+    const attempts = await Promise.allSettled([craft(), craft()]);
     expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
-    expect((await prisma.shardBalance.findUniqueOrThrow({ where: { userId_seriesId: { userId, seriesId } } })).balance).toBe(500);
+    expect(attempts.find((a) => a.status === "rejected")).toMatchObject({ reason: { code: "INSUFFICIENT_SHARDS" } });
+    expect(await prisma.opening.count()).toBe(1);
   });
 
-  it("refuses the bonus photo", async () => {
-    const bonus = await photoByNumber(99);
-    await giveShards(10_000);
-    await expect(craftPhoto(userId, bonus.id)).rejects.toMatchObject({ code: "NOT_CRAFTABLE" });
+  it("does not count towards the weekly spending limit or the purchase count", async () => {
+    await giveShards(500);
+    await craft();
+    expect(await weeklySpendCents(prisma, userId)).toBe(0);
+    expect((await getProfile(userId)).stats).toMatchObject({ purchases: 0, openings: 1, totalSpentCents: 0 });
   });
 
-  it("completing the series grants the bonus photo, only once", async () => {
+  it("advances the pity counters like any other opening", async () => {
+    await giveShards(500);
+    await craft();
+    const pity = await prisma.pityState.findUniqueOrThrow({ where: { userId_caseId: { userId, caseId } } });
+    expect(pity.sinceLegendary + pity.sinceRare).toBeGreaterThan(0);
+  });
+
+  it("refuses an unavailable case, and the creator's own case", async () => {
+    await giveShards(500);
+    await prisma.case.update({ where: { id: caseId }, data: { active: false } });
+    await expect(craft()).rejects.toMatchObject({ code: "CASE_UNAVAILABLE" });
+    await prisma.case.update({ where: { id: caseId }, data: { active: true } });
+    const creatorUserId = (await prisma.creator.findFirstOrThrow()).userId;
+    await setClientSeed(creatorUserId, "creator-seed");
+    await expect(craftCase(creatorUserId, CASE, key())).rejects.toMatchObject({ code: "OWN_CASE" });
+  });
+
+  it("requires a verified age and a client seed", async () => {
+    const minor = await createUser({ email: "m@test.local", username: "m" });
+    await setClientSeed(minor.id, "minor-seed");
+    await expect(craftCase(minor.id, CASE, key())).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
+    const noSeed = await createUser({ email: "n@test.local", username: "n", ageVerifiedAt: new Date() });
+    await expect(craftCase(noSeed.id, CASE, key())).rejects.toMatchObject({ code: "CLIENT_SEED_REQUIRED" });
+  });
+
+  it("completing the series by a crafted opening grants the bonus photo, only once", async () => {
     const photos = await prisma.photo.findMany({ where: { seriesId, isBonus: false }, orderBy: { number: "asc" } });
     await prisma.inventoryItem.createMany({
       data: photos.slice(0, -1).map((p) => ({ userId, photoId: p.id, quantity: 1, source: "DRAW" as const })),
     });
     await giveShards(500);
-    const res = await craftPhoto(userId, photos[photos.length - 1].id);
+    await setPity(89); // the next opening is the guaranteed legendary: the one missing photo
+    const res = await craft();
+    expect(res.openings[0].photo.id).toBe(photos[photos.length - 1].id);
     expect(res.seriesCompleted).toBe(true);
 
-    const bonus = await photoByNumber(99);
+    const bonus = await prisma.photo.findFirstOrThrow({ where: { seriesId, isBonus: true } });
     const item = await prisma.inventoryItem.findUniqueOrThrow({ where: { userId_photoId: { userId, photoId: bonus.id } } });
     expect(item.source).toBe("REWARD");
     expect(await prisma.seriesCompletion.count()).toBe(1);
-
-    const next = await buyAndOpen(1);
-    expect(next.seriesCompleted).toBe(false);
+    expect((await buyAndOpen(1)).seriesCompleted).toBe(false);
   });
 });
 
@@ -258,21 +312,20 @@ describe("provably fair draw", () => {
     await expect(rotateSeed(userId)).rejects.toMatchObject({ code: "ROTATION_BLOCKED" });
   });
 
-  it("verification accounts for photos crafted between two openings", async () => {
+  it("verification covers openings crafted with shards between purchases", async () => {
     await buyAndOpen(10);
-    const owned = new Set((await prisma.inventoryItem.findMany({ where: { userId } })).map((i) => i.photoId));
-    const missing = await prisma.photo.findFirstOrThrow({ where: { seriesId, isBonus: false, id: { notIn: [...owned] } } });
     await prisma.shardBalance.upsert({
       where: { userId_seriesId: { userId, seriesId } },
       create: { userId, seriesId, balance: 500 },
       update: { balance: 500 },
     });
-    await craftPhoto(userId, missing.id);
+    await craftCase(userId, CASE, key());
+    await craftCase(userId, CASE, key());
     await buyAndOpen(10);
     const seedId = (await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } })).id;
     await rotateSeed(userId);
     const report = await verifySeed(userId, seedId);
-    expect(report.checked).toBe(20);
+    expect(report.checked).toBe(22);
     expect(report.mismatches).toEqual([]);
     expect(report.photoMismatches).toEqual([]);
   });

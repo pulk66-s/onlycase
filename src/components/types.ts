@@ -38,12 +38,14 @@ export type CaseData = {
 };
 export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
-  imageUrl: string | null; craftCost: number | null;
+  imageUrl: string | null;
 };
+/** A case of the collection that can be crafted with shards (a free opening). */
+export type CraftCase = { slug: string; name: string; cost: number };
 export type Collection = {
   series: { id: string; slug: string; title: string };
   tiers: TierRef[];
-  owned: number; total: number; shardBalance: number; completedAt: string | null; photos: Photo[];
+  owned: number; total: number; shardBalance: number; completedAt: string | null; craftCases: CraftCase[]; photos: Photo[];
 };
 export type Opening = {
   index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string };

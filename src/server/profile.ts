@@ -1,5 +1,6 @@
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { prisma } from "./db";
+import { SHARDS_PROVIDER } from "./draw";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
 
@@ -11,7 +12,7 @@ export async function getProfile(userId: string) {
   const [spentWeek, spentTotal, purchases, byRarity, items, shards, completions] = await Promise.all([
     weeklySpendCents(prisma, userId),
     prisma.purchase.aggregate({ where: { userId, status: { in: ["PAID", "FULFILLED"] } }, _sum: { amountCents: true } }),
-    prisma.purchase.count({ where: { userId, status: "FULFILLED" } }),
+    prisma.purchase.count({ where: { userId, status: "FULFILLED", provider: { not: SHARDS_PROVIDER } } }),
     prisma.opening.groupBy({ by: ["caseId", "rarity"], where: { userId }, _count: { _all: true } }),
     prisma.inventoryItem.aggregate({ where: { userId }, _count: { _all: true }, _sum: { quantity: true } }),
     prisma.shardBalance.aggregate({ where: { userId }, _sum: { balance: true } }),

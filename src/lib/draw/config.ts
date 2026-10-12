@@ -53,8 +53,6 @@ export type DrawConfig = z.infer<typeof drawConfigSchema>;
 export const shardConfigSchema = z.object({
   /** Shards earned per duplicate, per rarity. */
   perDuplicate: z.array(z.int().min(0)).min(MIN_TIERS).max(MAX_TIERS),
-  /** Crafting cost of a missing photo, per rarity. */
-  craftCost: z.array(z.int().min(1)).min(MIN_TIERS).max(MAX_TIERS),
 });
 export type ShardConfig = z.infer<typeof shardConfigSchema>;
 
@@ -65,8 +63,25 @@ export const DEFAULT_DRAW_CONFIG: DrawConfig = {
 
 export const DEFAULT_SHARD_CONFIG: ShardConfig = {
   perDuplicate: DEFAULT_TIERS.map((t) => t.shards),
-  craftCost: DEFAULT_TIERS.map((t) => t.shards * 5),
 };
+
+/** A crafted case costs this many "average duplicates" worth of shards. */
+export const CASE_CRAFT_FACTOR = 10;
+
+/**
+ * Shard cost of crafting (= opening for free) one case. It follows the case's own odds and the collection's shard values:
+ * the average shards a duplicate draw yields, times CASE_CRAFT_FACTOR. A generous case therefore costs more than a stingy one,
+ * and a creator who inflates shard values cannot make crafting trivially cheap.
+ */
+export function caseCraftCost(draw: DrawConfig, shards: ShardConfig): number {
+  const expected = draw.rates.reduce((sum, rate, i) => sum + rate * (shards.perDuplicate[i] ?? 0), 0);
+  return Math.max(1, Math.ceil(expected * CASE_CRAFT_FACTOR - 1e-9));
+}
+
+/** Same as `caseCraftCost`, from a case row and its series row (JSON columns). */
+export function craftCostOf(kase: { drawConfig: unknown; series: { shardConfig: unknown } }): number {
+  return caseCraftCost(parseDrawConfig(kase.drawConfig), parseShardConfig(kase.series.shardConfig));
+}
 
 export const parseDrawConfig = (raw: unknown) => drawConfigSchema.parse(raw);
 export const parseShardConfig = (raw: unknown) => shardConfigSchema.parse(raw);

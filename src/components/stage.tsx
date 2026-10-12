@@ -8,7 +8,8 @@ import {
 } from "./types";
 
 export type Job =
-  | { kind: "open"; id: string; quantity: 1 | 10; promise: Promise<OpenResult> }
+  /** `free`: opened with shards (crafted), so there is no "buy again" at the end. */
+  | { kind: "open"; id: string; quantity: 1 | 10; promise: Promise<OpenResult>; free?: boolean }
   | { kind: "show"; id: string; card: ShowCard };
 
 export type StageCtx = {
@@ -403,8 +404,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             {revealAll && <button className="btn btn-ghost" onClick={flipAll}>Reveal all</button>}
             {phase === "done" && (
               <div className="actions">
-                {job.kind === "open" && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
-                {job.kind === "open" && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
+                {job.kind === "open" && !job.free && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
+                {job.kind === "open" && !job.free && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
                 <button className="btn btn-ghost" onClick={onClose}>Close</button>
               </div>
             )}

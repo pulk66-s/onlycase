@@ -134,7 +134,7 @@ model Series {
   /// Rarities defined by the creator (src/lib/rarity.ts), from most common to rarest. Frozen at publication.
   rarities         Json
   status           SeriesStatus @default(DRAFT)
-  /// ShardConfig (src/lib/draw/config.ts) : shards per duplicate and crafting costs.
+  /// ShardConfig (src/lib/draw/config.ts) : shards per duplicate (crafting a case costs ten average duplicates, see caseCraftCost).
   shardConfig      Json
   createdAt        DateTime     @default(now())
 
@@ -307,7 +307,7 @@ model ShardTransaction {
   reason    ShardReason
   openingId String?     @unique
   opening   Opening?    @relation(fields: [openingId], references: [id])
-  /// Crafted photo (reason = CRAFT).
+  /// Legacy: photo crafted before shards crafted cases (reason = CRAFT, photoId set). Crafted cases have no photoId.
   photoId   String?
   createdAt DateTime    @default(now())
 

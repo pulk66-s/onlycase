@@ -1,51 +1,65 @@
 import { Prisma } from "@/generated/prisma/client";
-import { parseShardConfig } from "@/lib/draw/config";
-import { parseTiers, tierInfo } from "@/lib/rarity";
-import { completeSeriesIfDone, photoImageUrl } from "./collection";
+import { craftCostOf } from "@/lib/draw/config";
 import { prisma } from "./db";
-import { lockShardBalance } from "./draw";
+import { fulfillInTx, SHARDS_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
+import { IDEMPOTENCY_KEY_RE } from "./purchases";
 
-/** Crafts a missing photo using its series' shards. */
-export async function craftPhoto(userId: string, photoId: string) {
+export type CraftResult = FulfillResult & { cost: number };
+
+/**
+ * Crafts a case: spends the collection's shards to open it once for free. It is a normal opening (same fair draw, pity and
+ * log) recorded as a purchase with provider "shards" and amount 0; the shards are debited in the same transaction.
+ * Idempotent per `idempotencyKey`, like a purchase.
+ */
+export async function craftCase(userId: string, caseSlug: string, idempotencyKey: string): Promise<CraftResult> {
+  if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+    throw new AppError("IDEMPOTENCY_CONFLICT", "Invalid Idempotency-Key (8 to 128 characters A-Z, 0-9, _ or -)");
+  }
+  const replay = () => replayCraft(userId, idempotencyKey, caseSlug);
+  const previous = await replay();
+  if (previous) return previous;
+
+  // Same rule as a purchase: the client seed is chosen after the server seed hash is published.
+  const active = await prisma.serverSeed.findFirst({ where: { userId, revealedAt: null }, select: { clientSeed: true } });
+  if (!active?.clientSeed) throw new AppError("CLIENT_SEED_REQUIRED", "Choose your client seed before opening a case.");
+
   try {
     return await prisma.$transaction(async (tx) => {
-      const photo = await tx.photo.findUnique({ where: { id: photoId }, include: { series: true } });
-      if (!photo) throw new AppError("NOT_FOUND");
-      if (photo.isBonus || photo.series.status !== "LIVE") throw new AppError("NOT_CRAFTABLE");
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true } });
+      if (!user) throw new AppError("UNAUTHENTICATED");
+      if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
 
-      const { seriesId } = photo;
-      const tiers = parseTiers(photo.series.rarities);
-      const cost = parseShardConfig(photo.series.shardConfig).craftCost[tierInfo(tiers, photo.rarity).index];
-
-      // The balance lock serializes crafts and draws of the same series.
-      const balance = await lockShardBalance(tx, userId, seriesId);
-      const owned = await tx.inventoryItem.findUnique({ where: { userId_photoId: { userId, photoId } } });
-      if (owned) throw new AppError("ALREADY_OWNED");
-      if (balance < cost) throw new AppError("INSUFFICIENT_SHARDS");
+      const kase = await tx.case.findUnique({ where: { slug: caseSlug }, include: { series: { include: { creator: true } } } });
+      if (!kase) throw new AppError("NOT_FOUND");
+      if (!kase.active || kase.series.status !== "LIVE" || !kase.series.creator.active) throw new AppError("CASE_UNAVAILABLE");
+      if (kase.series.creator.userId === userId) throw new AppError("OWN_CASE", "You can't open your own draws.");
 
       const now = new Date();
-      const updated = await tx.shardBalance.update({
-        where: { userId_seriesId: { userId, seriesId } },
-        data: { balance: { decrement: cost } },
+      const purchase = await tx.purchase.create({
+        data: { userId, caseId: kase.id, quantity: 1, amountCents: 0, provider: SHARDS_PROVIDER, idempotencyKey, status: "PAID", paidAt: now },
       });
-      await tx.shardTransaction.create({
-        data: { userId, seriesId, delta: -cost, reason: "CRAFT", photoId, createdAt: now },
-      });
-      await tx.inventoryItem.create({
-        data: { userId, photoId, quantity: 1, source: "CRAFT", firstObtainedAt: now },
-      });
-      const seriesCompleted = await completeSeriesIfDone(tx, userId, seriesId, now);
-
-      return {
-        photo: { id: photo.id, number: photo.number, title: photo.title, rarity: photo.rarity, tier: tierInfo(tiers, photo.rarity), imageUrl: photoImageUrl(photo.id) },
-        cost,
-        shardBalance: updated.balance,
-        seriesCompleted,
-      };
+      // Throws INSUFFICIENT_SHARDS when the balance is too low: the whole transaction, purchase included, is rolled back.
+      const result = await fulfillInTx(tx, purchase.id);
+      return { ...result, cost: craftCostOf(kase) };
     });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("ALREADY_OWNED");
+    // Two requests with the same key at the same time: the second picks up the first one's result.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const again = await replay();
+      if (again) return again;
+    }
     throw e;
   }
+}
+
+async function replayCraft(userId: string, idempotencyKey: string, caseSlug: string): Promise<CraftResult | null> {
+  const p = await prisma.purchase.findUnique({
+    where: { userId_idempotencyKey: { userId, idempotencyKey } },
+    include: { case: { include: { series: true } } },
+  });
+  if (!p) return null;
+  if (p.provider !== SHARDS_PROVIDER || p.case.slug !== caseSlug) throw new AppError("IDEMPOTENCY_CONFLICT");
+  const result = await prisma.$transaction((tx) => fulfillInTx(tx, p.id));
+  return { ...result, cost: craftCostOf(p.case) };
 }

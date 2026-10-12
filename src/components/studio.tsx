@@ -287,7 +287,7 @@ function TiersEditor({ s, counts, draft, run }: { s: StudioSeries; counts: Recor
       <h2>Rarities</h2>
       <p className="sub">
         {draft
-          ? `Create your own rarities (${MIN_TIERS} to ${MAX_TIERS}): name, color, and shards earned when a duplicate is drawn (crafting a photo costs 5× this amount). Rank them from most common to rarest: the last one triggers the maximum effects on opening.`
+          ? `Create your own rarities (${MIN_TIERS} to ${MAX_TIERS}): name, color, and shards earned when a duplicate is drawn (shards are spent to craft free case openings; a case costs ten average duplicates). Rank them from most common to rarest: the last one triggers the maximum effects on opening.`
           : "Rarities locked (published collection)."}
       </p>
       <div className="tierlist">
