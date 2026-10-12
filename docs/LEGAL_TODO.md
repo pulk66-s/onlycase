@@ -1,0 +1,88 @@
+# Todo légale – OnlyCase (France / UE)
+
+> Analyse technique, **pas un avis d'avocat**. Basée sur une lecture du code au 12 octobre 2026.
+> Effort global estimé : ~3 à 4 mois de dev solo + 10 à 20 k€ de budget juridique et conformité.
+> Le goulot d'étranglement est la phase 0 (PSP adulte, prestataire d'âge, qualification éditeur/hébergeur).
+
+## Phase 0 – Cadrage (avant de coder davantage)
+- [ ] Consulter un avocat en droit du numérique et contenus adultes (3 à 10 k€). Questions à trancher :
+  - [ ] Éditeur ou hébergeur ?
+  - [ ] Contenu pornographique ou érotique ? (change le régime de vérification d'âge)
+  - [ ] Risque de qualification en jeu de hasard (L.320-1 CSI)
+  - [ ] Statut des créateurs (professionnels ou particuliers)
+- [ ] Créer la structure juridique (SAS ou autre) : SIREN, RCS, TVA
+- [ ] Rédiger la politique de contenu (autorisé / interdit)
+- [ ] Trouver un PSP adulte et un prestataire de vérification d'âge qui acceptent le projet (ils conditionnent l'architecture)
+
+## Phase 1 – Bloquants lancement
+
+### Âge
+- [ ] Intégrer un prestataire conforme au référentiel Arcom/CNIL (double anonymat) – loi SREN 2024
+- [ ] Mur d'âge sur toutes les pages publiques (landing, inscription, covers)
+
+### Contenus illicites et modération
+- [ ] Modèle `Report`, formulaire de signalement, file de modération, journal des décisions
+- [ ] Back-office admin (le rôle `ADMIN` existe mais n'est branché nulle part)
+- [ ] Validation humaine avant publication d'une série
+- [ ] Détection de contenus pédocriminels (hash matching) + procédure de signalement PHAROS
+- [ ] Retrait immédiat et gestion des réquisitions des autorités
+- [ ] Signalement et blocage dans la messagerie
+
+### Créateurs
+- [ ] Vrai KYC (identité et majorité du créateur)
+- [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
+- [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
+- [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)
+
+### Paiement
+- [ ] PSP avec split payment (évite le statut d'établissement de paiement) + webhook signé
+- [ ] Remboursements et chargebacks
+- [ ] Versements aux créateurs
+- [ ] DAC7 et information fiscale des créateurs
+
+### Textes légaux
+- [ ] Remplacer tous les placeholders (raison sociale, RCS, TVA, hébergeur, directeur de publication, DPO, email d'abus)
+- [ ] Traduire toutes les pages en français (loi Toubon)
+- [ ] Nommer un médiateur de la consommation (L.612-1) et l'indiquer dans les CGV
+- [ ] Relecture avocat : CGU, CGV, confidentialité, conditions créateurs
+
+## Phase 2 – Obligations consommateur
+- [ ] Vraie case à cocher de renonciation à la rétractation avant la première ouverture (L.221-28 13°) – à vérifier dans `src/components/app.tsx` (~l.319)
+- [ ] Email de confirmation sur support durable (L.221-13) + reçu / facture
+- [ ] TVA et guichet OSS pour les ventes UE
+- [ ] Informations marketplace (L.111-7) : qui est le vendeur, rôle de la plateforme, classement des créateurs
+- [ ] Décrire shards et crafts dans les CGV
+- [ ] Politique de remboursement détaillée
+- [ ] Générer le tableau des taux de la page jeu-responsable depuis les données réelles (codé en dur pour une seule série)
+- [ ] Pouvoir relever la limite de dépense (avec délai de réflexion) ; envisager auto-exclusion et alertes de dépense
+
+## Phase 3 – RGPD
+- [ ] Suppression de compte (shards, messages, données créateur inclus)
+- [ ] Résoudre le conflit avec le trigger append-only sur `Opening` (pseudonymiser l'utilisateur plutôt que supprimer)
+- [ ] Compléter l'export (messages, seeds, données créateur)
+- [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements
+- [ ] Désigner un DPO ou un référent
+- [ ] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge
+- [ ] Conserver les logs de connexion 1 an (LCEN) et documenter l'hébergeur
+- [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
+- [ ] Enregistrer la version des CGU acceptées + re-consentement
+
+## Phase 4 – DSA et sécurité
+- [ ] Point de contact DSA, notice-and-action, exposé des motifs des décisions de modération
+- [ ] Vérifier avec l'avocat si la taille de l'entreprise exempte de certaines obligations (art. 29)
+- [ ] CSP et headers de sécurité (`next.config.ts`)
+- [ ] Stockage objet privé avec URLs signées
+- [ ] Rate limiting persistant (aujourd'hui en mémoire)
+- [ ] Réévaluer la page cookies si Google OAuth, PSP ou vérif. d'âge ajoutent des traceurs
+
+## Phase 5 – Avant ouverture
+- [ ] Test de bout en bout avec les vrais prestataires
+- [ ] Bêta fermée
+- [ ] Audit de sécurité
+- [ ] Assurances (cyber, RC) et comptes bancaires adaptés
+
+## Points non vérifiés
+- Nature réelle des photos (explicites ou non) : aucune image examinée
+- La renonciation à la rétractation est-elle une vraie case à cocher ?
+- Comportement des clés étrangères à la suppression d'une photo (Photo → InventoryItem / Opening)
+- Contenu du dossier `prototype/`
