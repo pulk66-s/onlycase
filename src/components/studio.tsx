@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { Media } from "./media";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
@@ -209,7 +210,7 @@ function SeriesEditor({ s, kyc, run, onBack }: { s: StudioSeries; kyc: boolean; 
                 {s.tiers.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
               </select>
             </label>
-            <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void upload(e.target.files, "photos"); e.target.value = ""; }} />
+            <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden onChange={(e) => { void upload(e.target.files, "photos"); e.target.value = ""; }} />
             <button className="btn btn-primary btn-sm" disabled={!!uploading} onClick={() => fileRef.current?.click()}>{uploading ? `Uploading ${uploading}…` : "+ Add photos"}</button>
           </div>
         )}
@@ -417,7 +418,7 @@ function PhotoCard({ p, tiers, draft, run }: { p: StudioPhoto; tiers: TierDef[];
   const patch = (body: object) => run(() => api(`/api/creator/photos/${p.id}`, json("PATCH", body)));
   return (
     <div className={`pcard${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}>
-      <div className="pimg"><img src={p.imageUrl} alt={p.title} /><span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span></div>
+      <div className="pimg"><Media src={p.imageUrl} kind={p.kind} alt={p.title} thumb /><span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span></div>
       <input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== p.title && patch({ title })} aria-label="Title" />
       {draft && (
         <>

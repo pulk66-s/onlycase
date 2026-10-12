@@ -1,3 +1,5 @@
+import type { MediaKind } from "@/lib/media";
+
 /** Rarity of a collection (name and color chosen by its creator). */
 export type TierRef = { key: string; label: string; color: string };
 /** Rarity as it comes out of a draw: `level` (0-4) sets the effect intensity, `index` is its position in the collection. */
@@ -42,7 +44,7 @@ export type CaseData = {
 };
 export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
-  imageUrl: string | null; thumbUrl: string | null; craftCost: number | null;
+  imageUrl: string | null; kind: MediaKind; thumbUrl: string | null; craftCost: number | null;
 };
 export type Collection = {
   series: { id: string; slug: string; title: string };
@@ -50,7 +52,7 @@ export type Collection = {
   owned: number; total: number; shardBalance: number; completedAt: string | null; photos: Photo[];
 };
 export type Opening = {
-  index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string };
+  index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   isNew: boolean; shardsGained: number;
 };
 export type OpenResult = {
@@ -66,7 +68,7 @@ export type PublicStats = {
 };
 /** Card shown on its own (crafting or viewing). */
 export type ShowCard = {
-  tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string };
+  tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   badge: string; completed?: boolean;
 };
 
@@ -115,7 +117,7 @@ export type CreatorPublic = { handle: string; displayName: string; bio: string |
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
-export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string };
+export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string; kind: MediaKind };
 export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;

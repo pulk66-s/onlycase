@@ -1,3 +1,4 @@
+import { mediaKindOf } from "@/lib/media";
 import { parseShardConfig } from "@/lib/draw/config";
 import { parseTiers, tierInfo } from "@/lib/rarity";
 import { prisma, type Tx } from "./db";
@@ -58,7 +59,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
       isBonus: p.isBonus,
       quantity,
       imageUrl: quantity > 0 ? photoImageUrl(p.id) : null,
-      thumbUrl: quantity > 0 ? `${photoImageUrl(p.id)}?size=thumb` : null,
+      kind: mediaKindOf(p.storageKey),
+      thumbUrl: quantity > 0 && mediaKindOf(p.storageKey) === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
       craftCost: p.isBonus ? null : shardCfg.craftCost[tierInfo(tiers, p.rarity).index],
     };
   });

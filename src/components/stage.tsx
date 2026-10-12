@@ -1,5 +1,7 @@
 "use client";
 
+import type { MediaKind } from "@/lib/media";
+import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { createParticles, sfx, vibrate, type Particles } from "./fx";
 import { Emblem, Pack } from "./pack";
@@ -18,19 +20,22 @@ export type StageCtx = {
   topLabel?: string; guaranteeLabel?: string;
 };
 
-type CardVM = { tier: TierFx; number: number; title: string; imageUrl: string; isNew: boolean; shards: number };
+type CardVM = { tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number };
 type Badge = { key: string; text: string; cls: string };
 
 const toVM = (o: Opening): CardVM => ({
-  tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, isNew: o.isNew, shards: o.shardsGained,
+  tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: o.shardsGained,
 });
 const LEGEND_CONFETTI = ["#f5b301", "#ffd966", "#fff3c4", "#ff9f1c"];
 const EPIC_CONFETTI = ["#a855f7", "#d8b4fe", "#ffffff"];
 const CANCEL = Symbol("cancel");
 
-function preload(urls: string[]) {
+function preload(items: { imageUrl: string; kind: MediaKind }[]) {
   return Promise.race([
-    Promise.all(urls.map((u) => new Promise<void>((res) => { const i = new Image(); i.onload = i.onerror = () => res(); i.src = u; }))),
+    Promise.all(items.map((m) => new Promise<void>((res) => {
+      if (m.kind === "video") { const v = document.createElement("video"); v.onloadeddata = v.onerror = () => res(); v.preload = "auto"; v.src = m.imageUrl; return; }
+      const i = new Image(); i.onload = i.onerror = () => res(); i.src = m.imageUrl;
+    }))),
     new Promise((res) => setTimeout(res, 1800)),
   ]);
 }
@@ -203,8 +208,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     async function run() {
       try {
         if (job.kind === "show") {
-          const c = job.card, vm: CardVM = { tier: c.tier, number: c.photo.number, title: c.photo.title, imageUrl: c.photo.imageUrl, isNew: false, shards: 0 };
-          await preload([vm.imageUrl]);
+          const c = job.card, vm: CardVM = { tier: c.tier, number: c.photo.number, title: c.photo.title, imageUrl: c.photo.imageUrl, kind: c.photo.kind, isNew: false, shards: 0 };
+          await preload([vm]);
           setPackGone(true); setCanSkip(false);
           const r = vm.tier.level;
           if (r >= 3) setRays(true);
@@ -226,7 +231,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         let result: OpenResult;
         try { result = await job.promise; } catch (e) { setError((e as Error).message); setPhase("error"); return; }
         const ops = result.openings;
-        await preload(ops.map((o) => o.photo.imageUrl));
+        await preload(ops.map((o) => o.photo));
         setPhase("pack"); setCanSkip(true);
         const bestOp = ops.reduce((a, o) => (o.tier.level > a.tier.level || (o.tier.level === a.tier.level && o.tier.index > a.tier.index) ? o : a), ops[0]);
         const best = bestOp.tier.level;
@@ -420,8 +425,7 @@ function CardFaces({ vm, blur, mini }: { vm: CardVM; blur?: boolean; mini?: bool
     <div className="card-inner">
       <div className="face back"><Emblem /></div>
       <div className="face front">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={vm.imageUrl} alt={vm.title} className={blur ? "blur" : ""} />
+        <Media src={vm.imageUrl} kind={vm.kind} alt={vm.title} className={blur ? "blur" : ""} />
         <div className="holo" />
         <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : vm.tier.label}</span></div>
       </div>

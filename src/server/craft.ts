@@ -1,3 +1,4 @@
+import { mediaKindOf } from "@/lib/media";
 import { Prisma } from "@/generated/prisma/client";
 import { parseShardConfig } from "@/lib/draw/config";
 import { parseTiers, tierInfo } from "@/lib/rarity";
@@ -38,7 +39,7 @@ export async function craftPhoto(userId: string, photoId: string) {
       const seriesCompleted = await completeSeriesIfDone(tx, userId, seriesId, now);
 
       return {
-        photo: { id: photo.id, number: photo.number, title: photo.title, rarity: photo.rarity, tier: tierInfo(tiers, photo.rarity), imageUrl: photoImageUrl(photo.id) },
+        photo: { id: photo.id, number: photo.number, title: photo.title, rarity: photo.rarity, tier: tierInfo(tiers, photo.rarity), imageUrl: photoImageUrl(photo.id), kind: mediaKindOf(photo.storageKey) },
         cost,
         shardBalance: updated.balance,
         seriesCompleted,

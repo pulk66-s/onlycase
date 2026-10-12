@@ -1,5 +1,6 @@
 "use client";
 
+import { Media } from "./media";
 import { useState, type CSSProperties } from "react";
 import { tierOf, type Collection, type Photo } from "./types";
 
@@ -30,8 +31,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           return (
             <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}
               onClick={() => owned && onView(p)} role={owned ? "button" : undefined}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {owned && p.imageUrl && <img src={p.thumbUrl ?? p.imageUrl} alt={p.title} loading="lazy" decoding="async" />}
+              {owned && p.imageUrl && <Media src={p.thumbUrl ?? p.imageUrl} kind={p.kind} alt={p.title} thumb />}
               <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>
               {p.quantity > 1 && <span className="count">×{p.quantity}</span>}
               {owned ? <span className="ttl">#{p.number} {p.title}</span> : (

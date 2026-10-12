@@ -1,3 +1,4 @@
+import { mediaKindOf } from "@/lib/media";
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/lib/draw/config";
@@ -445,7 +446,7 @@ export async function getStudio(userId: string) {
           pity: { topHard: c.pity.hard >= PITY_DISABLED ? null : c.pity.hard, guaranteeEvery: c.pity.rareEvery >= PITY_DISABLED ? null : c.pity.rareEvery, guaranteeFrom: rareFromOf(c) },
         };
       })(),
-      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, imageUrl: `/api/photos/${p.id}/image` })),
+      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, imageUrl: `/api/photos/${p.id}/image`, kind: mediaKindOf(p.storageKey) })),
       cases: s.cases.map((c) => {
         const sale = salesBy.get(c.id);
         const gross = sale?._sum.amountCents ?? 0;

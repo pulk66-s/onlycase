@@ -1,3 +1,4 @@
+import { mediaKindOf, type MediaKind } from "@/lib/media";
 import { parseDrawConfig, parseShardConfig } from "@/lib/draw/config";
 import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
@@ -13,7 +14,7 @@ export type DrawResult = {
   rarity: string;
   /** Name, color and effects level of the rarity (specific to the collection). */
   tier: TierInfo;
-  photo: { id: string; number: number; title: string; imageUrl: string };
+  photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   isNew: boolean;
   shardsGained: number;
 };
@@ -168,7 +169,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       nonce: d.nonce,
       rarity: d.rarity,
       tier: tierInfo(tiers, d.rarity),
-      photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: photoImageUrl(d.photo.id) },
+      photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: photoImageUrl(d.photo.id), kind: mediaKindOf(d.photo.storageKey) },
       isNew: d.isNew,
       shardsGained: d.shardsGained,
     })),
@@ -208,7 +209,7 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
       nonce: o.nonce,
       rarity: o.rarity,
       tier: tierInfo(tiers, o.rarity),
-      photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: photoImageUrl(o.photo.id) },
+      photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: photoImageUrl(o.photo.id), kind: mediaKindOf(o.photo.storageKey) },
       isNew: o.isNew,
       shardsGained: o.shardsGained,
     })),

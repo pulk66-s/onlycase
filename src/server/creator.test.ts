@@ -11,7 +11,9 @@ import {
   addPhoto, createCase, createSeries, deleteCase, disableCreator, enableCreator, getStudio, listMarketplace, publishSeries,
   setRarities, updateCase, updatePhoto,
 } from "./creator";
+import { mediaKindOf } from "@/lib/media";
 import { prisma } from "./db";
+import { readImage, saveImage } from "./storage";
 import { confirmPayment, createPurchase } from "./purchases";
 import { rotateSeed, setClientSeed, verifySeed } from "./seeds";
 import { createUser } from "./users";
@@ -105,6 +107,25 @@ describe("collection, prices and publication", () => {
     const s = await createSeries(creatorId, { title: "Test" });
     await expect(addPhoto(creatorId, s.id, Buffer.from("<?php echo 1; ?>"), {})).rejects.toMatchObject({ code: "INVALID_IMAGE" });
     await expect(addPhoto(creatorId, s.id, Buffer.alloc(0), {})).rejects.toMatchObject({ code: "INVALID_IMAGE" });
+  });
+
+  it("accepts animated GIFs (kept animated) and MP4/WebM videos for photos, but not for covers", async () => {
+    const s = await createSeries(creatorId, { title: "Media" });
+    const w = 40, h = 50;
+    const frames = Buffer.concat([Buffer.alloc(w * h * 3, 30), Buffer.alloc(w * h * 3, 200)]);
+    const gif = await sharp(frames, { raw: { width: w, height: h * 2, channels: 3, pageHeight: h } }).gif({ loop: 0, delay: [100, 100] }).toBuffer();
+    const g = await addPhoto(creatorId, s.id, gif, {});
+    const gKey = (await prisma.photo.findUniqueOrThrow({ where: { id: g.id } })).storageKey;
+    expect(gKey).toMatch(/\.webp$/);
+    expect((await sharp(await readImage(gKey), { animated: true }).metadata()).pages).toBe(2);
+
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(32)]);
+    const v = await addPhoto(creatorId, s.id, mp4, {});
+    expect(mediaKindOf((await prisma.photo.findUniqueOrThrow({ where: { id: v.id } })).storageKey)).toBe("video");
+    const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(32)]);
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: (await addPhoto(creatorId, s.id, webm, {})).id } })).storageKey).toMatch(/\.webm$/);
+
+    await expect(saveImage(mp4, "cover")).rejects.toMatchObject({ code: "INVALID_IMAGE" });
   });
 
   it("a creator only touches their own items", async () => {

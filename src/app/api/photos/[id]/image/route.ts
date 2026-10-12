@@ -3,7 +3,7 @@ import { requireUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
-import { isStoredKey, readImage } from "@/server/storage";
+import { contentTypeOf, isStoredKey, readImage } from "@/server/storage";
 
 /**
  * Serves a photo only to its owner. A photo that hasn't been obtained is never sent.
@@ -22,9 +22,20 @@ export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image"
   if (isStoredKey(photo.storageKey)) {
     const size = new URL(req.url).searchParams.get("size") === "thumb" ? "thumb" : "full";
     // L'image d'une photo ne change jamais : cache navigateur privé (jamais partagé), il évite de tout retélécharger à chaque visite.
-    return new Response(new Uint8Array(await readImage(photo.storageKey, size)), {
-      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff", Vary: "Cookie" },
-    });
+    const body = await readImage(photo.storageKey, size);
+    const headers: Record<string, string> = {
+      "Content-Type": contentTypeOf(photo.storageKey), "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff", Vary: "Cookie", "Accept-Ranges": "bytes",
+    };
+    // Videos need byte ranges (seeking, Safari playback).
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
+    if (range && (range[1] || range[2])) {
+      const total = body.length;
+      const start = range[1] ? Number(range[1]) : Math.max(0, total - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
+      if (start > end || start >= total) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${total}` } });
+      return new Response(new Uint8Array(body.subarray(start, end + 1)), { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${total}`, "Content-Length": String(end - start + 1) } });
+    }
+    return new Response(new Uint8Array(body), { headers: { ...headers, "Content-Length": String(body.length) } });
   }
   return new Response(placeholderSvg(photo.number, photo.rarity === "LEGENDARY" || photo.isBonus), {
     headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=86400", Vary: "Cookie" },
