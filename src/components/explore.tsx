@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
+import { prefetchCase } from "./case-cache";
+import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
 import { api, eur, type Collection, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
 
 /** Preview card of a drop: cover, price, rarities. */
 function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
   return (
-    <article className="mcase">
+    <article className="mcase" onMouseEnter={() => prefetchCase(c.slug)} onFocus={() => prefetchCase(c.slug)} onTouchStart={() => prefetchCase(c.slug)}>
       <button className="mcase-cover" onClick={() => onOpen(c.slug)} aria-label={`View ${c.name}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {c.series.coverUrl ? <img src={c.series.coverUrl} alt="" /> : <Pack title={c.series.title} still />}
@@ -32,8 +34,8 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
   );
 }
 
-export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }: {
-  creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onBack: () => void;
+export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack }: {
+  creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onMessage: (handle: string) => void; onBack: () => void;
 }) {
   const [cases, setCases] = useState<MarketCase[] | null>(null);
   const [creator, setCreator] = useState<CreatorPublic | null>(null);
@@ -60,6 +62,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onBack }
                 <h1>{creator.displayName} {creator.verified && <span className="status ok" title="Identity verified">✓ verified</span>}</h1>
                 <p className="note">@{creator.handle}</p>
                 {creator.bio && <p className="sub">{creator.bio}</p>}
+                <button className="btn btn-outline btn-sm" onClick={() => onMessage(creator.handle)}>✉ Message</button>
               </div>
             </div>
           )}
@@ -97,28 +100,32 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
   onView: (c: Collection, p: Photo) => void;
   onExplore: () => void;
 }) {
-  const [list, setList] = useState<MyCollection[] | null>(null);
-  const [slug, setSlug] = useState<string | null>(null);
-  const [coll, setColl] = useState<Collection | null>(null);
+  // Données déjà vues : affichées immédiatement, puis rafraîchies en arrière-plan.
+  const [list, setList] = useState<MyCollection[] | null>(() => cachedListing()?.collections ?? null);
+  const [slug, setSlug] = useState<string | null>(() => cachedListing()?.collections[0]?.slug ?? null);
+  const [coll, setColl] = useState<Collection | null>(() => { const l = cachedListing(); return l?.first ?? null; });
 
+  // Liste + détail de la plus récente en une seule requête.
   useEffect(() => {
     let alive = true;
-    api<{ collections: MyCollection[] }>("/api/me/collections").then((r) => {
+    loadListing().then((l) => {
       if (!alive) return;
-      setList(r.collections);
-      setSlug((cur) => cur ?? r.collections[0]?.slug ?? null);
-    }).catch(() => alive && setList([]));
+      setList(l.collections);
+      setSlug((cur) => (cur && l.collections.some((c) => c.slug === cur) ? cur : l.collections[0]?.slug ?? null));
+      if (l.first) setColl((cur) => (cur && cur.series.slug !== l.first!.series.slug ? cur : l.first));
+    }).catch(() => alive && setList((cur) => cur ?? []));
     return () => { alive = false; };
   }, [version]);
 
+  // Détail d'une autre collection (après un clic sur sa pastille) et rafraîchissement après un achat.
   useEffect(() => {
     if (!slug) return;
     let alive = true;
-    api<Collection>(`/api/series/${slug}/collection`).then((c) => alive && setColl(c)).catch(() => {});
+    loadDetail(slug).then((c) => alive && setColl(c)).catch(() => {});
     return () => { alive = false; };
   }, [slug, version]);
 
-  if (list === null) return <p className="section note">Loading…</p>;
+  if (list === null) return <CollectionSkeleton />;
   if (list.length === 0) {
     return (
       <section className="section">
@@ -133,16 +140,27 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
       <section className="section">
         <div className="filters">
           {list.map((c) => (
-            <button key={c.slug} className={`fchip${slug === c.slug ? " on" : ""}`} onClick={() => { setSlug(c.slug); setColl(null); }}>
+            <button key={c.slug} className={`fchip${slug === c.slug ? " on" : ""}`}
+              onMouseEnter={() => prefetchDetail(c.slug)} onFocus={() => prefetchDetail(c.slug)}
+              onClick={() => { setSlug(c.slug); setColl(cachedDetail(c.slug)); }}>
               {c.title} · {c.creator.displayName} <small>{c.owned}/{c.total}</small>
             </button>
           ))}
         </div>
       </section>
-      {coll && coll.series.slug === slug && (
-        <CollectionView coll={coll} onCraft={(p) => onCraft(coll.series.slug, coll, p)} onView={(p) => onView(coll, p)} />
-      )}
-      <p className="section note" hidden={!!coll}>Loading…</p>
+      {coll && coll.series.slug === slug
+        ? <CollectionView coll={coll} onCraft={(p) => onCraft(coll.series.slug, coll, p)} onView={(p) => onView(coll, p)} />
+        : <CollectionSkeleton grid />}
     </>
+  );
+}
+
+function CollectionSkeleton({ grid = false }: { grid?: boolean }) {
+  return (
+    <div aria-busy="true" aria-label="Loading">
+      {!grid && <section className="section"><div className="sk sk-line w40" /></section>}
+      <section className="section"><div className="sk sk-line w30" /><div className="sk sk-line" /></section>
+      <div className="grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sk sk-tile" />)}</div>
+    </div>
   );
 }

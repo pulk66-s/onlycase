@@ -498,21 +498,22 @@ export async function getCreatorPublic(handle: string) {
 
 /** Collections in which the user owns at least one photo. */
 export async function listMyCollections(userId: string) {
-  const items = await prisma.inventoryItem.findMany({
-    where: { userId, photo: { isBonus: false } },
-    select: { photo: { select: { series: { select: { id: true, slug: true, title: true, coverKey: true, creator: { select: { displayName: true, handle: true } }, photos: { where: { isBonus: false }, select: { id: true } } } } } } },
+  // Une ligne par collection (comptage en base), plutôt que de charger chaque photo de chaque série pour chaque objet possédé.
+  const owned = await prisma.$queryRaw<{ seriesId: string; owned: bigint; last: Date }[]>`
+    SELECT p."seriesId", count(*) AS owned, max(i."firstObtainedAt") AS last
+    FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
+    WHERE i."userId" = ${userId} AND p."isBonus" = false
+    GROUP BY p."seriesId" ORDER BY last DESC`;
+  if (owned.length === 0) return [];
+  const series = await prisma.series.findMany({
+    where: { id: { in: owned.map((o) => o.seriesId) } },
+    select: { id: true, slug: true, title: true, coverKey: true, creator: { select: { displayName: true, handle: true } }, _count: { select: { photos: { where: { isBonus: false } } } } },
   });
-  const bySeries = new Map<string, { series: (typeof items)[number]["photo"]["series"]; owned: number }>();
-  for (const it of items) {
-    const s = it.photo.series;
-    const e = bySeries.get(s.id) ?? { series: s, owned: 0 };
-    e.owned++;
-    bySeries.set(s.id, e);
-  }
-  return [...bySeries.values()].map(({ series, owned }) => ({
-    slug: series.slug, title: series.title, creator: series.creator, owned, total: series.photos.length,
-    coverUrl: series.coverKey ? `/api/series/${series.slug}/cover` : null,
-  }));
+  const byId = new Map(series.map((s) => [s.id, s]));
+  return owned.flatMap((o) => {
+    const s = byId.get(o.seriesId);
+    return s ? [{ slug: s.slug, title: s.title, creator: s.creator, owned: Number(o.owned), total: s._count.photos, coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null }] : [];
+  });
 }
 
 export const CREATOR_SEARCH_LIMIT = 20;

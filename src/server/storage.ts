@@ -14,6 +14,12 @@ const KEY_RE = /^(photos|covers)\/[0-9a-f]{32}\.webp$/;
 const LIMIT = { limitInputPixels: 50_000_000, failOn: "error" as const };
 
 export const isStoredKey = (key: string) => KEY_RE.test(key);
+const thumbKey = (key: string) => key.replace(/\.webp$/, ".t.webp");
+const THUMB = { width: 420, height: 560 };
+
+async function makeThumb(original: Buffer) {
+  return sharp(original, LIMIT).resize({ ...THUMB, fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+}
 
 /** Checks that the file is a JPEG/PNG/WebP image, re-encodes it as WebP (which strips EXIF/GPS metadata) and stores it. */
 export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise<string> {
@@ -30,12 +36,24 @@ export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise
   const key = `${kind}s/${randomBytes(16).toString("hex")}.webp`;
   await mkdir(path.join(root(), `${kind}s`), { recursive: true });
   await writeFile(path.join(root(), key), out, { mode: 0o600 });
+  // Miniature pour les grilles (quelques dizaines de Ko au lieu de la photo complète).
+  if (kind === "photo") await writeFile(path.join(root(), thumbKey(key)), await makeThumb(out), { mode: 0o600 });
   return key;
 }
 
-export async function readImage(key: string): Promise<Buffer> {
+export async function readImage(key: string, size: "full" | "thumb" = "full"): Promise<Buffer> {
   if (!KEY_RE.test(key)) throw new AppError("NOT_FOUND");
   try {
+    if (size === "thumb") {
+      try {
+        return await readFile(path.join(root(), thumbKey(key)));
+      } catch {
+        // Photo envoyée avant l'existence des miniatures : on la génère une fois et on la garde.
+        const thumb = await makeThumb(await readFile(path.join(root(), key)));
+        await writeFile(path.join(root(), thumbKey(key)), thumb, { mode: 0o600 }).catch(() => {});
+        return thumb;
+      }
+    }
     return await readFile(path.join(root(), key));
   } catch {
     throw new AppError("NOT_FOUND");
@@ -43,5 +61,8 @@ export async function readImage(key: string): Promise<Buffer> {
 }
 
 export async function deleteImage(key: string | null | undefined) {
-  if (key && KEY_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+  if (key && KEY_RE.test(key)) {
+    await unlink(path.join(root(), key)).catch(() => {});
+    await unlink(path.join(root(), thumbKey(key))).catch(() => {});
+  }
 }

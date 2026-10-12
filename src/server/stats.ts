@@ -111,9 +111,7 @@ export async function getCaseStats(caseSlug: string) {
 }
 
 /** A user's personal state on a case: pity, next legendary chance, spending. */
-export async function getUserCaseState(userId: string, caseSlug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug: caseSlug } });
-  if (!kase) throw new AppError("NOT_FOUND");
+export async function getUserCaseState(userId: string, kase: { id: string; drawConfig: unknown }) {
   const cfg = parseDrawConfig(kase.drawConfig);
 
   const [row, user, spent] = await Promise.all([

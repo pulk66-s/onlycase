@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab } from "./explore";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
+import { MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
@@ -12,13 +14,14 @@ import { Stage, type Job } from "./stage";
 import { StudioView } from "./studio";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
-  type CaseData, type Collection, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard, type TierFx,
+  type CaseCollection, type CaseData, type Collection, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard, type TierFx,
 } from "./types";
 
-type Tab = "explore" | "collection" | "studio" | "fairness" | "profile";
+type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
+  { key: "messages", label: "Messages", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
   { key: "studio", label: "Studio", icon: "M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 16.7 6.7 19.6l1.1-6L3.4 9.4l6-.8z" },
   { key: "fairness", label: "Fairness", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4" },
   { key: "profile", label: "Profile", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-7 8-7s8 3 8 7" },
@@ -30,8 +33,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("explore");
   const [caseSlug, setCaseSlug] = useState<string | null>(null);
   const [creatorHandle, setCreatorHandle] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [unread, setUnread] = useState(0);
   const [data, setData] = useState<CaseData | null>(null);
-  const [coll, setColl] = useState<Collection | null>(null);
+  const [coll, setColl] = useState<CaseCollection | null>(null);
   const [fair, setFair] = useState<Fairness | null>(null);
   const [stats, setStats] = useState<PublicStats | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -52,22 +57,43 @@ export function App({ onLogout }: { onLogout: () => void }) {
     setSound((s) => { try { localStorage.setItem("oc-sound", s ? "0" : "1"); } catch { /* ignored */ } return !s; });
   };
 
+  const refreshUnread = useCallback(() => {
+    fetch("/api/messages/unread").then((r) => (r.ok ? r.json() : null)).then((r) => r && setUnread(r.unread)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    queueMicrotask(refreshUnread);
+    const t = setInterval(refreshUnread, 15000);
+    return () => clearInterval(t);
+  }, [refreshUnread]);
   const toast = useCallback((m: string) => { setMsg(m); setTimeout(() => setMsg(null), 3200); }, []);
-  const refresh = useCallback(async () => {
+  async function openChat(handle: string) {
     try {
-      const f = await api<Fairness>("/api/fairness");
-      setFair(f);
-      if (caseSlug) {
-        const d = await api<CaseData>(`/api/cases/${caseSlug}`);
-        const [c, s] = await Promise.all([
-          api<Collection>(`/api/series/${d.series.slug}/collection`),
-          api<PublicStats>(`/api/cases/${caseSlug}/stats`),
-        ]);
-        setData(d); setColl(c); setStats(s);
-      } else { setData(null); setColl(null); setStats(null); }
+      const r = await api<{ id: string }>("/api/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ creator: handle }) });
+      setChatId(r.id); setTab("messages"); toTop();
+    } catch (e) { toast((e as Error).message); }
+  }
+  /** Page d'un tirage : une seule requête (le résumé de collection y est inclus). `fresh` ignore le cache. */
+  const refreshCase = useCallback(async (fresh = false) => {
+    if (!caseSlug) { setData(null); setColl(null); return; }
+    try {
+      const d = await loadCase(caseSlug, fresh);
+      setData(d); setColl(d.collection);
     } catch (e) { toast((e as Error).message); }
   }, [toast, caseSlug]);
-  useEffect(() => { queueMicrotask(() => void refresh()); }, [refresh]);
+  useEffect(() => { queueMicrotask(() => void refreshCase()); }, [refreshCase]);
+
+  /** Équité : chargée seulement quand on ouvre l'onglet (et après une rotation de graine). */
+  const refreshFair = useCallback(async () => {
+    try {
+      const [f, s] = await Promise.all([
+        api<Fairness>("/api/fairness"),
+        caseSlug ? api<PublicStats>(`/api/cases/${caseSlug}/stats`) : Promise.resolve(null),
+      ]);
+      setFair(f); setStats(s);
+    } catch (e) { toast((e as Error).message); }
+  }, [toast, caseSlug]);
+  useEffect(() => { if (tab === "fairness") queueMicrotask(() => void refreshFair()); }, [tab, refreshFair]);
+  const refreshAfterChange = useCallback(async () => { invalidateCases(); await refreshCase(true); }, [refreshCase]);
 
   const remaining = data?.me && data.me.weeklySpendLimitCents != null ? data.me.weeklySpendLimitCents - data.me.weeklySpentCents : Infinity;
   const price = (q: 1 | 10) => (q === 10 ? data?.case.bundlePriceCents : data?.case.priceCents) ?? 0;
@@ -89,7 +115,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
       return open();
     });
-    promise.then(() => { setCollVersion((v) => v + 1); return refresh(); }, () => {}); // refreshes limit, shards and pity behind the opening screen
+    promise.then(() => { setCollVersion((v) => v + 1); return refreshAfterChange(); }, () => {}); // refreshes limit, shards and pity behind the opening screen
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise });
   }
   function buy(q: 1 | 10) {
@@ -97,10 +123,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
     if (!canBuy(q)) { toast(data.case.active ? "Weekly spending limit reached." : "This drop is no longer on sale."); return; }
     start(q, { title: data.series.title, total: coll.total, owned: coll.owned });
   }
-  async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refresh(); }
+  async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refreshAfterChange(); }
   async function again(q: 1 | 10) {
     if (!data) return;
-    const c = await api<Collection>(`/api/series/${data.series.slug}/collection`).catch(() => coll);
+    const d = await loadCase(data.case.slug, true).catch(() => data);
+    const c = d.collection ?? coll;
     if (c) start(q, { title: data.series.title, total: c.total, owned: c.owned });
   }
 
@@ -134,7 +161,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data]);
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { explore: caseSlug && data ? data.case.name : creatorHandle ? "Creator" : "Explore", collection: "My collection", studio: "Creator studio", fairness: "Fairness & verifiable draws", profile: "My profile" }[tab];
+  const pageTitle = { messages: "Messages", explore: caseSlug && data ? data.case.name : creatorHandle ? "Creator" : "Explore", collection: "My collection", studio: "Creator studio", fairness: "Fairness & verifiable draws", profile: "My profile" }[tab];
   const crumb = tab === "explore" && caseSlug && data ? `by ${data.creator.displayName}` : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -143,8 +170,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <div className="logo">Only<b>Case</b></div>
         <nav>
           {NAV.map((n) => (
-            <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); toTop(); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>
+            <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
             </button>
           ))}
         </nav>
@@ -178,16 +205,17 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <main>
           {tab === "explore" && (
             caseSlug ? (
-              !data || !coll ? <p className="section note">Loading…</p> :
+              !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
                 <CasesView data={data} coll={coll} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator} />
-            ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onBack={backToList} />
+            ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
+          {tab === "messages" && <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} />}
           {tab === "studio" && <StudioView toast={toast} onOpenCreator={openCreator} />}
-          {tab === "profile" && <ProfileView toast={toast} onChanged={refresh} onLogout={onLogout} />}
-          {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refresh} toast={toast} /> : <p className="section note">Loading…</p>)}
+          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} />}
+          {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">Loading…</p>)}
         </main>
-        <Footer />
+        <Footer onNavigate={(t) => { setTab(t); if (t === "explore") backToList(); toTop(); }} />
         </div>
 
         {showBuy && data && (
@@ -198,8 +226,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
         )}
         <nav className="tabbar">
           {NAV.map((n) => (
-            <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>
+            <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); }}>
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{n.label}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
             </button>
           ))}
         </nav>
@@ -212,6 +240,15 @@ export function App({ onLogout }: { onLogout: () => void }) {
         />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
+    </div>
+  );
+}
+
+function CaseSkeleton() {
+  return (
+    <div className="case-page" aria-busy="true" aria-label="Loading">
+      <section className="section hero-sec"><div className="sk sk-line w40" /><div className="sk sk-title" /><div className="sk sk-line w70" /><div className="sk sk-hero" /><div className="sk sk-btns" /></section>
+      <div className="case-col"><section className="section"><div className="sk sk-line w30" />{[0, 1, 2, 3, 4].map((i) => <div key={i} className="sk sk-row" />)}</section></div>
     </div>
   );
 }
@@ -244,7 +281,7 @@ function PityBlock({ data }: { data: CaseData }) {
 }
 
 function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: {
-  data: CaseData; coll: Collection; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
+  data: CaseData; coll: CaseCollection; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
   onBack: () => void; onCreator: (handle: string) => void;
 }) {
   const save = Math.round((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
@@ -300,7 +337,7 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
   );
 }
 
-function SideBoxes({ data, coll, remaining }: { data: CaseData; coll: Collection; remaining: number }) {
+function SideBoxes({ data, coll, remaining }: { data: CaseData; coll: CaseCollection; remaining: number }) {
   const me = data.me;
   return (
     <>

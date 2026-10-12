@@ -75,6 +75,8 @@ model User {
   completions       SeriesCompletion[]
   sessions          Session[]
   emailTokens       EmailToken[]
+  conversations     Conversation[]
+  messages          Message[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -117,7 +119,8 @@ model Creator {
   revenueShareBps Int       @default(8000)
   createdAt       DateTime  @default(now())
 
-  series Series[]
+  series        Series[]
+  conversations Conversation[]
 }
 
 model Series {
@@ -322,4 +325,37 @@ model SeriesCompletion {
   completedAt DateTime @default(now())
 
   @@id([userId, seriesId])
+}
+
+/// One-to-one conversation between a user (who started it) and a creator. At most one per pair.
+model Conversation {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creatorId     String
+  creator       Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// Date of the latest message (conversation list order).
+  lastMessageAt DateTime @default(now())
+  /// Each side's read marker: messages sent by the other side after it are unread.
+  userReadAt    DateTime @default(now())
+  creatorReadAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  messages Message[]
+
+  @@unique([userId, creatorId])
+  @@index([creatorId, lastMessageAt])
+  @@index([userId, lastMessageAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body           String
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
 }

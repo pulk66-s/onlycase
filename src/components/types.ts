@@ -23,12 +23,16 @@ export const randomClientSeed = () => {
 export type PityCfg = { softStart: number; softStep: number; hard: number; rareEvery: number; rareFrom?: number };
 export type Pity = { sinceLegendary: number; sinceRare: number };
 
+/** Résumé de la collection du joueur pour la série d'un tirage (renvoyé avec la page du tirage). */
+export type CaseCollection = { series: { id: string; slug: string; title: string }; owned: number; total: number; shardBalance: number; completedAt: string | null };
+
 export type CaseData = {
   case: { slug: string; name: string; active: boolean; priceCents: number; bundlePriceCents: number };
   series: { slug: string; title: string; description: string | null; photoCount: number; coverUrl: string | null };
   creator: { handle: string; displayName: string };
   rarities: (TierRef & { baseRate: number; consolidatedRate: number; photoCount: number })[];
   pity: PityCfg;
+  collection: CaseCollection | null;
   topTier: { label: string; color: string };
   guaranteeTier: { label: string; color: string };
   me: {
@@ -38,7 +42,7 @@ export type CaseData = {
 };
 export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
-  imageUrl: string | null; craftCost: number | null;
+  imageUrl: string | null; thumbUrl: string | null; craftCost: number | null;
 };
 export type Collection = {
   series: { id: string; slug: string; title: string };
@@ -125,4 +129,13 @@ export type StudioSeries = {
 export type Studio = {
   creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number } | null;
   series: StudioSeries[];
+};
+
+export type ConversationSummary = {
+  id: string; with: { name: string; handle: string | null };
+  last: { body: string; mine: boolean; createdAt: string }; unread: number;
+};
+export type ConversationView = {
+  id: string; with: { name: string; handle: string | null };
+  messages: { id: string; mine: boolean; body: string; createdAt: string }[];
 };

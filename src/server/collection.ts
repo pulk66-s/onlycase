@@ -58,6 +58,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
       isBonus: p.isBonus,
       quantity,
       imageUrl: quantity > 0 ? photoImageUrl(p.id) : null,
+      thumbUrl: quantity > 0 ? `${photoImageUrl(p.id)}?size=thumb` : null,
       craftCost: p.isBonus ? null : shardCfg.craftCost[tierInfo(tiers, p.rarity).index],
     };
   });
