@@ -54,6 +54,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const protectedRef = useRef(false);
   const waiters = useRef(new Set<() => void>());
   const flipResolve = useRef<(() => void) | null>(null);
+  const tapResolve = useRef<(() => void) | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const botRef = useRef<HTMLDivElement>(null);
   const flippedRef = useRef(new Set<number>());
 
   const [phase, setPhase] = useState<"wait" | "pack" | "cards" | "done" | "error">("wait");
@@ -66,6 +69,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [flashKey, setFlashKey] = useState(0);
   const [flashWhite, setFlashWhite] = useState(false);
   const [beam, setBeam] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [tearing, setTearing] = useState(false);
   const [single, setSingle] = useState<{ vm: CardVM; flipped: boolean; blur: boolean; holo: boolean } | null>(null);
   const [multi, setMulti] = useState<CardVM[]>([]);
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
@@ -188,6 +193,30 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     }
   }, [shake, sleep, setCharge]);
 
+  /** Single opening: the pack is torn in two along a jagged seam and light spills out. */
+  const tear = useCallback(async (r: number, c: string) => {
+    const { x, y } = center(packRef.current);
+    setTearing(true); setCharged(false); setCharge(1); flash(r >= 3);
+    sfx.pop(r); sfx.boom(r); vibrate(r >= 3 ? [80, 40, 160] : 50); shake(5 + r * 3, 450); punch(0.03 + r * 0.02);
+    const opts = { duration: 750, easing: "cubic-bezier(.3,.1,.2,1)", fill: "forwards" as const };
+    await new Promise((res) => requestAnimationFrame(res));
+    topRef.current?.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-46vh) rotate(-16deg) scale(1.15)", opacity: 0 }], opts);
+    botRef.current?.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(46vh) rotate(11deg) scale(1.1)", opacity: 0 }], opts);
+    fxRef.current?.burst(x, y, c, 70 + r * 50, 6 + r * 2.4);
+    fxRef.current?.burst(x, y, "#ffffff", 30 + r * 10, 5);
+    rings(x, y, c, 1 + Math.ceil(r / 2), 15 + r * 2);
+    setBeam((k) => k + 1);
+    fxRef.current?.fountain(x, y, [c, "#ffffff"], 40 + r * 22, 12 + r * 1.5);
+    if (r >= 3) { setRays(true); fxRef.current?.embers([c, "#ffffff"], 40 + r * 15); }
+    if (r === 4) {
+      sfx.legend(); vibrate([100, 50, 100, 50, 300]); fxRef.current?.confetti(LEGEND_CONFETTI, 220);
+      for (const d of [350, 800, 1300]) setTimeout(() => { fxRef.current?.confetti(LEGEND_CONFETTI, 90); fxRef.current?.fountain(x, y, LEGEND_CONFETTI, 60, 15); sfx.sparkle(); }, d);
+    } else if (r === 3) fxRef.current?.confetti(EPIC_CONFETTI, 90);
+    await sleep(520);
+    setPackGone(true); setTearing(false);
+    setCharge(r >= 3 ? 0.8 : 0.4);
+  }, [flash, shake, sleep, punch, rings, setCharge]);
+
   const explode = useCallback(async (r: number, light: boolean, c: string) => {
     const { x, y } = center(packRef.current);
     flash(r >= 3); setCharged(false); setCharge(1);
@@ -309,8 +338,13 @@ export function Stage({ job, ctx, onClose, onAgain }: {
 
         if (ops.length === 1) {
           const o = ops[0];
+          // the pack waits for a tap: nothing happens until the player decides to open it
+          setCanSkip(false); setReady(true);
+          sfx.sparkle();
+          await new Promise<void>((resolve) => { tapResolve.current = resolve; });
+          setReady(false); setCanSkip(true); skipRef.current = false;
           await tierSteps(best, 1100, 430, bestOp.tier.color);
-          await explode(best, false, bestOp.tier.color);
+          await tear(best, bestOp.tier.color);
           if (best === 4) await sleep(300);
           await revealSingle(toVM(o));
           if (o.isNew) { addBadge("NEW!", "new"); sfx.ding(); }
@@ -374,6 +408,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       await new Promise((r) => setTimeout(r, 170));
     }
   };
+  const tap = () => { if (!tapResolve.current) return; sfx.flip(); vibrate(25); tapResolve.current(); tapResolve.current = null; };
   const doSkip = () => { if (protectedRef.current) return; skipRef.current = true; waiters.current.forEach((w) => w()); };
 
   const tilt = (px: number, py: number) => {
@@ -417,9 +452,19 @@ export function Stage({ job, ctx, onClose, onAgain }: {
 
       <div className="stage-inner" ref={innerRef}>
         {!packGone && job.kind === "open" && phase !== "error" && (
-          <div ref={packRef} className={`stage-pack${charged ? " charged" : ""}`}>
-            <Pack title={ctx.seriesTitle} cracks={charged} still />
+          <div ref={packRef} className={`stage-pack${charged ? " charged" : ""}${ready ? " ready" : ""}`}
+            onClick={ready ? tap : undefined} role={ready ? "button" : undefined} tabIndex={ready ? 0 : undefined}
+            onKeyDown={ready ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } } : undefined}
+            aria-label={ready ? "Tap to open the pack" : undefined}>
+            {tearing ? (
+              <div className="tear">
+                <div ref={topRef} className="half top"><Pack title={ctx.seriesTitle} still /></div>
+                <div ref={botRef} className="half bot"><Pack title={ctx.seriesTitle} still /></div>
+                <div className="seam" />
+              </div>
+            ) : <Pack title={ctx.seriesTitle} cracks={charged} still />}
             {phase === "wait" && <div className="hint wait">Opening…</div>}
+            {ready && <div className="hint tap">Tap the pack to open it</div>}
           </div>
         )}
         {phase === "error" && (

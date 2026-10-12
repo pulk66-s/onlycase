@@ -45,6 +45,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [fair, setFair] = useState<Fairness | null>(null);
   const [stats, setStats] = useState<PublicStats | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  /** ×10 purchases ask for a confirmation first; holds the action to run once confirmed. */
+  const [confirmTen, setConfirmTen] = useState<(() => void) | null>(null);
   const [jobSeries, setJobSeries] = useState<JobSeries>({ title: "", total: 0, owned: 0 });
   const [msg, setMsg] = useState<string | null>(null);
   const [sound, setSound] = useState(true);
@@ -124,12 +126,20 @@ export function App({ onLogout }: { onLogout: () => void }) {
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise });
   }
   function buy(q: 1 | 10) {
+    if (q === 10 && data?.case.active && canBuy(10)) { setConfirmTen(() => () => doBuy(10)); return; }
+    doBuy(q);
+  }
+  function doBuy(q: 1 | 10) {
     if (!data || !coll) return;
     if (!canBuy(q)) { toast(data.case.active ? "Weekly spending limit reached." : "This drop is no longer on sale."); return; }
     start(q, { title: data.series.title, total: coll.total, owned: coll.owned });
   }
   async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refreshAfterChange(); }
-  async function again(q: 1 | 10) {
+  function again(q: 1 | 10) {
+    if (q === 10 && canBuy(10)) { setConfirmTen(() => () => void doAgain(10)); return; }
+    void doAgain(q);
+  }
+  async function doAgain(q: 1 | 10) {
     if (!data) return;
     const d = await loadCase(data.case.slug, true).catch(() => data);
     const c = d.collection ?? coll;
@@ -248,6 +258,18 @@ export function App({ onLogout }: { onLogout: () => void }) {
           key={job.id} job={job} onClose={closeStage} onAgain={again}
           ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
         />
+      )}
+      {confirmTen && (
+        <div className="modal-back" onClick={() => setConfirmTen(null)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-label="Confirm ×10 opening" onClick={(e) => e.stopPropagation()}>
+            <h3>Open 10 cases?</h3>
+            <p className="note">You are about to spend <b>{eur(price(10))}</b> on a ×10 opening{data ? ` of ${data.series.title}` : ""}. This purchase cannot be undone.</p>
+            <div className="actions">
+              <button className="btn btn-ghost" autoFocus onClick={() => setConfirmTen(null)}>Cancel</button>
+              <button className="btn btn-gold" onClick={() => { const run = confirmTen; setConfirmTen(null); run(); }}>Confirm · {eur(price(10))}</button>
+            </div>
+          </div>
+        </div>
       )}
       {unread > 0 && tab !== "messages" && !job && (
         <MessageBubble count={unread} lifted={showBuy} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
