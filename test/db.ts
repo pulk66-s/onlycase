@@ -1,6 +1,6 @@
 import { prisma } from "@/server/db";
 
-/** Vide toutes les tables (TRUNCATE ne déclenche pas le trigger append-only de Opening). */
+/** Empties all tables (TRUNCATE does not fire Opening's append-only trigger). */
 export async function resetDb() {
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;

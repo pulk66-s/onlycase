@@ -5,8 +5,8 @@ import sharp from "sharp";
 import { AppError } from "./errors";
 
 /**
- * Stockage privé des images : un dossier hors de `public/` (STORAGE_DIR, `./storage` par défaut), jamais servi tel quel.
- * Les images ne sortent que par des routes qui contrôlent l'accès. TODO: remplacer par un stockage objet privé + URLs signées.
+ * Private image storage: a folder outside `public/` (STORAGE_DIR, `./storage` by default), never served as is.
+ * Images only leave through routes that check access. TODO: replace with private object storage + signed URLs.
  */
 const root = () => path.resolve(process.env.STORAGE_DIR ?? "storage");
 export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
@@ -15,9 +15,9 @@ const LIMIT = { limitInputPixels: 50_000_000, failOn: "error" as const };
 
 export const isStoredKey = (key: string) => KEY_RE.test(key);
 
-/** Vérifie que le fichier est bien une image JPEG/PNG/WebP, la réencode en WebP (ce qui supprime les métadonnées EXIF/GPS) et la stocke. */
+/** Checks that the file is a JPEG/PNG/WebP image, re-encodes it as WebP (which strips EXIF/GPS metadata) and stores it. */
 export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise<string> {
-  if (input.length === 0 || input.length > MAX_UPLOAD_BYTES) throw new AppError("INVALID_IMAGE", "Image vide ou trop lourde (12 Mo maximum).");
+  if (input.length === 0 || input.length > MAX_UPLOAD_BYTES) throw new AppError("INVALID_IMAGE", "Image is empty or too large (12 MB maximum).");
   let out: Buffer;
   try {
     const meta = await sharp(input, LIMIT).metadata();
@@ -25,7 +25,7 @@ export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise
     const box = kind === "cover" ? { width: 1400, height: 1400 } : { width: 1600, height: 2400 };
     out = await sharp(input, LIMIT).rotate().resize({ ...box, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
   } catch {
-    throw new AppError("INVALID_IMAGE", "Fichier illisible : envoie une image JPEG, PNG ou WebP.");
+    throw new AppError("INVALID_IMAGE", "Unreadable file: upload a JPEG, PNG or WebP image.");
   }
   const key = `${kind}s/${randomBytes(16).toString("hex")}.webp`;
   await mkdir(path.join(root(), `${kind}s`), { recursive: true });

@@ -34,7 +34,7 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
     setBusy(true); setMsg(null);
     try { await fn(); } catch (e) {
       const text = (e as Error).message;
-      setUnverified(/Confirme d.abord ton adresse/.test(text));
+      setUnverified((e as { code?: string }).code === "EMAIL_NOT_VERIFIED");
       setMsg({ kind: "error", text });
     } finally { setBusy(false); }
   }
@@ -44,36 +44,36 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
     void run(async () => {
       if (mode === "login") { await post("/api/auth/login", { email, password }); onLoggedIn(); }
       else if (mode === "register") { await post("/api/auth/register", { email, username, password, acceptTerms: terms, adult }); setPassword(""); go("sent"); }
-      else if (mode === "forgot") { await post("/api/auth/forgot-password", { email }); setMsg({ kind: "ok", text: "Si un compte existe pour cette adresse, un lien de réinitialisation vient d'être envoyé." }); }
-      else if (mode === "reset") { await post("/api/auth/reset-password", { token: resetToken, password }); onResetDone(); setPassword(""); setMode("login"); setMsg({ kind: "ok", text: "Mot de passe modifié ✓ Connecte-toi." }); }
+      else if (mode === "forgot") { await post("/api/auth/forgot-password", { email }); setMsg({ kind: "ok", text: "If an account exists for this address, a reset link has just been sent." }); }
+      else if (mode === "reset") { await post("/api/auth/reset-password", { token: resetToken, password }); onResetDone(); setPassword(""); setMode("login"); setMsg({ kind: "ok", text: "Password changed ✓ Please log in." }); }
     });
   };
   async function openDevLink() {
     const r = await fetch(`/api/auth/dev-mail?email=${encodeURIComponent(email)}`).then((x) => x.json()).catch(() => null);
     if (r?.link) window.location.href = r.link;
-    else setMsg({ kind: "error", text: "Aucun lien trouvé pour cette adresse (compte déjà vérifié ou inconnu)." });
+    else setMsg({ kind: "error", text: "No link found for this address (account already verified or unknown)." });
   }
   const bypass = () => run(async () => { await post("/api/auth/dev-bypass", {}); onLoggedIn(); });
   const devButton = devMail && (
-    <button type="button" className="btn btn-gold btn-sm" onClick={openDevLink}>🛠 Mode dev : ouvrir le lien directement</button>
+    <button type="button" className="btn btn-gold btn-sm" onClick={openDevLink}>🛠 Dev mode: open the link directly</button>
   );
-  const resend = () => run(async () => { await post("/api/auth/resend-verification", { email }); setMsg({ kind: "ok", text: "Nouveau lien envoyé. Pense à vérifier tes spams." }); });
+  const resend = () => run(async () => { await post("/api/auth/resend-verification", { email }); setMsg({ kind: "ok", text: "New link sent. Remember to check your spam folder." }); });
 
   if (mode === "sent") {
     return (
       <Shell>
         <div className="auth-icon">✉️</div>
-        <h1>Vérifie ta boîte mail</h1>
-        <p className="auth-lead">Nous avons envoyé un lien de confirmation à <b>{email}</b>. Ton compte sera actif dès que tu l’auras ouvert (valable 24 h).</p>
+        <h1>Check your inbox</h1>
+        <p className="auth-lead">We sent a confirmation link to <b>{email}</b>. Your account will be active as soon as you open it (valid for 24 h).</p>
         {msg && <p className={`auth-msg ${msg.kind}`} role="status">{msg.text}</p>}
         {devButton}
-        <button className="btn btn-outline" disabled={busy} onClick={resend}>Renvoyer le lien</button>
-        <button className="auth-link" onClick={() => go("login")}>← Retour à la connexion</button>
+        <button className="btn btn-outline" disabled={busy} onClick={resend}>Resend the link</button>
+        <button className="auth-link" onClick={() => go("login")}>← Back to log in</button>
       </Shell>
     );
   }
 
-  const title = { login: "Connexion", register: "Créer un compte", forgot: "Mot de passe oublié", reset: "Nouveau mot de passe" }[mode];
+  const title = { login: "Log in", register: "Create an account", forgot: "Forgot password", reset: "New password" }[mode];
   const canGoogle = google && (mode === "login" || (mode === "register" && terms && adult));
 
   return (
@@ -81,59 +81,59 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
       <h1>{title}</h1>
       {(mode === "login" || mode === "register") && (
         <div className="auth-tabs" role="tablist">
-          <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>Connexion</button>
-          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>Inscription</button>
+          <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>Log in</button>
+          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>Sign up</button>
         </div>
       )}
-      {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{msg.text}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>Renvoyer le lien</button></>}</p>}
+      {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{msg.text}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>Resend the link</button></>}</p>}
 
       <form onSubmit={submit} className="auth-form">
         {mode !== "reset" && (
-          <label>Adresse e-mail<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label>Email address<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         )}
         {mode === "register" && (
-          <label>Pseudo<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>3 à 20 caractères : lettres, chiffres ou _</small></label>
+          <label>Username<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>3 to 20 characters: letters, numbers or _</small></label>
         )}
         {mode !== "forgot" && (
-          <label>{mode === "reset" ? "Nouveau mot de passe" : "Mot de passe"}
+          <label>{mode === "reset" ? "New password" : "Password"}
             <input type="password" required minLength={mode === "login" ? 1 : 10} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
-            {mode !== "login" && <small>10 caractères minimum</small>}
+            {mode !== "login" && <small>At least 10 characters</small>}
           </label>
         )}
         {mode === "register" && (
           <div className="auth-checks">
-            <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>Je certifie avoir 18 ans ou plus.</span></label>
-            <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /><span>J’accepte les <Link href="/legal/cgu" target="_blank">conditions d’utilisation</Link>, les <Link href="/legal/cgv" target="_blank">conditions de vente</Link> et la <Link href="/legal/confidentialite" target="_blank">politique de confidentialité</Link>.</span></label>
+            <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>I certify that I am 18 or older.</span></label>
+            <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /><span>I accept the <Link href="/legal/cgu" target="_blank">terms of use</Link>, the <Link href="/legal/cgv" target="_blank">terms of sale</Link> and the <Link href="/legal/confidentialite" target="_blank">privacy policy</Link>.</span></label>
           </div>
         )}
         {mode === "forgot" && msg?.kind === "ok" && devButton}
         <button className="btn btn-primary" type="submit" disabled={busy || (mode === "register" && !(terms && adult))}>
-          {busy ? "…" : { login: "Se connecter", register: "Créer mon compte", forgot: "Envoyer le lien", reset: "Changer le mot de passe" }[mode]}
+          {busy ? "…" : { login: "Log in", register: "Create my account", forgot: "Send the link", reset: "Change password" }[mode]}
         </button>
       </form>
 
       {(mode === "login" || mode === "register") && (
         <>
-          <div className="auth-or"><span>ou</span></div>
+          <div className="auth-or"><span>or</span></div>
           {google ? (
             <a className={`btn btn-google${canGoogle ? "" : " disabled"}`} aria-disabled={!canGoogle}
               href={canGoogle ? `/api/auth/google${mode === "register" ? "?consent=1" : ""}` : undefined}>
-              <GoogleLogo /> {mode === "register" ? "S’inscrire avec Google" : "Continuer avec Google"}
+              <GoogleLogo /> {mode === "register" ? "Sign up with Google" : "Continue with Google"}
             </a>
           ) : (
-            <p className="note center">Connexion Google indisponible (non configurée).</p>
+            <p className="note center">Google sign-in unavailable (not configured).</p>
           )}
-          {mode === "register" && google && !(terms && adult) && <p className="note center">Coche les deux cases pour utiliser Google.</p>}
+          {mode === "register" && google && !(terms && adult) && <p className="note center">Tick both boxes to use Google.</p>}
         </>
       )}
 
       {devMail && (mode === "login" || mode === "register") && (
-        <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={bypass}>🛠 Mode dev : créer un compte de test instantané</button>
+        <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={bypass}>🛠 Dev mode: create an instant test account</button>
       )}
 
       <div className="auth-foot">
-        {mode === "login" && <button className="auth-link" onClick={() => go("forgot")}>Mot de passe oublié ?</button>}
-        {(mode === "forgot" || mode === "reset") && <button className="auth-link" onClick={() => go("login")}>← Retour à la connexion</button>}
+        {mode === "login" && <button className="auth-link" onClick={() => go("forgot")}>Forgot your password?</button>}
+        {(mode === "forgot" || mode === "reset") && <button className="auth-link" onClick={() => go("login")}>← Back to log in</button>}
       </div>
     </Shell>
   );
@@ -155,7 +155,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="auth-card">
         <div className="logo center mobile-only">Only<b>Case</b></div>
         <div className="auth-body">{children}</div>
-        <p className="auth-legal"><b>18+</b> Contenu réservé aux adultes · <Link href="/legal/mentions-legales">Mentions légales</Link> · <Link href="/legal/jeu-responsable">Jeu responsable</Link></p>
+        <p className="auth-legal"><b>18+</b> Adults-only content · <Link href="/legal/mentions-legales">Legal notice</Link> · <Link href="/legal/jeu-responsable">Responsible gaming</Link></p>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
 
-/** Plafond de la limite hebdomadaire que l'utilisateur peut se fixer lui-même. */
+/** Cap on the weekly limit the user can set for themselves. */
 export const MAX_WEEKLY_LIMIT_CENTS = 50_000;
 
 export async function getProfile(userId: string) {
@@ -57,15 +57,15 @@ export async function getProfile(userId: string) {
 }
 
 /**
- * Limite de dépense : on peut la baisser ou la fixer à tout moment, effet immédiat.
- * La relever n'est pas encore possible (il faudra un délai de réflexion avant qu'elle ne s'applique).
+ * Spending limit: it can be lowered or set at any time, with immediate effect.
+ * Raising it is not yet possible (a cooling-off delay will be needed before it applies).
  */
 export async function setWeeklyLimit(userId: string, cents: number | null) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { weeklySpendLimitCents: true } });
   const current = user.weeklySpendLimitCents;
-  if (cents === null || cents > MAX_WEEKLY_LIMIT_CENTS) throw new AppError("INVALID_LIMIT", `La limite doit être comprise entre 0 et ${MAX_WEEKLY_LIMIT_CENTS / 100} €.`);
+  if (cents === null || cents > MAX_WEEKLY_LIMIT_CENTS) throw new AppError("INVALID_LIMIT", `The limit must be between 0 and ${MAX_WEEKLY_LIMIT_CENTS / 100} €.`);
   if (current !== null && cents > current) {
-    throw new AppError("INVALID_LIMIT", "Tu peux baisser ta limite immédiatement ; la relever n'est pas encore possible depuis l'application.");
+    throw new AppError("INVALID_LIMIT", "You can lower your limit immediately; raising it is not yet possible from the app.");
   }
   await prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: cents } });
 }
@@ -89,7 +89,7 @@ export async function getHistory(userId: string, limit = 50) {
   }));
 }
 
-/** Export des données personnelles (droit à la portabilité). */
+/** Export of personal data (right to portability). */
 export async function exportUserData(userId: string) {
   const [user, purchases, openings, inventory, shards] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, username: true, createdAt: true, ageVerifiedAt: true, weeklySpendLimitCents: true } }),

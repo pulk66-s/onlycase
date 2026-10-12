@@ -7,7 +7,7 @@ export const googleRedirectUri = () => `${appUrl()}/api/auth/google/callback`;
 
 const b64url = (b: Buffer) => b.toString("base64url");
 
-/** Paramètres d'une connexion Google (code d'autorisation + PKCE) et URL où envoyer l'utilisateur. */
+/** Parameters of a Google sign-in (authorization code + PKCE) and the URL to send the user to. */
 export function startGoogleFlow() {
   const state = b64url(randomBytes(24));
   const verifier = b64url(randomBytes(48));

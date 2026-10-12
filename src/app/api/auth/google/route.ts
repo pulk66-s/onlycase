@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { appUrl } from "@/server/mail";
 import { googleConfigured, startGoogleFlow } from "@/server/google";
 
-/** Démarre la connexion Google. `?consent=1` = l'utilisateur a coché « 18 ans + conditions » (requis pour créer un compte). */
+/** Starts the Google sign-in. `?consent=1` = the user ticked "18 years old + terms" (required to create an account). */
 export async function GET(req: Request) {
   if (!googleConfigured()) return new Response(null, { status: 303, headers: { Location: `${appUrl()}/?error=google_unavailable` } });
   const consent = new URL(req.url).searchParams.get("consent") === "1";

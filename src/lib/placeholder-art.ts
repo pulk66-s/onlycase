@@ -1,6 +1,6 @@
 /**
- * Image de remplacement (SVG) tant que le stockage des vraies photos n'existe pas.
- * Repris du prototype : un paysage + une silhouette, coloré selon le numéro et la rareté.
+ * Placeholder image (SVG) until storage for real photos exists.
+ * Taken from the prototype: a landscape + a silhouette, colored by number and rarity.
  */
 export function placeholderSvg(i: number, legendary: boolean): string {
   const h = (i * 53 + 20) % 360;

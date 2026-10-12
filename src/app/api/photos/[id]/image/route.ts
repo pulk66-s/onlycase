@@ -6,17 +6,17 @@ import { handle } from "@/server/http";
 import { isStoredKey, readImage } from "@/server/storage";
 
 /**
- * Sert une photo uniquement à son propriétaire. Une photo non obtenue n'est jamais envoyée.
- * TODO: remplacer par une redirection vers une URL signée courte du stockage privé (photo.storageKey).
+ * Serves a photo only to its owner. A photo that hasn't been obtained is never sent.
+ * TODO: replace with a redirect to a short-lived signed URL from private storage (photo.storageKey).
  */
 export const GET = handle(async (_req, ctx: RouteContext<"/api/photos/[id]/image">) => {
   const { id } = await ctx.params;
   const user = await requireUser();
-  // Propriétaire de la photo, ou créateur de la collection (aperçu dans son atelier).
+  // Photo owner, or creator of the collection (preview in their studio).
   const photo = await prisma.photo.findFirst({
     where: { id, OR: [{ inventory: { some: { userId: user.id } } }, { series: { creator: { userId: user.id } } }] },
   });
-  // Même réponse que « photo inexistante » pour ne rien révéler.
+  // Same response as "photo doesn't exist" so nothing is revealed.
   if (!photo) throw new AppError("NOT_FOUND");
 
   if (isStoredKey(photo.storageKey)) {

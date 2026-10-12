@@ -6,7 +6,7 @@ import { isStoredKey, readImage } from "@/server/storage";
 
 const hue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
 
-/** Couverture publique d'une collection (visible par les membres connectés ; un brouillon n'est visible que de son créateur). */
+/** Public cover of a collection (visible to signed-in members; a draft is only visible to its creator). */
 export const GET = handle(async (_req, ctx: RouteContext<"/api/series/[slug]/cover">) => {
   const { slug } = await ctx.params;
   const user = await requireUser();

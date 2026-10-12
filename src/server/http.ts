@@ -12,7 +12,7 @@ export function errorResponse(e: unknown): Response {
   return Response.json({ error: { code: "INTERNAL" } }, { status: 500 });
 }
 
-/** Protection CSRF en plus de SameSite=Lax : une requête qui modifie l'état doit venir de notre propre site. */
+/** CSRF protection on top of SameSite=Lax: a state-changing request must come from our own site. */
 function assertSameOrigin(req: Request) {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return;
   const origin = req.headers.get("origin");
@@ -20,10 +20,10 @@ function assertSameOrigin(req: Request) {
   const allowed = new Set([req.headers.get("host"), process.env.APP_URL ? new URL(process.env.APP_URL).host : null]);
   let host: string;
   try { host = new URL(origin).host; } catch { host = ""; }
-  if (!allowed.has(host)) throw new AppError("FORBIDDEN_ORIGIN", "Origine non autorisée");
+  if (!allowed.has(host)) throw new AppError("FORBIDDEN_ORIGIN", "Origin not allowed");
 }
 
-/** Enveloppe un handler de route : les erreurs deviennent des réponses JSON propres. */
+/** Wraps a route handler: errors become clean JSON responses. */
 export function handle<C>(fn: (req: Request, ctx: C) => Promise<Response>) {
   return async (req: Request, ctx: C) => {
     try {

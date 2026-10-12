@@ -10,14 +10,14 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
   return (
     <>
       <section className="section">
-        <div className="kv big"><b>{coll.owned} / {coll.total} photos</b><span className="shards">✦ {coll.shardBalance} éclats</span></div>
+        <div className="kv big"><b>{coll.owned} / {coll.total} photos</b><span className="shards">✦ {coll.shardBalance} shards</span></div>
         <div className="bar gold"><i style={{ width: `${(coll.owned / coll.total) * 100}%` }} /></div>
         <p className="note">
-          {coll.completedAt ? "Série complète — photo bonus débloquée 🎉" : `Encore ${coll.total - coll.owned} pour débloquer la photo bonus.`}
-          {dupes > 0 && ` · ${dupes} doublon${dupes > 1 ? "s" : ""}`}
+          {coll.completedAt ? "Series complete — bonus photo unlocked 🎉" : `${coll.total - coll.owned} to go to unlock the bonus photo.`}
+          {dupes > 0 && ` · ${dupes} ${dupes === 1 ? "duplicate" : "duplicates"}`}
         </p>
         <div className="filters">
-          {([["all", "Toutes"], ["owned", "Obtenues"], ["missing", "Manquantes"]] as const).map(([k, l]) => (
+          {([["all", "All"], ["owned", "Owned"], ["missing", "Missing"]] as const).map(([k, l]) => (
             <button key={k} className={`fchip${filter === k ? " on" : ""}`} onClick={() => setFilter(k)}>{l}</button>
           ))}
         </div>
@@ -39,10 +39,10 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
                   <span className="num">#{p.number}</span>
                   {p.craftCost != null ? (
                     <>
-                      <button className="craft" disabled={missingShards > 0} onClick={(e) => { e.stopPropagation(); onCraft(p); }}>Fabriquer · ✦ {p.craftCost}</button>
-                      {missingShards > 0 && <small>encore {missingShards} ✦</small>}
+                      <button className="craft" disabled={missingShards > 0} onClick={(e) => { e.stopPropagation(); onCraft(p); }}>Craft · ✦ {p.craftCost}</button>
+                      {missingShards > 0 && <small>{missingShards} ✦ more</small>}
                     </>
-                  ) : <small>Complète la série</small>}
+                  ) : <small>Complete the series</small>}
                 </div>
               )}
             </div>

@@ -12,9 +12,9 @@ const RESET_TTL_MS = 3_600_000;
 export const normalizeEmail = (e: string) => e.trim().toLowerCase();
 
 /**
- * Vérification d'âge : tant qu'aucun prestataire n'est branché, AGE_VERIFICATION=mock (développement
- * uniquement) marque comme majeur un compte qui l'a déclaré et dont l'e-mail est vérifié.
- * TODO: remplacer par un prestataire conforme Arcom.
+ * Age verification: as long as no provider is plugged in, AGE_VERIFICATION=mock (development
+ * only) marks as adult an account that declared it and whose email is verified.
+ * TODO: replace with an Arcom-compliant provider.
  */
 const ageMock = () => process.env.AGE_VERIFICATION === "mock" && process.env.NODE_ENV !== "production";
 
@@ -30,10 +30,10 @@ async function issueToken(userId: string, purpose: "VERIFY_EMAIL" | "RESET_PASSW
 async function consumeToken(token: string, purpose: "VERIFY_EMAIL" | "RESET_PASSWORD") {
   const row = await prisma.emailToken.findUnique({ where: { tokenHash: sha256(token) } });
   if (!row || row.purpose !== purpose || row.usedAt || row.expiresAt <= new Date()) {
-    throw new AppError("INVALID_TOKEN", "Ce lien est invalide ou a expiré.");
+    throw new AppError("INVALID_TOKEN", "This link is invalid or has expired.");
   }
   const claimed = await prisma.emailToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
-  if (claimed.count === 0) throw new AppError("INVALID_TOKEN", "Ce lien est invalide ou a expiré.");
+  if (claimed.count === 0) throw new AppError("INVALID_TOKEN", "This link is invalid or has expired.");
   return row.userId;
 }
 
@@ -45,13 +45,13 @@ async function sendVerification(user: { id: string; email: string }) {
 export async function register(input: { email: string; username: string; password: string; acceptTerms: boolean; adult: boolean }) {
   const email = normalizeEmail(input.email);
   if (!input.acceptTerms || !input.adult) {
-    throw new AppError("CONSENT_REQUIRED", "Tu dois avoir 18 ans et accepter les conditions pour créer un compte.");
+    throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
   }
   assertStrongPassword(input.password, email);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    // Réponse identique dans tous les cas pour ne pas révéler quelles adresses ont un compte.
+    // Same response in every case so as not to reveal which addresses have an account.
     if (!existing.emailVerifiedAt && existing.passwordHash) await sendVerification(existing);
     return;
   }
@@ -61,7 +61,7 @@ export async function register(input: { email: string; username: string; passwor
     user = await createUser({ email, username: input.username });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      throw new AppError("USERNAME_TAKEN", "Ce pseudo est déjà pris.");
+      throw new AppError("USERNAME_TAKEN", "This username is already taken.");
     }
     throw e;
   }
@@ -92,8 +92,8 @@ export async function resendVerification(emailRaw: string) {
 export async function login(emailRaw: string, password: string) {
   const user = await prisma.user.findUnique({ where: { email: normalizeEmail(emailRaw) } });
   const ok = await verifyPassword(password, user?.passwordHash ?? null);
-  if (!user || !ok) throw new AppError("INVALID_CREDENTIALS", "E-mail ou mot de passe incorrect.");
-  if (!user.emailVerifiedAt) throw new AppError("EMAIL_NOT_VERIFIED", "Confirme d'abord ton adresse e-mail grâce au lien que nous t'avons envoyé.");
+  if (!user || !ok) throw new AppError("INVALID_CREDENTIALS", "Incorrect email or password.");
+  if (!user.emailVerifiedAt) throw new AppError("EMAIL_NOT_VERIFIED", "First confirm your email address using the link we sent you.");
   return user;
 }
 
@@ -110,15 +110,15 @@ export async function resetPassword(token: string, password: string) {
   assertStrongPassword(password, user.email);
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password), emailVerifiedAt: user.emailVerifiedAt ?? new Date() } }),
-    prisma.session.deleteMany({ where: { userId } }), // déconnecte tous les appareils
+    prisma.session.deleteMany({ where: { userId } }), // signs out all devices
   ]);
 }
 
 export type GoogleProfile = { sub: string; email: string; emailVerified: boolean; name?: string };
 
-/** Connecte (ou crée / lie) le compte correspondant à une identité Google. `consent` = case « 18 ans + CGU » cochée. */
+/** Signs in (or creates / links) the account matching a Google identity. `consent` = "18 years old + Terms" box ticked. */
 export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
-  if (!g.emailVerified) throw new AppError("EMAIL_NOT_VERIFIED", "Ton adresse Google n'est pas vérifiée.");
+  if (!g.emailVerified) throw new AppError("EMAIL_NOT_VERIFIED", "Your Google address is not verified.");
   const email = normalizeEmail(g.email);
 
   const byGoogle = await prisma.user.findUnique({ where: { googleId: g.sub } });
@@ -126,20 +126,20 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
 
   const byEmail = await prisma.user.findUnique({ where: { email } });
   if (byEmail) {
-    if (byEmail.googleId && byEmail.googleId !== g.sub) throw new AppError("INVALID_CREDENTIALS", "Ce compte est lié à une autre identité Google.");
+    if (byEmail.googleId && byEmail.googleId !== g.sub) throw new AppError("INVALID_CREDENTIALS", "This account is linked to another Google identity.");
     return prisma.user.update({
       where: { id: byEmail.id },
       data: {
         googleId: g.sub,
         emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
-        // Un compte à mot de passe jamais vérifié a pu être créé par un tiers avec cette adresse : on invalide son mot de passe.
+        // A never-verified password account may have been created by a third party with this address: we invalidate its password.
         passwordHash: byEmail.emailVerifiedAt ? byEmail.passwordHash : null,
         ageVerifiedAt: byEmail.ageVerifiedAt ?? (ageMock() && byEmail.adultDeclaredAt ? new Date() : null),
       },
     });
   }
 
-  if (!consent) throw new AppError("CONSENT_REQUIRED", "Tu dois avoir 18 ans et accepter les conditions pour créer un compte.");
+  if (!consent) throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
   const now = new Date();
   const base = (g.name ?? email.split("@")[0]).toLowerCase().replace(/[^a-z0-9_]+/g, "").slice(0, 16) || "membre";
   for (let i = 0; i < 5; i++) {
@@ -154,10 +154,10 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
     }
   }
-  throw new AppError("USERNAME_TAKEN", "Impossible de créer un pseudo, réessaie.");
+  throw new AppError("USERNAME_TAKEN", "Couldn't create a username, try again.");
 }
 
-/** Développement uniquement : compte de test instantané, e-mail et majorité déjà validés. */
+/** Development only: instant test account, email and adulthood already validated. */
 export async function createDevAccount() {
   if (process.env.NODE_ENV === "production") throw new AppError("NOT_FOUND");
   const id = Math.random().toString(36).slice(2, 8);

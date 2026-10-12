@@ -7,14 +7,14 @@ type Mail = { to: string; subject: string; text: string };
 
 let transport: Transporter | null = null;
 
-/** Développement uniquement (MAIL_DEV_LINKS=1) : le dernier e-mail par destinataire, pour ouvrir son lien sans boîte mail. */
+/** Development only (MAIL_DEV_LINKS=1): the latest email per recipient, to open its link without a mailbox. */
 export const devLinksEnabled = () => process.env.MAIL_DEV_LINKS === "1" && process.env.NODE_ENV !== "production";
 const g = globalThis as unknown as { devOutbox?: Map<string, string> };
 export const devLinkFor = (email: string) => g.devOutbox?.get(email.trim().toLowerCase()) ?? null;
 
 /**
- * Envoie un e-mail via SMTP_URL (ex. smtp://localhost:1025 avec Mailpit, voir `npm run mail:start`).
- * En développement, sans SMTP configuré, le message est affiché dans la console du serveur.
+ * Sends an email via SMTP_URL (e.g. smtp://localhost:1025 with Mailpit, see `npm run mail:start`).
+ * In development, without SMTP configured, the message is printed to the server console.
  */
 export async function sendMail(mail: Mail) {
   if (devLinksEnabled()) {
@@ -23,8 +23,8 @@ export async function sendMail(mail: Mail) {
   }
   const url = process.env.SMTP_URL;
   if (!url) {
-    if (process.env.NODE_ENV === "production") throw new AppError("MAIL_UNAVAILABLE", "Aucun SMTP configuré");
-    console.log(`\n📧 [mail de dev] à ${mail.to} — ${mail.subject}\n${mail.text}\n`);
+    if (process.env.NODE_ENV === "production") throw new AppError("MAIL_UNAVAILABLE", "No SMTP configured");
+    console.log(`\n📧 [dev mail] to ${mail.to} — ${mail.subject}\n${mail.text}\n`);
     return;
   }
   transport ??= nodemailer.createTransport(url);
@@ -34,12 +34,12 @@ export async function sendMail(mail: Mail) {
 export const mails = {
   verify: (to: string, link: string): Mail => ({
     to,
-    subject: "Confirme ton adresse e-mail OnlyCase",
-    text: `Bienvenue sur OnlyCase !\n\nConfirme ton adresse e-mail en ouvrant ce lien (valable 24 h) :\n${link}\n\nSi tu n'as pas créé de compte, ignore ce message.`,
+    subject: "Confirm your OnlyCase email address",
+    text: `Welcome to OnlyCase!\n\nConfirm your email address by opening this link (valid for 24 hours):\n${link}\n\nIf you didn't create an account, ignore this message.`,
   }),
   reset: (to: string, link: string): Mail => ({
     to,
-    subject: "Réinitialise ton mot de passe OnlyCase",
-    text: `Tu as demandé à changer ton mot de passe. Ouvre ce lien (valable 1 h) :\n${link}\n\nSi ce n'est pas toi, ignore ce message : ton mot de passe reste inchangé.`,
+    subject: "Reset your OnlyCase password",
+    text: `You asked to change your password. Open this link (valid for 1 hour):\n${link}\n\nIf this wasn't you, ignore this message: your password is unchanged.`,
   }),
 };

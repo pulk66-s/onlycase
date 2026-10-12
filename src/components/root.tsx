@@ -5,15 +5,15 @@ import { App } from "./app";
 import { AuthScreen, type Notice } from "./auth";
 
 const NOTICES: Record<string, Notice> = {
-  "verified=1": { kind: "ok", text: "Adresse e-mail confirmée ✓ Tu peux te connecter." },
-  "error=invalid_link": { kind: "error", text: "Ce lien est invalide ou a expiré. Demande-en un nouveau en essayant de te connecter." },
-  "error=google_unavailable": { kind: "error", text: "La connexion Google n'est pas configurée." },
-  "error=google_denied": { kind: "error", text: "Connexion Google annulée." },
-  "error=google_failed": { kind: "error", text: "La connexion Google a échoué. Réessaie." },
-  "error=google_consent": { kind: "error", text: "Pour créer un compte avec Google, passe par « Créer un compte » et coche les deux cases." },
+  "verified=1": { kind: "ok", text: "Email address confirmed ✓ You can now log in." },
+  "error=invalid_link": { kind: "error", text: "This link is invalid or has expired. Request a new one by trying to log in." },
+  "error=google_unavailable": { kind: "error", text: "Google sign-in is not configured." },
+  "error=google_denied": { kind: "error", text: "Google sign-in cancelled." },
+  "error=google_failed": { kind: "error", text: "Google sign-in failed. Please try again." },
+  "error=google_consent": { kind: "error", text: "To create an account with Google, go through “Create an account” and tick both boxes." },
 };
 
-/** Porte d'entrée : sans session valide (e-mail vérifié), seul l'écran de connexion est accessible. */
+/** Entry point: without a valid session (verified email), only the sign-in screen is accessible. */
 export function Root() {
   const [state, setState] = useState<"loading" | "anon" | "user">("loading");
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -43,7 +43,7 @@ export function Root() {
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    setNotice({ kind: "ok", text: "Tu es déconnecté." });
+    setNotice({ kind: "ok", text: "You have been logged out." });
     setState("anon");
   }
 

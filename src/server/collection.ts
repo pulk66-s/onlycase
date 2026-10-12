@@ -4,8 +4,8 @@ import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
 /**
- * Enregistre la complétion de la série si l'utilisateur possède toutes les photos tirables,
- * et lui donne les photos bonus. Renvoie true uniquement la première fois.
+ * Records series completion if the user owns every drawable photo,
+ * and grants them the bonus photos. Returns true only the first time.
  */
 export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: string, now: Date): Promise<boolean> {
   const total = await tx.photo.count({ where: { seriesId, isBonus: false } });
@@ -31,7 +31,7 @@ export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: str
 
 export const photoImageUrl = (photoId: string) => `/api/photos/${photoId}/image`;
 
-/** Collection d'un utilisateur. L'URL d'image n'est fournie que pour les photos possédées. */
+/** A user's collection. The image URL is only provided for owned photos. */
 export async function getCollection(userId: string, seriesSlug: string) {
   const series = await prisma.series.findUnique({
     where: { slug: seriesSlug },

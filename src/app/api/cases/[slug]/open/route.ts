@@ -8,14 +8,14 @@ import { createPurchase } from "@/server/purchases";
 const body = z.object({ quantity: z.union([z.literal(1), z.literal(10)]) });
 
 /**
- * Achète et ouvre 1 ou 10 cases. L'en-tête Idempotency-Key est obligatoire :
- * rejouer la même requête renvoie le même résultat sans repayer ni retirer.
+ * Buys and opens 1 or 10 cases. The Idempotency-Key header is required:
+ * replaying the same request returns the same result without paying or drawing again.
  */
 export const POST = handle(async (req, ctx: RouteContext<"/api/cases/[slug]/open">) => {
   const { slug } = await ctx.params;
   const user = await requireUser();
   const idempotencyKey = req.headers.get("idempotency-key");
-  if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "En-tête Idempotency-Key manquant");
+  if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");
   const { quantity } = body.parse(await req.json());
 
   const purchase = await createPurchase({

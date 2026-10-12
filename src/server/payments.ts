@@ -4,19 +4,19 @@ import { confirmPayment } from "./purchases";
 
 export type CheckoutResult =
   | { kind: "fulfilled"; result: FulfillResult }
-  /** Prestataire réel : l'utilisateur est redirigé, les tirages arrivent via le webhook. */
+  /** Real provider: the user is redirected, draws arrive via the webhook. */
   | { kind: "redirect"; url: string };
 
 export function paymentProviderName(): string {
   const name = process.env.PAYMENT_PROVIDER;
   if (name === "mock" && process.env.NODE_ENV !== "production") return "mock";
-  throw new AppError("PAYMENT_PROVIDER_UNAVAILABLE", "Aucun prestataire de paiement configuré");
+  throw new AppError("PAYMENT_PROVIDER_UNAVAILABLE", "No payment provider configured");
 }
 
 /**
- * Démarre le paiement d'un achat. Seul le prestataire "mock" existe pour l'instant :
- * il valide immédiatement le paiement (développement et tests uniquement).
- * TODO: intégrer le prestataire adulte retenu (CCBill, Segpay, Verotel…) + son webhook.
+ * Starts payment for a purchase. Only the "mock" provider exists for now:
+ * it validates the payment immediately (development and tests only).
+ * TODO: integrate the chosen adult-content provider (CCBill, Segpay, Verotel…) + its webhook.
  */
 export async function checkout(purchase: { id: string; provider: string }): Promise<CheckoutResult> {
   if (purchase.provider === "mock" && paymentProviderName() === "mock") {

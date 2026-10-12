@@ -2,7 +2,7 @@ import { verifyEmail } from "@/server/accounts";
 import { AppError } from "@/server/errors";
 import { appUrl } from "@/server/mail";
 
-/** Lien reçu par e-mail : valide l'adresse puis renvoie vers l'écran de connexion. */
+/** Link received by email: validates the address then redirects to the sign-in screen. */
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("token") ?? "";
   let result = "verified";
