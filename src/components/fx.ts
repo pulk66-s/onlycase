@@ -1,11 +1,11 @@
-/** Effets d'ouverture : sons (Web Audio, aucun fichier), particules (canvas) et vibrations. */
+/** Opening effects: sounds (Web Audio, no files), particles (canvas) and vibrations. */
 
 export const RARITY_COLORS = {
   COMMON: "#9aa5b1", UNCOMMON: "#22c55e", RARE: "#3b82f6", EPIC: "#a855f7", LEGENDARY: "#f5b301",
 } as const;
 
 export const vibrate = (p: number | number[]) => {
-  try { navigator.vibrate?.(p); } catch { /* non supporté */ }
+  try { navigator.vibrate?.(p); } catch { /* not supported */ }
 };
 
 /* ---------- Audio ---------- */
@@ -25,7 +25,7 @@ function ac(): AudioContext | null {
     return AC;
   } catch { return null; }
 }
-/** À appeler dans un geste utilisateur (clic) pour débloquer l'audio sur mobile. */
+/** Call from a user gesture (click) to unlock audio on mobile. */
 export const unlockAudio = () => { ac(); };
 
 function env(g: GainNode, t: number, vol: number, dur: number) {
@@ -82,7 +82,7 @@ export const sfx = {
   },
 };
 
-/* ---------- Particules ---------- */
+/* ---------- Particles ---------- */
 type Part = {
   kind: "spark" | "conf"; x: number; y: number; vx: number; vy: number; g: number; drag: number;
   life: number; decay: number; size: number; color: string; rot?: number; vr?: number;

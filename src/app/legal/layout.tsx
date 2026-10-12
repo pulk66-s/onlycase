@@ -7,14 +7,14 @@ export default function LegalLayout({ children }: LayoutProps<"/legal">) {
     <div className="legal">
       <header className="legal-top">
         <Link href="/" className="logo">Only<b>Case</b></Link>
-        <Link href="/" className="back">← Retour</Link>
+        <Link href="/" className="back">← Back</Link>
       </header>
       <div className="legal-body">
-        <nav className="legal-nav" aria-label="Pages légales">
+        <nav className="legal-nav" aria-label="Legal pages">
           {LEGAL_PAGES.map((p) => <Link key={p.slug} href={`/legal/${p.slug}`}>{p.title}</Link>)}
         </nav>
         <main>
-          <p className="draft">Modèle de textes à faire relire par un juriste. Les champs <mark className="todo">[entre crochets]</mark> sont à compléter avant la mise en ligne (<code>src/lib/legal/company.ts</code>).</p>
+          <p className="draft">Template texts to be reviewed by a lawyer. Fields <mark className="todo">[in square brackets]</mark> must be completed before going live (<code>src/lib/legal/company.ts</code>).</p>
           {children}
         </main>
       </div>

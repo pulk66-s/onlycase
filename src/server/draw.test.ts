@@ -21,7 +21,7 @@ beforeEach(async () => {
   caseId = demo.case.id;
   seriesId = demo.series.id;
   userId = (await createUser({ email: "fan@test.local", username: "fan", ageVerifiedAt: new Date() })).id;
-  await setClientSeed(userId, "graine-de-test");
+  await setClientSeed(userId, "test-seed");
 });
 
 const key = () => randomUUID();
@@ -38,28 +38,28 @@ const setPity = (sinceLegendary: number, sinceRare = 0) =>
     update: { sinceLegendary, sinceRare },
   });
 
-describe("achat", () => {
-  it("refuse un utilisateur dont l'âge n'est pas vérifié", async () => {
+describe("purchase", () => {
+  it("rejects a user whose age is not verified", async () => {
     const minor = await createUser({ email: "x@test.local", username: "x" });
-    await setClientSeed(minor.id, "graine-mineur");
+    await setClientSeed(minor.id, "minor-seed");
     await expect(
       createPurchase({ userId: minor.id, caseSlug: CASE, quantity: 1, idempotencyKey: key(), provider: "mock" }),
     ).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
   });
 
-  it("refuse une quantité autre que 1 ou 10", async () => {
+  it("rejects a quantity other than 1 or 10", async () => {
     await expect(
       createPurchase({ userId, caseSlug: CASE, quantity: 3, idempotencyKey: key(), provider: "mock" }),
     ).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
   });
 
-  it("utilise le prix unitaire ou le prix du lot", async () => {
+  it("uses the unit price or the bundle price", async () => {
     const one = await createPurchase({ userId, caseSlug: CASE, quantity: 1, idempotencyKey: key(), provider: "mock" });
     const ten = await createPurchase({ userId, caseSlug: CASE, quantity: 10, idempotencyKey: key(), provider: "mock" });
     expect([one.amountCents, ten.amountCents]).toEqual([299, 2690]);
   });
 
-  it("est idempotent : même clé = même achat, y compris en parallèle", async () => {
+  it("is idempotent: same key = same purchase, even in parallel", async () => {
     const k = key();
     const args = { userId, caseSlug: CASE, quantity: 1, idempotencyKey: k, provider: "mock" };
     const [a, b, c] = await Promise.all([createPurchase(args), createPurchase(args), createPurchase(args)]);
@@ -68,14 +68,14 @@ describe("achat", () => {
     await expect(createPurchase({ ...args, quantity: 10 })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
   });
 
-  it("applique la limite de dépense hebdomadaire, même en parallèle", async () => {
+  it("applies the weekly spending limit, even in parallel", async () => {
     await prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: 1000 } });
     const attempts = await Promise.allSettled(
       Array.from({ length: 6 }, () =>
         createPurchase({ userId, caseSlug: CASE, quantity: 1, idempotencyKey: key(), provider: "mock" }),
       ),
     );
-    // 3 × 2,99 € = 8,97 € ≤ 10 € ; la 4ᵉ dépasserait.
+    // 3 × €2.99 = €8.97 ≤ €10; the 4th would exceed it.
     expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(3);
     for (const a of attempts.filter((a) => a.status === "rejected")) {
       expect((a as PromiseRejectedResult).reason).toMatchObject({ code: "SPEND_LIMIT_REACHED" });
@@ -83,16 +83,16 @@ describe("achat", () => {
   });
 });
 
-describe("distribution des tirages", () => {
-  it("refuse de tirer un achat non payé", async () => {
+describe("dealing the draws", () => {
+  it("refuses to draw an unpaid purchase", async () => {
     const p = await createPurchase({ userId, caseSlug: CASE, quantity: 1, idempotencyKey: key(), provider: "mock" });
     await expect(fulfillPurchase(p.id)).rejects.toMatchObject({ code: "PURCHASE_NOT_PAID" });
   });
 
-  it("x10 : nonces consécutifs, inventaire, éclats et pitié cohérents", async () => {
+  it("x10: consecutive nonces, consistent inventory, shards and pity", async () => {
     const res = await buyAndOpen(10);
     expect(res.openings.map((o) => o.nonce)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(res.openings.some((o) => ["RARE", "EPIC", "LEGENDARY"].includes(o.rarity))).toBe(true); // garantie Rare+
+    expect(res.openings.some((o) => ["RARE", "EPIC", "LEGENDARY"].includes(o.rarity))).toBe(true); // Rare+ guarantee
 
     const items = await prisma.inventoryItem.findMany({ where: { userId } });
     expect(items.reduce((s, i) => s + i.quantity, 0)).toBe(10);
@@ -108,7 +108,7 @@ describe("distribution des tirages", () => {
     expect((await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } })).nextNonce).toBe(10);
   });
 
-  it("est idempotent : un webhook rejoué renvoie les mêmes tirages", async () => {
+  it("is idempotent: a replayed webhook returns the same draws", async () => {
     const p = await createPurchase({ userId, caseSlug: CASE, quantity: 10, idempotencyKey: key(), provider: "mock" });
     const first = await confirmPayment(p.id, "ref");
     const again = await Promise.all([confirmPayment(p.id, "ref"), fulfillPurchase(p.id)]);
@@ -116,12 +116,12 @@ describe("distribution des tirages", () => {
     expect(await prisma.opening.count()).toBe(10);
   });
 
-  it("achats simultanés : nonces uniques, pitié rejouable", async () => {
+  it("simultaneous purchases: unique nonces, replayable pity", async () => {
     const results = await Promise.all(Array.from({ length: 5 }, () => buyAndOpen(10)));
     const nonces = results.flatMap((r) => r.openings.map((o) => o.nonce)).sort((a, b) => a - b);
     expect(nonces).toEqual(Array.from({ length: 50 }, (_, i) => i));
 
-    // La pitié enregistrée avant chaque tirage doit suivre exactement la séquence des tirages.
+    // The pity recorded before each draw must follow the sequence of draws exactly.
     const openings = await prisma.opening.findMany({ where: { userId }, orderBy: { nonce: "asc" } });
     let leg = 0, rare = 0;
     for (const o of openings) {
@@ -133,20 +133,20 @@ describe("distribution des tirages", () => {
     expect([pity.sinceLegendary, pity.sinceRare]).toEqual([leg, rare]);
   });
 
-  it("pitié dure : la 90ᵉ ouverture sans légendaire en donne un", async () => {
+  it("hard pity: the 90th opening without a legendary gives one", async () => {
     await setPity(89);
     const res = await buyAndOpen(1);
     expect(res.openings[0].rarity).toBe("LEGENDARY");
     expect(res.pity.sinceLegendary).toBe(0);
   });
 
-  it("garantie Rare+ à la 10ᵉ ouverture", async () => {
+  it("Rare+ guarantee at the 10th opening", async () => {
     await setPity(0, 9);
     const res = await buyAndOpen(1);
     expect(["RARE", "EPIC", "LEGENDARY"]).toContain(res.openings[0].rarity);
   });
 
-  it("le journal des tirages ne peut être ni modifié ni supprimé", async () => {
+  it("the draw log can be neither modified nor deleted", async () => {
     await buyAndOpen(1);
     const o = await prisma.opening.findFirstOrThrow();
     await expect(prisma.opening.update({ where: { id: o.id }, data: { isNew: false } })).rejects.toThrow(/append-only/);
@@ -154,7 +154,7 @@ describe("distribution des tirages", () => {
   });
 });
 
-describe("fabrication et complétion", () => {
+describe("crafting and completion", () => {
   const photoByNumber = (n: number) => prisma.photo.findFirstOrThrow({ where: { seriesId, number: n } });
   const giveShards = (balance: number) =>
     prisma.shardBalance.upsert({
@@ -163,13 +163,13 @@ describe("fabrication et complétion", () => {
       update: { balance },
     });
 
-  it("refuse sans assez d'éclats", async () => {
+  it("refuses without enough shards", async () => {
     const legendary = await photoByNumber(18);
     await giveShards(499);
     await expect(craftPhoto(userId, legendary.id)).rejects.toMatchObject({ code: "INSUFFICIENT_SHARDS" });
   });
 
-  it("débite le coût, ajoute la photo, refuse une seconde fabrication", async () => {
+  it("debits the cost, adds the photo, refuses a second craft", async () => {
     const legendary = await photoByNumber(18);
     await giveShards(600);
     const res = await craftPhoto(userId, legendary.id);
@@ -177,7 +177,7 @@ describe("fabrication et complétion", () => {
     await expect(craftPhoto(userId, legendary.id)).rejects.toMatchObject({ code: "ALREADY_OWNED" });
   });
 
-  it("fabrications simultanées : une seule passe", async () => {
+  it("simultaneous crafts: only one goes through", async () => {
     const legendary = await photoByNumber(18);
     await giveShards(1000);
     const attempts = await Promise.allSettled([craftPhoto(userId, legendary.id), craftPhoto(userId, legendary.id)]);
@@ -185,13 +185,13 @@ describe("fabrication et complétion", () => {
     expect((await prisma.shardBalance.findUniqueOrThrow({ where: { userId_seriesId: { userId, seriesId } } })).balance).toBe(500);
   });
 
-  it("refuse la photo bonus", async () => {
+  it("refuses the bonus photo", async () => {
     const bonus = await photoByNumber(99);
     await giveShards(10_000);
     await expect(craftPhoto(userId, bonus.id)).rejects.toMatchObject({ code: "NOT_CRAFTABLE" });
   });
 
-  it("compléter la série donne la photo bonus, une seule fois", async () => {
+  it("completing the series grants the bonus photo, only once", async () => {
     const photos = await prisma.photo.findMany({ where: { seriesId, isBonus: false }, orderBy: { number: "asc" } });
     await prisma.inventoryItem.createMany({
       data: photos.slice(0, -1).map((p) => ({ userId, photoId: p.id, quantity: 1, source: "DRAW" as const })),
@@ -210,10 +210,10 @@ describe("fabrication et complétion", () => {
   });
 });
 
-describe("tirage vérifiable", () => {
-  it("la rotation révèle la graine et tous les tirages se vérifient", async () => {
+describe("provably fair draw", () => {
+  it("rotation reveals the seed and all draws verify", async () => {
     await buyAndOpen(10);
-    await setClientSeed(userId, "ma-graine");
+    await setClientSeed(userId, "my-seed");
     await buyAndOpen(10);
     const before = await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } });
 
@@ -227,11 +227,11 @@ describe("tirage vérifiable", () => {
 
     const active = await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } });
     expect(active.hash).not.toBe(before.hash);
-    await setClientSeed(userId, "apres-rotation");
+    await setClientSeed(userId, "after-rotation");
     expect((await buyAndOpen(1)).openings[0].nonce).toBe(0);
   });
 
-  it("la graine active n'est jamais en clair en base ; elle l'est après révélation", async () => {
+  it("the active seed is never in plain text in the database; it is after reveal", async () => {
     await buyAndOpen(1);
     const active = await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } });
     expect(active.seed).toBe("");
@@ -242,23 +242,23 @@ describe("tirage vérifiable", () => {
     expect(revealed.seed).toHaveLength(64);
   });
 
-  it("la graine client se choisit après le hash : refusée tant qu'elle n'est pas fixée, effacée par la rotation", async () => {
+  it("the client seed is chosen after the hash: rejected until it is set, cleared by rotation", async () => {
     expect((await getFairnessState(userId)).clientSeedBound).toBe(true);
     await rotateSeed(userId);
     expect((await getFairnessState(userId)).clientSeedBound).toBe(false);
     await expect(
       createPurchase({ userId, caseSlug: CASE, quantity: 1, idempotencyKey: key(), provider: "mock" }),
     ).rejects.toMatchObject({ code: "CLIENT_SEED_REQUIRED" });
-    await setClientSeed(userId, "choisie-apres");
+    await setClientSeed(userId, "chosen-after");
     expect((await buyAndOpen(1)).openings).toHaveLength(1);
   });
 
-  it("refuse la rotation tant qu'un achat est en cours", async () => {
+  it("refuses rotation while a purchase is in progress", async () => {
     await createPurchase({ userId, caseSlug: CASE, quantity: 1, idempotencyKey: key(), provider: "mock" });
     await expect(rotateSeed(userId)).rejects.toMatchObject({ code: "ROTATION_BLOCKED" });
   });
 
-  it("la vérification tient compte des photos fabriquées entre deux ouvertures", async () => {
+  it("verification accounts for photos crafted between two openings", async () => {
     await buyAndOpen(10);
     const owned = new Set((await prisma.inventoryItem.findMany({ where: { userId } })).map((i) => i.photoId));
     const missing = await prisma.photo.findFirstOrThrow({ where: { seriesId, isBonus: false, id: { notIn: [...owned] } } });
@@ -277,13 +277,13 @@ describe("tirage vérifiable", () => {
     expect(report.photoMismatches).toEqual([]);
   });
 
-  it("détecte une photo falsifiée dans le journal des tirages", async () => {
+  it("detects a tampered photo in the draw log", async () => {
     await buyAndOpen(10);
     const seedId = (await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } })).id;
     await rotateSeed(userId);
     const o = await prisma.opening.findFirstOrThrow({ where: { serverSeedId: seedId }, orderBy: { nonce: "asc" } });
     const other = await prisma.photo.findFirstOrThrow({ where: { rarity: o.rarity, isBonus: false, id: { not: o.photoId } } });
-    // Le trigger interdit la modification : on le coupe le temps du test pour simuler une base falsifiée.
+    // The trigger forbids modification: we disable it for the duration of the test to simulate a tampered database.
     await prisma.$executeRawUnsafe('ALTER TABLE "Opening" DISABLE TRIGGER "Opening_append_only"');
     try {
       await prisma.opening.update({ where: { id: o.id }, data: { photoId: other.id } });
@@ -294,13 +294,13 @@ describe("tirage vérifiable", () => {
     expect(report.photoMismatches.map((m) => m.openingId)).toContain(o.id);
   });
 
-  it("refuse une graine client invalide", async () => {
-    await expect(setClientSeed(userId, "pas d'espaces")).rejects.toMatchObject({ code: "INVALID_CLIENT_SEED" });
+  it("rejects an invalid client seed", async () => {
+    await expect(setClientSeed(userId, "no spaces allowed")).rejects.toMatchObject({ code: "INVALID_CLIENT_SEED" });
   });
 });
 
-describe("stats publiques", () => {
-  it("agrègent les tirages sans données personnelles", async () => {
+describe("public stats", () => {
+  it("aggregate draws without personal data", async () => {
     await buyAndOpen(10);
     const stats = await getCaseStats(CASE);
     expect(stats.totalOpenings).toBe(10);

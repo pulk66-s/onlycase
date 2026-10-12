@@ -13,7 +13,7 @@ export default defineConfig({
           include: ["src/server/**/*.test.ts"],
           setupFiles: ["test/setup-db-env.ts"],
           globalSetup: ["test/global-setup-db.ts"],
-          // Une seule base de test : les fichiers s'exécutent l'un après l'autre.
+          // Single test database: files run one after the other.
           fileParallelism: false,
           testTimeout: 30_000,
         },

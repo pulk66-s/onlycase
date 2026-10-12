@@ -33,14 +33,14 @@ export async function lockPurchase(tx: Tx, purchaseId: string): Promise<LockedPu
   return p;
 }
 
-/** Distribue les tirages d'un achat payé. Idempotent : un achat déjà distribué renvoie ses tirages. */
+/** Deals the draws of a paid purchase. Idempotent: an already-dealt purchase returns its draws. */
 export function fulfillPurchase(purchaseId: string): Promise<FulfillResult> {
   return prisma.$transaction((tx) => fulfillInTx(tx, purchaseId));
 }
 
 /**
- * Ordre des verrous : Purchase → PityState → ServerSeed → ShardBalance.
- * La fabrication ne verrouille que ShardBalance, donc pas d'interblocage possible.
+ * Lock order: Purchase → PityState → ServerSeed → ShardBalance.
+ * Crafting only locks ShardBalance, so no deadlock is possible.
  */
 export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillResult> {
   const purchase = await lockPurchase(tx, purchaseId);
@@ -64,7 +64,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   const seed = await lockActiveSeed(tx, userId);
   await lockShardBalance(tx, userId, seriesId);
 
-  // Normalement impossible : l'achat refuse déjà une graine sans graine client, et la rotation est bloquée tant qu'un achat est en cours.
+  // Normally impossible: the purchase already rejects a seed without a client seed, and rotation is blocked while a purchase is in progress.
   if (!seed.clientSeed) throw new AppError("CLIENT_SEED_REQUIRED");
   const clientSeed = seed.clientSeed;
   const owned = new Set(
@@ -76,7 +76,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     ).map((i) => i.photoId),
   );
 
-  // 1. Tirages (calcul pur, rien n'est encore écrit)
+  // 1. Draws (pure computation, nothing written yet)
   let pity: Pity = { sinceLegendary: pityRow.sinceLegendary, sinceRare: pityRow.sinceRare };
   const draws = [];
   for (let index = 0; index < purchase.quantity; index++) {
@@ -100,7 +100,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     pity = nextPity(pity, rarity);
   }
 
-  // 2. Écritures
+  // 2. Writes
   const now = new Date();
   const created = await tx.opening.createManyAndReturn({
     data: draws.map((d) => ({
@@ -182,7 +182,7 @@ export async function lockShardBalance(tx: Tx, userId: string, seriesId: string)
   return row.balance;
 }
 
-/** Réponse d'un achat déjà distribué (rejeu d'un webhook ou d'une requête). */
+/** Response for an already-dealt purchase (replayed webhook or request). */
 async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillResult> {
   const p = await tx.purchase.findUniqueOrThrow({
     where: { id: purchase.id },

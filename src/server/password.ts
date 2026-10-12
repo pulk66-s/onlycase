@@ -12,7 +12,7 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, stored: string | null): Promise<boolean> {
-  // Sans hash (compte inconnu ou Google seul) on fait quand même le calcul pour ne pas révéler l'existence du compte par le temps de réponse.
+  // Without a hash (unknown account or Google-only) we still run the computation so response time doesn't reveal whether the account exists.
   const parts = stored?.split("$");
   if (!parts || parts.length !== 6 || parts[0] !== "scrypt") {
     await derive(password, Buffer.alloc(16));
@@ -24,9 +24,9 @@ export async function verifyPassword(password: string, stored: string | null): P
 }
 
 export function assertStrongPassword(password: string, email: string) {
-  if (password.length < 10) throw new AppError("WEAK_PASSWORD", "Le mot de passe doit faire au moins 10 caractères.");
-  if (password.length > 128) throw new AppError("WEAK_PASSWORD", "Le mot de passe est trop long (128 caractères maximum).");
+  if (password.length < 10) throw new AppError("WEAK_PASSWORD", "Password must be at least 10 characters long.");
+  if (password.length > 128) throw new AppError("WEAK_PASSWORD", "Password is too long (128 characters maximum).");
   if (password.toLowerCase().includes(email.split("@")[0].toLowerCase()) && email.split("@")[0].length >= 4) {
-    throw new AppError("WEAK_PASSWORD", "Le mot de passe ne doit pas contenir ton adresse e-mail.");
+    throw new AppError("WEAK_PASSWORD", "Password must not contain your email address.");
   }
 }

@@ -3,14 +3,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api, type CreatorSummary } from "./types";
 
-/** Met en gras la partie du texte qui correspond à la recherche. */
+/** Highlights the part of the text that matches the search. */
 function Highlight({ text, q }: { text: string; q: string }) {
   const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
   if (i < 0) return <>{text}</>;
   return <>{text.slice(0, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
 }
 
-/** Barre de recherche de créateurs : suggestions en direct, navigation au clavier (↑ ↓ Entrée Échap). */
+/** Creator search bar: live suggestions, keyboard navigation (↑ ↓ Enter Esc). */
 export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CreatorSummary[] | null>(null);
@@ -20,7 +20,7 @@ export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) 
   const [active, setActive] = useState(-1);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const seq = useRef(0); // ignore les réponses périmées quand on tape vite
+  const seq = useRef(0); // ignores stale responses when typing fast
   const listId = useId();
 
   const q = query.trim().replace(/^@/, "");
@@ -39,7 +39,7 @@ export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) 
     return () => clearTimeout(t);
   }, [q]);
 
-  // Clic en dehors : on ferme la liste.
+  // Click outside: close the list.
   useEffect(() => {
     const close = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("pointerdown", close);
@@ -69,24 +69,24 @@ export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) 
         <svg className="sb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" /></svg>
         <input
           ref={input} type="text" role="combobox" autoComplete="off" spellCheck={false} enterKeyHint="search"
-          placeholder="Rechercher un créateur ou un @pseudo" aria-label="Rechercher un créateur"
+          placeholder="Search for a creator or a @username" aria-label="Search for a creator"
           aria-expanded={showPanel} aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           value={query} onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
         />
-        {loading && <span className="sb-spin" role="status" aria-label="Recherche en cours" />}
+        {loading && <span className="sb-spin" role="status" aria-label="Searching" />}
         {query && (
-          <button className="sb-clear" aria-label="Effacer la recherche" onClick={() => { setQuery(""); input.current?.focus(); }}>
+          <button className="sb-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         )}
       </div>
 
       {showPanel && (
-        <ul className="sb-panel" id={listId} role="listbox" aria-label="Créateurs">
-          {error && <li className="sb-empty" role="presentation">La recherche a échoué. Réessaie.</li>}
-          {!error && results?.length === 0 && !loading && <li className="sb-empty" role="presentation">Aucun créateur ne correspond à « {q} ».</li>}
+        <ul className="sb-panel" id={listId} role="listbox" aria-label="Creators">
+          {error && <li className="sb-empty" role="presentation">Search failed. Please try again.</li>}
+          {!error && results?.length === 0 && !loading && <li className="sb-empty" role="presentation">No creator matches “{q}”.</li>}
           {!error && results?.map((c, i) => (
             <li
               key={c.handle} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={`sb-item${i === active ? " active" : ""}`}
@@ -94,10 +94,10 @@ export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) 
             >
               <span className="avatar sm">{c.displayName.slice(0, 2).toUpperCase()}</span>
               <span className="sb-name">
-                <b><Highlight text={c.displayName} q={q} />{c.verified && <i className="vbadge" title="Identité vérifiée">✓</i>}</b>
+                <b><Highlight text={c.displayName} q={q} />{c.verified && <i className="vbadge" title="Identity verified">✓</i>}</b>
                 <small>@<Highlight text={c.handle} q={q} /></small>
               </span>
-              <small className="sb-meta">{c.seriesCount} série{c.seriesCount > 1 ? "s" : ""}</small>
+              <small className="sb-meta">{c.seriesCount} series</small>
             </li>
           ))}
         </ul>

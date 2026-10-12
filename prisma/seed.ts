@@ -3,7 +3,7 @@ import { createDemoSeries } from "../src/server/demo";
 import { hashPassword } from "../src/server/password";
 import { createUser } from "../src/server/users";
 
-/** Compte de développement local : connexion e-mail + mot de passe sans passer par la boîte mail. */
+/** Local development account: email + password sign-in without going through the mailbox. */
 const DEV_EMAIL = "dev@onlycase.local";
 const DEV_PASSWORD = "onlycase-dev";
 
@@ -23,15 +23,15 @@ async function ensureDevUser() {
 }
 
 async function main() {
-  if (process.env.NODE_ENV === "production") throw new Error("Le seed de démo est réservé au développement.");
+  if (process.env.NODE_ENV === "production") throw new Error("The demo seed is reserved for development.");
   if (await prisma.series.findUnique({ where: { slug: "golden-hour" } })) {
-    console.log("Données de démo déjà présentes.");
+    console.log("Demo data already present.");
   } else {
     await createDemoSeries();
-    console.log("Série golden-hour créée.");
+    console.log("Series golden-hour created.");
   }
   await ensureDevUser();
-  console.log(`Compte de dev : ${DEV_EMAIL} / ${DEV_PASSWORD}.`);
+  console.log(`Dev account: ${DEV_EMAIL} / ${DEV_PASSWORD}.`);
 }
 
 main()

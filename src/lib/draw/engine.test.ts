@@ -15,23 +15,23 @@ import { drawFloats, hashSeed } from "./fairness";
 const pity = (sinceLegendary: number, sinceRare = 0) => ({ sinceLegendary, sinceRare });
 
 describe("legendaryChance", () => {
-  it("vaut le taux de base avant la pitié douce", () => {
+  it("equals the base rate before soft pity", () => {
     expect(legendaryChance(pity(0), cfg)).toBe(0.01);
     expect(legendaryChance(pity(cfg.pity.softStart - 1), cfg)).toBe(0.01);
   });
 
-  it("augmente de softStep par ouverture en pitié douce", () => {
+  it("increases by softStep per opening in soft pity", () => {
     expect(legendaryChance(pity(cfg.pity.softStart), cfg)).toBeCloseTo(0.07);
     expect(legendaryChance(pity(cfg.pity.softStart + 1), cfg)).toBeCloseTo(0.13);
   });
 
-  it("vaut 1 à la pitié dure", () => {
+  it("equals 1 at hard pity", () => {
     expect(legendaryChance(pity(cfg.pity.hard - 1), cfg)).toBe(1);
   });
 });
 
 describe("rollRarity", () => {
-  it("découpe [0, 1) selon les taux de base", () => {
+  it("splits [0, 1) according to the base rates", () => {
     expect(rollRarity(0, EMPTY_PITY, cfg)).toBe(LEGENDARY);
     expect(rollRarity(0.0099, EMPTY_PITY, cfg)).toBe(LEGENDARY);
     expect(rollRarity(0.011, EMPTY_PITY, cfg)).toBe(COMMON);
@@ -42,11 +42,11 @@ describe("rollRarity", () => {
     expect(rollRarity(0.9999999, EMPTY_PITY, cfg)).toBe(EPIC);
   });
 
-  it("donne toujours un légendaire à la pitié dure", () => {
+  it("always gives a legendary at hard pity", () => {
     for (const u of [0, 0.5, 0.999999]) expect(rollRarity(u, pity(cfg.pity.hard - 1), cfg)).toBe(LEGENDARY);
   });
 
-  it("donne Rare ou Épique quand la garantie Rare+ tombe", () => {
+  it("gives Rare or Epic when the Rare+ guarantee triggers", () => {
     const p = pity(0, cfg.pity.rareEvery - 1);
     const seen = new Set<number>();
     for (let i = 0; i < 2000; i++) seen.add(rollRarity((i + 0.5) / 2000, p, cfg));
@@ -55,7 +55,7 @@ describe("rollRarity", () => {
 });
 
 describe("nextPity", () => {
-  it("remet les compteurs à zéro selon la rareté", () => {
+  it("resets counters depending on rarity", () => {
     expect(nextPity(pity(10, 5), COMMON)).toEqual(pity(11, 6));
     expect(nextPity(pity(10, 5), RARE)).toEqual(pity(11, 0));
     expect(nextPity(pity(10, 5), EPIC)).toEqual(pity(11, 0));
@@ -63,11 +63,11 @@ describe("nextPity", () => {
   });
 });
 
-describe("simulate (taux réels avec pitié)", () => {
+describe("simulate (real rates with pity)", () => {
   const sim = simulate(cfg, 400_000, mulberry(1));
   const rate = (r: number) => sim.counts[r] / sim.draws;
 
-  it("respecte la pitié dure et la garantie Rare+", () => {
+  it("respects hard pity and the Rare+ guarantee", () => {
     expect(Math.max(...sim.legendaryGaps)).toBeLessThanOrEqual(cfg.pity.hard);
     let run = 0, maxRun = 0;
     let p = EMPTY_PITY;
@@ -81,8 +81,8 @@ describe("simulate (taux réels avec pitié)", () => {
     expect(maxRun).toBeLessThan(cfg.pity.rareEvery);
   });
 
-  it("donne les taux attendus pour la config par défaut", () => {
-    // Valeurs mesurées sur 3 millions de tirages : 1,81 % légendaire, ~5 % épique.
+  it("gives the expected rates for the default config", () => {
+    // Values measured over 3 million draws: 1.81% legendary, ~5% epic.
     expect(rate(LEGENDARY)).toBeGreaterThan(0.0170);
     expect(rate(LEGENDARY)).toBeLessThan(0.0192);
     expect(rate(EPIC)).toBeGreaterThan(0.047);
@@ -93,12 +93,12 @@ describe("simulate (taux réels avec pitié)", () => {
 describe("pickPhoto", () => {
   const pool = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
-  it("privilégie les photos manquantes", () => {
+  it("favors missing photos", () => {
     const owned = new Set(["a", "c"]);
     for (const u of [0, 0.5, 0.99]) expect(pickPhoto(u, pool, owned).id).toBe("b");
   });
 
-  it("retombe sur tout le pool quand tout est possédé", () => {
+  it("falls back to the whole pool when everything is owned", () => {
     const owned = new Set(["a", "b", "c"]);
     expect(pickPhoto(0, pool, owned).id).toBe("a");
     expect(pickPhoto(0.99, pool, owned).id).toBe("c");
@@ -108,13 +108,13 @@ describe("pickPhoto", () => {
 describe("drawConfigSchema", () => {
   const bad = (patch: Partial<DrawConfig>) => drawConfigSchema.safeParse({ ...cfg, ...patch }).success;
 
-  it("accepte la config par défaut", () => expect(drawConfigSchema.safeParse(cfg).success).toBe(true));
-  it("refuse des taux dont la somme ≠ 1", () => expect(bad({ rates: [0.6, 0.25, 0.1, 0.04, 0.02] })).toBe(false));
-  it("refuse hard ≤ softStart", () => expect(bad({ pity: { ...cfg.pity, hard: 75 } })).toBe(false));
+  it("accepts the default config", () => expect(drawConfigSchema.safeParse(cfg).success).toBe(true));
+  it("rejects rates whose sum ≠ 1", () => expect(bad({ rates: [0.6, 0.25, 0.1, 0.04, 0.02] })).toBe(false));
+  it("rejects hard ≤ softStart", () => expect(bad({ pity: { ...cfg.pity, hard: 75 } })).toBe(false));
 });
 
 describe("fairness", () => {
-  it("est déterministe et dépend de chaque entrée", () => {
+  it("is deterministic and depends on every input", () => {
     const a = drawFloats("seed", "client", 0);
     expect(drawFloats("seed", "client", 0)).toEqual(a);
     expect(drawFloats("seed", "client", 1)).not.toEqual(a);
@@ -123,7 +123,7 @@ describe("fairness", () => {
     for (const u of a) expect(u >= 0 && u < 1).toBe(true);
   });
 
-  it("hash SHA-256 en hexadécimal", () => {
+  it("SHA-256 hash in hexadecimal", () => {
     expect(hashSeed("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   });
 });

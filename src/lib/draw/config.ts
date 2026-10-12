@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Ordre des raretés : l'index sert partout (0 = Commune … 4 = Légendaire). */
+/** Rarity order: the index is used everywhere (0 = Common … 4 = Legendary). */
 export const RARITIES = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"] as const;
 export type RarityName = (typeof RARITIES)[number];
 export type RarityIndex = 0 | 1 | 2 | 3 | 4;
@@ -8,33 +8,33 @@ export type RarityIndex = 0 | 1 | 2 | 3 | 4;
 export const COMMON = 0, UNCOMMON = 1, RARE = 2, EPIC = 3, LEGENDARY = 4;
 
 export const RARITY_LABELS_FR: Record<RarityName, string> = {
-  COMMON: "Commune",
-  UNCOMMON: "Peu commune",
+  COMMON: "Common",
+  UNCOMMON: "Uncommon",
   RARE: "Rare",
-  EPIC: "Épique",
-  LEGENDARY: "Légendaire",
+  EPIC: "Epic",
+  LEGENDARY: "Legendary",
 };
 
 export const rarityIndex = (name: RarityName) => RARITIES.indexOf(name) as RarityIndex;
 
 const perRarity = <T extends z.ZodType>(item: T) => z.array(item).length(RARITIES.length);
 
-/** Valeur de `pity.hard` / `pity.rareEvery` qui désactive la garantie correspondante (série sans photo de cette rareté). */
+/** Value of `pity.hard` / `pity.rareEvery` that disables the matching guarantee (series with no photo of this rarity). */
 export const PITY_DISABLED = 1_000_000;
 
-/** Probabilités et pitié d'une case (colonne Case.drawConfig). */
+/** Probabilities and pity of a case (Case.drawConfig column). */
 export const drawConfigSchema = z
   .object({
-    /** Probabilités de base par rareté, somme = 1. */
+    /** Base probabilities per rarity, sum = 1. */
     rates: perRarity(z.number().min(0).max(1)),
     pity: z.object({
-      /** La pitié douce commence après ce nombre d'ouvertures sans légendaire. */
+      /** Soft pity starts after this number of openings without a legendary. */
       softStart: z.int().min(1),
-      /** Probabilité ajoutée au légendaire à chaque ouverture en pitié douce. */
+      /** Probability added to the legendary on each opening in soft pity. */
       softStep: z.number().gt(0).max(1),
-      /** Légendaire garanti à cette ouverture. */
+      /** Legendary guaranteed at this opening. */
       hard: z.int().min(2),
-      /** Rare ou mieux garanti toutes les N ouvertures. */
+      /** Rare or better guaranteed every N openings. */
       rareEvery: z.int().min(1),
     }),
   })
@@ -52,11 +52,11 @@ export const drawConfigSchema = z
   });
 export type DrawConfig = z.infer<typeof drawConfigSchema>;
 
-/** Économie des éclats d'une série (colonne Series.shardConfig). */
+/** Shard economy of a series (Series.shardConfig column). */
 export const shardConfigSchema = z.object({
-  /** Éclats gagnés par doublon, par rareté. */
+  /** Shards gained per duplicate, per rarity. */
   perDuplicate: perRarity(z.int().min(0)),
-  /** Coût de fabrication d'une photo manquante, par rareté. */
+  /** Crafting cost of a missing photo, per rarity. */
   craftCost: perRarity(z.int().min(1)),
 });
 export type ShardConfig = z.infer<typeof shardConfigSchema>;
@@ -67,8 +67,8 @@ export const DEFAULT_DRAW_CONFIG: DrawConfig = {
 };
 
 /**
- * Configuration de tirage d'une case de créateur : les taux par défaut, restreints aux raretés qui ont au moins une photo
- * puis renormalisés. Sans photo légendaire, la pitié légendaire est désactivée ; sans Rare ni Épique, la garantie Rare+ aussi.
+ * Draw configuration of a creator's case: the default rates, restricted to the rarities that have at least one photo
+ * then renormalized. Without a legendary photo, legendary pity is disabled; without Rare or Epic, the Rare+ guarantee too.
  */
 export function buildCreatorDrawConfig(present: readonly boolean[]): DrawConfig {
   if (present.length !== RARITIES.length || !present.some(Boolean)) throw new Error("buildCreatorDrawConfig: no rarity");

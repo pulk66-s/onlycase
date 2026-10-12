@@ -11,13 +11,13 @@ const meta = z.object({
   isBonus: z.enum(["true", "false"]).optional(),
 });
 
-/** Ajoute une photo (multipart : `file`, et optionnellement `title`, `rarity`, `isBonus`). Une photo par requête. */
+/** Adds a photo (multipart: `file`, and optionally `title`, `rarity`, `isBonus`). One photo per request. */
 export const POST = handle(async (req, ctx: RouteContext<"/api/creator/series/[id]/photos">) => {
   const user = await requireUser();
   rateLimit(`upload:${user.id}`, 120, 3_600_000);
   const form = await req.formData();
   const file = form.get("file");
-  if (!(file instanceof File)) throw new AppError("INVALID_IMAGE", "Aucun fichier reçu.");
+  if (!(file instanceof File)) throw new AppError("INVALID_IMAGE", "No file received.");
   const m = meta.parse({
     title: (form.get("title") as string | null) ?? undefined,
     rarity: (form.get("rarity") as string | null) ?? undefined,

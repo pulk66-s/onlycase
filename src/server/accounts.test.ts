@@ -15,26 +15,26 @@ vi.mock("./mail", () => ({
 }));
 
 const tokenOf = (i = sent.length - 1) => new URL(sent[i].text).searchParams.get("token") ?? sent[i].text.split("reset=")[1];
-const signup = { email: "Fan@Test.local", username: "fan", password: "un-mot-de-passe-solide", acceptTerms: true, adult: true };
+const signup = { email: "Fan@Test.local", username: "fan", password: "a-strong-password", acceptTerms: true, adult: true };
 
 beforeEach(async () => {
   await resetDb();
   sent.length = 0;
 });
 
-describe("inscription et vérification d'e-mail", () => {
-  it("crée un compte non vérifié, envoie un lien, et refuse la connexion tant que l'e-mail n'est pas vérifié", async () => {
+describe("sign-up and email verification", () => {
+  it("creates an unverified account, sends a link, and refuses sign-in until the email is verified", async () => {
     await register(signup);
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("fan@test.local");
     const u = await prisma.user.findUniqueOrThrow({ where: { email: "fan@test.local" } });
     expect(u.emailVerifiedAt).toBeNull();
-    expect(u.passwordHash).not.toContain("un-mot-de-passe");
+    expect(u.passwordHash).not.toContain("a-strong-password");
     await expect(login("fan@test.local", signup.password)).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
-    await expect(login("fan@test.local", "mauvais-mot-de-passe")).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
+    await expect(login("fan@test.local", "wrong-password")).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
   });
 
-  it("le lien vérifie l'adresse (et la majorité en mode mock), une seule fois", async () => {
+  it("the link verifies the address (and adulthood in mock mode), only once", async () => {
     await register(signup);
     const t = tokenOf();
     await verifyEmail(t);
@@ -44,73 +44,73 @@ describe("inscription et vérification d'e-mail", () => {
     await expect(verifyEmail(t)).rejects.toMatchObject({ code: "INVALID_TOKEN" });
   });
 
-  it("exige l'âge et les conditions, un mot de passe solide et un pseudo libre", async () => {
+  it("requires age and terms, a strong password and a free username", async () => {
     await expect(register({ ...signup, adult: false })).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
-    await expect(register({ ...signup, password: "court" })).rejects.toMatchObject({ code: "WEAK_PASSWORD" });
+    await expect(register({ ...signup, password: "short" })).rejects.toMatchObject({ code: "WEAK_PASSWORD" });
     await register(signup);
-    await expect(register({ ...signup, email: "autre@test.local" })).rejects.toMatchObject({ code: "USERNAME_TAKEN" });
+    await expect(register({ ...signup, email: "other@test.local" })).rejects.toMatchObject({ code: "USERNAME_TAKEN" });
   });
 
-  it("une seconde inscription avec la même adresse ne révèle rien et renvoie le lien si non vérifiée", async () => {
+  it("a second sign-up with the same address reveals nothing and resends the link if unverified", async () => {
     await register(signup);
-    await register({ ...signup, username: "autre" });
+    await register({ ...signup, username: "other" });
     expect(sent).toHaveLength(2);
     expect(await prisma.user.count()).toBe(1);
     await resendVerification("fan@test.local");
     expect(sent).toHaveLength(3);
-    await expect(verifyEmail(tokenOf(0))).rejects.toMatchObject({ code: "INVALID_TOKEN" }); // l'ancien lien est remplacé
+    await expect(verifyEmail(tokenOf(0))).rejects.toMatchObject({ code: "INVALID_TOKEN" }); // the old link is replaced
   });
 });
 
-describe("mot de passe oublié", () => {
-  it("réinitialise le mot de passe, déconnecte les sessions et ne parle qu'aux adresses vérifiées", async () => {
+describe("forgot password", () => {
+  it("resets the password, signs out sessions and only emails verified addresses", async () => {
     await register(signup);
     await requestPasswordReset("fan@test.local");
-    expect(sent).toHaveLength(1); // non vérifiée : seul le mail de vérification est parti
+    expect(sent).toHaveLength(1); // unverified: only the verification email was sent
     await verifyEmail(tokenOf());
     const u = await prisma.user.findUniqueOrThrow({ where: { email: "fan@test.local" } });
     const { token } = await createSession(u.id);
 
     await requestPasswordReset("fan@test.local");
-    await resetPassword(tokenOf(), "nouveau-mot-de-passe-ok");
+    await resetPassword(tokenOf(), "new-password-ok");
     expect(await findSessionUser(token)).toBeNull();
     await expect(login("fan@test.local", signup.password)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
-    await login("fan@test.local", "nouveau-mot-de-passe-ok");
-    await requestPasswordReset("inconnu@test.local");
-    expect(sent).toHaveLength(2); // inscription + réinitialisation, rien pour l'adresse inconnue
+    await login("fan@test.local", "new-password-ok");
+    await requestPasswordReset("unknown@test.local");
+    expect(sent).toHaveLength(2); // sign-up + reset, nothing for the unknown address
   });
 });
 
 describe("Google", () => {
-  const g = { sub: "g-1", email: "nouveau@test.local", emailVerified: true, name: "Nou Veau" };
+  const g = { sub: "g-1", email: "newuser@test.local", emailVerified: true, name: "New User" };
 
-  it("crée un compte déjà vérifié, uniquement avec le consentement", async () => {
+  it("creates an already-verified account, only with consent", async () => {
     await expect(loginWithGoogle(g, false)).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
     const u = await loginWithGoogle(g, true);
     expect(u.emailVerifiedAt).not.toBeNull();
     expect(u.passwordHash).toBeNull();
-    expect(u.username).toMatch(/^nouveau/);
-    expect((await loginWithGoogle(g, false)).id).toBe(u.id); // reconnexion sans consentement
+    expect(u.username).toMatch(/^newuser/);
+    expect((await loginWithGoogle(g, false)).id).toBe(u.id); // sign back in without consent
   });
 
-  it("refuse une adresse Google non vérifiée", async () => {
+  it("refuses an unverified Google address", async () => {
     await expect(loginWithGoogle({ ...g, emailVerified: false }, true)).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
   });
 
-  it("lie un compte existant ; un mot de passe jamais vérifié est invalidé (anti-prise de compte)", async () => {
-    await register({ ...signup, email: "nouveau@test.local" }); // inscription non vérifiée par un tiers
+  it("links an existing account; a never-verified password is invalidated (anti account takeover)", async () => {
+    await register({ ...signup, email: "newuser@test.local" }); // unverified sign-up by a third party
     const u = await loginWithGoogle(g, false);
     expect(u.googleId).toBe("g-1");
     expect(u.emailVerifiedAt).not.toBeNull();
     expect(u.passwordHash).toBeNull();
-    await expect(login("nouveau@test.local", signup.password)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
+    await expect(login("newuser@test.local", signup.password)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
   });
 
-  it("un compte vérifié garde son mot de passe quand on lie Google", async () => {
-    await register({ ...signup, email: "nouveau@test.local" });
+  it("a verified account keeps its password when Google is linked", async () => {
+    await register({ ...signup, email: "newuser@test.local" });
     await verifyEmail(tokenOf());
     const u = await loginWithGoogle(g, false);
     expect(u.passwordHash).not.toBeNull();
-    await login("nouveau@test.local", signup.password);
+    await login("newuser@test.local", signup.password);
   });
 });

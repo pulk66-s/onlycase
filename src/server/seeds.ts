@@ -6,22 +6,22 @@ import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
 /**
- * Clé maître des graines serveur (64 caractères hexadécimaux, `openssl rand -hex 32`).
- * Elle ne doit JAMAIS être en base ni changer : sans elle, les graines actives et leur révélation sont perdues.
- * En développement, une clé fixe de repli est utilisée (sans aucune sécurité).
+ * Master key of the server seeds (64 hexadecimal characters, `openssl rand -hex 32`).
+ * It must NEVER be in the database or change: without it, active seeds and their reveal are lost.
+ * In development, a fixed fallback key is used (with no security at all).
  */
 const DEV_FALLBACK_KEY = "0000000000000000000000000000000000000000000000000000000000000000";
 function masterKey(): string {
   const key = process.env.SEED_MASTER_KEY;
   if (key) {
-    if (!/^[0-9a-f]{64}$/i.test(key)) throw new Error("SEED_MASTER_KEY doit faire 64 caractères hexadécimaux");
+    if (!/^[0-9a-f]{64}$/i.test(key)) throw new Error("SEED_MASTER_KEY must be 64 hexadecimal characters");
     return key;
   }
   if (process.env.NODE_ENV === "production") throw new Error("SEED_MASTER_KEY manquante");
   return DEV_FALLBACK_KEY;
 }
 
-/** Ligne ServerSeed d'une nouvelle graine : seuls le sel et le hash sont stockés, la graine reste calculable à la demande. */
+/** ServerSeed row for a new seed: only the salt and the hash are stored, the seed stays computable on demand. */
 export function newSeedRecord() {
   const salt = newSalt();
   return { seed: "", salt, hash: hashSeed(deriveServerSeed(masterKey(), salt)) };
@@ -30,13 +30,13 @@ export function newSeedRecord() {
 type SeedRow = { id: string; seed: string; hash: string; nextNonce: number; clientSeed: string | null };
 type RawSeedRow = SeedRow & { salt: string | null };
 
-/** Valeur de la graine : recalculée depuis le sel, ou lue en base pour les graines historiques. */
+/** Seed value: recomputed from the salt, or read from the database for legacy seeds. */
 const resolveSeed = (row: { seed: string; salt: string | null }) => (row.salt ? deriveServerSeed(masterKey(), row.salt) : row.seed);
 
 /**
- * Verrouille (FOR UPDATE) la graine active de l'utilisateur, en la créant si besoin.
- * Toute ouverture passe par ce verrou : les nonces restent uniques et consécutifs
- * même si plusieurs achats sont traités en parallèle.
+ * Locks (FOR UPDATE) the user's active seed, creating it if needed.
+ * Every opening goes through this lock: nonces stay unique and consecutive
+ * even if several purchases are processed in parallel.
  */
 export async function lockActiveSeed(tx: Tx, userId: string): Promise<SeedRow> {
   const fresh = newSeedRecord();
@@ -51,7 +51,7 @@ export async function lockActiveSeed(tx: Tx, userId: string): Promise<SeedRow> {
   return { id: row.id, hash: row.hash, nextNonce: row.nextNonce, clientSeed: row.clientSeed, seed: resolveSeed(row) };
 }
 
-/** Ce que l'utilisateur peut voir de son tirage vérifiable (jamais la graine active). */
+/** What the user can see of their verifiable draw (never the active seed). */
 export async function getFairnessState(userId: string) {
   const active = await prisma.$transaction((tx) => lockActiveSeed(tx, userId));
   const revealed = await prisma.serverSeed.findMany({
@@ -64,7 +64,7 @@ export async function getFairnessState(userId: string) {
     activeSeedHash: active.hash,
     nextNonce: active.nextNonce,
     clientSeed: active.clientSeed,
-    /** false = la graine client reste à choisir (le navigateur le fait automatiquement avant la prochaine ouverture). */
+    /** false = the client seed is still to be chosen (the browser does it automatically before the next opening). */
     clientSeedBound: active.clientSeed !== null,
     revealedSeeds: revealed,
   };
@@ -72,10 +72,10 @@ export async function getFairnessState(userId: string) {
 
 const CLIENT_SEED_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** Fixe la graine client de la graine serveur active. Elle est choisie après la publication du hash : le serveur ne peut pas la connaître à l'avance. */
+/** Sets the client seed of the active server seed. It is chosen after the hash is published: the server cannot know it in advance. */
 export async function setClientSeed(userId: string, clientSeed: string) {
   if (!CLIENT_SEED_RE.test(clientSeed)) {
-    throw new AppError("INVALID_CLIENT_SEED", "1 à 64 caractères parmi A-Z, a-z, 0-9, _ et -");
+    throw new AppError("INVALID_CLIENT_SEED", "1 to 64 characters among A-Z, a-z, 0-9, _ and -");
   }
   await prisma.$transaction(async (tx) => {
     const seed = await lockActiveSeed(tx, userId);
@@ -84,14 +84,14 @@ export async function setClientSeed(userId: string, clientSeed: string) {
 }
 
 /**
- * Révèle la graine active, en crée une nouvelle (sans graine client : elle sera choisie après la publication du nouveau hash),
- * et renvoie la vérification des tirages révélés. Impossible tant qu'un achat est en cours.
+ * Reveals the active seed, creates a new one (without a client seed: it will be chosen after the new hash is published),
+ * and returns the verification of the revealed draws. Not possible while a purchase is in progress.
  */
 export async function rotateSeed(userId: string) {
   const revealedId = await prisma.$transaction(async (tx) => {
     const [{ count }] = await tx.$queryRaw<{ count: bigint }[]>`
       SELECT count(*) AS count FROM "Purchase" WHERE "userId" = ${userId} AND "status" IN ('PENDING', 'PAID')`;
-    if (Number(count) > 0) throw new AppError("ROTATION_BLOCKED", "Un achat est en cours : réessaie quand il sera terminé.");
+    if (Number(count) > 0) throw new AppError("ROTATION_BLOCKED", "A purchase is in progress: try again once it's finished.");
     const current = await lockActiveSeed(tx, userId);
     await tx.serverSeed.update({ where: { id: current.id }, data: { revealedAt: new Date(), seed: current.seed } });
     await lockActiveSeed(tx, userId);
@@ -101,10 +101,10 @@ export async function rotateSeed(userId: string) {
 }
 
 /**
- * Recalcule chaque ouverture faite avec une graine révélée : la rareté (graine + pitié) ET la photo
- * (nombre u2 + photos de la rareté + collection de l'utilisateur à cet instant).
- * Hypothèse : le drawConfig d'une case et les photos d'une série ne changent plus une fois les ouvertures commencées
- * (une photo ajoutée plus tard n'entre pas dans le calcul des tirages précédents).
+ * Recomputes every opening made with a revealed seed: the rarity (seed + pity) AND the photo
+ * (number u2 + photos of that rarity + the user's collection at that moment).
+ * Assumption: a case's drawConfig and a series' photos no longer change once openings have started
+ * (a photo added later is not part of the computation of earlier draws).
  */
 export async function verifySeed(userId: string, seedId: string) {
   const seed = await prisma.serverSeed.findFirst({ where: { id: seedId, userId } });
@@ -121,7 +121,7 @@ export async function verifySeed(userId: string, seedId: string) {
   const photoMismatches: { openingId: string; nonce: number; reason: string }[] = [];
   const photoUnverifiable: { openingId: string; nonce: number }[] = [];
 
-  // Historique de la collection par série, pour reconstituer ce que l'utilisateur possédait à chaque tirage.
+  // Collection history per series, to reconstruct what the user owned at each draw.
   const history = new Map<string, Awaited<ReturnType<typeof loadSeriesHistory>>>();
   for (const o of openings) {
     const [u1, u2] = drawFloats(seed.seed, o.clientSeed, o.nonce);
@@ -129,7 +129,7 @@ export async function verifySeed(userId: string, seedId: string) {
     const expected = rollRarity(u1, pity, parseDrawConfig(o.case.drawConfig));
     if (expected !== rarityIndex(o.rarity)) {
       mismatches.push({ openingId: o.id, nonce: o.nonce, expected: RARITIES[expected], actual: o.rarity });
-      continue; // la photo dépend de la rareté : inutile de la comparer
+      continue; // the photo depends on the rarity: no point comparing it
     }
 
     const sid = o.case.seriesId;
@@ -141,21 +141,21 @@ export async function verifySeed(userId: string, seedId: string) {
     const ownedBase = new Set(before.map((x) => x.photoId));
     for (const c of h.crafts) if (c.createdAt < o.createdAt) ownedBase.add(c.photoId);
 
-    // Fabrication ou autre achat à la même milliseconde : l'ordre exact est invérifiable, on teste les deux hypothèses.
+    // Craft or another purchase in the same millisecond: the exact order can't be verified, so we test both hypotheses.
     const tied = [
       ...h.crafts.filter((c) => c.createdAt.getTime() === o.createdAt.getTime()).map((c) => c.photoId),
       ...h.openings.filter((x) => x.createdAt.getTime() === o.createdAt.getTime() && x.purchaseId !== o.purchaseId).map((x) => x.photoId),
     ];
     const variants = tied.length > 0 ? [ownedBase, new Set([...ownedBase, ...tied])] : [ownedBase];
 
-    if (poolAt.length === 0) { photoMismatches.push({ openingId: o.id, nonce: o.nonce, reason: "aucune photo dans cette rareté" }); continue; }
+    if (poolAt.length === 0) { photoMismatches.push({ openingId: o.id, nonce: o.nonce, reason: "no photo in this rarity" }); continue; }
     const ok = variants.some((owned) => {
       const photo = pickPhoto(u2, poolAt, owned);
       return photo.id === o.photoId && !owned.has(photo.id) === o.isNew;
     });
     if (ok) continue;
     if (tied.length > 0) photoUnverifiable.push({ openingId: o.id, nonce: o.nonce });
-    else photoMismatches.push({ openingId: o.id, nonce: o.nonce, reason: "photo ou statut « nouvelle » différents du calcul" });
+    else photoMismatches.push({ openingId: o.id, nonce: o.nonce, reason: "photo or “new” status differs from the computation" });
   }
 
   return {

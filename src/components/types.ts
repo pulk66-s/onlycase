@@ -2,13 +2,13 @@ export type Rarity = "COMMON" | "UNCOMMON" | "RARE" | "EPIC" | "LEGENDARY";
 export const RARITIES: Rarity[] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"];
 export const rank = (r: Rarity) => RARITIES.indexOf(r);
 export const RARITY_LABEL: Record<Rarity, string> = {
-  COMMON: "Commune", UNCOMMON: "Peu commune", RARE: "Rare", EPIC: "Épique", LEGENDARY: "Légendaire",
+  COMMON: "Common", UNCOMMON: "Uncommon", RARE: "Rare", EPIC: "Epic", LEGENDARY: "Legendary",
 };
 export const color = (r: Rarity) => `var(--r-${r})`;
-export const eur = (cents: number) => (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-export const pct = (x: number, d = 1) => (x * 100).toLocaleString("fr-FR", { maximumFractionDigits: d }) + " %";
+export const eur = (cents: number) => (cents / 100).toLocaleString("en-GB", { style: "currency", currency: "EUR" });
+export const pct = (x: number, d = 1) => (x * 100).toLocaleString("en-GB", { maximumFractionDigits: d }) + "%";
 
-/** Graine client aléatoire, générée dans le navigateur : le serveur ne peut pas la connaître avant que le hash de sa graine soit publié. */
+/** Random client seed, generated in the browser: the server cannot know it before the hash of its own seed is published. */
 export const randomClientSeed = () => {
   const a = new Uint8Array(12);
   crypto.getRandomValues(a);
@@ -52,7 +52,7 @@ export type PublicStats = {
   totalOpenings: number;
   rarities: { rarity: Rarity; baseRate: number; consolidatedRate: number; observedCount: number; observedRate: number }[];
 };
-/** Carte à afficher seule (fabrication ou consultation). */
+/** Card shown on its own (crafting or viewing). */
 export type ShowCard = {
   rarity: Rarity; photo: { id: string; number: number; title: string; imageUrl: string };
   badge: string; completed?: boolean;
@@ -62,17 +62,17 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const body = await res.json().catch(() => ({}));
   if (res.status === 401 && typeof window !== "undefined" && !url.startsWith("/api/auth/")) {
-    window.dispatchEvent(new Event("oc-unauth")); // session expirée : on revient à l'écran de connexion
+    window.dispatchEvent(new Event("oc-unauth")); // session expired: go back to the sign-in screen
   }
   if (!res.ok) {
     const code = body?.error?.code as string | undefined;
     const friendly: Record<string, string> = {
-      SPEND_LIMIT_REACHED: "Limite de dépense hebdomadaire atteinte.",
-      INSUFFICIENT_SHARDS: "Pas assez d’éclats.",
-      ALREADY_OWNED: "Tu possèdes déjà cette photo.",
-      AGE_NOT_VERIFIED: "Ta majorité n'est pas encore vérifiée : tu ne peux pas acheter de case.",
+      SPEND_LIMIT_REACHED: "Weekly spending limit reached.",
+      INSUFFICIENT_SHARDS: "Not enough shards.",
+      ALREADY_OWNED: "You already own this photo.",
+      AGE_NOT_VERIFIED: "Your age is not verified yet: you can't buy cases.",
     };
-    throw Object.assign(new Error((code && friendly[code]) || body?.error?.message || code || `Erreur ${res.status}`), { code });
+    throw Object.assign(new Error((code && friendly[code]) || body?.error?.message || code || `Error ${res.status}`), { code });
   }
   return body as T;
 }
@@ -90,7 +90,7 @@ export type HistoryItem = {
   isNew: boolean; shardsGained: number; nonce: number; bundle: number;
 };
 
-/** Valeur de pity.hard / pity.rareEvery quand la garantie est désactivée (même constante que src/lib/draw/config.ts). */
+/** Value of pity.hard / pity.rareEvery when the guarantee is disabled (same constant as src/lib/draw/config.ts). */
 export const PITY_DISABLED = 1_000_000;
 
 export type MarketCase = {

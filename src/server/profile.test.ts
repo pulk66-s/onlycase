@@ -14,7 +14,7 @@ beforeEach(async () => {
   await resetDb();
   await createDemoSeries();
   userId = (await createUser({ email: "p@test.local", username: "p", ageVerifiedAt: new Date(), weeklySpendLimitCents: 5000 })).id;
-  await setClientSeed(userId, "graine-profil");
+  await setClientSeed(userId, "profile-seed");
 });
 
 async function open(quantity: 1 | 10) {
@@ -22,8 +22,8 @@ async function open(quantity: 1 | 10) {
   await confirmPayment(p.id, `ref_${p.id}`);
 }
 
-describe("profil", () => {
-  it("agrège les statistiques et l'historique", async () => {
+describe("profile", () => {
+  it("aggregates statistics and history", async () => {
     await open(10);
     const p = await getProfile(userId);
     expect(p.stats.openings).toBe(10);
@@ -33,7 +33,7 @@ describe("profil", () => {
     expect((await getHistory(userId)).length).toBe(10);
   });
 
-  it("la limite peut baisser mais pas monter, et reste plafonnée", async () => {
+  it("the limit can go down but not up, and stays capped", async () => {
     await setWeeklyLimit(userId, 2000);
     expect((await getProfile(userId)).weeklySpendLimitCents).toBe(2000);
     await expect(setWeeklyLimit(userId, 3000)).rejects.toMatchObject({ code: "INVALID_LIMIT" });
@@ -44,7 +44,7 @@ describe("profil", () => {
     await setWeeklyLimit(userId, MAX_WEEKLY_LIMIT_CENTS);
   });
 
-  it("exporte les données de l'utilisateur uniquement", async () => {
+  it("exports the user's data only", async () => {
     const other = await createUser({ email: "o@test.local", username: "o", ageVerifiedAt: new Date() });
     await open(1);
     const data = await exportUserData(userId);

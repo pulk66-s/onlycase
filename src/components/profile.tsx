@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { api, color, eur, RARITIES, RARITY_LABEL, type HistoryItem, type Profile } from "./types";
 
-const dateFmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void }) {
   const [p, setP] = useState<Profile | null>(null);
@@ -23,12 +23,12 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
   async function saveLimit(euros: number) {
     try {
       await api("/api/me/limit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weeklySpendLimitCents: Math.round(euros * 100) }) });
-      toast(`Limite fixée à ${eur(Math.round(euros * 100))} par semaine ✓`);
+      toast(`Limit set to ${eur(Math.round(euros * 100))} per week ✓`);
       await load(); await onChanged();
     } catch (e) { toast((e as Error).message); }
   }
 
-  if (!p) return <p className="section note">Chargement…</p>;
+  if (!p) return <p className="section note">Loading…</p>;
   const s = p.stats;
   const maxCount = Math.max(1, ...RARITIES.map((r) => s.countsByRarity[r]));
   const lim = p.weeklySpendLimitCents;
@@ -40,26 +40,26 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         <div className="avatar">{p.username.slice(0, 2).toUpperCase()}</div>
         <div>
           <h1>@{p.username}</h1>
-          <p className="note">{p.email} · membre depuis le {new Date(p.memberSince).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</p>
-          <span className={`status ${p.emailVerifiedAt ? "ok" : "ko"}`}>{p.emailVerifiedAt ? "✓ E-mail vérifié" : "E-mail non vérifié"}</span>{" "}
-          <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? "✓ Majorité vérifiée" : "Majorité non vérifiée"}</span>
-          <p className="note">Connexion : {[p.hasPassword && "e-mail + mot de passe", p.googleLinked && "Google"].filter(Boolean).join(" · ")}</p>
+          <p className="note">{p.email} · member since {new Date(p.memberSince).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
+          <span className={`status ${p.emailVerifiedAt ? "ok" : "ko"}`}>{p.emailVerifiedAt ? "✓ Email verified" : "Email not verified"}</span>{" "}
+          <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? "✓ Age verified" : "Age not verified"}</span>
+          <p className="note">Sign-in: {[p.hasPassword && "email + password", p.googleLinked && "Google"].filter(Boolean).join(" · ")}</p>
         </div>
       </section>
 
       <section className="section">
         <div className="kpis">
-          <div className="kpi"><b>{s.openings}</b><span>ouvertures</span></div>
-          <div className="kpi"><b>{s.distinctPhotos}</b><span>photos différentes</span></div>
-          <div className="kpi"><b className="shards">✦ {s.shards}</b><span>éclats</span></div>
-          <div className="kpi"><b>{eur(s.totalSpentCents)}</b><span>dépensés au total</span></div>
-          <div className="kpi"><b>{s.completedSeries}</b><span>série{s.completedSeries > 1 ? "s" : ""} complétée{s.completedSeries > 1 ? "s" : ""}</span></div>
-          <div className="kpi"><b style={s.bestRarity ? ({ color: color(s.bestRarity) } as CSSProperties) : undefined}>{s.bestRarity ? RARITY_LABEL[s.bestRarity] : "–"}</b><span>meilleur tirage</span></div>
+          <div className="kpi"><b>{s.openings}</b><span>openings</span></div>
+          <div className="kpi"><b>{s.distinctPhotos}</b><span>different photos</span></div>
+          <div className="kpi"><b className="shards">✦ {s.shards}</b><span>shards</span></div>
+          <div className="kpi"><b>{eur(s.totalSpentCents)}</b><span>spent in total</span></div>
+          <div className="kpi"><b>{s.completedSeries}</b><span>{s.completedSeries === 1 ? "series" : "series"} completed</span></div>
+          <div className="kpi"><b style={s.bestRarity ? ({ color: color(s.bestRarity) } as CSSProperties) : undefined}>{s.bestRarity ? RARITY_LABEL[s.bestRarity] : "–"}</b><span>best pull</span></div>
         </div>
       </section>
 
       <section className="section">
-        <h2>Tes tirages par rareté</h2>
+        <h2>Your pulls by rarity</h2>
         <div className="rates">
           {RARITIES.map((r) => (
             <div key={r} className="rate-row simple" style={{ "--c": color(r) } as CSSProperties}>
@@ -72,26 +72,26 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
       </section>
 
       <section className="section" id="limite">
-        <h2>Ma limite de dépense</h2>
-        <p className="sub">Sur 7 jours glissants. Tu peux la baisser à tout moment, avec effet immédiat. La relever n’est pas encore possible.</p>
-        <div className="kv"><span>Dépensé sur 7 jours</span><b>{eur(p.weeklySpentCents)}{lim != null && ` / ${eur(lim)}`}</b></div>
-        {lim == null && <p className="note">Aucune limite fixée pour l’instant : tu peux en définir une ci-dessous.</p>}
+        <h2>My spending limit</h2>
+        <p className="sub">Over a rolling 7 days. You can lower it at any time, with immediate effect. Raising it is not possible yet.</p>
+        <div className="kv"><span>Spent over 7 days</span><b>{eur(p.weeklySpentCents)}{lim != null && ` / ${eur(lim)}`}</b></div>
+        {lim == null && <p className="note">No limit set yet: you can set one below.</p>}
         {lim != null && <div className="bar"><i style={{ width: `${Math.min(100, (p.weeklySpentCents / Math.max(1, lim)) * 100)}%` }} /></div>}
         <div className="row">
-          <input type="number" inputMode="decimal" min={0} max={p.maxWeeklyLimitCents / 100} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="Montant en €" aria-label="Limite hebdomadaire en euros" />
-          <button className="btn btn-outline btn-sm" disabled={limit === ""} onClick={() => saveLimit(Number(limit))}>Fixer</button>
+          <input type="number" inputMode="decimal" min={0} max={p.maxWeeklyLimitCents / 100} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="Amount in €" aria-label="Weekly limit in euros" />
+          <button className="btn btn-outline btn-sm" disabled={limit === ""} onClick={() => saveLimit(Number(limit))}>Set</button>
         </div>
         <div className="filters">
-          {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>{v} €</button>)}
-          <button className="fchip" onClick={() => saveLimit(0)}>Pause (0 €)</button>
+          {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>€{v}</button>)}
+          <button className="fchip" onClick={() => saveLimit(0)}>Pause (€0)</button>
         </div>
-        <p className="note">Besoin d’aide ? <Link href="/legal/jeu-responsable">Jeu responsable</Link> · Joueurs Info Service 09 74 75 13 13.</p>
+        <p className="note">Need help? <Link href="/legal/jeu-responsable">Responsible gaming</Link> · Joueurs Info Service 09 74 75 13 13.</p>
       </section>
 
       <section className="section">
-        <h2>Historique</h2>
-        <p className="sub">Tes 50 dernières ouvertures.</p>
-        {history.length === 0 && <p className="note">Aucune ouverture pour l’instant.</p>}
+        <h2>History</h2>
+        <p className="sub">Your last 50 openings.</p>
+        {history.length === 0 && <p className="note">No openings yet.</p>}
         <ul className="history">
           {history.map((h) => (
             <li key={h.id} style={{ "--c": color(h.rarity) } as CSSProperties}>
@@ -105,15 +105,15 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
       </section>
 
       <section className="section">
-        <h2>Mes données et mon compte</h2>
+        <h2>My data and account</h2>
         <div className="row">
-          <a className="btn btn-outline btn-sm" href="/api/me/export" download>Télécharger mes données</a>
-          <button className="btn btn-outline btn-sm" onClick={onLogout}>Se déconnecter</button>
-          <a className="btn btn-outline btn-sm danger" href="mailto:?subject=Suppression%20de%20mon%20compte%20OnlyCase">Demander la suppression</a>
+          <a className="btn btn-outline btn-sm" href="/api/me/export" download>Download my data</a>
+          <button className="btn btn-outline btn-sm" onClick={onLogout}>Log out</button>
+          <a className="btn btn-outline btn-sm danger" href="mailto:?subject=Deletion%20of%20my%20OnlyCase%20account">Request deletion</a>
         </div>
         <p className="note">
-          Export au format JSON (achats, tirages, collection). La suppression se demande par e-mail ; certaines données de facturation
-          doivent être conservées. Voir la <Link href="/legal/confidentialite">politique de confidentialité</Link>.
+          JSON export (purchases, draws, collection). Deletion is requested by email; some billing data
+          must be retained. See the <Link href="/legal/confidentialite">privacy policy</Link>.
         </p>
       </section>
     </>

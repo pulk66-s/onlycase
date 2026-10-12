@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 
-/** Valeur à compléter : surlignée tant qu'elle est entre crochets. */
+/** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
   return children.startsWith("[") ? <mark className="todo">{children}</mark> : <>{children}</>;
 }
@@ -9,246 +9,246 @@ export function V({ children }: { children: string }) {
 export const CONTENT: Record<LegalSlug, ReactNode> = {
   "mentions-legales": (
     <>
-      <h2>Éditeur du site</h2>
+      <h2>Site publisher</h2>
       <p>
-        {C.brand} est édité par <V>{C.legalName}</V>, <V>{C.form}</V> au capital de <V>{C.capital}</V>,
-        immatriculée au <V>{C.registration}</V>, TVA <V>{C.vat}</V>.<br />
-        Siège social : <V>{C.address}</V>.<br />
-        Directeur de la publication : <V>{C.publisher}</V>.<br />
-        Contact : <V>{C.email}</V>.
+        {C.brand} is published by <V>{C.legalName}</V>, <V>{C.form}</V> with share capital of <V>{C.capital}</V>,
+        registered under <V>{C.registration}</V>, VAT <V>{C.vat}</V>.<br />
+        Registered office: <V>{C.address}</V>.<br />
+        Publication director: <V>{C.publisher}</V>.<br />
+        Contact: <V>{C.email}</V>.
       </p>
-      <h2>Hébergeur</h2>
+      <h2>Hosting provider</h2>
       <p><V>{C.host.name}</V>, <V>{C.host.address}</V>, <V>{C.host.phone}</V>.</p>
-      <h2>Médiation de la consommation</h2>
+      <h2>Consumer mediation</h2>
       <p>
-        En cas de litige non résolu avec notre service client, tu peux saisir gratuitement le médiateur de la consommation :{" "}
-        <V>{C.mediator}</V>. Tu peux aussi utiliser la plateforme européenne de règlement en ligne des litiges :{" "}
+        If a dispute with our customer service remains unresolved, you can refer it free of charge to the consumer mediator (médiateur de la consommation):{" "}
+        <V>{C.mediator}</V>. You can also use the European online dispute resolution platform:{" "}
         ec.europa.eu/consumers/odr.
       </p>
-      <h2>Propriété intellectuelle</h2>
+      <h2>Intellectual property</h2>
       <p>
-        La marque, le site, ses textes, son interface et ses animations sont protégés. Les photographies appartiennent à leurs
-        créateurs ; l’achat d’une case donne un droit d’accès et de consultation privé, pas la propriété ni le droit de les
-        diffuser, copier ou revendre.
+        The brand, the site, its texts, its interface and its animations are protected. Photographs belong to their
+        creators; buying a case gives a private right of access and viewing, not ownership nor the right to
+        distribute, copy or resell them.
       </p>
-      <h2>Contenu réservé aux adultes</h2>
-      <p>Ce site propose des contenus pour adultes. Son accès est strictement interdit aux mineurs.</p>
+      <h2>Adults-only content</h2>
+      <p>This site offers adult content. Access is strictly forbidden to minors.</p>
     </>
   ),
 
   cgu: (
     <>
-      <h2>1. Objet</h2>
+      <h2>1. Purpose</h2>
       <p>
-        Les présentes conditions encadrent l’utilisation de {C.brand}, une plateforme où l’utilisateur ouvre des « cases » pour
-        obtenir une photo tirée au hasard dans une série, la collectionner et la compléter.
+        These terms govern the use of {C.brand}, a platform where users open “cases” to
+        get a randomly drawn photo from a series, collect it and complete the series.
       </p>
-      <h2>2. Accès réservé aux majeurs</h2>
+      <h2>2. Adults only</h2>
       <p>
-        Tu dois avoir au moins 18 ans (ou l’âge de la majorité dans ton pays s’il est plus élevé). Tu déclares ta majorité à l’inscription et une vérification d’âge est exigée
-        avant tout achat ; nous pouvons suspendre ou clôturer tout compte dont la majorité n’est pas établie.
+        You must be at least 18 (or the age of majority in your country if it is higher). You declare you are an adult at sign-up and an age check is required
+        before any purchase; we may suspend or close any account whose adulthood is not established.
       </p>
-      <h2>3. Compte</h2>
+      <h2>3. Account</h2>
       <p>
-        Tu fournis des informations exactes, tu gardes tes identifiants confidentiels et tu es responsable de l’activité de ton
-        compte. Un compte est strictement personnel : revente, prêt ou partage sont interdits.
+        You provide accurate information, keep your credentials confidential and are responsible for the activity of your
+        account. An account is strictly personal: resale, lending or sharing are forbidden.
       </p>
-      <h2>4. Fonctionnement des cases</h2>
+      <h2>4. How cases work</h2>
       <ul>
-        <li>Chaque ouverture tire une photo selon des probabilités publiées pour chaque rareté (voir « Jeu responsable et probabilités »).</li>
-        <li>Les doublons sont convertis en éclats ✦, que tu peux dépenser pour fabriquer une photo manquante de la même série.</li>
-        <li>Les photos, éclats et autres éléments n’ont <b>aucune valeur monétaire</b> : ils ne peuvent être ni échangés, ni revendus, ni remboursés en argent.</li>
-        <li>Chaque tirage est vérifiable grâce à un système de graines cryptographiques ; tu peux le contrôler à tout moment.</li>
+        <li>Each opening draws a photo according to published probabilities for each rarity (see “Responsible play and odds”).</li>
+        <li>Duplicates are converted into shards ✦, which you can spend to craft a missing photo from the same series.</li>
+        <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be traded, resold or refunded in cash.</li>
+        <li>Every draw is verifiable thanks to a cryptographic seed system; you can check it at any time.</li>
       </ul>
-      <h2>5. Contenus et créateurs</h2>
+      <h2>5. Content and creators</h2>
       <p>
-        Les créateurs garantissent être majeurs, détenir tous les droits sur leurs contenus et avoir obtenu le consentement écrit de
-        chaque personne représentée, dont la majorité est justifiée. Les contenus illicites ou non consentis sont interdits et
-        retirés sans délai (voir « Signaler un contenu »).
+        Creators warrant that they are adults, hold all rights to their content and have obtained the written consent of
+        every person depicted, whose adulthood is documented. Illegal or non-consensual content is forbidden and
+        removed without delay (see “Report content”).
       </p>
-      <h2>6. Comportements interdits</h2>
+      <h2>6. Prohibited behavior</h2>
       <p>
-        Fraude, contournement des limites ou de la vérification d’âge, usage de robots ou de failles, capture ou redistribution des
-        photos, harcèlement, tout contenu illégal. Nous pouvons suspendre ou clôturer un compte en cas de manquement.
+        Fraud, circumventing limits or age verification, use of bots or exploits, capturing or redistributing
+        photos, harassment, any illegal content. We may suspend or close an account in case of breach.
       </p>
-      <h2>7. Disponibilité et responsabilité</h2>
+      <h2>7. Availability and liability</h2>
       <p>
-        Nous faisons de notre mieux pour assurer un service continu, sans garantie d’absence d’interruption. Notre responsabilité ne
-        peut être engagée pour des dommages indirects, sauf disposition légale contraire.
+        We do our best to provide a continuous service, without guaranteeing there will be no interruptions. Our liability
+        cannot be incurred for indirect damages, unless the law provides otherwise.
       </p>
-      <h2>8. Modification des conditions</h2>
-      <p>Nous pouvons faire évoluer ces conditions ; les changements importants te sont notifiés à l’avance. Droit français applicable, sans préjudice des règles protectrices du consommateur de ton pays de résidence.</p>
+      <h2>8. Changes to these terms</h2>
+      <p>We may update these terms; significant changes will be notified to you in advance. French law applies, without prejudice to the consumer protection rules of your country of residence.</p>
     </>
   ),
 
   cgv: (
     <>
-      <h2>1. Prix et paiement</h2>
+      <h2>1. Prices and payment</h2>
       <p>
-        Les prix sont indiqués en euros, toutes taxes comprises. Le paiement est traité par <V>{C.paymentProvider}</V> ; nous ne
-        conservons pas tes données de carte. L’achat est confirmé et les tirages sont réalisés une fois le paiement validé.
+        Prices are shown in euros, including all taxes. Payment is processed by <V>{C.paymentProvider}</V>; we do not
+        store your card details. The purchase is confirmed and the draws are performed once payment is validated.
       </p>
-      <h2>2. Nature du service</h2>
+      <h2>2. Nature of the service</h2>
       <p>
-        Une case est un contenu numérique fourni immédiatement, sans support matériel : à l’ouverture, une photo est tirée et ajoutée
-        à ta collection.
+        A case is digital content supplied immediately, with no physical medium: when opened, a photo is drawn and added
+        to your collection.
       </p>
-      <h2>3. Droit de rétractation</h2>
+      <h2>3. Right of withdrawal</h2>
       <p>
-        Conformément à l’article L.221-28, 13° du Code de la consommation, tu demandes l’exécution immédiate du service et tu
-        renonces à ton droit de rétractation de 14 jours <b>dès que tu confirmes l’achat</b>, le contenu étant fourni aussitôt.
-        Cette information t’est présentée avant chaque achat.
+        In accordance with Article L.221-28, 13° of the French Consumer Code (Code de la consommation), you request immediate performance of the service and
+        waive your 14-day right of withdrawal <b>as soon as you confirm the purchase</b>, since the content is supplied right away.
+        This information is shown to you before each purchase.
       </p>
-      <h2>4. Remboursement</h2>
+      <h2>4. Refunds</h2>
       <p>
-        Hors droit de rétractation, nous remboursons toute case non ouverte ou mal exécutée (paiement débité sans tirage, double
-        débit, erreur technique avérée). Écris-nous à <V>{C.email}</V> avec l’identifiant de l’achat.
+        Apart from the right of withdrawal, we refund any case that was not opened or was improperly fulfilled (payment charged without a draw, double
+        charge, confirmed technical error). Write to us at <V>{C.email}</V> with the purchase ID.
       </p>
-      <h2>5. Limite de dépense</h2>
+      <h2>5. Spending limit</h2>
       <p>
-        Tu peux fixer une limite de dépense hebdomadaire dans ton profil, appliquée sur 7 jours glissants. Tu peux la baisser à tout
-        moment avec effet immédiat.
+        You can set a weekly spending limit in your profile, applied over a rolling 7 days. You can lower it at any
+        time with immediate effect.
       </p>
-      <h2>6. Garanties légales</h2>
+      <h2>6. Legal guarantees</h2>
       <p>
-        Tu bénéficies de la garantie légale de conformité des contenus numériques (articles L.224-25-1 et suivants du Code de la
-        consommation).
+        You benefit from the legal guarantee of conformity for digital content (Articles L.224-25-1 et seq. of the French Consumer
+        Code).
       </p>
-      <h2>7. Service client et litiges</h2>
-      <p>Réclamations : <V>{C.email}</V>. Médiation : voir les mentions légales.</p>
+      <h2>7. Customer service and disputes</h2>
+      <p>Complaints: <V>{C.email}</V>. Mediation: see the legal notice.</p>
     </>
   ),
 
   confidentialite: (
     <>
       <p>
-        Le responsable du traitement est <V>{C.legalName}</V> (<V>{C.address}</V>). Contact protection des données :{" "}
-        <V>{C.dpoEmail}</V>. Nous traitons ton compte avec une discrétion particulière : la consommation de contenus pour adultes
-        relève de ta vie privée.
+        The data controller is <V>{C.legalName}</V> (<V>{C.address}</V>). Data protection contact:{" "}
+        <V>{C.dpoEmail}</V>. We handle your account with particular discretion: consuming adult content
+        is part of your private life.
       </p>
-      <h2>Données que nous traitons</h2>
+      <h2>Data we process</h2>
       <table>
-        <thead><tr><th>Donnée</th><th>Pourquoi</th><th>Base légale</th><th>Durée</th></tr></thead>
+        <thead><tr><th>Data</th><th>Why</th><th>Legal basis</th><th>Retention</th></tr></thead>
         <tbody>
-          <tr><td>E-mail, pseudo, mot de passe (haché), identifiant Google si tu l’utilises</td><td>Créer et sécuriser ton compte, vérifier ton adresse</td><td>Contrat</td><td>Durée du compte</td></tr>
-          <tr><td>Vérification d’âge (résultat uniquement)</td><td>Interdire l’accès aux mineurs</td><td>Obligation légale</td><td>Durée du compte</td></tr>
-          <tr><td>Achats et montants</td><td>Facturation, limites de dépense, litiges</td><td>Contrat, obligation légale</td><td>10 ans (comptabilité)</td></tr>
-          <tr><td>Tirages, collection, éclats, graines</td><td>Faire fonctionner le service et prouver l’équité</td><td>Contrat, intérêt légitime</td><td>Durée du compte + 5 ans (preuve)</td></tr>
-          <tr><td>Préférences (son)</td><td>Confort d’usage, stockées sur ton appareil</td><td>Nécessaire au service</td><td>Sur ton appareil</td></tr>
+          <tr><td>Email, username, password (hashed), Google identifier if you use it</td><td>Create and secure your account, verify your address</td><td>Contract</td><td>Lifetime of the account</td></tr>
+          <tr><td>Age verification (result only)</td><td>Block access for minors</td><td>Legal obligation</td><td>Lifetime of the account</td></tr>
+          <tr><td>Purchases and amounts</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>10 years (accounting)</td></tr>
+          <tr><td>Draws, collection, shards, seeds</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Lifetime of the account + 5 years (evidence)</td></tr>
+          <tr><td>Preferences (sound)</td><td>Comfort of use, stored on your device</td><td>Necessary for the service</td><td>On your device</td></tr>
         </tbody>
       </table>
-      <p>Nous ne vendons pas tes données, n’utilisons aucun traceur publicitaire et ne te profilons pas à des fins commerciales.</p>
-      <h2>Qui y accède</h2>
+      <p>We do not sell your data, use no advertising trackers and do not profile you for commercial purposes.</p>
+      <h2>Who has access</h2>
       <p>
-        Notre hébergeur (<V>{C.host.name}</V>), notre prestataire de paiement (<V>{C.paymentProvider}</V>) et notre prestataire de
-        vérification d’âge (<V>{C.ageProvider}</V>), uniquement pour fournir leur service. Tout transfert hors Union européenne est
-        encadré par des garanties appropriées.
+        Our hosting provider (<V>{C.host.name}</V>), our payment provider (<V>{C.paymentProvider}</V>), and our age
+        verification provider (<V>{C.ageProvider}</V>), solely to provide their service. Any transfer outside the European Union is
+        covered by appropriate safeguards.
       </p>
-      <h2>Tes droits</h2>
+      <h2>Your rights</h2>
       <p>
-        Accès, rectification, effacement, limitation, opposition et portabilité. Tu peux télécharger tes données depuis ton profil
-        (« Télécharger mes données »). Pour le reste, écris à <V>{C.dpoEmail}</V> ; nous répondons sous un mois. Tu peux aussi
-        saisir la CNIL (cnil.fr). Certaines données (facturation, preuve des tirages) doivent être conservées malgré une demande d’effacement.
+        Access, rectification, erasure, restriction, objection and portability. You can download your data from your profile
+        (“Download my data”). For anything else, write to <V>{C.dpoEmail}</V>; we reply within one month. You can also
+        lodge a complaint with the CNIL (cnil.fr). Some data (billing, proof of draws) must be kept despite an erasure request.
       </p>
-      <h2>Sécurité</h2>
-      <p>Connexions chiffrées, journal des tirages en ajout seul, photos servies uniquement à leur propriétaire.</p>
+      <h2>Security</h2>
+      <p>Encrypted connections, append-only draw log, photos served only to their owner.</p>
     </>
   ),
 
   cookies: (
     <>
       <p>
-        {C.brand} <b>n’utilise aucun cookie publicitaire, de mesure d’audience ou de suivi</b>. Nous n’avons donc pas de bannière de
-        consentement.
+        {C.brand} <b>uses no advertising, analytics or tracking cookies</b>. We therefore have no consent
+        banner.
       </p>
-      <h2>Ce qui est stocké sur ton appareil</h2>
+      <h2>What is stored on your device</h2>
       <table>
-        <thead><tr><th>Nom</th><th>Rôle</th><th>Durée</th></tr></thead>
+        <thead><tr><th>Name</th><th>Purpose</th><th>Duration</th></tr></thead>
         <tbody>
-          <tr><td><code>oc-sound</code></td><td>Se souvenir de ton choix d’activer ou couper le son</td><td>Jusqu’à suppression</td></tr>
-          <tr><td><code>oc_session</code></td><td>Te garder connecté (cookie strictement nécessaire, inaccessible au JavaScript)</td><td>30 jours maximum, ou jusqu’à la déconnexion</td></tr>
-          <tr><td><code>oc_oauth</code></td><td>Sécuriser la connexion avec Google (cookie temporaire, uniquement pendant la connexion)</td><td>10 minutes</td></tr>
+          <tr><td><code>oc-sound</code></td><td>Remember your choice to turn sound on or off</td><td>Until deleted</td></tr>
+          <tr><td><code>oc_session</code></td><td>Keep you signed in (strictly necessary cookie, not accessible to JavaScript)</td><td>30 days maximum, or until sign-out</td></tr>
+          <tr><td><code>oc_oauth</code></td><td>Secure the Google sign-in (temporary cookie, only during sign-in)</td><td>10 minutes</td></tr>
         </tbody>
       </table>
-      <p>Ces éléments sont nécessaires au service ou purement fonctionnels, et exemptés de consentement. Tu peux les effacer dans les réglages de ton navigateur.</p>
+      <p>These items are necessary for the service or purely functional, and exempt from consent. You can delete them in your browser settings.</p>
     </>
   ),
 
   "jeu-responsable": (
     <>
-      <h2>Ce que tu dois savoir</h2>
+      <h2>What you should know</h2>
       <ul>
-        <li>Le résultat de chaque case est aléatoire : rien ne garantit d’obtenir une photo précise.</li>
-        <li>Les photos et éclats n’ont aucune valeur en argent et ne peuvent pas être revendus.</li>
-        <li>Ouvrir des cases est un divertissement payant : ne dépense que ce que tu peux perdre sans conséquence.</li>
-        <li>Accès interdit aux mineurs.</li>
+        <li>The result of each case is random: nothing guarantees you will get a specific photo.</li>
+        <li>Photos and shards have no cash value and cannot be resold.</li>
+        <li>Opening cases is paid entertainment: only spend what you can afford to lose.</li>
+        <li>Access forbidden to minors.</li>
       </ul>
-      <h2>Probabilités publiées</h2>
-      <p>Les taux de base de la série « Golden Hour » sont :</p>
+      <h2>Published odds</h2>
+      <p>The base rates for the “Golden Hour” series are:</p>
       <table>
-        <thead><tr><th>Rareté</th><th>Taux de base</th><th>Taux réel avec pitié</th><th>Éclats par doublon</th><th>Coût de fabrication</th></tr></thead>
+        <thead><tr><th>Rarity</th><th>Base rate</th><th>Actual rate with pity</th><th>Shards per duplicate</th><th>Crafting cost</th></tr></thead>
         <tbody>
-          <tr><td>Commune</td><td>60 %</td><td>57,1 %</td><td>1</td><td>5</td></tr>
-          <tr><td>Peu commune</td><td>25 %</td><td>23,8 %</td><td>3</td><td>15</td></tr>
-          <tr><td>Rare</td><td>10 %</td><td>12,3 %</td><td>10</td><td>50</td></tr>
-          <tr><td>Épique</td><td>4 %</td><td>5,0 %</td><td>30</td><td>150</td></tr>
-          <tr><td>Légendaire</td><td>1 %</td><td>1,8 %</td><td>100</td><td>500</td></tr>
+          <tr><td>Common</td><td>60 %</td><td>57.1 %</td><td>1</td><td>5</td></tr>
+          <tr><td>Uncommon</td><td>25 %</td><td>23.8 %</td><td>3</td><td>15</td></tr>
+          <tr><td>Rare</td><td>10 %</td><td>12.3 %</td><td>10</td><td>50</td></tr>
+          <tr><td>Epic</td><td>4 %</td><td>5.0 %</td><td>30</td><td>150</td></tr>
+          <tr><td>Legendary</td><td>1 %</td><td>1.8 %</td><td>100</td><td>500</td></tr>
         </tbody>
       </table>
       <p>
-        <b>Pitié :</b> un légendaire est garanti à la 90ᵉ ouverture sans en obtenir (les chances augmentent dès la 76ᵉ), et une
-        Rare ou mieux est garantie toutes les 10 ouvertures. Dans une rareté tirée, les photos que tu n’as pas encore sont
-        prioritaires. Les statistiques observées sont publiques dans l’onglet « Équité ».
+        <b>Pity:</b> a Legendary is guaranteed on the 90th opening without one (odds increase from the 76th), and a
+        Rare or better is guaranteed every 10 openings. Within a drawn rarity, photos you don’t own yet are
+        prioritized. Observed statistics are public in the “Fairness” tab.
       </p>
-      <h2>Tirage vérifiable</h2>
+      <h2>Verifiable draw</h2>
       <p>
-        Avant tes tirages, nous publions l’empreinte (hash) de notre graine secrète. Chaque tirage est calculé avec elle et ta graine
-        client ; la graine est révélée à la rotation, et tu peux recalculer tous tes tirages.
+        Before your draws, we publish the hash of our secret seed. Each draw is computed with it and your client
+        seed; the seed is revealed at rotation, and you can recompute all your draws.
       </p>
-      <h2>Tes outils de contrôle</h2>
+      <h2>Your control tools</h2>
       <ul>
-        <li><b>Limite de dépense hebdomadaire</b>, à fixer dans ton profil et modifiable à la baisse à tout moment.</li>
-        <li>Historique complet de tes ouvertures et de tes dépenses dans ton profil.</li>
-        <li>Export de tes données et possibilité de demander la clôture de ton compte.</li>
+        <li><b>Weekly spending limit</b>, to be set in your profile and which you can lower at any time.</li>
+        <li>Full history of your openings and spending in your profile.</li>
+        <li>Export of your data and the option to request closure of your account.</li>
       </ul>
-      <h2>Besoin d’aide ?</h2>
+      <h2>Need help?</h2>
       <p>
-        Si tu sens que tu dépenses plus que prévu, fais une pause et parle-en. En France : <b>Joueurs Info Service</b>,{" "}
-        09 74 75 13 13 (appel non surtaxé, 7j/7), joueurs-info-service.fr. Tu peux aussi nous écrire à <V>{C.email}</V> pour
-        faire clôturer ton compte.
+        If you feel you are spending more than planned, take a break and talk about it. In France: <b>Joueurs Info Service</b>,{" "}
+        09 74 75 13 13 (not premium-rate, 7 days a week), joueurs-info-service.fr. You can also write to us at <V>{C.email}</V> to
+        have your account closed.
       </p>
     </>
   ),
 
   "conditions-createurs": (
     <>
-      <h2>1. Qui peut devenir créateur</h2>
+      <h2>1. Who can become a creator</h2>
       <p>
-        Toute personne majeure dont l’identité et la majorité ont été vérifiées. Le mode créateur s’active et se désactive à tout moment depuis
-        l’espace « Créateur » ; en le désactivant, tes tirages sont retirés de la vente, mais les photos déjà obtenues par les membres leur restent acquises.
+        Any adult whose identity and adulthood have been verified. Creator mode can be turned on and off at any time from
+        the “Creator” area; when you turn it off, your drops are withdrawn from sale, but photos already obtained by members remain theirs.
       </p>
-      <h2>2. Tes contenus</h2>
+      <h2>2. Your content</h2>
       <ul>
-        <li>Tu certifies détenir tous les droits sur les photos que tu publies.</li>
-        <li>Toutes les personnes représentées sont majeures et ont donné leur consentement écrit à la publication et à la vente de leur image. Tu conserves ces justificatifs et les fournis sur demande.</li>
-        <li>Sont interdits : tout contenu impliquant un mineur, non consenti, violent, discriminatoire, ou qui porte atteinte à la vie privée ou aux droits d’un tiers.</li>
-        <li>L’image de couverture d’une collection est publique : elle ne doit pas être explicite.</li>
+        <li>You certify that you hold all rights to the photos you publish.</li>
+        <li>All persons depicted are adults and have given their written consent to the publication and sale of their image. You keep these records and provide them on request.</li>
+        <li>Forbidden: any content involving a minor, that is non-consensual, violent, discriminatory, or that infringes the privacy or rights of a third party.</li>
+        <li>A collection’s cover image is public: it must not be explicit.</li>
       </ul>
-      <h2>3. Collections, raretés et prix</h2>
+      <h2>3. Collections, rarities and prices</h2>
       <p>
-        Tu choisis la rareté de chaque photo et le prix de chaque tirage (de 0,99 € à 99,99 € l’ouverture ; le lot de 10 coûte entre 5 et 10 fois ce prix).
-        Les probabilités sont calculées automatiquement d’après les raretés utilisées et sont publiques. Une fois la collection publiée, ses photos et leurs
-        raretés sont figées afin de garantir l’équité du tirage ; le prix reste modifiable. Tu ne peux pas acheter tes propres tirages.
+        You choose the rarity of each photo and the price of each draw (from €0.99 to €99.99 per opening; the bundle of 10 costs between 5 and 10 times that price).
+        Probabilities are computed automatically from the rarities used and are public. Once the collection is published, its photos and their
+        rarities are frozen to guarantee draw fairness; the price remains editable. You cannot buy your own draws.
       </p>
-      <h2>4. Rémunération</h2>
+      <h2>4. Compensation</h2>
       <p>
-        Tu perçois <V>[80 %]</V> du prix payé par les membres, hors taxes et frais du prestataire de paiement. Modalités et calendrier de versement :{" "}
-        <V>[à définir]</V>. Le montant affiché dans ton espace est indicatif tant que les versements ne sont pas en service.
+        You receive <V>[80 %]</V> of the price paid by members, excluding taxes and payment provider fees. Payout terms and schedule:{" "}
+        <V>[to be defined]</V>. The amount shown in your area is indicative until payouts are live.
       </p>
-      <h2>5. Modération et sanctions</h2>
+      <h2>5. Moderation and sanctions</h2>
       <p>
-        Nous pouvons retirer un contenu, suspendre une collection ou clôturer un compte en cas de manquement, de signalement fondé ou de demande d’une autorité.
-        Voir « Signaler un contenu ».
+        We may remove content, suspend a collection or close an account in case of breach, a well-founded report or a request from an authority.
+        See “Report content”.
       </p>
     </>
   ),
@@ -256,25 +256,25 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
   signalement: (
     <>
       <p>
-        Nous retirons rapidement tout contenu illicite. Si tu vois une photo qui te concerne sans ton accord, qui représente un
-        mineur, ou qui est illégale ou contrefaisante, signale-la.
+        We quickly remove any illegal content. If you see a photo of you posted without your consent, that depicts a
+        minor, or that is illegal or infringing, report it.
       </p>
-      <h2>Comment signaler</h2>
-      <p>Écris à <V>{C.abuseEmail}</V> en indiquant :</p>
+      <h2>How to report</h2>
+      <p>Write to <V>{C.abuseEmail}</V> stating:</p>
       <ul>
-        <li>le titre et le numéro de la photo et de sa série (ou l’adresse de la page) ;</li>
-        <li>la raison du signalement (absence de consentement, mineur, contrefaçon, autre) ;</li>
-        <li>ton nom et un moyen de te répondre (obligatoire pour une demande de retrait fondée sur tes droits).</li>
+        <li>the title and number of the photo and its series (or the page address);</li>
+        <li>the reason for the report (lack of consent, minor, infringement, other);</li>
+        <li>your name and a way to reply to you (required for a removal request based on your rights).</li>
       </ul>
-      <h2>Ce qui se passe ensuite</h2>
+      <h2>What happens next</h2>
       <p>
-        Nous accusons réception, retirons immédiatement le contenu manifestement illicite, puis examinons la situation avec le
-        créateur. Les contenus impliquant un mineur sont retirés sans délai et transmis aux autorités (PHAROS, internet-signalement.gouv.fr).
+        We acknowledge receipt, immediately remove manifestly illegal content, then review the situation with the
+        creator. Content involving a minor is removed without delay and forwarded to the authorities (PHAROS, internet-signalement.gouv.fr).
       </p>
-      <h2>Contenu intime diffusé sans accord</h2>
+      <h2>Intimate content shared without consent</h2>
       <p>
-        Si une photo intime de toi circule sans ton consentement, écris-nous : nous la retirons en priorité. Tu peux aussi
-        contacter la plateforme Point de contact (pointdecontact.net) ou le 3018 (numéro d’aide aux victimes de cyberviolences).
+        If an intimate photo of you is circulating without your consent, write to us: we remove it as a priority. You can also
+        contact the Point de contact platform (pointdecontact.net) or 3018 (the helpline for victims of cyberviolence in France).
       </p>
     </>
   ),

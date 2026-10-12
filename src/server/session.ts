@@ -12,7 +12,7 @@ export async function createSession(userId: string) {
   return { token, expiresAt };
 }
 
-/** Utilisateur de la session, ou null si le jeton est inconnu ou expiré. */
+/** Session user, or null if the token is unknown or expired. */
 export async function findSessionUser(token: string) {
   const s = await prisma.session.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
   if (!s) return null;

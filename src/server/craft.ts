@@ -5,7 +5,7 @@ import { prisma } from "./db";
 import { lockShardBalance } from "./draw";
 import { AppError } from "./errors";
 
-/** Fabrique une photo manquante avec les éclats de sa série. */
+/** Crafts a missing photo using its series' shards. */
 export async function craftPhoto(userId: string, photoId: string) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -16,7 +16,7 @@ export async function craftPhoto(userId: string, photoId: string) {
       const { seriesId } = photo;
       const cost = parseShardConfig(photo.series.shardConfig).craftCost[rarityIndex(photo.rarity)];
 
-      // Le verrou sur le solde sérialise fabrications et tirages de la même série.
+      // The balance lock serializes crafts and draws of the same series.
       const balance = await lockShardBalance(tx, userId, seriesId);
       const owned = await tx.inventoryItem.findUnique({ where: { userId_photoId: { userId, photoId } } });
       if (owned) throw new AppError("ALREADY_OWNED");

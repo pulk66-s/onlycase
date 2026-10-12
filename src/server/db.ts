@@ -9,5 +9,5 @@ export const prisma =
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
-/** Client utilisable à l'intérieur de `prisma.$transaction(async (tx) => …)`. */
+/** Client usable inside `prisma.$transaction(async (tx) => …)`. */
 export type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];

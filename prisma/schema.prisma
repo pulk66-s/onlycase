@@ -59,16 +59,16 @@ model User {
   username              String    @unique
   role                  Role      @default(USER)
   ageVerifiedAt         DateTime?
-  /// Hash scrypt du mot de passe ; null pour un compte créé uniquement via Google.
+  /// Scrypt hash of the password; null for an account created only via Google.
   passwordHash          String?
-  /// Rempli quand l'adresse e-mail est prouvée (lien reçu par e-mail ou e-mail vérifié par Google).
+  /// Set once the email address is proven (link received by email or email verified by Google).
   emailVerifiedAt       DateTime?
-  /// Identifiant Google (« sub ») du compte lié.
+  /// Google identifier ("sub") of the linked account.
   googleId              String?   @unique
-  /// Preuve d'acceptation des CGU/CGV et de la déclaration de majorité à l'inscription.
+  /// Proof of acceptance of the Terms of Use/Sale and of the adulthood declaration at sign-up.
   termsAcceptedAt       DateTime?
   adultDeclaredAt       DateTime?
-  /// Limite de dépense hebdomadaire fixée par l'utilisateur (null = pas de limite perso).
+  /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?
   createdAt             DateTime  @default(now())
 
@@ -85,7 +85,7 @@ model User {
   emailTokens       EmailToken[]
 }
 
-/// Session de connexion. Seul le hash du jeton est stocké ; le jeton lui-même vit dans un cookie httpOnly.
+/// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
 model Session {
   id        String   @id @default(cuid())
   tokenHash String   @unique
@@ -97,7 +97,7 @@ model Session {
   @@index([userId])
 }
 
-/// Jeton à usage unique envoyé par e-mail (vérification d'adresse, réinitialisation du mot de passe).
+/// Single-use token sent by email (address verification, password reset).
 model EmailToken {
   id        String            @id @default(cuid())
   userId    String
@@ -118,10 +118,10 @@ model Creator {
   handle          String    @unique
   displayName     String
   bio             String?
-  /// Mode créateur activé. Désactivé : les cases sont retirées de la vente, les collections des acheteurs restent intactes.
+  /// Creator mode enabled. Disabled: cases are withdrawn from sale, buyers' collections remain intact.
   active          Boolean   @default(true)
   kycVerifiedAt   DateTime?
-  /// Part reversée au créateur, en points de base (8000 = 80 %).
+  /// Share paid to the creator, in basis points (8000 = 80%).
   revenueShareBps Int       @default(8000)
   createdAt       DateTime  @default(now())
 
@@ -135,12 +135,12 @@ model Series {
   slug             String       @unique
   title            String
   description      String?
-  /// Image de couverture publique (stockage), distincte des photos à collectionner.
+  /// Public cover image (storage), distinct from the collectible photos.
   coverKey         String?
-  /// Le créateur a certifié les droits, la majorité et le consentement des personnes représentées.
+  /// The creator certified the rights, adulthood and consent of the people depicted.
   rightsAttestedAt DateTime?
   status           SeriesStatus @default(DRAFT)
-  /// ShardConfig (src/lib/draw/config.ts) : éclats par doublon et coûts de fabrication.
+  /// ShardConfig (src/lib/draw/config.ts): shards per duplicate and crafting costs.
   shardConfig      Json
   createdAt        DateTime     @default(now())
 
@@ -158,9 +158,9 @@ model Photo {
   number     Int
   title      String
   rarity     Rarity
-  /// Clé dans le stockage privé. Ne jamais l'exposer à un utilisateur qui ne possède pas la photo.
+  /// Key in private storage. Never expose it to a user who does not own the photo.
   storageKey String
-  /// Photo bonus : jamais tirée, offerte quand la série est complétée.
+  /// Bonus photo: never drawn, granted when the series is completed.
   isBonus    Boolean  @default(false)
   createdAt  DateTime @default(now())
 
@@ -178,9 +178,9 @@ model Case {
   slug             String   @unique
   name             String
   priceCents       Int
-  /// Prix du lot de 10.
+  /// Price of the 10-bundle.
   bundlePriceCents Int
-  /// DrawConfig (src/lib/draw/config.ts) : probabilités et pitié.
+  /// DrawConfig (src/lib/draw/config.ts): probabilities and pity.
   drawConfig       Json
   active           Boolean  @default(true)
   createdAt        DateTime @default(now())
@@ -190,19 +190,19 @@ model Case {
   pity      PityState[]
 }
 
-/// Graine serveur du tirage vérifiable. Une seule active (revealedAt null) par utilisateur,
-/// garanti par un index partiel ajouté à la main dans la migration.
+/// Server seed of the verifiable draw. Only one active (revealedAt null) per user,
+/// guaranteed by a partial index added by hand in the migration.
 model ServerSeed {
   id         String    @id @default(cuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id])
-  /// Graine en clair : vide tant qu'elle est active (elle se recalcule depuis `salt` + SEED_MASTER_KEY) ;
-  /// remplie à la révélation. Les graines historiques actives gardent leur valeur en clair jusqu'à leur rotation.
+  /// Plain-text seed: empty while it is active (it is recomputed from `salt` + SEED_MASTER_KEY);
+  /// filled in at reveal. Legacy active seeds keep their plain value until rotation.
   seed       String
-  /// Sel aléatoire d'où dérive la graine : sans la clé maître, la base seule ne permet pas de prédire les tirages.
+  /// Random salt the seed is derived from: without the master key, the database alone cannot be used to predict draws.
   salt       String?
   hash       String    @unique
-  /// Graine client liée à cette graine serveur : choisie APRÈS la publication du hash (null = pas encore choisie).
+  /// Client seed bound to this server seed: chosen AFTER the hash is published (null = not chosen yet).
   clientSeed String?
   nextNonce  Int       @default(0)
   revealedAt DateTime?
@@ -236,12 +236,12 @@ model Purchase {
   @@index([userId, createdAt])
 }
 
-/// Journal des tirages. Uniquement en ajout : jamais modifié ni supprimé.
+/// Draw log. Append-only: never modified or deleted.
 model Opening {
   id                  String     @id @default(cuid())
   purchaseId          String
   purchase            Purchase   @relation(fields: [purchaseId], references: [id])
-  /// Position dans l'achat (0..quantity-1).
+  /// Position within the purchase (0..quantity-1).
   index               Int
   userId              String
   user                User       @relation(fields: [userId], references: [id])
@@ -286,7 +286,7 @@ model InventoryItem {
   photoId         String
   photo           Photo      @relation(fields: [photoId], references: [id])
   quantity        Int
-  /// Comment la photo a été obtenue la première fois.
+  /// How the photo was obtained the first time.
   source          ItemSource
   firstObtainedAt DateTime   @default(now())
 
@@ -313,7 +313,7 @@ model ShardTransaction {
   reason    ShardReason
   openingId String?     @unique
   opening   Opening?    @relation(fields: [openingId], references: [id])
-  /// Photo fabriquée (reason = CRAFT).
+  /// Crafted photo (reason = CRAFT).
   photoId   String?
   createdAt DateTime    @default(now())
 

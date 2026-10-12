@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/legal/[slug]">): 
 
 export default function LegalPage({ params }: PageProps<"/legal/[slug]">) {
   return (
-    <Suspense fallback={<p className="updated">Chargement…</p>}>
+    <Suspense fallback={<p className="updated">Loading…</p>}>
       <LegalDoc params={params} />
     </Suspense>
   );
@@ -29,7 +29,7 @@ async function LegalDoc({ params }: { params: PageProps<"/legal/[slug]">["params
   return (
     <article className="legal-doc">
       <h1>{page.title}</h1>
-      <p className="updated">Dernière mise à jour : {COMPANY.updatedAt}</p>
+      <p className="updated">Last updated: {COMPANY.updatedAt}</p>
       {CONTENT[page.slug]}
     </article>
   );

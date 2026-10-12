@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { config } from "dotenv";
 
-/** Applique les migrations sur la base de test avant la suite. */
+/** Applies migrations to the test database before the suite. */
 export default function setup() {
   const env = { ...process.env };
   config({ path: ".env.test", override: true, quiet: true, processEnv: env });

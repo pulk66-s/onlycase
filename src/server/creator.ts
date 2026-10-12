@@ -7,9 +7,9 @@ import { AppError } from "./errors";
 import { deleteImage, saveImage } from "./storage";
 
 /**
- * KYC créateur : tant qu'aucun prestataire n'est branché, KYC_VERIFICATION=mock (développement uniquement)
- * valide immédiatement l'identité. Sans KYC, un créateur ne peut rien publier.
- * TODO: prestataire d'identité conforme (pièce d'identité + selfie, vérification de la majorité).
+ * Creator KYC: as long as no provider is plugged in, KYC_VERIFICATION=mock (development only)
+ * validates identity immediately. Without KYC, a creator can't publish anything.
+ * TODO: compliant identity provider (ID document + selfie, adulthood check).
  */
 const kycMock = () => process.env.KYC_VERIFICATION === "mock" && process.env.NODE_ENV !== "production";
 
@@ -19,7 +19,7 @@ const uniqueSlug = (base: string) => `${slugify(base)}-${randomBytes(3).toString
 
 async function requireCreator(userId: string) {
   const creator = await prisma.creator.findUnique({ where: { userId } });
-  if (!creator || !creator.active) throw new AppError("CREATOR_REQUIRED", "Active ton compte créateur pour continuer.");
+  if (!creator || !creator.active) throw new AppError("CREATOR_REQUIRED", "Enable your creator account to continue.");
   return creator;
 }
 
@@ -30,21 +30,21 @@ async function ownedSeries(userId: string, seriesId: string) {
   return { creator, series };
 }
 const requireDraft = (status: string) => {
-  if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "Cette collection est publiée : ses photos et leurs raretés ne peuvent plus changer. Crée une nouvelle collection.");
+  if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "This collection is published: its photos and their rarities can no longer change. Create a new collection.");
 };
 
-/* ---------- Mode créateur ---------- */
+/* ---------- Creator mode ---------- */
 
 export async function enableCreator(userId: string, input: { handle: string; displayName: string; bio?: string | null; acceptTerms: boolean }) {
-  if (!input.acceptTerms) throw new AppError("CONSENT_REQUIRED", "Accepte les conditions créateurs pour continuer.");
+  if (!input.acceptTerms) throw new AppError("CONSENT_REQUIRED", "Accept the creator terms to continue.");
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED", "Ta majorité doit être vérifiée pour devenir créateur.");
+  if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED", "Your age must be verified to become a creator.");
 
   const existing = await prisma.creator.findUnique({ where: { userId } });
   const handle = (existing?.handle ?? input.handle).trim().toLowerCase();
-  if (!HANDLE_RE.test(handle)) throw new AppError("INVALID_INPUT", "Identifiant : 3 à 24 caractères (a-z, 0-9, _).");
+  if (!HANDLE_RE.test(handle)) throw new AppError("INVALID_INPUT", "Handle: 3 to 24 characters (a-z, 0-9, _).");
   const displayName = input.displayName.trim();
-  if (displayName.length < 2 || displayName.length > 40) throw new AppError("INVALID_INPUT", "Nom d'affichage : 2 à 40 caractères.");
+  if (displayName.length < 2 || displayName.length > 40) throw new AppError("INVALID_INPUT", "Display name: 2 to 40 characters.");
   const bio = input.bio?.trim().slice(0, 300) || null;
 
   try {
@@ -60,12 +60,12 @@ export async function enableCreator(userId: string, input: { handle: string; dis
       if (user.role === "USER") await tx.user.update({ where: { id: userId }, data: { role: "CREATOR" } });
     });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("HANDLE_TAKEN", "Cet identifiant est déjà pris.");
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("HANDLE_TAKEN", "This handle is already taken.");
     throw e;
   }
 }
 
-/** Repasse en compte simple : plus de vente, mais les collections déjà obtenues par les acheteurs restent intactes. */
+/** Back to a regular account: no more sales, but collections already obtained by buyers stay intact. */
 export async function disableCreator(userId: string) {
   const creator = await prisma.creator.findUnique({ where: { userId } });
   if (!creator) return;
@@ -76,12 +76,12 @@ export async function disableCreator(userId: string) {
   ]);
 }
 
-/* ---------- Collections (séries) ---------- */
+/* ---------- Collections (series) ---------- */
 
 export async function createSeries(userId: string, input: { title: string; description?: string | null }) {
   const creator = await requireCreator(userId);
   const title = input.title.trim();
-  if (title.length < 2 || title.length > 60) throw new AppError("INVALID_INPUT", "Titre : 2 à 60 caractères.");
+  if (title.length < 2 || title.length > 60) throw new AppError("INVALID_INPUT", "Title: 2 to 60 characters.");
   return prisma.series.create({
     data: {
       creatorId: creator.id, slug: uniqueSlug(title), title, description: input.description?.trim().slice(0, 500) || null,
@@ -95,7 +95,7 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
   const data: Prisma.SeriesUpdateInput = {};
   if (input.title !== undefined) {
     const t = input.title.trim();
-    if (t.length < 2 || t.length > 60) throw new AppError("INVALID_INPUT", "Titre : 2 à 60 caractères.");
+    if (t.length < 2 || t.length > 60) throw new AppError("INVALID_INPUT", "Title: 2 to 60 characters.");
     data.title = t;
   }
   if (input.description !== undefined) data.description = input.description?.trim().slice(0, 500) || null;
@@ -107,7 +107,7 @@ export async function deleteSeries(userId: string, seriesId: string) {
   requireDraft(series.status);
   const photos = await prisma.photo.findMany({ where: { seriesId }, select: { storageKey: true } });
   const purchases = await prisma.purchase.count({ where: { case: { seriesId } } });
-  if (purchases > 0) throw new AppError("SERIES_LOCKED", "Cette collection a déjà des achats.");
+  if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
   await prisma.$transaction([
     prisma.case.deleteMany({ where: { seriesId } }),
     prisma.photo.deleteMany({ where: { seriesId } }),
@@ -132,11 +132,11 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", `Une collection contient ${MAX_PHOTOS_PER_SERIES} photos maximum.`);
   const isBonus = meta.isBonus ?? false;
   if (isBonus && (await prisma.photo.count({ where: { seriesId, isBonus: true } })) > 0) {
-    throw new AppError("INVALID_INPUT", "Il ne peut y avoir qu'une photo bonus par collection.");
+    throw new AppError("INVALID_INPUT", "There can only be one bonus photo per collection.");
   }
   const key = await saveImage(image, "photo");
   const title = (meta.title ?? "").trim().slice(0, 60) || `Photo ${count + 1}`;
-  // La numérotation est unique par collection ; en cas de course, on réessaie avec le numéro suivant.
+  // Numbering is unique per collection; on a race, we retry with the next number.
   for (let attempt = 0; attempt < 5; attempt++) {
     const last = await prisma.photo.aggregate({ where: { seriesId }, _max: { number: true } });
     try {
@@ -148,7 +148,7 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
     }
   }
   await deleteImage(key);
-  throw new AppError("INVALID_INPUT", "Impossible d'ajouter la photo, réessaie.");
+  throw new AppError("INVALID_INPUT", "Couldn't add the photo, try again.");
 }
 
 async function ownedPhoto(userId: string, photoId: string) {
@@ -166,7 +166,7 @@ export async function updatePhoto(userId: string, photoId: string, input: { titl
     requireDraft(photo.series.status);
     if (input.isBonus !== undefined && input.isBonus !== photo.isBonus) {
       if (input.isBonus && (await prisma.photo.count({ where: { seriesId: photo.seriesId, isBonus: true } })) > 0) {
-        throw new AppError("INVALID_INPUT", "Il ne peut y avoir qu'une photo bonus par collection.");
+        throw new AppError("INVALID_INPUT", "There can only be one bonus photo per collection.");
       }
       data.isBonus = input.isBonus;
       if (input.isBonus) data.rarity = "LEGENDARY";
@@ -190,7 +190,7 @@ function checkPrices(priceCents: number, bundlePriceCents: number) {
   if (err) throw new AppError("INVALID_PRICE", err);
 }
 
-/** Taux d'une case calculés d'après les raretés présentes dans la série (photos tirables uniquement). */
+/** A case's rates computed from the rarities present in the series (drawable photos only). */
 async function configForSeries(seriesId: string) {
   const photos = await prisma.photo.findMany({ where: { seriesId, isBonus: false }, select: { rarity: true } });
   if (photos.length === 0) return DEFAULT_DRAW_CONFIG;
@@ -201,9 +201,9 @@ async function configForSeries(seriesId: string) {
 export async function createCase(userId: string, seriesId: string, input: { name: string; priceCents: number; bundlePriceCents: number }) {
   const { series } = await ownedSeries(userId, seriesId);
   const name = input.name.trim();
-  if (name.length < 2 || name.length > 60) throw new AppError("INVALID_INPUT", "Nom du tirage : 2 à 60 caractères.");
+  if (name.length < 2 || name.length > 60) throw new AppError("INVALID_INPUT", "Draw name: 2 to 60 characters.");
   checkPrices(input.priceCents, input.bundlePriceCents);
-  // Case d'une collection publiée : les taux sont figés tout de suite. Avant publication ils seront (re)calculés à la publication.
+  // Case of a published collection: rates are frozen right away. Before publication they will be (re)computed at publication.
   const drawConfig = series.status === "LIVE" ? await configForSeries(seriesId) : DEFAULT_DRAW_CONFIG;
   return prisma.case.create({
     data: { seriesId, slug: uniqueSlug(name), name, priceCents: input.priceCents, bundlePriceCents: input.bundlePriceCents, drawConfig, active: true },
@@ -217,7 +217,7 @@ async function ownedCase(userId: string, caseId: string) {
   return kase;
 }
 
-/** Le prix peut changer à tout moment (les anciens achats gardent leur montant) ; les taux, eux, sont figés. */
+/** The price can change at any time (past purchases keep their amount); the rates, however, are frozen. */
 export async function updateCase(userId: string, caseId: string, input: { name?: string; priceCents?: number; bundlePriceCents?: number; active?: boolean }) {
   const kase = await ownedCase(userId, caseId);
   const priceCents = input.priceCents ?? kase.priceCents;
@@ -226,7 +226,7 @@ export async function updateCase(userId: string, caseId: string, input: { name?:
   const data: Prisma.CaseUpdateInput = { priceCents, bundlePriceCents };
   if (input.name !== undefined) {
     const n = input.name.trim();
-    if (n.length < 2 || n.length > 60) throw new AppError("INVALID_INPUT", "Nom du tirage : 2 à 60 caractères.");
+    if (n.length < 2 || n.length > 60) throw new AppError("INVALID_INPUT", "Draw name: 2 to 60 characters.");
     data.name = n;
   }
   if (input.active !== undefined) data.active = input.active;
@@ -236,7 +236,7 @@ export async function updateCase(userId: string, caseId: string, input: { name?:
 export async function deleteCase(userId: string, caseId: string) {
   const kase = await ownedCase(userId, caseId);
   if ((await prisma.purchase.count({ where: { caseId: kase.id } })) > 0) {
-    throw new AppError("SERIES_LOCKED", "Ce tirage a déjà des achats : désactive-le plutôt que de le supprimer.");
+    throw new AppError("SERIES_LOCKED", "This draw already has purchases: disable it instead of deleting it.");
   }
   await prisma.case.delete({ where: { id: caseId } });
 }
@@ -256,11 +256,11 @@ export async function seriesReadiness(creatorKyc: boolean, seriesId: string): Pr
 export async function publishSeries(userId: string, seriesId: string, attestRights: boolean) {
   const { creator, series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
-  if (!attestRights) throw new AppError("CONSENT_REQUIRED", "Certifie les droits et le consentement des personnes représentées pour publier.");
+  if (!attestRights) throw new AppError("CONSENT_REQUIRED", "Certify the rights and the consent of the people depicted in order to publish.");
   const r = await seriesReadiness(Boolean(creator.kycVerifiedAt), seriesId);
-  if (!r.kyc) throw new AppError("KYC_REQUIRED", "Ton identité doit être vérifiée avant de publier.");
-  if (!r.photos) throw new AppError("SERIES_NOT_READY", `Il faut au moins ${MIN_PHOTOS_TO_PUBLISH} photos à collectionner (hors bonus).`);
-  if (!r.cases) throw new AppError("SERIES_NOT_READY", "Définis au moins un tirage (prix) avant de publier.");
+  if (!r.kyc) throw new AppError("KYC_REQUIRED", "Your identity must be verified before publishing.");
+  if (!r.photos) throw new AppError("SERIES_NOT_READY", `You need at least ${MIN_PHOTOS_TO_PUBLISH} collectible photos (excluding bonus).`);
+  if (!r.cases) throw new AppError("SERIES_NOT_READY", "Define at least one draw (price) before publishing.");
 
   const drawConfig = await configForSeries(seriesId);
   await prisma.$transaction([
@@ -271,7 +271,7 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
 
 /* ---------- Lecture ---------- */
 
-/** Tout ce dont l'atelier du créateur a besoin : profil, collections avec photos et tirages, ventes. */
+/** Everything the creator studio needs: profile, collections with photos and draws, sales. */
 export async function getStudio(userId: string) {
   const creator = await prisma.creator.findUnique({ where: { userId } });
   if (!creator) return { creator: null, series: [] };
@@ -311,7 +311,7 @@ export async function getStudio(userId: string) {
   };
 }
 
-/** Cases en vente : active, collection publiée, créateur actif. */
+/** Cases on sale: active, collection published, creator active. */
 export async function listMarketplace() {
   const cases = await prisma.case.findMany({
     where: { active: true, series: { status: "LIVE", creator: { active: true } } },
@@ -336,7 +336,7 @@ export async function getCreatorPublic(handle: string) {
   };
 }
 
-/** Collections dans lesquelles l'utilisateur possède au moins une photo. */
+/** Collections in which the user owns at least one photo. */
 export async function listMyCollections(userId: string) {
   const items = await prisma.inventoryItem.findMany({
     where: { userId, photo: { isBonus: false } },
@@ -357,7 +357,7 @@ export async function listMyCollections(userId: string) {
 
 export const CREATOR_SEARCH_LIMIT = 20;
 
-/** Recherche par pseudo (@handle) ou nom affiché, insensible à la casse. Seuls les créateurs actifs avec une série publiée sont visibles. */
+/** Search by username (@handle) or display name, case-insensitive. Only active creators with a published series are visible. */
 export async function searchCreators(query: string) {
   const q = query.trim().replace(/^@/, "").slice(0, 50);
   const rows = await prisma.creator.findMany({

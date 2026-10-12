@@ -76,7 +76,7 @@ b { font-weight: 700; }
 @keyframes float { 50% { transform: translateY(-9px) rotate(-1.2deg); } }
 @keyframes shine { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
 
-/* ---------- Taux, pitié, barres ---------- */
+/* ---------- Rates, pity, bars ---------- */
 .rates { display: flex; flex-direction: column; gap: 10px; }
 .rate-row { display: grid; grid-template-columns: minmax(104px, 1.1fr) 2fr auto; grid-template-areas: "n bar v" "n bar s"; column-gap: 12px; align-items: center; font-size: 14px; }
 .rate-row .rname { grid-area: n; display: flex; align-items: center; gap: 8px; font-weight: 600; } .rate-row .rbar { grid-area: bar; } .rate-row b { grid-area: v; text-align: right; } .rate-row small { grid-area: s; color: var(--muted); text-align: right; font-size: 11px; }
@@ -109,7 +109,7 @@ th { color: var(--muted); font-size: 11px; text-transform: uppercase; text-align
 td { padding: 9px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; } td small { color: var(--muted); } td:not(:first-child), th:not(:first-child) { text-align: right; }
 input[type=text] { font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-width: 0; flex: 1; }
 
-/* ---------- Écran d'ouverture ---------- */
+/* ---------- Opening screen ---------- */
 .stage { position: fixed; inset: 0; z-index: 100; display: flex; background: radial-gradient(ellipse at 50% 45%, #13202e 0%, #04070b 75%); color: #fff; overflow: hidden; --glow: #fff; animation: fadein .25s; }
 @keyframes fadein { from { opacity: 0; } }
 .stage::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, var(--glow), transparent 55%); opacity: .18; pointer-events: none; transition: opacity .4s; }
@@ -221,7 +221,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
 .footer nav { display: flex; flex-wrap: wrap; gap: 6px 14px; } .footer a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; } .footer a:hover { color: var(--accent); }
 .footer .copy { margin: 12px 0 0; }
 
-/* ---------- Pages légales ---------- */
+/* ---------- Legal pages ---------- */
 .legal { min-height: 100dvh; max-width: 980px; margin: 0 auto; }
 .legal-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .legal-top .logo { text-decoration: none; color: var(--text); } .back { color: var(--accent); font-weight: 700; text-decoration: none; font-size: 14px; }
@@ -238,7 +238,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
 .legal .footer { border-top: 1px solid var(--line); }
 @media (min-width: 900px) { .legal-body { flex-direction: row; gap: 40px; padding: 8px 24px 24px; } .legal-nav { flex-direction: column; flex: none; width: 230px; overflow: visible; margin: 0; padding: 16px 0; position: sticky; top: 0; align-self: flex-start; } .legal-nav a { border: 0; border-radius: 10px; } .legal-nav a:hover { background: var(--accent-soft); } .legal main { flex: 1; } }
 
-/* ---------- Écran 18+ ---------- */
+/* ---------- 18+ screen ---------- */
 .agegate { position: fixed; inset: 0; z-index: 300; background: var(--bg); display: grid; place-items: center; padding: 20px; overflow-y: auto; }
 .agebox { max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .agebox h1 { font-size: 24px; } .agebox p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
@@ -266,7 +266,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
 .auth-legal { text-align: center; font-size: 12px; color: var(--muted); margin: 16px 0 0; } .auth-legal a { color: var(--muted); } .auth-legal b { background: #1b2631; color: #fff; border-radius: 5px; padding: 1px 5px; }
 .nav-item.logout { font-size: 14px; color: var(--muted); }
 
-/* ---------- Explorer et espace créateur ---------- */
+/* ---------- Explore and creator space ---------- */
 .by { margin: 2px 0 8px; color: var(--muted); font-size: 14px; }
 .mcases { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 14px 16px; }
 @media (min-width: 640px) { .mcases { grid-template-columns: 1fr 1fr; } }
@@ -296,7 +296,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 
 .rate-row.simple.wide { grid-template-columns: minmax(104px, 1fr) 2fr minmax(72px, auto); } .rate-row.simple.wide b { white-space: nowrap; }
 .check input[type=checkbox] { flex: none; }
-/* ---------- Recherche de créateurs ---------- */
+/* ---------- Creator search ---------- */
 .sb { position: relative; margin: 14px 0 4px; }
 .sb-field { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; height: 48px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2); transition: border-color .15s, box-shadow .15s, background .15s; }
 .sb-field:focus-within { border-color: var(--accent); background: var(--bg); box-shadow: 0 0 0 3px var(--accent-soft); }

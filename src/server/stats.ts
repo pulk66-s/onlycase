@@ -7,7 +7,7 @@ import { weeklySpendCents } from "./purchases";
 const SIMULATION_DRAWS = 300_000;
 const HISTOGRAM_BUCKET = 5;
 
-/** Générateur pseudo-aléatoire déterministe : les taux affichés ne bougent pas d'un rechargement à l'autre. */
+/** Deterministic pseudo-random generator: displayed rates don't change from one reload to the next. */
 function mulberry32(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -30,7 +30,7 @@ function summarizeSimulation(cfg: DrawConfig) {
   };
 }
 
-/** Taux réels à long terme, pitié comprise (calculés par simulation, mis en cache par configuration). */
+/** Real long-term rates, pity included (computed by simulation, cached per configuration). */
 export function consolidated(cfg: DrawConfig) {
   const key = JSON.stringify(cfg);
   let s = simCache.get(key);
@@ -38,7 +38,7 @@ export function consolidated(cfg: DrawConfig) {
   return s;
 }
 
-/** Répartition « nombre d'ouvertures pour obtenir un légendaire », par tranches de 5, en proportions. */
+/** Distribution of "number of openings to get a legendary", in buckets of 5, as proportions. */
 function histogram<T>(items: T[], max: number, gapOf: (item: T) => number, weightOf: (item: T) => number = () => 1) {
   const buckets = new Array(Math.ceil(max / HISTOGRAM_BUCKET)).fill(0);
   let total = 0;
@@ -54,7 +54,7 @@ function histogram<T>(items: T[], max: number, gapOf: (item: T) => number, weigh
   }));
 }
 
-/** Stats publiques d'une case : annoncé, consolidé, observé. Aucune donnée personnelle. */
+/** Public stats of a case: announced, consolidated, observed. No personal data. */
 export async function getCaseStats(caseSlug: string) {
   const kase = await prisma.case.findUnique({ where: { slug: caseSlug } });
   if (!kase) throw new AppError("NOT_FOUND");
@@ -103,12 +103,12 @@ export async function getCaseStats(caseSlug: string) {
       expectedHistogram: sim.histogram,
       observedHistogram: counts[LEGENDARY] && pityOn ? observedGaps : null,
     },
-    /** Fil anonyme des derniers tirages Épique / Légendaire. */
+    /** Anonymous feed of the latest Epic / Legendary draws. */
     recentHighlights,
   };
 }
 
-/** État personnel d'un utilisateur sur une case : pitié, prochaine chance de légendaire, dépenses. */
+/** A user's personal state on a case: pity, next legendary chance, spending. */
 export async function getUserCaseState(userId: string, caseSlug: string) {
   const kase = await prisma.case.findUnique({ where: { slug: caseSlug } });
   if (!kase) throw new AppError("NOT_FOUND");

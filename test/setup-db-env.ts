@@ -1,4 +1,4 @@
 import { config } from "dotenv";
 
-// Avant tout import de src/server/db : le client Prisma lit DATABASE_URL à sa création.
+// Before any import of src/server/db: the Prisma client reads DATABASE_URL when it is created.
 config({ path: ".env.test", override: true, quiet: true });

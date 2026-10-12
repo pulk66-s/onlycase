@@ -1,16 +1,16 @@
 import { EPIC, LEGENDARY, RARE, type DrawConfig, type RarityIndex } from "./config";
 
-/** Compteurs de pitié d'un utilisateur pour une case. */
+/** A user's pity counters for a case. */
 export type Pity = {
-  /** Ouvertures depuis le dernier légendaire. */
+  /** Openings since the last legendary. */
   sinceLegendary: number;
-  /** Ouvertures depuis la dernière Rare ou mieux. */
+  /** Openings since the last Rare or better. */
   sinceRare: number;
 };
 
 export const EMPTY_PITY: Pity = { sinceLegendary: 0, sinceRare: 0 };
 
-/** Probabilité de légendaire pour la prochaine ouverture. */
+/** Legendary probability for the next opening. */
 export function legendaryChance(pity: Pity, cfg: DrawConfig): number {
   const n = pity.sinceLegendary + 1;
   if (n >= cfg.pity.hard) return 1;
@@ -20,17 +20,17 @@ export function legendaryChance(pity: Pity, cfg: DrawConfig): number {
 }
 
 /**
- * Tire une rareté à partir d'un nombre uniforme u ∈ [0, 1).
+ * Draws a rarity from a uniform number u ∈ [0, 1).
  *
- * 1. Légendaire avec la probabilité donnée par la pitié.
- * 2. Sinon, si la garantie Rare+ tombe : Rare ou Épique au prorata de leurs taux.
- * 3. Sinon, tirage dans les autres raretés au prorata de leurs taux de base.
+ * 1. Legendary with the probability given by pity.
+ * 2. Otherwise, if the Rare+ guarantee triggers: Rare or Epic in proportion to their rates.
+ * 3. Otherwise, draw among the other rarities in proportion to their base rates.
  */
 export function rollRarity(u: number, pity: Pity, cfg: DrawConfig): RarityIndex {
   const pLeg = legendaryChance(pity, cfg);
   if (u < pLeg) return LEGENDARY;
 
-  // Ramène u dans [0, 1) pour la partie non légendaire.
+  // Rescales u into [0, 1) for the non-legendary part.
   const w = (u - pLeg) / (1 - pLeg);
 
   if (pity.sinceRare + 1 >= cfg.pity.rareEvery) {
@@ -55,9 +55,9 @@ export function nextPity(pity: Pity, rarity: RarityIndex): Pity {
 }
 
 /**
- * Choisit une photo dans la rareté tirée, en privilégiant celles que l'utilisateur
- * n'a pas encore (anti-doublon). `pool` doit être trié de façon stable (par numéro)
- * pour que le tirage soit rejouable.
+ * Picks a photo within the drawn rarity, favoring those the user
+ * doesn't have yet (anti-duplicate). `pool` must be sorted stably (by number)
+ * so that the draw is replayable.
  */
 export function pickPhoto<T extends { id: string }>(u: number, pool: readonly T[], owned: ReadonlySet<string>): T {
   if (pool.length === 0) throw new Error("pickPhoto: empty pool");
@@ -69,11 +69,11 @@ export function pickPhoto<T extends { id: string }>(u: number, pool: readonly T[
 export type Simulation = {
   draws: number;
   counts: number[];
-  /** Nombre d'ouvertures nécessaires pour chaque légendaire obtenu. */
+  /** Number of openings needed for each legendary obtained. */
   legendaryGaps: number[];
 };
 
-/** Simule `draws` ouvertures d'un même joueur (pour calculer les taux réels avec pitié). */
+/** Simulates `draws` openings by the same player (to compute real rates with pity). */
 export function simulate(cfg: DrawConfig, draws: number, rng: () => number = Math.random): Simulation {
   const counts = [0, 0, 0, 0, 0];
   const legendaryGaps: number[] = [];

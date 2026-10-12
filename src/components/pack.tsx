@@ -2,7 +2,7 @@ export const Emblem = () => (
   <svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="M3 8l9 5 9-5M12 13v8" /></svg>
 );
 
-export function Pack({ title, cracks, still, sub = "SÉRIE 01" }: { title: string; cracks?: boolean; still?: boolean; sub?: string }) {
+export function Pack({ title, cracks, still, sub = "SERIES 01" }: { title: string; cracks?: boolean; still?: boolean; sub?: string }) {
   return (
     <div className={`pack${still ? " still" : ""}`}>
       <div className="pack-shine" />
