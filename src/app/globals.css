@@ -464,3 +464,13 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .btn.wide { width: 100%; }
 @media (min-width: 900px) { .editor-cols.one { grid-template-columns: minmax(0, 680px); } }
 .simple-odds { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; } .simple-odds li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .simple-odds small { color: var(--muted); font-weight: 400; }
+
+/* ---------- Message bubble (unread, every page) ---------- */
+.msg-bubble { position: fixed; right: 16px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px); z-index: 45; width: 56px; height: 56px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--accent); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.28); animation: bubble-in .35s cubic-bezier(.2,.9,.3,1.5); }
+.msg-bubble:hover { background: var(--accent-2); } .msg-bubble:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.msg-bubble.lifted { bottom: calc(var(--tabbar-h) + var(--buybar-h) + env(safe-area-inset-bottom) + 16px); }
+.msg-bubble svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.msg-bubble-count { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: #ef4444; color: #fff; border: 2px solid var(--bg); }
+@keyframes bubble-in { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@media (min-width: 1024px) { .msg-bubble, .msg-bubble.lifted { bottom: 24px; right: 24px; } }
+@media (prefers-reduced-motion: reduce) { .msg-bubble { animation: none; } }
