@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { enableCreator } from "./creator";
 import { getConversation, openConversation, reportInConversation, sendMessage, setBlocked } from "./messages";
-import { listMessageReports } from "./message-safety";
+import { decideOnMessageReport, getReportContext, listMessageReports } from "./message-safety";
+import { listModerationLog, moderationCounts } from "./moderation";
+import { prisma } from "./db";
 import { createUser } from "./users";
 
-let creatorId: string, fanId: string, otherId: string, convId: string;
+let creatorId: string, fanId: string, otherId: string, convId: string, adminId: string;
 const newUser = async (email: string, username: string) => (await createUser({ email, username, ageVerifiedAt: new Date() })).id;
 
 beforeEach(async () => {
@@ -14,6 +16,8 @@ beforeEach(async () => {
   await enableCreator(creatorId, { handle: "lea_x", displayName: "Lea", acceptTerms: true });
   fanId = await newUser("f@test.local", "fan");
   otherId = await newUser("o@test.local", "other");
+  adminId = await newUser("a@test.local", "admin");
+  await prisma.user.update({ where: { id: adminId }, data: { role: "ADMIN" } });
   convId = (await openConversation(fanId, "lea_x")).id;
 });
 
@@ -84,5 +88,61 @@ describe("blocking", () => {
 
   it("only participants can block", async () => {
     await expect(setBlocked(otherId, convId, true)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("moderating message reports", () => {
+  it("shows the conversation around the reported message and journals the access", async () => {
+    for (const t of ["m1", "m2", "m3", "m4", "m5", "m6", "m7"]) await sendMessage(fanId, convId, t);
+    const msgs = (await getConversation(creatorId, convId)).messages;
+    await reportInConversation(creatorId, convId, { messageId: msgs[3].id, reason: "HARASSMENT" });
+    const [report] = await listMessageReports();
+
+    const ctx = await getReportContext(adminId, report.id);
+    expect(ctx.messages.map((m) => m.body)).toEqual(["m1", "m2", "m3", "m4", "m5", "m6", "m7"]);
+    expect(ctx.messages.filter((m) => m.flagged).map((m) => m.body)).toEqual(["m4"]);
+    expect(ctx.messages.every((m) => m.from === "reported")).toBe(true); // all sent by the fan
+
+    expect(await listModerationLog()).toMatchObject([{ action: "VIEW_CONVERSATION", by: "admin", target: "lea ↔ fan" }]);
+  });
+
+  it("dismisses or settles a report once, and counts the open ones", async () => {
+    await sendMessage(fanId, convId, "hello");
+    await reportInConversation(creatorId, convId, { reason: "SPAM" });
+    expect(await moderationCounts()).toMatchObject({ openMessages: 1 });
+    const [report] = await listMessageReports();
+
+    await decideOnMessageReport(adminId, report.id, "dismiss", "false alarm");
+    expect(await moderationCounts()).toMatchObject({ openMessages: 0 });
+    expect(await listMessageReports("open")).toEqual([]);
+    expect(await listMessageReports("done")).toMatchObject([{ id: report.id, status: "DISMISSED" }]);
+    await expect(decideOnMessageReport(adminId, report.id, "resolve")).rejects.toMatchObject({ code: "NOT_FOUND" }); // already handled
+    expect(await listModerationLog()).toMatchObject([{ action: "DISMISS_REPORTS", note: "false alarm" }]);
+  });
+
+  it("bans the reported account and settles every open report about it", async () => {
+    await sendMessage(fanId, convId, "hello");
+    await reportInConversation(creatorId, convId, { reason: "THREAT" });
+    const other = await newUser("p@test.local", "pat");
+    await enableCreator(other, { handle: "pat_x", displayName: "Pat", acceptTerms: true });
+    const c2 = (await openConversation(fanId, "pat_x")).id;
+    await sendMessage(fanId, c2, "hey");
+    await reportInConversation(other, c2, { reason: "SPAM" });
+    expect((await listMessageReports()).every((r) => r.openAgainstUser === 2)).toBe(true);
+
+    await decideOnMessageReport(adminId, (await listMessageReports())[0].id, "ban_user", "threats");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: fanId } })).bannedAt).not.toBeNull();
+    expect(await listMessageReports()).toEqual([]);
+    expect((await listMessageReports("done")).map((r) => r.status)).toEqual(["ACTIONED", "ACTIONED"]);
+    expect((await listModerationLog()).map((l) => l.action)).toEqual(expect.arrayContaining(["BAN_USER", "ACTION_MESSAGE_REPORT"]));
+  });
+
+  it("refuses to ban a moderator and leaves the report open", async () => {
+    await prisma.user.update({ where: { id: fanId }, data: { role: "ADMIN" } });
+    await sendMessage(fanId, convId, "hello");
+    await reportInConversation(creatorId, convId, { reason: "SPAM" });
+    const [report] = await listMessageReports();
+    await expect(decideOnMessageReport(adminId, report.id, "ban_user")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await listMessageReports()).toHaveLength(1); // rolled back
   });
 });

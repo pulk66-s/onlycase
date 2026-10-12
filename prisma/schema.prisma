@@ -63,6 +63,10 @@ enum ModerationActionType {
   RESTORE_SERIES
   BAN_USER
   UNBAN_USER
+  /// A message report was handled without dismissing it (the reported person may also have been banned).
+  ACTION_MESSAGE_REPORT
+  /// A moderator opened the conversation behind a message report (private messages: every access is journaled).
+  VIEW_CONVERSATION
 }
 
 enum ShardReason {
