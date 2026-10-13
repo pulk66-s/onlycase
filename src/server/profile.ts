@@ -1,6 +1,7 @@
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { prisma } from "./db";
+import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
 import { SHARDS_PROVIDER } from "./draw";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
@@ -9,6 +10,7 @@ import { weeklySpendCents } from "./purchases";
 export const MAX_WEEKLY_LIMIT_CENTS = 50_000;
 
 export async function getProfile(userId: string) {
+  await applyDueLimit(prisma, userId);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   const [spentWeek, spentTotal, purchases, byRarity, items, shards, completions] = await Promise.all([
     weeklySpendCents(prisma, userId),
@@ -45,6 +47,7 @@ export async function getProfile(userId: string) {
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
+    pendingLimit: user.pendingWeeklySpendLimitCents !== null && user.pendingLimitAt ? { cents: user.pendingWeeklySpendLimitCents, effectiveAt: user.pendingLimitAt } : null,
     maxWeeklyLimitCents: MAX_WEEKLY_LIMIT_CENTS,
     weeklySpentCents: spentWeek,
     stats: {
@@ -62,17 +65,21 @@ export async function getProfile(userId: string) {
 }
 
 /**
- * Spending limit: it can be lowered or set at any time, with immediate effect.
- * Raising it is not yet possible (a cooling-off delay will be needed before it applies).
+ * Spending limit: setting a first limit or lowering it applies immediately (and cancels any pending increase).
+ * Raising it is accepted but only takes effect after LIMIT_RAISE_DELAY_MS, so a heat-of-the-moment decision can be reconsidered.
  */
 export async function setWeeklyLimit(userId: string, cents: number | null) {
+  await applyDueLimit(prisma, userId);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { weeklySpendLimitCents: true } });
   const current = user.weeklySpendLimitCents;
   if (cents === null || cents > MAX_WEEKLY_LIMIT_CENTS) throw new AppError("INVALID_LIMIT", `The limit must be between 0 and ${MAX_WEEKLY_LIMIT_CENTS / 100} €.`);
   if (current !== null && cents > current) {
-    throw new AppError("INVALID_LIMIT", "You can lower your limit immediately; raising it is not yet possible from the app.");
+    const effectiveAt = new Date(Date.now() + LIMIT_RAISE_DELAY_MS);
+    await prisma.user.update({ where: { id: userId }, data: { pendingWeeklySpendLimitCents: cents, pendingLimitAt: effectiveAt } });
+    return { weeklySpendLimitCents: current, pendingLimit: { cents, effectiveAt } };
   }
-  await prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: cents } });
+  await prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: cents, pendingWeeklySpendLimitCents: null, pendingLimitAt: null } });
+  return { weeklySpendLimitCents: cents, pendingLimit: null };
 }
 
 export async function getHistory(userId: string, limit = 50) {

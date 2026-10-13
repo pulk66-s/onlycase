@@ -33,8 +33,8 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
 
   async function saveLimit(euros: number) {
     try {
-      await api("/api/me/limit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weeklySpendLimitCents: Math.round(euros * 100) }) });
-      toast(`Limit set to ${eur(Math.round(euros * 100))} per week ✓`);
+      const r = await api<{ pendingLimit: { cents: number; effectiveAt: string } | null }>("/api/me/limit", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ weeklySpendLimitCents: Math.round(euros * 100) }) });
+      toast(r.pendingLimit ? `Increase to ${eur(r.pendingLimit.cents)} scheduled for ${dateFmt.format(new Date(r.pendingLimit.effectiveAt))} ✓` : `Limit set to ${eur(Math.round(euros * 100))} per week ✓`);
       await load(); await onChanged();
     } catch (e) { toast((e as Error).message); }
   }
@@ -85,8 +85,9 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
 
       <section className="section" id="limite">
         <h2>My spending limit</h2>
-        <p className="sub">Over a rolling 7 days. You can lower it at any time, with immediate effect. Raising it is not possible yet.</p>
+        <p className="sub">Over a rolling 7 days. You can lower it at any time, with immediate effect. A raise only applies after a 48-hour reflection delay.</p>
         <div className="kv"><span>Spent over 7 days</span><b>{eur(p.weeklySpentCents)}{lim != null && ` / ${eur(lim)}`}</b></div>
+        {p.pendingLimit && <p className="note">Increase to {eur(p.pendingLimit.cents)} takes effect on {dateFmt.format(new Date(p.pendingLimit.effectiveAt))}. Setting a lower amount cancels it.</p>}
         {lim == null && <p className="note">No limit set yet: you can set one below.</p>}
         {lim != null && <div className="bar"><i style={{ width: `${Math.min(100, (p.weeklySpentCents / Math.max(1, lim)) * 100)}%` }} /></div>}
         <div className="row">

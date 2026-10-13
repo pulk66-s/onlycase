@@ -8,6 +8,5 @@ const body = z.object({ weeklySpendLimitCents: z.number().int().min(0) });
 export const PUT = handle(async (req) => {
   const user = await requireUser();
   const { weeklySpendLimitCents } = body.parse(await req.json());
-  await setWeeklyLimit(user.id, weeklySpendLimitCents);
-  return Response.json({ weeklySpendLimitCents });
+  return Response.json(await setWeeklyLimit(user.id, weeklySpendLimitCents));
 });

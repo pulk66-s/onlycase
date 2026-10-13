@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
+import { Odds } from "./odds";
 
 /** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
@@ -184,26 +185,15 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         <li>Access forbidden to minors.</li>
       </ul>
       <h2>Published odds</h2>
-      <p>The base rates for the “Golden Hour” series are:</p>
-      <table>
-        <thead><tr><th>Rarity</th><th>Base rate</th><th>Actual rate with pity</th><th>Shards per duplicate</th></tr></thead>
-        <tbody>
-          <tr><td>Common</td><td>60 %</td><td>57.1 %</td><td>1</td></tr>
-          <tr><td>Uncommon</td><td>25 %</td><td>23.8 %</td><td>3</td></tr>
-          <tr><td>Rare</td><td>10 %</td><td>12.3 %</td><td>10</td></tr>
-          <tr><td>Epic</td><td>4 %</td><td>5.0 %</td><td>30</td></tr>
-          <tr><td>Legendary</td><td>1 %</td><td>1.8 %</td><td>100</td></tr>
-        </tbody>
-      </table>
+      <p>These figures are read live from the configuration of every draw currently on sale. “Actual rate” is the long-term rate once pity is included.</p>
+      <Suspense fallback={<p>Loading odds…</p>}><Odds /></Suspense>
       <p>
         <b>Crafting a case:</b> shards can be exchanged for a free opening of a case from the same collection. It follows the
-        same odds and the same verifiable draw as a purchased opening. Its cost is ten times the average shards a duplicate
-        of that case yields (46 shards for the standard Golden Hour case), and is shown on the collection page before you confirm.
+        same odds and the same verifiable draw as a purchased opening. Its cost (shown above, and on the collection page before you
+        confirm) is ten times the average shards a duplicate of that case yields.
       </p>
       <p>
-        <b>Pity:</b> a Legendary is guaranteed on the 90th opening without one (odds increase from the 76th), and a
-        Rare or better is guaranteed every 10 openings. Within a drawn rarity, photos you don’t own yet are
-        prioritized. Observed statistics are public in the “Fairness” tab.
+        <b>Pity:</b> within a drawn rarity, photos you don’t own yet are prioritized. Observed statistics are public in the “Fairness” tab.
       </p>
       <h2>Verifiable draw</h2>
       <p>
@@ -212,7 +202,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>Your control tools</h2>
       <ul>
-        <li><b>Weekly spending limit</b>, to be set in your profile and which you can lower at any time.</li>
+        <li><b>Weekly spending limit</b>, to be set in your profile: you can lower it at any time with immediate effect, and a raise only applies after a 48-hour reflection delay.</li>
         <li>Full history of your openings and spending in your profile.</li>
         <li>Export of your data and the option to request closure of your account.</li>
       </ul>

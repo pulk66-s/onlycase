@@ -47,10 +47,22 @@ describe("profile", () => {
     expect((await getHistory(userId)).length).toBe(10);
   });
 
-  it("the limit can go down but not up, and stays capped", async () => {
+  it("the limit goes down at once, goes up only after the delay, and stays capped", async () => {
     await setWeeklyLimit(userId, 2000);
     expect((await getProfile(userId)).weeklySpendLimitCents).toBe(2000);
-    await expect(setWeeklyLimit(userId, 3000)).rejects.toMatchObject({ code: "INVALID_LIMIT" });
+    // A raise is scheduled, not applied.
+    const raised = await setWeeklyLimit(userId, 3000);
+    expect(raised.pendingLimit?.cents).toBe(3000);
+    expect((await getProfile(userId)).weeklySpendLimitCents).toBe(2000);
+    expect((await getProfile(userId)).pendingLimit?.cents).toBe(3000);
+    // Once the delay has passed it applies by itself.
+    await prisma.user.update({ where: { id: userId }, data: { pendingLimitAt: new Date(Date.now() - 1000) } });
+    expect((await getProfile(userId)).weeklySpendLimitCents).toBe(3000);
+    expect((await getProfile(userId)).pendingLimit).toBeNull();
+    // Lowering is immediate and cancels a pending raise.
+    await setWeeklyLimit(userId, 3500);
+    await setWeeklyLimit(userId, 100);
+    expect((await getProfile(userId)).pendingLimit).toBeNull();
     await setWeeklyLimit(userId, 0);
     await expect(open(1)).rejects.toMatchObject({ code: "SPEND_LIMIT_REACHED" });
     await prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: null } });

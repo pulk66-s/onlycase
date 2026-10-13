@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
+import { applyDueLimit } from "./limit";
 import { fulfillInTx, lockPurchase, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
 
@@ -44,6 +45,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
 
   try {
     return await prisma.$transaction(async (tx) => {
+      await applyDueLimit(tx, userId);
       // User lock: two simultaneous purchases cannot exceed the limit together.
       const [user] = await tx.$queryRaw<{ ageVerifiedAt: Date | null; withdrawalWaivedAt: Date | null; weeklySpendLimitCents: number | null }[]>`
         SELECT "ageVerifiedAt", "withdrawalWaivedAt", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;

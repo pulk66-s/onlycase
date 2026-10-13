@@ -97,6 +97,9 @@ model User {
   /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).
+  /// A raised limit only applies after a cooling-off delay (see src/server/limit.ts); lowering it is immediate.
+  pendingWeeklySpendLimitCents Int?
+  pendingLimitAt        DateTime?
   bannedAt              DateTime?
   banReason             String?
   /// Account erased on the user's request: personal data is wiped, the row stays so accounting and the draw log remain consistent.

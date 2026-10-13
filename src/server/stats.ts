@@ -2,6 +2,7 @@ import { parseDrawConfig, PITY_DISABLED, type DrawConfig } from "@/lib/draw/conf
 import { parseTiers } from "@/lib/rarity";
 import { legendaryChance, simulate } from "@/lib/draw/engine";
 import { prisma } from "./db";
+import { applyDueLimit } from "./limit";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
 
@@ -113,6 +114,7 @@ export async function getCaseStats(caseSlug: string) {
 /** A user's personal state on a case: pity, next legendary chance, spending. */
 export async function getUserCaseState(userId: string, kase: { id: string; drawConfig: unknown }) {
   const cfg = parseDrawConfig(kase.drawConfig);
+  await applyDueLimit(prisma, userId);
 
   const [row, user, spent] = await Promise.all([
     prisma.pityState.findUnique({ where: { userId_caseId: { userId, caseId: kase.id } } }),
