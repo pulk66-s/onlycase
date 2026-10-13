@@ -38,6 +38,7 @@ export async function createDemoSeries(opts: { suffix?: string; drawConfig?: Dra
             title,
             rarity: DEFAULT_TIERS[r].key,
             storageKey: `demo/golden-hour/${i + 1}.jpg`,
+            isPreview: i < 3,
           })),
           {
             number: 99,

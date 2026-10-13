@@ -548,6 +548,11 @@ function PhotoCard({ p, tiers, draft, run, simple }: { p: StudioPhoto; tiers: Ti
     <div className={`pcard${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}>
       <div className="pimg"><img src={p.imageUrl} alt={p.title} />{p.hidden && <span className="removed-tag" title="Taken down by a moderator">Removed</span>}{!simple && <span className="rtag">{p.isBonus ? "Bonus" : tier.label}</span>}</div>
       <input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== p.title && patch({ title })} aria-label="Title" />
+      {!simple && (
+        <label className="check small" title="Shown blurred on the case page to tempt buyers (the sharp photo is never sent)">
+          <input type="checkbox" checked={p.isPreview} disabled={p.hidden} onChange={(e) => patch({ isPreview: e.target.checked })} />Teaser (blurred)
+        </label>
+      )}
       {draft && simple && (
         <>
           <select value={p.rarity} onChange={(e) => patch({ rarity: e.target.value })} aria-label="Rarity">

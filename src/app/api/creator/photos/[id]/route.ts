@@ -7,6 +7,7 @@ const body = z.object({
   title: z.string().max(60).optional(),
   rarity: z.string().max(24).optional(),
   isBonus: z.boolean().optional(),
+  isPreview: z.boolean().optional(),
 });
 
 export const PATCH = handle(async (req, ctx: RouteContext<"/api/creator/photos/[id]">) => {

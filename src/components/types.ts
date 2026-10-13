@@ -31,6 +31,8 @@ export type CaseData = {
   series: { slug: string; title: string; description: string | null; photoCount: number; coverUrl: string | null };
   creator: { handle: string; displayName: string };
   rarities: (TierRef & { baseRate: number; consolidatedRate: number; photoCount: number })[];
+  /** Teasers chosen by the creator: blurred server-side, safe to show to anyone. */
+  previews: { id: string; title: string; rarity: TierRef; previewUrl: string }[];
   pity: PityCfg;
   collection: CaseCollection | null;
   topTier: { label: string; color: string };
@@ -119,7 +121,7 @@ export type CreatorPublic = { handle: string; displayName: string; bio: string |
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
-export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; hidden: boolean; imageUrl: string };
+export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; isPreview: boolean; hidden: boolean; imageUrl: string };
 export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;

@@ -12,6 +12,7 @@ import {
   setRarities, updateCase, updatePhoto,
 } from "./creator";
 import { prisma } from "./db";
+import { readImage } from "./storage";
 import { confirmPayment, createPurchase } from "./purchases";
 import { rotateSeed, setClientSeed, verifySeed } from "./seeds";
 import { createUser } from "./users";
@@ -264,3 +265,42 @@ describe("simple creation flow", () => {
   });
 });
 
+
+describe("sneak peek (blurred teasers)", () => {
+  it("lets the creator pick a limited number of teasers, even after publication", async () => {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "RARE", "EPIC", "EPIC", "EPIC", "EPIC"]);
+    const photos = await prisma.photo.findMany({ where: { seriesId: s.id }, orderBy: { number: "asc" } });
+    for (const p of photos.slice(0, 6)) await updatePhoto(creatorId, p.id, { isPreview: true });
+    await expect(updatePhoto(creatorId, photos[6].id, { isPreview: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await updatePhoto(creatorId, photos[0].id, { isPreview: false });
+    await updatePhoto(creatorId, photos[6].id, { isPreview: true });
+    await expect(updatePhoto(buyerId, photos[7].id, { isPreview: true })).rejects.toMatchObject({ code: "CREATOR_REQUIRED" });
+
+    await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
+    await publishSeries(creatorId, s.id, true);
+    await updatePhoto(creatorId, photos[6].id, { isPreview: false });
+    await updatePhoto(creatorId, photos[0].id, { isPreview: true }); // frozen collection, but the teaser does not affect the draw
+    expect((await getStudio(creatorId)).series[0].photos.filter((p) => p.isPreview)).toHaveLength(6);
+  });
+
+  it("builds a small preview whose bottom half is blurred, distinct from the original", async () => {
+    // Fine vertical stripes: crisp where the image is sharp, smeared to grey where it is blurred.
+    const w = 400, h = 600;
+    const raw = Buffer.alloc(w * h * 3);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.fill(Math.floor(x / 4) % 2 ? 255 : 0, (y * w + x) * 3, (y * w + x) * 3 + 3);
+    const s = await createSeries(creatorId, { title: "Blur" });
+    const photo = await addPhoto(creatorId, s.id, await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer(), {});
+    const preview = await readImage(photo.storageKey, "preview");
+    const full = await readImage(photo.storageKey);
+    expect(preview.equals(full)).toBe(false);
+    const meta = await sharp(preview).metadata();
+    const width = meta.width!, height = meta.height!;
+    expect(width).toBeLessThanOrEqual(360);
+    expect(height).toBeLessThanOrEqual(480);
+    const contrast = async (top: number) =>
+      (await sharp(await sharp(preview).extract({ left: 0, top, width, height: Math.floor(height / 4) }).greyscale().png().toBuffer()).stats()).channels[0].stdev;
+    const sharpPart = await contrast(0);
+    expect(sharpPart).toBeGreaterThan(80);
+    expect(await contrast(height - Math.floor(height / 4))).toBeLessThan(sharpPart / 4);
+  });
+});

@@ -200,6 +200,8 @@ model Photo {
   isBonus    Boolean   @default(false)
   /// Set by a moderator (or automatically once enough reports come in): the image is no longer served to anyone but moderators.
   hiddenAt   DateTime?
+  /// Chosen by the creator as a teaser: a half-blurred, low-resolution version is shown on the case page (see storage.readPreview).
+  isPreview  Boolean   @default(false)
   createdAt  DateTime  @default(now())
 
   inventory InventoryItem[]

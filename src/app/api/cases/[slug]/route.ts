@@ -6,13 +6,18 @@ import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { consolidated, getUserCaseState } from "@/server/stats";
 
+const tierRef = (tiers: ReturnType<typeof parseTiers>, key: string) => {
+  const t = tiers.find((x) => x.key === key) ?? tiers[0];
+  return { key: t.key, label: t.label, color: t.color };
+};
+
 export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) => {
   const { slug } = await ctx.params;
   // Session and case in parallel (two fewer round trips on the critical path).
   const [kase, user] = await Promise.all([
     prisma.case.findUnique({
       where: { slug },
-      include: { series: { include: { creator: true, photos: { select: { rarity: true, isBonus: true } } } } },
+      include: { series: { include: { creator: true, photos: { select: { id: true, number: true, title: true, rarity: true, isBonus: true, isPreview: true, hiddenAt: true }, orderBy: { number: "asc" } } } } },
     }),
     getCurrentUser(),
   ]);
@@ -57,6 +62,10 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
       baseRate: cfg.rates[i],
       consolidatedRate: sim.consolidatedRates[i],
       photoCount: drawable.filter((p) => p.rarity === t.key).length,
+    })),
+    // Only ids and blurred URLs: the sharp image stays behind /api/photos/[id]/image.
+    previews: kase.series.photos.filter((p) => p.isPreview && !p.hiddenAt).map((p) => ({
+      id: p.id, title: p.title, rarity: tierRef(tiers, p.rarity), previewUrl: `/api/photos/${p.id}/preview`,
     })),
     pity: { ...cfg.pity, rareFrom: rareFromOf(cfg) },
     topTier: { label: tiers[tiers.length - 1].label, color: tiers[tiers.length - 1].color },
