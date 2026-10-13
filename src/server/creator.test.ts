@@ -24,7 +24,7 @@ const png = (n: number) => sharp({ create: { width: 60 + n, height: 80, channels
 let creatorId: string, buyerId: string;
 
 async function newUser(email: string, username: string) {
-  const u = await createUser({ email, username, ageVerifiedAt: new Date() });
+  const u = await createUser({ email, username, ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date() });
   await setClientSeed(u.id, `graine-${username}`);
   return u.id;
 }

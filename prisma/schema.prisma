@@ -92,6 +92,8 @@ model User {
   /// Version (date) of the legal texts accepted; when it differs from TERMS_VERSION the user must accept again.
   termsVersion          String?
   adultDeclaredAt       DateTime?
+  /// Express request for immediate delivery and waiver of the right of withdrawal (L.221-28 13°), required before the first paid opening.
+  withdrawalWaivedAt    DateTime?
   /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).

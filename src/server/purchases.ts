@@ -45,10 +45,11 @@ export async function createPurchase(input: CreatePurchaseInput) {
   try {
     return await prisma.$transaction(async (tx) => {
       // User lock: two simultaneous purchases cannot exceed the limit together.
-      const [user] = await tx.$queryRaw<{ ageVerifiedAt: Date | null; weeklySpendLimitCents: number | null }[]>`
-        SELECT "ageVerifiedAt", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      const [user] = await tx.$queryRaw<{ ageVerifiedAt: Date | null; withdrawalWaivedAt: Date | null; weeklySpendLimitCents: number | null }[]>`
+        SELECT "ageVerifiedAt", "withdrawalWaivedAt", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       if (!user) throw new AppError("UNAUTHENTICATED");
       if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+      if (!user.withdrawalWaivedAt) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
 
       const kase = await tx.case.findUnique({ where: { slug: caseSlug }, include: { series: { include: { creator: true } } } });
       if (!kase) throw new AppError("NOT_FOUND");

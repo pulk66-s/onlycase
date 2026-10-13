@@ -40,6 +40,7 @@ export async function getProfile(userId: string) {
     memberSince: user.createdAt,
     ageVerifiedAt: user.ageVerifiedAt,
     emailVerifiedAt: user.emailVerifiedAt,
+    withdrawalWaived: user.withdrawalWaivedAt !== null,
     termsOutdated: user.termsVersion !== TERMS_VERSION,
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
@@ -103,6 +104,11 @@ export async function exportUserData(userId: string) {
     prisma.shardBalance.findMany({ where: { userId }, select: { balance: true, series: { select: { slug: true } } } }),
   ]);
   return { exportedAt: new Date().toISOString(), user, purchases, openings, inventory, shardBalances: shards };
+}
+
+/** Records the express request for immediate delivery and the waiver of the right of withdrawal (kept as proof). */
+export async function waiveWithdrawal(userId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { withdrawalWaivedAt: new Date() } });
 }
 
 /** Records that the user accepted the current version of the legal texts (re-consent after an update). */

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { createDemoSeries } from "./demo";
 import { confirmPayment, createPurchase } from "./purchases";
-import { acceptCurrentTerms, exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, setWeeklyLimit } from "./profile";
+import { acceptCurrentTerms, exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, setWeeklyLimit, waiveWithdrawal } from "./profile";
 import { prisma } from "./db";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -13,7 +13,7 @@ let userId: string;
 beforeEach(async () => {
   await resetDb();
   await createDemoSeries();
-  userId = (await createUser({ email: "p@test.local", username: "p", ageVerifiedAt: new Date(), weeklySpendLimitCents: 5000 })).id;
+  userId = (await createUser({ email: "p@test.local", username: "p", ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date(), weeklySpendLimitCents: 5000 })).id;
   await setClientSeed(userId, "profile-seed");
 });
 
@@ -23,6 +23,14 @@ async function open(quantity: 1 | 10) {
 }
 
 describe("profile", () => {
+  it("refuses a purchase until the withdrawal waiver is given", async () => {
+    await prisma.user.update({ where: { id: userId }, data: { withdrawalWaivedAt: null } });
+    const buy = () => createPurchase({ userId, caseSlug: "golden-hour", quantity: 1, idempotencyKey: randomUUID(), provider: "mock" });
+    await expect(buy()).rejects.toMatchObject({ code: "WITHDRAWAL_WAIVER_REQUIRED" });
+    await waiveWithdrawal(userId);
+    await expect(buy()).resolves.toBeTruthy();
+  });
+
   it("asks for the terms again until the current version is accepted", async () => {
     expect((await getProfile(userId)).termsOutdated).toBe(true);
     await acceptCurrentTerms(userId);
@@ -51,7 +59,7 @@ describe("profile", () => {
   });
 
   it("exports the user's data only", async () => {
-    const other = await createUser({ email: "o@test.local", username: "o", ageVerifiedAt: new Date() });
+    const other = await createUser({ email: "o@test.local", username: "o", ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date() });
     await open(1);
     const data = await exportUserData(userId);
     expect(data.user.email).toBe("p@test.local");

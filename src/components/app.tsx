@@ -53,8 +53,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [collVersion, setCollVersion] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const toTop = () => { window.scrollTo({ top: 0 }); scrollRef.current?.scrollTo({ top: 0 }); };
-  const [me, setMe] = useState<{ username: string; email: string; role: string } | null>(null);
-  useEffect(() => { fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => m && setMe({ username: m.username, email: m.email, role: m.role })).catch(() => {}); }, []);
+  const [me, setMe] = useState<{ username: string; email: string; role: string; withdrawalWaived: boolean } | null>(null);
+  const [waiverGate, setWaiverGate] = useState<(() => void) | null>(null);
+  const [waiverTicked, setWaiverTicked] = useState(false);
+  useEffect(() => { fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => m && setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived })).catch(() => {}); }, []);
 
   useEffect(() => {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
@@ -125,9 +127,24 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => { setCollVersion((v) => v + 1); return refreshAfterChange(); }, () => {}); // refreshes limit, shards and pity behind the opening screen
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise });
   }
+  /** Before the first paid opening, the user must tick the immediate-delivery / waiver-of-withdrawal box (L.221-28 13°). */
+  function withWaiver(run: () => void) {
+    if (!me || me.withdrawalWaived) run(); else { setWaiverTicked(false); setWaiverGate(() => run); }
+  }
+  async function confirmWaiver() {
+    const run = waiverGate;
+    try {
+      await api("/api/me/withdrawal-waiver", { method: "POST" });
+      setMe((m) => m && { ...m, withdrawalWaived: true });
+      setWaiverGate(null);
+      run?.();
+    } catch (e) { toast((e as Error).message); }
+  }
   function buy(q: 1 | 10) {
-    if (q === 10 && data?.case.active && canBuy(10)) { setConfirmTen(() => () => doBuy(10)); return; }
-    doBuy(q);
+    withWaiver(() => {
+      if (q === 10 && data?.case.active && canBuy(10)) { setConfirmTen(() => () => doBuy(10)); return; }
+      doBuy(q);
+    });
   }
   function doBuy(q: 1 | 10) {
     if (!data || !coll) return;
@@ -258,6 +275,19 @@ export function App({ onLogout }: { onLogout: () => void }) {
           key={job.id} job={job} onClose={closeStage} onAgain={again}
           ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
         />
+      )}
+      {waiverGate && (
+        <div className="modal-back" onClick={() => setWaiverGate(null)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="waiver-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="waiver-title">Before your first opening</h3>
+            <p className="note">The content is delivered digitally as soon as you open a case. By law, you can only get it immediately if you give up your 14-day right of withdrawal.</p>
+            <label className="check"><input type="checkbox" checked={waiverTicked} onChange={(e) => setWaiverTicked(e.target.checked)} /><span>I request immediate delivery of the digital content and I acknowledge that I lose my right of withdrawal once it is delivered (<Link href="/legal/cgv" target="_blank">Terms of Sale</Link>).</span></label>
+            <div className="actions">
+              <button className="btn btn-ghost" autoFocus onClick={() => setWaiverGate(null)}>Cancel</button>
+              <button className="btn btn-primary" disabled={!waiverTicked} onClick={() => void confirmWaiver()}>Continue</button>
+            </div>
+          </div>
+        </div>
       )}
       {confirmTen && (
         <div className="modal-back" onClick={() => setConfirmTen(null)}>

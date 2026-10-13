@@ -96,8 +96,8 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>3. Right of withdrawal</h2>
       <p>
         In accordance with Article L.221-28, 13° of the French Consumer Code (Code de la consommation), you request immediate performance of the service and
-        waive your 14-day right of withdrawal <b>as soon as you confirm the purchase</b>, since the content is supplied right away.
-        This information is shown to you before each purchase.
+        waive your 14-day right of withdrawal <b>once the content is delivered</b>, since it is supplied right away.
+        Before your first purchase you must tick an express box to that effect; we keep the date of that confirmation as proof, and the reminder stays displayed next to every purchase button.
       </p>
       <h2>4. Refunds</h2>
       <p>

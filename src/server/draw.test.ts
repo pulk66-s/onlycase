@@ -22,7 +22,7 @@ beforeEach(async () => {
   const demo = await createDemoSeries();
   caseId = demo.case.id;
   seriesId = demo.series.id;
-  userId = (await createUser({ email: "fan@test.local", username: "fan", ageVerifiedAt: new Date() })).id;
+  userId = (await createUser({ email: "fan@test.local", username: "fan", ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date() })).id;
   await setClientSeed(userId, "test-seed");
 });
 
@@ -241,7 +241,7 @@ describe("crafting cases with shards", () => {
     const minor = await createUser({ email: "m@test.local", username: "m" });
     await setClientSeed(minor.id, "minor-seed");
     await expect(craftCase(minor.id, CASE, key())).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
-    const noSeed = await createUser({ email: "n@test.local", username: "n", ageVerifiedAt: new Date() });
+    const noSeed = await createUser({ email: "n@test.local", username: "n", ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date() });
     await expect(craftCase(noSeed.id, CASE, key())).rejects.toMatchObject({ code: "CLIENT_SEED_REQUIRED" });
   });
 
