@@ -130,7 +130,7 @@ export type StudioCase = {
   ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
 };
 export type StudioSeries = {
-  id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "LIVE" | "ARCHIVED" | "SUSPENDED";
+  id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "IN_REVIEW" | "LIVE" | "ARCHIVED" | "SUSPENDED"; reviewNote: string | null;
   coverUrl: string | null; rightsAttested: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
   photos: StudioPhoto[]; cases: StudioCase[];
 };

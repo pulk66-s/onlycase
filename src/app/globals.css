@@ -556,3 +556,4 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .admin .ctx { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; max-height: 320px; overflow-y: auto; }
 .admin .ctx-msg { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: var(--bg-2); } .admin .ctx-msg.reported { align-self: flex-start; } .admin .ctx-msg.reporter { align-self: flex-end; background: var(--accent-soft); }
 .admin .ctx-msg.flagged { outline: 2px solid #ef4444; } .admin .ctx-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .admin .ctx-msg small { color: var(--muted); font-size: 11px; }
+.admin .review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 10px 0; } .admin .review-grid img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; }

@@ -75,7 +75,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
                 <div>
                   <b>{s.title}</b>
                   <p className="note">{s.photos.filter((p) => !p.isBonus).length} {s.photos.filter((p) => !p.isBonus).length === 1 ? "photo" : "photos"} · {s.cases.length} {s.cases.length === 1 ? "drop" : "drops"}</p>
-                  <span className={`status ${s.status === "LIVE" ? "ok" : s.status === "SUSPENDED" ? "ko" : "draft"}`}>{s.status === "LIVE" ? "Live" : s.status === "SUSPENDED" ? "Suspended" : "Draft"}</span>
+                  <span className={`status ${s.status === "LIVE" ? "ok" : s.status === "SUSPENDED" ? "ko" : "draft"}`}>{s.status === "LIVE" ? "Live" : s.status === "SUSPENDED" ? "Suspended" : s.status === "IN_REVIEW" ? "In review" : "Draft"}</span>
                 </div>
               </button>
             ))}
@@ -250,14 +250,14 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
         </section>
 
         <section className="section">
-          <h2>Publish</h2>
+          <h2>Submit for review</h2>
           <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
             <span>I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.</span>
           </label>
-          {missing.length > 0 && <p className="note">To publish: {missing.join(", ")}.</p>}
+          {missing.length > 0 && <p className="note">To submit: {missing.join(", ")}.</p>}
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn btn-gold" disabled={missing.length > 0}
-              onClick={() => run(async () => { await savePrice(); await api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })); }, "Collection published 🎉")}>Publish the collection</button>
+              onClick={() => run(async () => { await savePrice(); await api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })); }, "Collection submitted for review ✓")}>Submit for review</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => { if (window.confirm("Delete this collection and its photos?")) void run(async () => { await api(`/api/creator/series/${s.id}`, json("DELETE")); onBack(); }, "Collection deleted"); }}>Delete</button>
           </div>
         </section>
@@ -309,7 +309,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
         <button className="auth-link mobile-only" onClick={onBack}>← My collections</button>
         <div className="row between">
           <h2>{s.title}</h2>
-          <span className={`status ${draft ? "draft" : "ok"}`}>{draft ? "Draft" : "Live"}</span>
+          <span className={`status ${draft || s.status === "IN_REVIEW" ? "draft" : "ok"}`}>{draft ? "Draft" : s.status === "IN_REVIEW" ? "In review" : "Live"}</span>
         </div>
         {onSimple && <button className="auth-link" onClick={onSimple}>← Back to the simple view</button>}
         <div className="auth-form">
@@ -331,7 +331,8 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
 
       <section className="section">
         <h2>Photos ({drawable.length}{s.photos.some((p) => p.isBonus) ? " + 1 bonus" : ""}/{MAX_PHOTOS_PER_SERIES})</h2>
-        <p className="sub">{draft ? "Assign a rarity to each photo. Once published, the collection can no longer change." : "Published collection: photos and rarities are locked (titles can still be edited)."}</p>
+        {draft && s.reviewNote && <p className="auth-msg error" role="alert">Sent back by a moderator: {s.reviewNote}</p>}
+        <p className="sub">{draft ? "Assign a rarity to each photo. Once submitted, the collection can no longer change." : "Submitted or published collection: photos and rarities are locked (titles can still be edited)."}</p>
         {draft && (
           <div className="row">
             <label className="inline-label">Default rarity
@@ -360,7 +361,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
 
       {draft ? (
         <section className="section">
-          <h2>Publish</h2>
+          <h2>Submit for review</h2>
           <ul className="checklist">
             <li className={ready.photos ? "ok" : ""}>{ready.photos ? "✓" : "○"} At least {MIN_PHOTOS_TO_PUBLISH} photos to collect ({drawable.length}/{MIN_PHOTOS_TO_PUBLISH})</li>
             <li className={ready.cases ? "ok" : ""}>{ready.cases ? "✓" : "○"} At least one drop with its price</li>
@@ -372,12 +373,12 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
           </label>
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn btn-gold" disabled={!attest || !ready.photos || !ready.cases || !ready.kyc || !ready.rates}
-              onClick={() => run(() => api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })), "Collection published 🎉")}>Publish the collection</button>
+              onClick={() => run(() => api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })), "Collection submitted for review ✓")}>Submit for review</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => { if (window.confirm("Delete this collection and its photos?")) void run(async () => { await api(`/api/creator/series/${s.id}`, json("DELETE")); onBack(); }, "Collection deleted"); }}>Delete</button>
           </div>
         </section>
       ) : (
-        <section className="section"><p className="note">Live collection. To change photos or rarities, create a new collection.</p></section>
+        <section className="section"><p className="note">{s.status === "IN_REVIEW" ? "Submitted: a moderator is reviewing this collection. It goes on sale once approved." : "Live collection. To change photos or rarities, create a new collection."}</p></section>
       )}
       </div>
     </div>

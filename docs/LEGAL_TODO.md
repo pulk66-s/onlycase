@@ -21,12 +21,12 @@
 - [ ] Mur d'âge sur toutes les pages publiques (landing, inscription, covers)
 
 ### Contenus illicites et modération
-- [ ] Modèle `Report`, formulaire de signalement, file de modération, journal des décisions
-- [ ] Back-office admin (le rôle `ADMIN` existe mais n'est branché nulle part)
-- [ ] Validation humaine avant publication d'une série
+- [x] Modèle `Report`, formulaire de signalement, file de modération, journal des décisions
+- [x] Back-office admin (le rôle `ADMIN` existe mais n'est branché nulle part)
+- [x] Validation humaine avant publication d'une série
 - [ ] Détection de contenus pédocriminels (hash matching) + procédure de signalement PHAROS
 - [ ] Retrait immédiat et gestion des réquisitions des autorités
-- [ ] Signalement et blocage dans la messagerie
+- [x] Signalement et blocage dans la messagerie
 
 ### Créateurs
 - [ ] Vrai KYC (identité et majorité du créateur)
@@ -47,32 +47,32 @@
 - [ ] Relecture avocat : CGU, CGV, confidentialité, conditions créateurs
 
 ## Phase 2 – Obligations consommateur
-- [ ] Vraie case à cocher de renonciation à la rétractation avant la première ouverture (L.221-28 13°) – à vérifier dans `src/components/app.tsx` (~l.319)
+- [x] Vraie case à cocher de renonciation à la rétractation avant la première ouverture (L.221-28 13°) – à vérifier dans `src/components/app.tsx` (~l.319)
 - [ ] Email de confirmation sur support durable (L.221-13) + reçu / facture
 - [ ] TVA et guichet OSS pour les ventes UE
 - [ ] Informations marketplace (L.111-7) : qui est le vendeur, rôle de la plateforme, classement des créateurs
 - [ ] Décrire shards et crafts dans les CGV
 - [ ] Politique de remboursement détaillée
-- [ ] Générer le tableau des taux de la page jeu-responsable depuis les données réelles (codé en dur pour une seule série)
-- [ ] Pouvoir relever la limite de dépense (avec délai de réflexion) ; envisager auto-exclusion et alertes de dépense
+- [x] Générer le tableau des taux de la page jeu-responsable depuis les données réelles (codé en dur pour une seule série)
+- [x] Pouvoir relever la limite de dépense (avec délai de réflexion)  (relèvement différé de 48 h ; reste : auto-exclusion et alertes)
 
 ## Phase 3 – RGPD
-- [ ] Suppression de compte (shards, messages, données créateur inclus)
-- [ ] Résoudre le conflit avec le trigger append-only sur `Opening` (pseudonymiser l'utilisateur plutôt que supprimer)
-- [ ] Compléter l'export (messages, seeds, données créateur)
+- [x] Suppression de compte (shards, messages, données créateur inclus)
+- [x] Résoudre le conflit avec le trigger append-only sur `Opening` (pseudonymiser l'utilisateur plutôt que supprimer)
+- [x] Compléter l'export (messages, seeds, données créateur)
 - [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements
 - [ ] Désigner un DPO ou un référent
 - [ ] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge
 - [ ] Conserver les logs de connexion 1 an (LCEN) et documenter l'hébergeur
 - [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
-- [ ] Enregistrer la version des CGU acceptées + re-consentement
+- [x] Enregistrer la version des CGU acceptées + re-consentement
 
 ## Phase 4 – DSA et sécurité
 - [ ] Point de contact DSA, notice-and-action, exposé des motifs des décisions de modération
 - [ ] Vérifier avec l'avocat si la taille de l'entreprise exempte de certaines obligations (art. 29)
-- [ ] CSP et headers de sécurité (`next.config.ts`)
+- [x] CSP et headers de sécurité (`next.config.ts`)
 - [ ] Stockage objet privé avec URLs signées
-- [ ] Rate limiting persistant (aujourd'hui en mémoire)
+- [x] Rate limiting persistant (aujourd'hui en mémoire)
 - [ ] Réévaluer la page cookies si Google OAuth, PSP ou vérif. d'âge ajoutent des traceurs
 
 ## Phase 5 – Avant ouverture
@@ -80,6 +80,9 @@
 - [ ] Bêta fermée
 - [ ] Audit de sécurité
 - [ ] Assurances (cyber, RC) et comptes bancaires adaptés
+
+## Fait le 13 octobre 2026
+Voir les cases cochées. Reste de ces chantiers : CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
 
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée

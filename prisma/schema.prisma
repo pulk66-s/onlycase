@@ -15,6 +15,8 @@ enum Role {
 
 enum SeriesStatus {
   DRAFT
+  /// Submitted by the creator, waiting for a moderator to approve it before it goes on sale.
+  IN_REVIEW
   LIVE
   ARCHIVED
   /// Taken down by a moderator: off sale, cover hidden, restorable.
@@ -67,6 +69,9 @@ enum ModerationActionType {
   ACTION_MESSAGE_REPORT
   /// A moderator opened the conversation behind a message report (private messages: every access is journaled).
   VIEW_CONVERSATION
+  /// A submitted collection was approved (goes live) or sent back to its creator with a reason.
+  APPROVE_SERIES
+  REJECT_SERIES
 }
 
 enum ShardReason {
@@ -185,6 +190,8 @@ model Series {
   /// Rarities defined by the creator (src/lib/rarity.ts), from most common to rarest. Frozen at publication.
   rarities         Json
   status           SeriesStatus @default(DRAFT)
+  /// Why a moderator sent the collection back to draft (shown to the creator; cleared on resubmission).
+  reviewNote       String?
   /// ShardConfig (src/lib/draw/config.ts) : shards per duplicate (crafting a case costs ten average duplicates, see caseCraftCost).
   shardConfig      Json
   createdAt        DateTime     @default(now())

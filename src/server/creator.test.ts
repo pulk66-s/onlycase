@@ -13,6 +13,7 @@ import {
 } from "./creator";
 import { mediaKindOf } from "@/lib/media";
 import { prisma } from "./db";
+import { approveSeries, rejectSeries } from "./moderation";
 import { readImage, saveImage } from "./storage";
 import { confirmPayment, createPurchase } from "./purchases";
 import { rotateSeed, setClientSeed, verifySeed } from "./seeds";
@@ -33,6 +34,12 @@ async function makeSeries(userId: string, rarities: ("COMMON" | "UNCOMMON" | "RA
   for (const [i, r] of rarities.entries()) await addPhoto(userId, s.id, await png(i), { title: `P${i}`, rarity: r });
   if (bonus) await addPhoto(userId, s.id, await png(99), { title: "Bonus", isBonus: true });
   return s;
+}
+/** Submits the collection and has a moderator approve it. */
+async function publishLive(seriesId: string) {
+  await publishSeries(creatorId, seriesId, true);
+  const admin = await createUser({ email: `admin-${seriesId}@test.local`, username: `admin_${seriesId.slice(-8)}` });
+  await approveSeries(admin.id, seriesId);
 }
 async function open(quantity: 1 | 10, slug: string, uid = buyerId) {
   const p = await createPurchase({ userId: uid, caseSlug: slug, quantity, idempotencyKey: randomUUID(), provider: "mock" });
@@ -60,7 +67,7 @@ describe("creator mode", () => {
 
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "RARE", "EPIC"]);
     const c = await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
     expect(await listMarketplace()).toHaveLength(1);
 
     await open(1, c.slug);
@@ -95,7 +102,7 @@ describe("collection, prices and publication", () => {
     await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "SERIES_NOT_READY" }); // no draw
     await createCase(creatorId, s.id, { name: "Tirage", priceCents: 200, bundlePriceCents: 1800 });
     await expect(publishSeries(creatorId, s.id, false)).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
 
     const photo = await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } });
     await expect(updatePhoto(creatorId, photo.id, { rarity: "LEGENDARY" })).rejects.toMatchObject({ code: "SERIES_LOCKED" });
@@ -184,7 +191,7 @@ describe("custom rarities and probabilities", () => {
     expect(cfg.rates[1]).toBeCloseTo(0.7, 9);
     await createCase(creatorId, s.id, { name: "Premium", priceCents: 900, bundlePriceCents: 8000, pity: PITY_OFF, rates: [10, 90] });
     await updateCase(creatorId, c.id, { rates: [50, 50], pity: PITY_OFF });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
     const studio = (await getStudio(creatorId)).series[0];
     expect(studio.cases.map((x) => x.ratesPercent)).toEqual([[50, 50], [10, 90]]);
     await expect(updateCase(creatorId, c.id, { rates: [0.05, 99.95], pity: PITY_OFF })).rejects.toMatchObject({ code: "SERIES_NOT_READY" }); // < 0,1 %
@@ -205,7 +212,7 @@ describe("custom rarities and probabilities", () => {
     const studio = (await getStudio(creatorId)).series[0];
     expect(studio.cases[0].issues.length).toBeGreaterThan(0);
     await updateCase(creatorId, c.id, { rates: studio.suggested.ratesPercent, pity: studio.suggested.pity });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
   });
 
   it("configurable pity: highest rarity guaranteed at N openings", async () => {
@@ -215,7 +222,7 @@ describe("custom rarities and probabilities", () => {
       { key: "LEGENDARY", label: "Jackpot", color: "#f5b301", shards: 100 },
     ]);
     const c = await createCase(creatorId, s.id, { name: "Short pity", priceCents: 200, bundlePriceCents: 1800, rates: [99.9, 0.1], pity: { topHard: 12, guaranteeEvery: null, guaranteeFrom: 1 } });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
     const cfg = parseDrawConfig((await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).drawConfig);
     expect(cfg.pity.hard).toBe(12);
     await open(10, c.slug); await open(10, c.slug);
@@ -230,7 +237,7 @@ describe("creator draws", () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC"], true);
     const a = await createCase(creatorId, s.id, { name: "Petit tirage", priceCents: 100, bundlePriceCents: 900 });
     const b = await createCase(creatorId, s.id, { name: "Gros tirage", priceCents: 1000, bundlePriceCents: 9000 });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
     expect((await listMarketplace()).map((m) => m.name).sort()).toEqual(["Gros tirage", "Petit tirage"]);
 
     expect((await open(1, a.slug)).openings).toHaveLength(1);
@@ -255,7 +262,7 @@ describe("creator draws", () => {
   it("draw verification works on a creator collection", async () => {
     const s = await makeSeries(creatorId, ["COMMON", "COMMON", "UNCOMMON", "RARE", "EPIC"]);
     const c = await createCase(creatorId, s.id, { name: "Verifiable", priceCents: 200, bundlePriceCents: 1800 });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
     await open(10, c.slug); await open(10, c.slug);
     const report = await rotateSeed(buyerId);
     expect(report.checked).toBe(20);
@@ -277,7 +284,7 @@ describe("simple creation flow", () => {
     const { suggested } = (await getStudio(creatorId)).series[0];
     expect(suggested.ratesPercent).toEqual([100, 0, 0, 0, 0]);
     await updateCase(creatorId, c.id, { priceCents: 299, bundlePriceCents: 2691, rates: suggested.ratesPercent, pity: suggested.pity });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
 
     expect((await getStudio(creatorId)).series[0]).toMatchObject({ status: "LIVE", cases: [{ issues: [] }] });
     const r = await open(10, c.slug);
@@ -297,7 +304,7 @@ describe("sneak peek (blurred teasers)", () => {
     await expect(updatePhoto(buyerId, photos[7].id, { isPreview: true })).rejects.toMatchObject({ code: "CREATOR_REQUIRED" });
 
     await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
-    await publishSeries(creatorId, s.id, true);
+    await publishLive(s.id);
     await updatePhoto(creatorId, photos[6].id, { isPreview: false });
     await updatePhoto(creatorId, photos[0].id, { isPreview: true }); // frozen collection, but the teaser does not affect the draw
     expect((await getStudio(creatorId)).series[0].photos.filter((p) => p.isPreview)).toHaveLength(6);
@@ -322,5 +329,33 @@ describe("sneak peek (blurred teasers)", () => {
     const sharpPart = await contrast(0);
     expect(sharpPart).toBeGreaterThan(80);
     expect(await contrast(height - Math.floor(height / 4))).toBeLessThan(sharpPart / 4);
+  });
+});
+
+describe("review before publication", () => {
+  it("keeps a submitted collection off sale and locked until a moderator approves it", async () => {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
+    await createCase(creatorId, s.id, { name: "Standard", priceCents: 500, bundlePriceCents: 4500 });
+    await publishSeries(creatorId, s.id, true);
+    expect((await getStudio(creatorId)).series[0].status).toBe("IN_REVIEW");
+    await expect(addPhoto(creatorId, s.id, await png(50), { title: "late", rarity: "COMMON" })).rejects.toMatchObject({ code: "SERIES_LOCKED" });
+    const slug = (await prisma.case.findFirstOrThrow({ where: { seriesId: s.id } })).slug;
+    await expect(open(1, slug)).rejects.toMatchObject({ code: "CASE_UNAVAILABLE" });
+    const admin = await createUser({ email: "rev@test.local", username: "rev" });
+    await approveSeries(admin.id, s.id, "looks fine");
+    await expect(open(1, slug)).resolves.toBeTruthy();
+    expect(await prisma.moderationLog.count({ where: { action: "APPROVE_SERIES", targetId: s.id } })).toBe(1);
+  });
+
+  it("sends a rejected collection back to draft with the reason", async () => {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
+    await createCase(creatorId, s.id, { name: "Standard", priceCents: 500, bundlePriceCents: 4500 });
+    await publishSeries(creatorId, s.id, true);
+    const admin = await createUser({ email: "rev@test.local", username: "rev" });
+    await expect(rejectSeries(admin.id, s.id, "  ")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await rejectSeries(admin.id, s.id, "Photo 3 shows no consent");
+    expect((await getStudio(creatorId)).series[0]).toMatchObject({ status: "DRAFT", reviewNote: "Photo 3 shows no consent" });
+    await publishSeries(creatorId, s.id, true);
+    expect((await getStudio(creatorId)).series[0]).toMatchObject({ status: "IN_REVIEW", reviewNote: null });
   });
 });

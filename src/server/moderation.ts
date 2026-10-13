@@ -82,14 +82,15 @@ export async function listReportQueue(view: "open" | "done") {
 }
 
 export async function moderationCounts() {
-  const [photos, hidden, suspended, banned, messages] = await Promise.all([
+  const [photos, hidden, suspended, banned, messages, pending] = await Promise.all([
     prisma.photo.count({ where: { reports: { some: { status: "OPEN" } } } }),
     prisma.photo.count({ where: { hiddenAt: { not: null } } }),
     prisma.series.count({ where: { status: "SUSPENDED" } }),
     prisma.user.count({ where: { bannedAt: { not: null } } }),
     prisma.messageReport.count({ where: { status: "OPEN" } }),
+    prisma.series.count({ where: { status: "IN_REVIEW" } }),
   ]);
-  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages };
+  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages, pendingSeries: pending };
 }
 
 /* ---------- Decisions on a reported photo ---------- */
@@ -157,6 +158,49 @@ export async function restoreSeries(adminId: string, seriesId: string, rawNote?:
     if (s.creator.user.bannedAt) throw new AppError("INVALID_INPUT", "The creator is banned: lift the ban first.");
     await tx.series.update({ where: { id: seriesId }, data: { status: "LIVE" } });
     await log(tx, adminId, "RESTORE_SERIES", "series", seriesId, s.title, rawNote);
+  });
+}
+
+/* ---------- Review before publication ---------- */
+
+/** Collections submitted by their creators, oldest first, with what a reviewer needs to decide. */
+export async function listPendingSeries() {
+  const rows = await prisma.series.findMany({
+    where: { status: "IN_REVIEW" },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true, title: true, description: true, rightsAttestedAt: true, createdAt: true,
+      creator: { select: { handle: true, displayName: true, kycVerifiedAt: true } },
+      cases: { select: { name: true, priceCents: true } },
+      photos: { orderBy: { number: "asc" }, select: { id: true, number: true, title: true, rarity: true, isBonus: true } },
+    },
+  });
+  return rows.map((s) => ({
+    id: s.id, title: s.title, description: s.description, submittedAt: s.rightsAttestedAt, creator: s.creator.handle, creatorName: s.creator.displayName, kycVerified: s.creator.kycVerifiedAt !== null,
+    cases: s.cases, photos: s.photos.map((p) => ({ ...p, imageUrl: `/api/photos/${p.id}/image?size=thumb` })),
+  }));
+}
+
+/** Approves a submitted collection: it goes on sale. */
+export async function approveSeries(adminId: string, seriesId: string, rawNote?: string | null) {
+  await prisma.$transaction(async (tx) => {
+    const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true, creator: { select: { active: true, user: { select: { bannedAt: true } } } } } });
+    if (!s || s.status !== "IN_REVIEW") throw new AppError("NOT_FOUND");
+    if (s.creator.user.bannedAt) throw new AppError("INVALID_INPUT", "The creator is banned.");
+    await tx.series.update({ where: { id: seriesId }, data: { status: "LIVE", reviewNote: null } });
+    await log(tx, adminId, "APPROVE_SERIES", "series", seriesId, s.title, rawNote);
+  });
+}
+
+/** Sends a submitted collection back to draft; the reason is required and shown to the creator. */
+export async function rejectSeries(adminId: string, seriesId: string, rawNote?: string | null) {
+  const reason = note(rawNote);
+  if (!reason) throw new AppError("INVALID_INPUT", "Give the creator a reason.");
+  await prisma.$transaction(async (tx) => {
+    const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true } });
+    if (!s || s.status !== "IN_REVIEW") throw new AppError("NOT_FOUND");
+    await tx.series.update({ where: { id: seriesId }, data: { status: "DRAFT", reviewNote: reason } });
+    await log(tx, adminId, "REJECT_SERIES", "series", seriesId, s.title, reason);
   });
 }
 

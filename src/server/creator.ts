@@ -33,7 +33,7 @@ async function ownedSeries(userId: string, seriesId: string) {
   return { creator, series };
 }
 const requireDraft = (status: string) => {
-  if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "This collection is published: its photos and their rarities can no longer change. Create a new collection.");
+  if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "This collection is submitted or published: its photos and their rarities can no longer change. Create a new collection.");
 };
 
 /* ---------- Creator mode ---------- */
@@ -404,6 +404,7 @@ export async function seriesReadiness(creatorKyc: boolean, seriesId: string): Pr
   return { photos: photoCount >= MIN_PHOTOS_TO_PUBLISH, photoCount, cases: series.cases.length > 0, kyc: creatorKyc, issues };
 }
 
+/** Submits a draft collection for review: it goes live only once a moderator approves it (see `approveSeries`). */
 export async function publishSeries(userId: string, seriesId: string, attestRights: boolean) {
   const { creator, series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
@@ -413,7 +414,7 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
   if (!r.photos) throw new AppError("SERIES_NOT_READY", `At least ${MIN_PHOTOS_TO_PUBLISH} collectible photos are required (excluding the bonus).`);
   if (!r.cases) throw new AppError("SERIES_NOT_READY", "Define at least one draw (price) before publishing.");
   if (r.issues.length) throw new AppError("SERIES_NOT_READY", r.issues[0]);
-  await prisma.series.update({ where: { id: seriesId }, data: { status: "LIVE", rightsAttestedAt: new Date() } });
+  await prisma.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: new Date(), reviewNote: null } });
 }
 
 /* ---------- Reading ---------- */
@@ -442,7 +443,7 @@ export async function getStudio(userId: string) {
       kycVerified: creator.kycVerifiedAt !== null, revenueShareBps: creator.revenueShareBps,
     },
     series: series.map((s) => ({
-      id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status,
+      id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
       coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null, rightsAttested: s.rightsAttestedAt !== null,
       tiers: parseTiers(s.rarities),
       suggested: (() => {

@@ -20,8 +20,13 @@ const MESSAGE_REASON: Record<string, string> = {
   HARASSMENT: "Harassment or insults", SEXUAL_SOLICITATION: "Unwanted sexual content or requests", THREAT: "Threats",
   SPAM: "Spam or scam", MINOR: "Involves a minor", OTHER: "Something else",
 };
+type PendingSeries = {
+  id: string; title: string; description: string | null; submittedAt: string | null; creator: string; creatorName: string; kycVerified: boolean;
+  cases: { name: string; priceCents: number }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string }[];
+};
 type Overview = {
-  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number };
+  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number };
+  pendingSeries: PendingSeries[];
   takedowns: { series: { id: string; title: string; creator: string }[]; photos: { id: string; label: string; series: string }[] };
 };
 type AdminUser = {
@@ -30,18 +35,19 @@ type AdminUser = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "reports" | "messages" | "done" | "takedowns" | "users" | "log";
+type Section = "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "log";
+const MAX_NOTE_LEN = 300;
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
-  RESTORE_SERIES: "Collection restored", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
+  RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** Moderation panel (moderators only; every endpoint is also checked on the server). */
 export function AdminView({ toast }: { toast: (m: string) => void }) {
-  const [section, setSection] = useState<Section>("reports");
+  const [section, setSection] = useState<Section>("review");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [version, setVersion] = useState(0);
   const loadOverview = useCallback(() => {
@@ -55,7 +61,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["reports", "Photo reports", c?.openPhotos], ["messages", "Messages", c?.openMessages], ["done", "Handled photos", undefined], ["takedowns", "Taken down", c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["review", "To review", c?.pendingSeries], ["reports", "Photo reports", c?.openPhotos], ["messages", "Messages", c?.openMessages], ["done", "Handled photos", undefined], ["takedowns", "Taken down", c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", "Accounts", c?.bannedUsers], ["log", "Journal", undefined],
   ];
   return (
@@ -68,6 +74,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
           ))}
         </div>
       </section>
+      {section === "review" && <ReviewQueue items={overview?.pendingSeries ?? null} run={run} />}
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
@@ -78,6 +85,37 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
 }
 
 type Run = (fn: () => Promise<unknown>, ok: string) => Promise<void>;
+
+function ReviewQueue({ items, run }: { items: PendingSeries[] | null; run: Run }) {
+  if (!items) return <p className="section note">Loading…</p>;
+  if (items.length === 0) return <p className="section note">No collection waiting for review 🎉</p>;
+  return <>{items.map((s) => <ReviewCard key={s.id} s={s} run={run} />)}</>;
+}
+
+function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
+  const [note, setNote] = useState("");
+  return (
+    <section className="section report">
+      <h3>{s.title}</h3>
+      <p className="note">
+        by @{s.creator} ({s.creatorName}) · {s.kycVerified ? "identity verified" : "identity NOT verified"} · {s.photos.length} photos · {s.cases.map((k) => `${k.name} ${(k.priceCents / 100).toFixed(2)} €`).join(", ") || "no draw"}
+        {s.submittedAt && ` · submitted ${dateFmt.format(new Date(s.submittedAt))}`}
+      </p>
+      {s.description && <p>{s.description}</p>}
+      <div className="review-grid">
+        {s.photos.map((p) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <a key={p.id} href={p.imageUrl.replace("?size=thumb", "")} target="_blank" rel="noreferrer" title={`#${p.number} ${p.title}${p.isBonus ? " (bonus)" : ""}`}><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
+        ))}
+      </div>
+      <input type="text" value={note} maxLength={MAX_NOTE_LEN} onChange={(e) => setNote(e.target.value)} placeholder="Note (required to send back, shown to the creator)" aria-label="Review note" />
+      <div className="row">
+        <button className="btn btn-primary btn-sm" onClick={() => void run(() => post(`/api/admin/series/${s.id}`, { action: "approve", note: note.trim() || null }), "Collection approved ✓")}>Approve</button>
+        <button className="btn btn-outline btn-sm danger" disabled={!note.trim()} onClick={() => void run(() => post(`/api/admin/series/${s.id}`, { action: "reject", note: note.trim() }), "Sent back to the creator")}>Send back</button>
+      </div>
+    </section>
+  );
+}
 
 function ReportQueue({ view, run }: { view: "open" | "done"; run: Run }) {
   const [items, setItems] = useState<QueueItem[] | null>(null);
