@@ -10,7 +10,7 @@ export function errorResponse(e: unknown, req?: Request): Response {
     return Response.json({ error: { code: e.code, message } }, { status: e.status });
   }
   if (e instanceof ZodError) {
-    return Response.json({ error: { code: "INVALID_BODY", issues: e.issues } }, { status: 400 });
+    return Response.json({ error: { code: "INVALID_BODY", issues: req ? e.issues.map((i) => ({ ...i, message: translate(localeOfRequest(req), i.message) })) : e.issues } }, { status: 400 });
   }
   console.error(e);
   return Response.json({ error: { code: "INTERNAL" } }, { status: 500 });

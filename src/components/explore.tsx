@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useT } from "@/i18n/provider";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
@@ -10,9 +11,10 @@ import { api, eur, type Collection, type CraftCase, type CreatorPublic, type Mar
 
 /** Preview card of a drop: cover, price, rarities. */
 function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
+  const t = useT();
   return (
     <article className="mcase" onMouseEnter={() => prefetchCase(c.slug)} onFocus={() => prefetchCase(c.slug)} onTouchStart={() => prefetchCase(c.slug)}>
-      <button className="mcase-cover" onClick={() => onOpen(c.slug)} aria-label={`View ${c.name}`}>
+      <button className="mcase-cover" onClick={() => onOpen(c.slug)} aria-label={t("View {name}", { name: c.name })}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {c.series.coverUrl ? <img src={c.series.coverUrl} alt="" /> : <Pack title={c.series.title} still />}
         <span className="mcase-price">{eur(c.priceCents)}</span>
@@ -20,7 +22,7 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
       <div className="mcase-body">
         <h3>{c.name}</h3>
         <p className="note">
-          {c.series.title} · {c.series.photoCount} {c.series.photoCount === 1 ? "photo" : "photos"}
+          {c.series.title} · {c.series.photoCount === 1 ? t("{n} photo", { n: c.series.photoCount }) : t("{n} photos", { n: c.series.photoCount })}
           {onCreator && <> · <button className="auth-link inline" onClick={() => onCreator(c.creator.handle)}>{c.creator.displayName}</button></>}
         </p>
         <div className="dots">
@@ -28,7 +30,7 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
             <span key={t.label} className="rate" style={{ "--c": t.color } as CSSProperties} title={t.label}><i className="dot" />{t.count} {t.label}</span>
           ))}
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => onOpen(c.slug)}>View · ×10 {eur(c.bundlePriceCents)}</button>
+        <button className="btn btn-primary btn-sm" onClick={() => onOpen(c.slug)}>{t("View · ×10 {price}", { price: eur(c.bundlePriceCents) })}</button>
       </div>
     </article>
   );
@@ -37,6 +39,7 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
 export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack }: {
   creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onMessage: (handle: string) => void; onBack: () => void;
 }) {
+  const t = useT();
   const [cases, setCases] = useState<MarketCase[] | null>(null);
   const [creator, setCreator] = useState<CreatorPublic | null>(null);
   const [error, setError] = useState("");
@@ -53,22 +56,22 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
     return (
       <>
         <section className="section">
-          <button className="auth-link" onClick={onBack}>← All drops</button>
+          <button className="auth-link" onClick={onBack}>{t("← All drops")}</button>
           {error && <p className="auth-msg error">{error}</p>}
           {creator && (
             <div className="profile-head">
               <div className="avatar">{creator.displayName.slice(0, 2).toUpperCase()}</div>
               <div>
-                <h1>{creator.displayName} {creator.verified && <span className="status ok" title="Identity verified">✓ verified</span>}</h1>
+                <h1>{creator.displayName} {creator.verified && <span className="status ok" title={t("Identity verified")}>{t("✓ verified")}</span>}</h1>
                 <p className="note">@{creator.handle}</p>
                 {creator.bio && <p className="sub">{creator.bio}</p>}
-                <button className="btn btn-outline btn-sm" onClick={() => onMessage(creator.handle)}>✉ Message</button>
+                <button className="btn btn-outline btn-sm" onClick={() => onMessage(creator.handle)}>{t("✉ Message")}</button>
               </div>
             </div>
           )}
         </section>
         <div className="mcases">
-          {creator?.cases.length === 0 && <p className="section note">No drops on sale right now.</p>}
+          {creator?.cases.length === 0 && <p className="section note">{t("No drops on sale right now.")}</p>}
           {creator?.cases.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} />)}
         </div>
       </>
@@ -78,15 +81,15 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
   return (
     <>
       <section className="section explore-hero">
-        <div className="eyebrow">Explore</div>
-        <h1>All drops</h1>
-        <p className="sub">Pick a creator, pick a drop, and open a case: you get a random photo from their collection.</p>
+        <div className="eyebrow">{t("Explore")}</div>
+        <h1>{t("All drops")}</h1>
+        <p className="sub">{t("Pick a creator, pick a drop, and open a case: you get a random photo from their collection.")}</p>
         <SearchBar onSelect={onOpenCreator} />
         {error && <p className="auth-msg error">{error}</p>}
       </section>
       <div className="mcases">
-        {cases === null && !error && <p className="section note">Loading…</p>}
-        {cases?.length === 0 && <p className="section note">No drops on sale right now. Creators publish from the Studio tab.</p>}
+        {cases === null && !error && <p className="section note">{t("Loading…")}</p>}
+        {cases?.length === 0 && <p className="section note">{t("No drops on sale right now. Creators publish from the Studio tab.")}</p>}
         {cases?.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} onCreator={onOpenCreator} />)}
       </div>
     </>
@@ -100,6 +103,7 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
   onView: (c: Collection, p: Photo) => void;
   onExplore: () => void;
 }) {
+  const t = useT();
   // Data already seen: shown immediately, then refreshed in the background.
   const [list, setList] = useState<MyCollection[] | null>(() => cachedListing()?.collections ?? null);
   const [slug, setSlug] = useState<string | null>(() => cachedListing()?.collections[0]?.slug ?? null);
@@ -129,9 +133,9 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
   if (list.length === 0) {
     return (
       <section className="section">
-        <h2>Your collection is empty</h2>
-        <p className="sub">Open your first case to get a photo.</p>
-        <button className="btn btn-primary" onClick={onExplore}>Explore drops</button>
+        <h2>{t("Your collection is empty")}</h2>
+        <p className="sub">{t("Open your first case to get a photo.")}</p>
+        <button className="btn btn-primary" onClick={onExplore}>{t("Explore drops")}</button>
       </section>
     );
   }
@@ -156,8 +160,9 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
 }
 
 function CollectionSkeleton({ grid = false }: { grid?: boolean }) {
+  const t = useT();
   return (
-    <div aria-busy="true" aria-label="Loading">
+    <div aria-busy="true" aria-label={t("Loading")}>
       {!grid && <section className="section"><div className="sk sk-line w40" /></section>}
       <section className="section"><div className="sk sk-line w30" /><div className="sk sk-line" /></section>
       <div className="grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sk sk-tile" />)}</div>

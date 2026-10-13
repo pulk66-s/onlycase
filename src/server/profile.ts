@@ -75,7 +75,7 @@ export async function setWeeklyLimit(userId: string, cents: number | null) {
   await applyDueLimit(prisma, userId);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { weeklySpendLimitCents: true } });
   const current = user.weeklySpendLimitCents;
-  if (cents === null || cents > MAX_WEEKLY_LIMIT_CENTS) throw new AppError("INVALID_LIMIT", `The limit must be between 0 and ${MAX_WEEKLY_LIMIT_CENTS / 100} €.`);
+  if (cents === null || cents > MAX_WEEKLY_LIMIT_CENTS) throw new AppError("INVALID_LIMIT", "The limit must be between 0 and {max} €.", { max: MAX_WEEKLY_LIMIT_CENTS / 100 });
   if (current !== null && cents > current) {
     const effectiveAt = new Date(Date.now() + LIMIT_RAISE_DELAY_MS);
     await prisma.user.update({ where: { id: userId }, data: { pendingWeeklySpendLimitCents: cents, pendingLimitAt: effectiveAt } });

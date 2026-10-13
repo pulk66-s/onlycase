@@ -101,7 +101,7 @@ export async function confirmPayment(purchaseId: string, providerRef: string): P
     if (p.status === "PENDING") {
       await tx.purchase.update({ where: { id: purchaseId }, data: { status: "PAID", paidAt: new Date(), providerRef } });
     } else if (p.status !== "PAID" && p.status !== "FULFILLED") {
-      throw new AppError("PURCHASE_NOT_PAID", `Purchase is ${p.status}`);
+      throw new AppError("PURCHASE_NOT_PAID", "Purchase is {status}", { status: p.status });
     }
     return fulfillInTx(tx, purchaseId);
   });

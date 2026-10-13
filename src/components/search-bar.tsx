@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useT } from "@/i18n/provider";
 import { api, type CreatorSummary } from "./types";
 
 /** Highlights the part of the text that matches the search. */
@@ -12,6 +13,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
 
 /** Creator search bar: live suggestions, keyboard navigation (↑ ↓ Enter Esc). */
 export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CreatorSummary[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -69,24 +71,24 @@ export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) 
         <svg className="sb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" /></svg>
         <input
           ref={input} type="text" role="combobox" autoComplete="off" spellCheck={false} enterKeyHint="search"
-          placeholder="Search for a creator or a @username" aria-label="Search for a creator"
+          placeholder={t("Search for a creator or a @username")} aria-label={t("Search for a creator")}
           aria-expanded={showPanel} aria-controls={listId} aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           value={query} onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
         />
-        {loading && <span className="sb-spin" role="status" aria-label="Searching" />}
+        {loading && <span className="sb-spin" role="status" aria-label={t("Searching")} />}
         {query && (
-          <button className="sb-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}>
+          <button className="sb-clear" aria-label={t("Clear search")} onClick={() => { setQuery(""); input.current?.focus(); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         )}
       </div>
 
       {showPanel && (
-        <ul className="sb-panel" id={listId} role="listbox" aria-label="Creators">
-          {error && <li className="sb-empty" role="presentation">Search failed. Please try again.</li>}
-          {!error && results?.length === 0 && !loading && <li className="sb-empty" role="presentation">No creator matches “{q}”.</li>}
+        <ul className="sb-panel" id={listId} role="listbox" aria-label={t("Creators")}>
+          {error && <li className="sb-empty" role="presentation">{t("Search failed. Please try again.")}</li>}
+          {!error && results?.length === 0 && !loading && <li className="sb-empty" role="presentation">{t("No creator matches “{q}”.", { q })}</li>}
           {!error && results?.map((c, i) => (
             <li
               key={c.handle} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={`sb-item${i === active ? " active" : ""}`}
@@ -94,10 +96,10 @@ export function SearchBar({ onSelect }: { onSelect: (handle: string) => void }) 
             >
               <span className="avatar sm">{c.displayName.slice(0, 2).toUpperCase()}</span>
               <span className="sb-name">
-                <b><Highlight text={c.displayName} q={q} />{c.verified && <i className="vbadge" title="Identity verified">✓</i>}</b>
+                <b><Highlight text={c.displayName} q={q} />{c.verified && <i className="vbadge" title={t("Identity verified")}>✓</i>}</b>
                 <small>@<Highlight text={c.handle} q={q} /></small>
               </span>
-              <small className="sb-meta">{c.seriesCount} series</small>
+              <small className="sb-meta">{t("{n} series", { n: c.seriesCount })}</small>
             </li>
           ))}
         </ul>

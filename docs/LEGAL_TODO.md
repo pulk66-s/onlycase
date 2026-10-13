@@ -42,13 +42,13 @@
 
 ### Textes légaux
 - [ ] Remplacer tous les placeholders (raison sociale, RCS, TVA, hébergeur, directeur de publication, DPO, email d'abus)
-- [ ] Traduire toutes les pages en français (loi Toubon)
+- [x] Traduire toutes les pages en français (loi Toubon)
 - [ ] Nommer un médiateur de la consommation (L.612-1) et l'indiquer dans les CGV
 - [ ] Relecture avocat : CGU, CGV, confidentialité, conditions créateurs
 
 ## Phase 2 – Obligations consommateur
 - [x] Vraie case à cocher de renonciation à la rétractation avant la première ouverture (L.221-28 13°) – à vérifier dans `src/components/app.tsx` (~l.319)
-- [ ] Email de confirmation sur support durable (L.221-13) + reçu / facture
+- [x] Email de confirmation sur support durable (L.221-13) + reçu / facture
 - [ ] TVA et guichet OSS pour les ventes UE
 - [ ] Informations marketplace (L.111-7) : qui est le vendeur, rôle de la plateforme, classement des créateurs
 - [ ] Décrire shards et crafts dans les CGV
@@ -82,7 +82,7 @@
 - [ ] Assurances (cyber, RC) et comptes bancaires adaptés
 
 ## Fait le 13 octobre 2026
-Voir les cases cochées. Reste de ces chantiers : CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
+Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (sans facture TVA détaillée) et interface/pages légales en français (à relire par un avocat) ajoutés ensuite. Reste de ces chantiers : alertes de dépense, vraie facture avec TVA, CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
 
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée

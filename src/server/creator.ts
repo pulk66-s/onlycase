@@ -6,6 +6,7 @@ import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_T
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
 import { SHARDS_PROVIDER } from "./draw";
+import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { deleteImage, saveImage } from "./storage";
 
@@ -132,7 +133,7 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   const { series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
   const count = await prisma.photo.count({ where: { seriesId } });
-  if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", `A collection can hold at most ${MAX_PHOTOS_PER_SERIES} photos.`);
+  if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", "A collection can hold at most {max} photos.", { max: MAX_PHOTOS_PER_SERIES });
   const isBonus = meta.isBonus ?? false;
   if (isBonus && (await prisma.photo.count({ where: { seriesId, isBonus: true } })) > 0) {
     throw new AppError("INVALID_INPUT", "There can only be one bonus photo per collection.");
@@ -170,7 +171,7 @@ export async function updatePhoto(userId: string, photoId: string, input: { titl
   // The teaser doesn't affect the draw, so it stays editable after publication.
   if (input.isPreview !== undefined && input.isPreview !== photo.isPreview) {
     if (input.isPreview && (await prisma.photo.count({ where: { seriesId: photo.seriesId, isPreview: true } })) >= MAX_PREVIEWS_PER_SERIES) {
-      throw new AppError("INVALID_INPUT", `At most ${MAX_PREVIEWS_PER_SERIES} photos can be used as a preview.`);
+      throw new AppError("INVALID_INPUT", "At most {max} photos can be used as a preview.", { max: MAX_PREVIEWS_PER_SERIES });
     }
     data.isPreview = input.isPreview;
   }
@@ -219,7 +220,7 @@ export async function setRarities(userId: string, seriesId: string, input: TierI
   });
   const parsed = tiersSchema.safeParse(tiers);
   if (!parsed.success) {
-    throw new AppError("INVALID_INPUT", `Rarities: ${MIN_TIERS} to ${MAX_TIERS}, each with a unique name, a color and shards per duplicate.`);
+    throw new AppError("INVALID_INPUT", "Rarities: {min} to {max}, each with a unique name, a color and shards per duplicate.", { min: MIN_TIERS, max: MAX_TIERS });
   }
 
   const removed = old.filter((o) => !tiers.some((t) => t.key === o.key));
@@ -228,7 +229,7 @@ export async function setRarities(userId: string, seriesId: string, input: TierI
     const target = reassign[r.key];
     const used = await prisma.photo.count({ where: { seriesId, rarity: r.key } });
     if (used > 0) {
-      if (!target || !tiers.some((t) => t.key === target)) throw new AppError("INVALID_INPUT", `Some photos still use the "${r.label}" rarity: pick another rarity for them.`);
+      if (!target || !tiers.some((t) => t.key === target)) throw new AppError("INVALID_INPUT", "Some photos still use the \"{label}\" rarity: pick another rarity for them.", { label: r.label });
       moves.set(r.key, target);
     }
   }
@@ -284,7 +285,7 @@ export function buildDrawConfig(tiersCount: number, ratesPercent: number[], pity
   if (ratesPercent.length !== tiersCount) throw new AppError("INVALID_INPUT", "One rate per rarity is required.");
   if (ratesPercent.some((r) => !Number.isFinite(r) || r < 0)) throw new AppError("INVALID_INPUT", "Rates must be positive.");
   const sum = ratesPercent.reduce((a, b) => a + b, 0);
-  if (Math.abs(sum - 100) > 0.011) throw new AppError("INVALID_INPUT", `Les taux doivent totaliser 100 % (actuellement ${sum.toFixed(2).replace(".", ",")} %).`);
+  if (Math.abs(sum - 100) > 0.011) throw new AppError("INVALID_INPUT", "Rates must total 100 % (currently {sum} %).", { sum: sum.toFixed(2) });
   const rates = ratesPercent.map((r) => r / 100);
   // Absorbs input rounding into the largest rate so the sum is exactly 1.
   const big = rates.indexOf(Math.max(...rates));
@@ -312,11 +313,16 @@ export function buildDrawConfig(tiersCount: number, ratesPercent: number[], pity
 
 /** Problems preventing publishing / selling a draw, based on the collection's photos. */
 export function caseIssues(tiers: readonly Tier[], photoCounts: Record<string, number>, cfg: DrawConfig): string[] {
-  const out: string[] = [];
+  return caseIssuesRaw(tiers, photoCounts, cfg).map(([template, vars]) => interpolate(template, vars));
+}
+
+/** Same problems as `caseIssues`, as translatable templates. */
+function caseIssuesRaw(tiers: readonly Tier[], photoCounts: Record<string, number>, cfg: DrawConfig): [string, Vars][] {
+  const out: [string, Vars][] = [];
   tiers.forEach((t, i) => {
     const count = photoCounts[t.key] ?? 0;
-    if (count > 0 && cfg.rates[i] < MIN_RATE) out.push(`"${t.label}" has photos but a rate below ${MIN_RATE * 100}%: they would never come up.`);
-    if (count === 0 && cfg.rates[i] > 0) out.push(`"${t.label}" has a rate but no photos.`);
+    if (count > 0 && cfg.rates[i] < MIN_RATE) out.push(["\"{label}\" has photos but a rate below {min}%: they would never come up.", { label: t.label, min: MIN_RATE * 100 }]);
+    if (count === 0 && cfg.rates[i] > 0) out.push(["\"{label}\" has a rate but no photos.", { label: t.label }]);
   });
   return out;
 }
@@ -336,8 +342,8 @@ export async function createCase(userId: string, seriesId: string, input: CaseIn
   const tiers = parseTiers(series.rarities);
   const drawConfig = input.rates && input.pity ? buildDrawConfig(tiers.length, input.rates, input.pity) : suggestedConfig(tiers, await photoCountsBy(seriesId));
   if (series.status === "LIVE") {
-    const issues = caseIssues(tiers, await photoCountsBy(seriesId), drawConfig);
-    if (issues.length) throw new AppError("SERIES_NOT_READY", issues[0]);
+    const issues = caseIssuesRaw(tiers, await photoCountsBy(seriesId), drawConfig);
+    if (issues.length) throw new AppError("SERIES_NOT_READY", ...issues[0]);
   }
   return prisma.case.create({
     data: { seriesId, slug: uniqueSlug(name), name, priceCents: input.priceCents, bundlePriceCents: input.bundlePriceCents, drawConfig, active: true },
@@ -375,8 +381,8 @@ export async function updateCase(userId: string, caseId: string, input: { name?:
     const tiers = parseTiers(kase.series.rarities);
     const cfg = buildDrawConfig(tiers.length, input.rates, input.pity);
     if (kase.series.status === "LIVE") {
-      const issues = caseIssues(tiers, await photoCountsBy(kase.seriesId), cfg);
-      if (issues.length) throw new AppError("SERIES_NOT_READY", issues[0]);
+      const issues = caseIssuesRaw(tiers, await photoCountsBy(kase.seriesId), cfg);
+      if (issues.length) throw new AppError("SERIES_NOT_READY", ...issues[0]);
     }
     data.drawConfig = cfg;
   }
@@ -411,9 +417,16 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
   if (!attestRights) throw new AppError("CONSENT_REQUIRED", "Certify the rights and the consent of the people depicted in order to publish.");
   const r = await seriesReadiness(Boolean(creator.kycVerifiedAt), seriesId);
   if (!r.kyc) throw new AppError("KYC_REQUIRED", "Your identity must be verified before publishing.");
-  if (!r.photos) throw new AppError("SERIES_NOT_READY", `At least ${MIN_PHOTOS_TO_PUBLISH} collectible photos are required (excluding the bonus).`);
+  if (!r.photos) throw new AppError("SERIES_NOT_READY", "At least {min} collectible photos are required (excluding the bonus).", { min: MIN_PHOTOS_TO_PUBLISH });
   if (!r.cases) throw new AppError("SERIES_NOT_READY", "Define at least one draw (price) before publishing.");
-  if (r.issues.length) throw new AppError("SERIES_NOT_READY", r.issues[0]);
+  if (r.issues.length) {
+    const tiers = parseTiers(series.rarities);
+    const counts = await photoCountsBy(seriesId);
+    for (const c of await prisma.case.findMany({ where: { seriesId }, orderBy: { createdAt: "asc" } })) {
+      const first = caseIssuesRaw(tiers, counts, drawConfigSchema.parse(c.drawConfig))[0];
+      if (first) throw new AppError("SERIES_NOT_READY", `{name}: ${first[0]}`, { ...first[1], name: c.name });
+    }
+  }
   await prisma.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: new Date(), reviewNote: null } });
 }
 

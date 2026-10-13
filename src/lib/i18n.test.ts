@@ -12,3 +12,11 @@ describe("translate", () => {
     expect(translate("fr", "Reset your OnlyCase password")).toBe("Réinitialisez votre mot de passe OnlyCase");
   });
 });
+
+describe("French server dictionary", () => {
+  it("keeps the same {placeholders} as its English key", async () => {
+    const { default: server } = await import("@/i18n/fr/server");
+    const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    for (const [en, fr] of Object.entries(server)) expect({ en, vars: names(fr) }).toEqual({ en, vars: names(en) });
+  });
+});

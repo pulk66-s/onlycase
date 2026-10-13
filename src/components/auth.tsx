@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { useT } from "@/i18n/provider";
 import { LocaleSwitcher } from "./locale-switcher";
 import { api } from "./types";
 
@@ -11,6 +12,7 @@ type Mode = "login" | "register" | "forgot" | "reset" | "sent";
 export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
   notice: Notice | null; resetToken: string | null; onLoggedIn: () => void; onResetDone: () => void;
 }) {
+  const t = useT();
   const [mode, setMode] = useState<Mode>(resetToken ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -56,7 +58,7 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
   }
   const bypass = () => run(async () => { await post("/api/auth/dev-bypass", {}); onLoggedIn(); });
   const devButton = devMail && (
-    <button type="button" className="btn btn-gold btn-sm" onClick={openDevLink}>🛠 Dev mode: open the link directly</button>
+    <button type="button" className="btn btn-gold btn-sm" onClick={openDevLink}>{t("🛠 Dev mode: open the link directly")}</button>
   );
   const resend = () => run(async () => { await post("/api/auth/resend-verification", { email }); setMsg({ kind: "ok", text: "New link sent. Remember to check your spam folder." }); });
 
@@ -64,17 +66,17 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
     return (
       <Shell>
         <div className="auth-icon">✉️</div>
-        <h1>Check your inbox</h1>
-        <p className="auth-lead">We sent a confirmation link to <b>{email}</b>. Your account will be active as soon as you open it (valid for 24 h).</p>
-        {msg && <p className={`auth-msg ${msg.kind}`} role="status">{msg.text}</p>}
+        <h1>{t("Check your inbox")}</h1>
+        <p className="auth-lead">{t("We sent a confirmation link to")} <b>{email}</b>. {t("Your account will be active as soon as you open it (valid for 24 h).")}</p>
+        {msg && <p className={`auth-msg ${msg.kind}`} role="status">{t(msg.text)}</p>}
         {devButton}
-        <button className="btn btn-outline" disabled={busy} onClick={resend}>Resend the link</button>
-        <button className="auth-link" onClick={() => go("login")}>← Back to log in</button>
+        <button className="btn btn-outline" disabled={busy} onClick={resend}>{t("Resend the link")}</button>
+        <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>
       </Shell>
     );
   }
 
-  const title = { login: "Log in", register: "Create an account", forgot: "Forgot password", reset: "New password" }[mode];
+  const title = t({ login: "Log in", register: "Create an account", forgot: "Forgot password", reset: "New password" }[mode]);
   const canGoogle = google && (mode === "login" || (mode === "register" && terms && adult));
 
   return (
@@ -82,82 +84,83 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
       <h1>{title}</h1>
       {(mode === "login" || mode === "register") && (
         <div className="auth-tabs" role="tablist">
-          <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>Log in</button>
-          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>Sign up</button>
+          <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>{t("Log in")}</button>
+          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>{t("Sign up")}</button>
         </div>
       )}
-      {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{msg.text}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>Resend the link</button></>}</p>}
+      {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{t(msg.text)}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>{t("Resend the link")}</button></>}</p>}
 
       <form onSubmit={submit} className="auth-form">
         {mode !== "reset" && (
-          <label>Email address<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label>{t("Email address")}<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         )}
         {mode === "register" && (
-          <label>Username<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>3 to 20 characters: letters, numbers or _</small></label>
+          <label>{t("Username")}<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>{t("3 to 20 characters: letters, numbers or _")}</small></label>
         )}
         {mode !== "forgot" && (
-          <label>{mode === "reset" ? "New password" : "Password"}
+          <label>{mode === "reset" ? t("New password") : t("Password")}
             <input type="password" required minLength={mode === "login" ? 1 : 10} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
-            {mode !== "login" && <small>At least 10 characters</small>}
+            {mode !== "login" && <small>{t("At least 10 characters")}</small>}
           </label>
         )}
         {mode === "register" && (
           <div className="auth-checks">
-            <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>I certify that I am 18 or older.</span></label>
-            <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /><span>I accept the <Link href="/legal/cgu" target="_blank">terms of use</Link>, the <Link href="/legal/cgv" target="_blank">terms of sale</Link> and the <Link href="/legal/confidentialite" target="_blank">privacy policy</Link>.</span></label>
+            <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>{t("I certify that I am 18 or older.")}</span></label>
+            <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /><span>{t("I accept the")} <Link href="/legal/cgu" target="_blank">{t("terms of use")}</Link>{t(", the")} <Link href="/legal/cgv" target="_blank">{t("terms of sale")}</Link> {t("and the")} <Link href="/legal/confidentialite" target="_blank">{t("privacy policy")}</Link>.</span></label>
           </div>
         )}
         {mode === "forgot" && msg?.kind === "ok" && devButton}
         <button className="btn btn-primary" type="submit" disabled={busy || (mode === "register" && !(terms && adult))}>
-          {busy ? "…" : { login: "Log in", register: "Create my account", forgot: "Send the link", reset: "Change password" }[mode]}
+          {busy ? "…" : t({ login: "Log in", register: "Create my account", forgot: "Send the link", reset: "Change password" }[mode])}
         </button>
       </form>
 
       {(mode === "login" || mode === "register") && (
         <>
-          <div className="auth-or"><span>or</span></div>
+          <div className="auth-or"><span>{t("or")}</span></div>
           {google ? (
             <a className={`btn btn-google${canGoogle ? "" : " disabled"}`} aria-disabled={!canGoogle}
               href={canGoogle ? `/api/auth/google${mode === "register" ? "?consent=1" : ""}` : undefined}>
-              <GoogleLogo /> {mode === "register" ? "Sign up with Google" : "Continue with Google"}
+              <GoogleLogo /> {mode === "register" ? t("Sign up with Google") : t("Continue with Google")}
             </a>
           ) : (
-            <p className="note center">Google sign-in unavailable (not configured).</p>
+            <p className="note center">{t("Google sign-in unavailable (not configured).")}</p>
           )}
-          {mode === "register" && google && !(terms && adult) && <p className="note center">Tick both boxes to use Google.</p>}
+          {mode === "register" && google && !(terms && adult) && <p className="note center">{t("Tick both boxes to use Google.")}</p>}
         </>
       )}
 
       {devMail && (mode === "login" || mode === "register") && (
-        <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={bypass}>🛠 Dev mode: create an instant test account</button>
+        <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={bypass}>{t("🛠 Dev mode: create an instant test account")}</button>
       )}
 
       <div className="auth-foot">
-        {mode === "login" && <button className="auth-link" onClick={() => go("forgot")}>Forgot your password?</button>}
-        {(mode === "forgot" || mode === "reset") && <button className="auth-link" onClick={() => go("login")}>← Back to log in</button>}
+        {mode === "login" && <button className="auth-link" onClick={() => go("forgot")}>{t("Forgot your password?")}</button>}
+        {(mode === "forgot" || mode === "reset") && <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>}
       </div>
     </Shell>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
+  const t = useT();
   return (
     <div className="auth">
       <div className="auth-locale"><LocaleSwitcher /></div>
       <aside className="auth-brand desktop-only">
         <div className="logo">Only<b>Case</b></div>
-        <h2>Open a case.<br />Collect the photo.</h2>
+        <h2>{t("Open a case.")}<br />{t("Collect the photo.")}</h2>
         <ul>
-          <li><b>Creators</b><span>Each one publishes their collections and sets their own rarities and prices.</span></li>
-          <li><b>Verifiable draws</b><span>Results are provable: seed published before, revealed after.</span></li>
-          <li><b>Useful duplicates</b><span>They turn into shards ✦ to craft free case openings.</span></li>
+          <li><b>{t("Creators")}</b><span>{t("Each one publishes their collections and sets their own rarities and prices.")}</span></li>
+          <li><b>{t("Verifiable draws")}</b><span>{t("Results are provable: seed published before, revealed after.")}</span></li>
+          <li><b>{t("Useful duplicates")}</b><span>{t("They turn into shards ✦ to craft free case openings.")}</span></li>
         </ul>
-        <p className="note">Adults only · Adjustable spending limit · Responsible gaming</p>
+        <p className="note">{t("Adults only · Adjustable spending limit · Responsible gaming")}</p>
       </aside>
       <div className="auth-card">
         <div className="logo center mobile-only">Only<b>Case</b></div>
         <div className="auth-body">{children}</div>
-        <p className="auth-legal"><b>18+</b> Adults-only content · <Link href="/legal/mentions-legales">Legal notice</Link> · <Link href="/legal/jeu-responsable">Responsible gaming</Link></p>
+        <p className="auth-legal"><b>18+</b> {t("Adults-only content")} · <Link href="/legal/mentions-legales">{t("Legal notice")}</Link> · <Link href="/legal/jeu-responsable">{t("Responsible gaming")}</Link></p>
       </div>
     </div>
   );

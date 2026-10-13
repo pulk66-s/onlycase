@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocale, useT } from "@/i18n/provider";
 import { api, type ConversationSummary, type ConversationView, type ReportReason } from "./types";
 
 const REASONS: { key: ReportReason; label: string }[] = [
@@ -17,6 +18,7 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, headers
 function ReportPanel({ convId, messageId, name, canBlock, onClose, onBlocked, toast }: {
   convId: string; messageId: string | null; name: string; canBlock: boolean; onClose: (reported: boolean) => void; onBlocked: () => void; toast: (m: string) => void;
 }) {
+  const t = useT();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,49 +34,50 @@ function ReportPanel({ convId, messageId, name, canBlock, onClose, onBlocked, to
     setBusy(false);
   }
   async function block() {
-    try { await api(`/api/messages/${convId}/block`, json("PUT")); toast(`${name} blocked`); onBlocked(); onClose(true); }
+    try { await api(`/api/messages/${convId}/block`, json("PUT")); toast(t("{name} blocked", { name })); onBlocked(); onClose(true); }
     catch (err) { toast((err as Error).message); }
   }
 
   if (sent) {
     return (
       <div className="report-panel" role="status">
-        <b>Thank you, your report was sent.</b>
-        <p className="note">Our team will review it. {canBlock ? `You can also stop ${name} from contacting you.` : ""}</p>
+        <b>{t("Thank you, your report was sent.")}</b>
+        <p className="note">{t("Our team will review it.")} {canBlock ? t("You can also stop {name} from contacting you.", { name }) : ""}</p>
         <div className="row">
-          {canBlock && <button className="btn btn-outline btn-sm danger" onClick={block}>Block {name}</button>}
-          <button className="btn btn-primary btn-sm" onClick={() => onClose(true)}>Done</button>
+          {canBlock && <button className="btn btn-outline btn-sm danger" onClick={block}>{t("Block {name}", { name })}</button>}
+          <button className="btn btn-primary btn-sm" onClick={() => onClose(true)}>{t("Done")}</button>
         </div>
       </div>
     );
   }
   return (
     <form className="report-panel" onSubmit={submit}>
-      <b>{messageId ? "Report this message" : `Report ${name}`}</b>
+      <b>{messageId ? t("Report this message") : t("Report {name}", { name })}</b>
       <fieldset className="report-reasons">
-        <legend className="note">What is wrong?</legend>
+        <legend className="note">{t("What is wrong?")}</legend>
         {REASONS.map((r) => (
-          <label key={r.key} className="check small"><input type="radio" name="report-reason" checked={reason === r.key} onChange={() => setReason(r.key)} /><span>{r.label}</span></label>
+          <label key={r.key} className="check small"><input type="radio" name="report-reason" checked={reason === r.key} onChange={() => setReason(r.key)} /><span>{t(r.label)}</span></label>
         ))}
       </fieldset>
-      <textarea rows={2} maxLength={500} value={details} placeholder={reason === "OTHER" ? "Tell us what happened (required)" : "More details (optional)"} aria-label="Details" onChange={(e) => setDetails(e.target.value)} />
-      <p className="note">If someone is in immediate danger, contact the emergency services.</p>
+      <textarea rows={2} maxLength={500} value={details} placeholder={reason === "OTHER" ? t("Tell us what happened (required)") : t("More details (optional)")} aria-label={t("Details")} onChange={(e) => setDetails(e.target.value)} />
+      <p className="note">{t("If someone is in immediate danger, contact the emergency services.")}</p>
       <div className="row">
-        <button className="btn btn-primary btn-sm" disabled={!reason || needsDetails || busy}>{busy ? "Sending…" : "Send report"}</button>
-        <button type="button" className="auth-link" onClick={() => onClose(false)}>Cancel</button>
+        <button className="btn btn-primary btn-sm" disabled={!reason || needsDetails || busy}>{busy ? t("Sending…") : t("Send report")}</button>
+        <button type="button" className="auth-link" onClick={() => onClose(false)}>{t("Cancel")}</button>
       </div>
     </form>
   );
 }
 
 const POLL_MS = 5000;
-const time = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const time = (iso: string, locale: string) => new Date(iso).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const initials = (name: string) => name.slice(0, 2).toUpperCase();
 
 /** Floating bubble (bottom right, on every page) shown while there are unread messages. */
 export function MessageBubble({ count, lifted, onOpen }: { count: number; lifted: boolean; onOpen: () => void }) {
+  const t = useT();
   return (
-    <button key={count} className={`msg-bubble${lifted ? " lifted" : ""}`} onClick={onOpen} aria-label={`${count} unread ${count === 1 ? "message" : "messages"}. Open messages`}>
+    <button key={count} className={`msg-bubble${lifted ? " lifted" : ""}`} onClick={onOpen} aria-label={count === 1 ? t("{n} unread message. Open messages", { n: count }) : t("{n} unread messages. Open messages", { n: count })}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" /></svg>
       <span className="msg-bubble-count">{count > 99 ? "99+" : count}</span>
     </button>
@@ -83,6 +86,8 @@ export function MessageBubble({ count, lifted, onOpen }: { count: number; lifted
 
 /** Messages tab: inbox, then the thread with one creator / user. */
 export function MessagesView({ openId, toast, onRead }: { openId: string | null; toast: (m: string) => void; onRead: () => void }) {
+  const t = useT();
+  const locale = useLocale();
   const [list, setList] = useState<ConversationSummary[] | null>(null);
   const [current, setCurrent] = useState<string | null>(openId);
   useEffect(() => { queueMicrotask(() => setCurrent(openId)); }, [openId]);
@@ -100,20 +105,20 @@ export function MessagesView({ openId, toast, onRead }: { openId: string | null;
   if (current) return <Thread id={current} toast={toast} onRead={onRead} onBack={() => { setCurrent(null); onRead(); }} />;
   return (
     <section className="section">
-      <div className="eyebrow">Messages</div>
-      <h1>Inbox</h1>
-      {list === null && <p className="note">Loading…</p>}
-      {list?.length === 0 && <p className="note">No conversations yet. Open a creator’s page from Explore and press “Message” to write to them.</p>}
+      <div className="eyebrow">{t("Messages")}</div>
+      <h1>{t("Inbox")}</h1>
+      {list === null && <p className="note">{t("Loading…")}</p>}
+      {list?.length === 0 && <p className="note">{t("No conversations yet. Open a creator’s page from Explore and press “Message” to write to them.")}</p>}
       <div className="convs">
         {list?.map((c) => (
           <button key={c.id} className={`conv${c.unread ? " unread" : ""}`} onClick={() => setCurrent(c.id)}>
             <div className="avatar sm">{initials(c.with.name)}</div>
             <div className="conv-body">
               <b>{c.with.name}</b>
-              <span className="conv-last">{c.last.mine ? "You: " : ""}{c.last.body}</span>
+              <span className="conv-last">{c.last.mine ? t("You: ") : ""}{c.last.body}</span>
             </div>
-            <small className="note">{time(c.last.createdAt)}</small>
-            {c.unread > 0 && <span className="badge" aria-label={`${c.unread} unread`}>{c.unread}</span>}
+            <small className="note">{time(c.last.createdAt, locale)}</small>
+            {c.unread > 0 && <span className="badge" aria-label={t("{n} unread", { n: c.unread })}>{c.unread}</span>}
           </button>
         ))}
       </div>
@@ -122,6 +127,8 @@ export function MessagesView({ openId, toast, onRead }: { openId: string | null;
 }
 
 function Thread({ id, toast, onRead, onBack }: { id: string; toast: (m: string) => void; onRead: () => void; onBack: () => void }) {
+  const t = useT();
+  const locale = useLocale();
   const [conv, setConv] = useState<ConversationView | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -157,15 +164,15 @@ function Thread({ id, toast, onRead, onBack }: { id: string; toast: (m: string) 
 
   return (
     <section className="section thread">
-      <button className="auth-link" onClick={onBack}>← Inbox</button>
+      <button className="auth-link" onClick={onBack}>{t("← Inbox")}</button>
       {conv && (
         <div className="row between">
           <h2>{conv.with.name}{conv.with.handle && <small className="note"> @{conv.with.handle}</small>}</h2>
           <span className="thread-actions">
-            <button className="auth-link" onClick={() => setReporting({ messageId: null })}>Report</button>
+            <button className="auth-link" onClick={() => setReporting({ messageId: null })}>{t("Report")}</button>
             {conv.blocked === "me"
-              ? <button className="auth-link" onClick={() => void toggleBlock(false)}>Unblock</button>
-              : conv.blocked === null && <button className="auth-link danger" onClick={() => { if (window.confirm(`Block ${conv.with.name}? Neither of you will be able to send messages in this conversation.`)) void toggleBlock(true); }}>Block</button>}
+              ? <button className="auth-link" onClick={() => void toggleBlock(false)}>{t("Unblock")}</button>
+              : conv.blocked === null && <button className="auth-link danger" onClick={() => { if (window.confirm(t("Block {name}? Neither of you will be able to send messages in this conversation.", { name: conv.with.name }))) void toggleBlock(true); }}>{t("Block")}</button>}
           </span>
         </div>
       )}
@@ -174,29 +181,29 @@ function Thread({ id, toast, onRead, onBack }: { id: string; toast: (m: string) 
           toast={toast} onBlocked={() => void load()} onClose={(reported) => { setReporting(null); if (reported) void load(); }} />
       )}
       <div className="bubbles" aria-live="polite">
-        {conv?.messages.length === 0 && <p className="note">Say hello 👋</p>}
+        {conv?.messages.length === 0 && <p className="note">{t("Say hello 👋")}</p>}
         {conv?.messages.map((m) => (
           <div key={m.id} className={`bubble${m.mine ? " mine" : ""}`}>
             <p>{m.body}</p>
-            <small>{time(m.createdAt)}</small>
+            <small>{time(m.createdAt, locale)}</small>
             {!m.mine && (m.reported
-              ? <small className="bubble-flag done"> · Reported</small>
-              : <button className="bubble-flag" onClick={() => setReporting({ messageId: m.id })} aria-label="Report this message">⚑ Report</button>)}
+              ? <small className="bubble-flag done"> · {t("Reported")}</small>
+              : <button className="bubble-flag" onClick={() => setReporting({ messageId: m.id })} aria-label={t("Report this message")}>⚑ {t("Report")}</button>)}
           </div>
         ))}
         <div ref={endRef} />
       </div>
       {conv?.blocked ? (
         <p className="note blocked-note" role="status">
-          {conv.blocked === "me" ? `You blocked ${conv.with.name}. ` : "Messaging is unavailable in this conversation."}
-          {conv.blocked === "me" && <button className="auth-link inline" onClick={() => void toggleBlock(false)}>Unblock</button>}
+          {conv.blocked === "me" ? `${t("You blocked {name}.", { name: conv.with.name })} ` : t("Messaging is unavailable in this conversation.")}
+          {conv.blocked === "me" && <button className="auth-link inline" onClick={() => void toggleBlock(false)}>{t("Unblock")}</button>}
         </p>
       ) : (
         <form className="compose" onSubmit={send}>
-          <textarea rows={2} value={text} maxLength={2000} placeholder="Write a message…" aria-label="Message"
+          <textarea rows={2} value={text} maxLength={2000} placeholder={t("Write a message…")} aria-label={t("Message")}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
-          <button className="btn btn-primary" disabled={sending || !text.trim()}>Send</button>
+          <button className="btn btn-primary" disabled={sending || !text.trim()}>{t("Send")}</button>
         </form>
       )}
     </section>

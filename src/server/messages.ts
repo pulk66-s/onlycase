@@ -38,7 +38,7 @@ export async function openConversation(userId: string, handle: string) {
 export async function sendMessage(userId: string, conversationId: string, rawBody: string) {
   const body = rawBody.trim();
   if (!body) throw new AppError("INVALID_INPUT", "Message is empty.");
-  if (body.length > MAX_MESSAGE_LENGTH) throw new AppError("INVALID_INPUT", `Message is too long (${MAX_MESSAGE_LENGTH} characters max).`);
+  if (body.length > MAX_MESSAGE_LENGTH) throw new AppError("INVALID_INPUT", "Message is too long ({max} characters max).", { max: MAX_MESSAGE_LENGTH });
   const { conv, side } = await participant(userId, conversationId);
   // Same answer whoever blocked, so the blocked person is not told.
   if (await isBlockedBetween(userId, otherUserId(conv, userId))) throw new AppError("INVALID_INPUT", "Messaging is unavailable in this conversation.");

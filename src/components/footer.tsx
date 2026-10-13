@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useT } from "@/i18n/provider";
 import { LEGAL_PAGES } from "@/lib/legal/company";
 import { LocaleSwitcher } from "./locale-switcher";
 
@@ -32,44 +33,45 @@ function Col({ title, children }: { title: string; children: ReactNode }) {
  * elsewhere (legal pages), the links lead back to the home page.
  */
 export function Footer({ onNavigate }: { onNavigate?: (tab: FooterTab) => void }) {
+  const t = useT();
   return (
     <footer className="footer">
       <div className="footer-in">
         <div className="footer-grid">
           <div className="fbrand">
             <div className="logo">Only<b>Case</b></div>
-            <p>Open a case, collect the photo. Creators publish their own collections, set their rarities and prices — every draw is provably fair.</p>
-            <ul className="fbadges" aria-label="Our commitments">
-              <li><b>18+</b> Adults only</li>
-              <li>✓ Verifiable draws</li>
-              <li>✓ Spending limits</li>
+            <p>{t("Open a case, collect the photo. Creators publish their own collections, set their rarities and prices — every draw is provably fair.")}</p>
+            <ul className="fbadges" aria-label={t("Our commitments")}>
+              <li><b>18+</b> {t("Adults only")}</li>
+              <li>{t("✓ Verifiable draws")}</li>
+              <li>{t("✓ Spending limits")}</li>
             </ul>
           </div>
 
-          <Col title="Product">
+          <Col title={t("Product")}>
             {PRODUCT.map((p) => (
               <li key={p.tab}>
                 {onNavigate
-                  ? <button type="button" className="flink" onClick={() => onNavigate(p.tab)}>{p.label}</button>
-                  : <Link className="flink" href="/">{p.label}</Link>}
+                  ? <button type="button" className="flink" onClick={() => onNavigate(p.tab)}>{t(p.label)}</button>
+                  : <Link className="flink" href="/">{t(p.label)}</Link>}
               </li>
             ))}
           </Col>
 
-          <Col title="Legal">
-            {legal(LEGAL_SLUGS).map((p) => <li key={p.slug}><Link className="flink" href={`/legal/${p.slug}`}>{p.title}</Link></li>)}
+          <Col title={t("Legal")}>
+            {legal(LEGAL_SLUGS).map((p) => <li key={p.slug}><Link className="flink" href={`/legal/${p.slug}`}>{t(p.title)}</Link></li>)}
           </Col>
 
-          <Col title="Help & safety">
-            {legal(SAFETY_SLUGS).map((p) => <li key={p.slug}><Link className="flink" href={`/legal/${p.slug}`}>{p.title}</Link></li>)}
-            <li className="fhelp">Spending too much? <b>Joueurs Info Service</b> (France)<br /><a className="flink" href="tel:0974751313">09 74 75 13 13</a> · 7 days a week</li>
+          <Col title={t("Help & safety")}>
+            {legal(SAFETY_SLUGS).map((p) => <li key={p.slug}><Link className="flink" href={`/legal/${p.slug}`}>{t(p.title)}</Link></li>)}
+            <li className="fhelp">{t("Spending too much?")} <b>Joueurs Info Service</b> ({t("France")})<br /><a className="flink" href="tel:0974751313">09 74 75 13 13</a> · {t("7 days a week")}</li>
           </Col>
         </div>
 
         <div className="footer-bottom">
-          <p>© 2026 OnlyCase. All rights reserved.</p>
+          <p>{t("© 2026 OnlyCase. All rights reserved.")}</p>
           <LocaleSwitcher />
-          <p className="fnote">Adults-only content. Results are random and photos have no monetary value. Play responsibly.</p>
+          <p className="fnote">{t("Adults-only content. Results are random and photos have no monetary value. Play responsibly.")}</p>
         </div>
       </div>
     </footer>

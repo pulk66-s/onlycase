@@ -1,6 +1,7 @@
 "use client";
 
 import type { MediaKind } from "@/lib/media";
+import { useT } from "@/i18n/provider";
 import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { createParticles, sfx, vibrate, type Particles } from "./fx";
@@ -46,6 +47,7 @@ function preload(items: { imageUrl: string; kind: MediaKind }[]) {
 export function Stage({ job, ctx, onClose, onAgain }: {
   job: Job; ctx: StageCtx; onClose: () => void; onAgain: (q: 1 | 10) => void;
 }) {
+  const t = useT();
   const stageRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -255,8 +257,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     for (const d of [300, 700, 1100]) setTimeout(() => { fxRef.current?.confetti(cols, 120); sfx.sparkle(); }, d);
     rings(innerWidth / 2, innerHeight / 2, "#f5b301", 3, 16);
     vibrate([60, 40, 60, 40, 200]); shake(8, 400);
-    addBadge("SERIES COMPLETE · BONUS UNLOCKED", "complete");
-  }, [addBadge, shake, sleep, flash, punch, rings]);
+    addBadge(t("SERIES COMPLETE · BONUS UNLOCKED"), "complete");
+  }, [t, addBadge, shake, sleep, flash, punch, rings]);
 
   const finish = useCallback(() => {
     protectedRef.current = false; skipRef.current = false; setCanSkip(false); setPhase("done");
@@ -328,7 +330,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           sfx.tier(r);
           if (c.badge === "Crafted") {
             await revealSingle(vm);
-            addBadge("Crafted with ✦", "shard"); sfx.ding();
+            addBadge(t("Crafted with ✦"), "shard"); sfx.ding();
             await showProgress(1);
             if (c.completed) await celebrate();
           } else {
@@ -364,8 +366,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           await tierSteps(best, 1100, 430, bestOp.tier.color);
           await tear(best, bestOp.tier.color);
           await revealSingle(toVM(o), undefined, true);
-          if (o.isNew) { addBadge("NEW!", "new"); sfx.ding(); }
-          else await countUp(o.shardsGained, (v) => `Duplicate · +${v} ✦`, "shards", "shard");
+          if (o.isNew) { addBadge(t("NEW!"), "new"); sfx.ding(); }
+          else await countUp(o.shardsGained, (v) => t("Duplicate · +{n} ✦", { n: v }), "shards", "shard");
           await showProgress(newCount);
           setPityNow(pity);
           if (result.seriesCompleted) await celebrate();
@@ -377,24 +379,24 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         protectedRef.current = false; setCanSkip(false);
         const sorted = ops.map(toVM).sort((a, b) => a.tier.level - b.tier.level || a.tier.index - b.tier.index);
         setPhase("cards"); setMulti(sorted);
-        setTitle({ label: "Opening ×10", sub: `Best pull: ${bestOp.tier.label}`, big: false });
-        setHint("Tap a card to flip it"); setRevealAll(true);
+        setTitle({ label: t("Opening ×10"), sub: t("Best pull: {label}", { label: bestOp.tier.label }), big: false });
+        setHint(t("Tap a card to flip it")); setRevealAll(true);
         await new Promise<void>((resolve) => { flipResolve.current = resolve; });
         await sleep(700);
         setHint(""); setRevealAll(false); setRecapList(sorted);
-        setTitle({ label: "Recap", sub: `Best pull: ${bestOp.tier.label}`, big: false });
-        if (newCount) addBadge(`${newCount} new!`, "new");
-        if (shardTotal) await countUp(shardTotal, (v) => `+${v} ✦ shards`, "shards", "shard");
+        setTitle({ label: t("Recap"), sub: t("Best pull: {label}", { label: bestOp.tier.label }), big: false });
+        if (newCount) addBadge(t("{n} new!", { n: newCount }), "new");
+        if (shardTotal) await countUp(shardTotal, (v) => t("+{n} ✦ shards", { n: v }), "shards", "shard");
         await showProgress(newCount);
         setPityNow(pity);
         if (result.seriesCompleted) await celebrate();
         finish();
       } catch (e) {
-        if (e !== CANCEL) { console.error(e); setError("Something went wrong."); setPhase("error"); }
+        if (e !== CANCEL) { console.error(e); setError(t("Something went wrong.")); setPhase("error"); }
       }
     }
-    const t = setTimeout(run, 0);
-    return () => clearTimeout(t);
+    const timer = setTimeout(run, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -463,8 +465,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       {beam > 0 && <div key={`b${beam}`} className="beam" />}
       <div className={`blackout${blackout ? " on" : ""}`} />
       <div className="stage-top">
-        {canSkip && <button className="btn btn-ghost btn-sm" onClick={doSkip}>Skip ⏭</button>}
-        {closable && <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>}
+        {canSkip && <button className="btn btn-ghost btn-sm" onClick={doSkip}>{t("Skip ⏭")}</button>}
+        {closable && <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t("Close")}>✕</button>}
       </div>
 
       {tearPos && (
@@ -479,17 +481,17 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           <div ref={packRef} className={`stage-pack${charged ? " charged" : ""}${ready ? " ready" : ""}`}
             onClick={ready ? tap : undefined} role={ready ? "button" : undefined} tabIndex={ready ? 0 : undefined}
             onKeyDown={ready ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } } : undefined}
-            aria-label={ready ? "Tap to open the pack" : undefined}>
+            aria-label={ready ? t("Tap to open the pack") : undefined}>
             <Pack title={ctx.seriesTitle} cracks={charged} still />
-            {phase === "wait" && <div className="hint wait">Opening…</div>}
-            {ready && <div className="hint tap">Tap the pack to open it</div>}
+            {phase === "wait" && <div className="hint wait">{t("Opening…")}</div>}
+            {ready && <div className="hint tap">{t("Tap the pack to open it")}</div>}
           </div>
         )}
         {phase === "error" && (
           <div className="info">
-            <div className="rlabel">Oops</div>
+            <div className="rlabel">{t("Oops")}</div>
             <div className="ptitle">{error}</div>
-            <button className="btn btn-ghost" onClick={onClose}>Close</button>
+            <button className="btn btn-ghost" onClick={onClose}>{t("Close")}</button>
           </div>
         )}
 
@@ -507,7 +509,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             {multi.map((vm, i) => (
               <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": vm.tier.color, animationDelay: `${i * 60}ms` } as CSSProperties}
                 className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => flipMini(i)}>
-                {flipped.has(i) && (vm.isNew ? <span className="tag">NEW</span> : <span className="tag shard">+{vm.shards}✦</span>)}
+                {flipped.has(i) && (vm.isNew ? <span className="tag">{t("NEW")}</span> : <span className="tag shard">+{vm.shards}✦</span>)}
                 <CardFaces vm={vm} mini />
               </div>
             ))}
@@ -529,25 +531,25 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             )}
             {prog && (
               <div className="sprog">
-                <div className="sprog-top"><span>{ctx.seriesTitle} series</span><b>{prog.owned}/{ctx.total}</b></div>
+                <div className="sprog-top"><span>{t("{title} series", { title: ctx.seriesTitle })}</span><b>{prog.owned}/{ctx.total}</b></div>
                 <div className="bar"><i style={{ width: `${(prog.shown / ctx.total) * 100}%` }} /></div>
               </div>
             )}
             {pityNow && (pityNow.leg !== null || pityNow.rare !== null) && (
               <div className="hint">
-                {pityNow.leg !== null && <>{ctx.topLabel ?? "Top rarity"} guaranteed in <b>{pityNow.leg}</b></>}
+                {pityNow.leg !== null && <>{t("{label} guaranteed in", { label: ctx.topLabel ?? t("Top rarity") })} <b>{pityNow.leg}</b></>}
                 {pityNow.leg !== null && pityNow.rare !== null && " · "}
-                {pityNow.rare !== null && <>{ctx.guaranteeLabel ?? "Rare+"} or better guaranteed in <b>{pityNow.rare}</b></>}
+                {pityNow.rare !== null && <>{t("{label} or better guaranteed in", { label: ctx.guaranteeLabel ?? t("Rare+") })} <b>{pityNow.rare}</b></>}
               </div>
             )}
             {hint && <div className="hint">{hint}</div>}
-            {revealAll && <button className="btn btn-ghost" onClick={flipAll}>Reveal all</button>}
+            {revealAll && <button className="btn btn-ghost" onClick={flipAll}>{t("Reveal all")}</button>}
             {phase === "done" && (
               <div className="actions">
                 {job.kind === "open" && !job.free && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
                 {job.kind === "open" && !job.free && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
-                {job.kind === "show" && <button className="btn btn-ghost" onClick={() => setReporting(true)}>⚑ Report</button>}
-                <button className="btn btn-ghost" onClick={onClose}>Close</button>
+                {job.kind === "show" && <button className="btn btn-ghost" onClick={() => setReporting(true)}>{t("⚑ Report")}</button>}
+                <button className="btn btn-ghost" onClick={onClose}>{t("Close")}</button>
               </div>
             )}
           </div>

@@ -1,5 +1,154 @@
 import type { ReactNode } from "react";
-import type { LegalSlug } from "@/lib/legal/company";
+import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
+import { V } from "./content";
 
 /** French versions of: mentions-legales, cgu, cgv, confidentialite. */
-export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {};
+export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
+  "mentions-legales": (
+    <>
+      <h2>Éditeur du site</h2>
+      <p>
+        {C.brand} est édité par <V>{C.legalName}</V>, <V>{C.form}</V> au capital de <V>{C.capital}</V>,
+        immatriculée sous le numéro <V>{C.registration}</V>, TVA <V>{C.vat}</V>.<br />
+        Siège social : <V>{C.address}</V>.<br />
+        Directeur de la publication : <V>{C.publisher}</V>.<br />
+        Contact : <V>{C.email}</V>.
+      </p>
+      <h2>Hébergeur</h2>
+      <p><V>{C.host.name}</V>, <V>{C.host.address}</V>, <V>{C.host.phone}</V>.</p>
+      <h2>Médiation de la consommation</h2>
+      <p>
+        Si un litige avec notre service client n’a pas été résolu, vous pouvez le soumettre gratuitement au médiateur de la consommation :{" "}
+        <V>{C.mediator}</V>. Vous pouvez également recourir à la plateforme européenne de règlement en ligne des litiges :{" "}
+        ec.europa.eu/consumers/odr.
+      </p>
+      <h2>Propriété intellectuelle</h2>
+      <p>
+        La marque, le site, ses textes, son interface et ses animations sont protégés. Les photographies appartiennent à leurs
+        créateurs ; l’achat d’une caisse confère un droit privé d’accès et de consultation, et non la propriété, ni le droit de
+        diffuser, copier ou revendre ces contenus.
+      </p>
+      <h2>Contenu réservé aux adultes</h2>
+      <p>Ce site propose du contenu pour adultes. L’accès en est strictement interdit aux mineurs.</p>
+    </>
+  ),
+
+  cgu: (
+    <>
+      <h2>1. Objet</h2>
+      <p>
+        Les présentes conditions régissent l’utilisation de {C.brand}, une plateforme où les utilisateurs ouvrent des « caisses » pour
+        obtenir une photo tirée au hasard dans une série, la collectionner et compléter la série.
+      </p>
+      <h2>2. Réservé aux adultes</h2>
+      <p>
+        Vous devez avoir au moins 18 ans (ou l’âge de la majorité dans votre pays s’il est supérieur). Vous déclarez être majeur lors de l’inscription et une vérification d’âge est exigée
+        avant tout achat ; nous pouvons suspendre ou fermer tout compte dont la majorité n’est pas établie.
+      </p>
+      <h2>3. Compte</h2>
+      <p>
+        Vous fournissez des informations exactes, gardez vos identifiants confidentiels et êtes responsable de l’activité de votre
+        compte. Un compte est strictement personnel : la revente, le prêt ou le partage sont interdits.
+      </p>
+      <h2>4. Fonctionnement des caisses</h2>
+      <ul>
+        <li>Chaque ouverture tire une photo selon des probabilités publiées pour chaque rareté (voir « Jeu responsable et probabilités »).</li>
+        <li>Les doublons sont convertis en éclats ✦, que vous pouvez dépenser pour fabriquer une caisse de la même collection : une ouverture gratuite, tirée au hasard comme les autres.</li>
+        <li>Les photos, éclats et autres objets n’ont <b>aucune valeur monétaire</b> : ils ne peuvent être échangés, revendus ni remboursés en argent.</li>
+        <li>Chaque tirage est vérifiable grâce à un système de graines cryptographiques ; vous pouvez le contrôler à tout moment.</li>
+      </ul>
+      <h2>5. Contenus et créateurs</h2>
+      <p>
+        Les créateurs garantissent qu’ils sont majeurs, qu’ils détiennent tous les droits sur leurs contenus et qu’ils ont obtenu le consentement écrit de
+        chaque personne représentée, dont la majorité est documentée. Les contenus illicites ou non consentis sont interdits et
+        retirés sans délai (voir « Signaler un contenu »).
+      </p>
+      <h2>6. Comportements interdits</h2>
+      <p>
+        Fraude, contournement des limites ou de la vérification d’âge, recours à des bots ou à des failles, capture ou redistribution
+        des photos, harcèlement, tout contenu illicite. Nous pouvons suspendre ou fermer un compte en cas de manquement.
+      </p>
+      <h2>7. Disponibilité et responsabilité</h2>
+      <p>
+        Nous faisons de notre mieux pour fournir un service continu, sans garantir l’absence d’interruptions. Notre responsabilité
+        ne saurait être engagée pour les dommages indirects, sauf disposition légale contraire.
+      </p>
+      <h2>8. Modification des conditions</h2>
+      <p>Nous pouvons mettre à jour les présentes conditions ; les modifications importantes vous seront notifiées à l’avance. Le droit français s’applique, sans préjudice des règles de protection des consommateurs de votre pays de résidence.</p>
+    </>
+  ),
+
+  cgv: (
+    <>
+      <h2>1. Prix et paiement</h2>
+      <p>
+        Les prix sont indiqués en euros, toutes taxes comprises. Le paiement est traité par <V>{C.paymentProvider}</V> ; nous ne
+        conservons pas vos données de carte bancaire. L’achat est confirmé et les tirages sont effectués une fois le paiement validé.
+      </p>
+      <h2>2. Nature du service</h2>
+      <p>
+        Une caisse est un contenu numérique fourni immédiatement, sans support matériel : à l’ouverture, une photo est tirée et ajoutée
+        à votre collection.
+      </p>
+      <h2>3. Droit de rétractation</h2>
+      <p>
+        Conformément à l’article L.221-28, 13° du Code de la consommation, vous demandez l’exécution immédiate du service et
+        renoncez à votre droit de rétractation de 14 jours <b>dès la fourniture du contenu</b>, celui-ci étant fourni immédiatement.
+        Avant votre premier achat, vous devez cocher une case expresse à cet effet ; nous conservons la date de cette confirmation à titre de preuve, et le rappel reste affiché à côté de chaque bouton d’achat.
+      </p>
+      <h2>4. Remboursements</h2>
+      <p>
+        Hors droit de rétractation, nous remboursons toute caisse qui n’a pas été ouverte ou qui a été mal exécutée (paiement débité sans tirage, double
+        débit, erreur technique avérée). Écrivez-nous à <V>{C.email}</V> en indiquant l’identifiant de l’achat.
+      </p>
+      <h2>5. Plafond de dépenses</h2>
+      <p>
+        Vous pouvez définir dans votre profil un plafond de dépenses hebdomadaire, appliqué sur 7 jours glissants. Vous pouvez l’abaisser à tout
+        moment avec effet immédiat.
+      </p>
+      <h2>6. Garanties légales</h2>
+      <p>
+        Vous bénéficiez de la garantie légale de conformité applicable aux contenus numériques (articles L.224-25-1 et suivants du Code de la
+        consommation).
+      </p>
+      <h2>7. Service client et litiges</h2>
+      <p>Réclamations : <V>{C.email}</V>. Médiation : voir les mentions légales.</p>
+    </>
+  ),
+
+  confidentialite: (
+    <>
+      <p>
+        Le responsable de traitement est <V>{C.legalName}</V> (<V>{C.address}</V>). Contact pour la protection des données :{" "}
+        <V>{C.dpoEmail}</V>. Nous traitons votre compte avec une discrétion particulière : la consommation de contenus pour adultes
+        relève de votre vie privée.
+      </p>
+      <h2>Données que nous traitons</h2>
+      <table>
+        <thead><tr><th>Données</th><th>Finalité</th><th>Base légale</th><th>Durée de conservation</th></tr></thead>
+        <tbody>
+          <tr><td>E-mail, nom d’utilisateur, mot de passe (haché), identifiant Google si vous l’utilisez</td><td>Créer et sécuriser votre compte, vérifier votre adresse</td><td>Contrat</td><td>Durée de vie du compte</td></tr>
+          <tr><td>Vérification d’âge (résultat uniquement)</td><td>Bloquer l’accès aux mineurs</td><td>Obligation légale</td><td>Durée de vie du compte</td></tr>
+          <tr><td>Achats et montants</td><td>Facturation, plafonds de dépenses, litiges</td><td>Contrat, obligation légale</td><td>10 ans (comptabilité)</td></tr>
+          <tr><td>Tirages, collection, éclats, graines</td><td>Faire fonctionner le service et prouver l’équité</td><td>Contrat, intérêt légitime</td><td>Durée de vie du compte + 5 ans (preuve)</td></tr>
+          <tr><td>Préférences (son)</td><td>Confort d’utilisation, stockées sur votre appareil</td><td>Nécessaire au service</td><td>Sur votre appareil</td></tr>
+        </tbody>
+      </table>
+      <p>Nous ne vendons pas vos données, n’utilisons aucun traceur publicitaire et ne vous profilons pas à des fins commerciales.</p>
+      <h2>Qui y a accès</h2>
+      <p>
+        Notre hébergeur (<V>{C.host.name}</V>), notre prestataire de paiement (<V>{C.paymentProvider}</V>) et notre prestataire de vérification
+        d’âge (<V>{C.ageProvider}</V>), uniquement pour fournir leur service. Tout transfert hors de l’Union européenne est
+        encadré par des garanties appropriées.
+      </p>
+      <h2>Vos droits</h2>
+      <p>
+        Accès, rectification, effacement, limitation, opposition et portabilité. Vous pouvez télécharger vos données depuis votre profil
+        (« Télécharger mes données »). Pour toute autre demande, écrivez à <V>{C.dpoEmail}</V> ; nous répondons dans un délai d’un mois. Vous pouvez également
+        introduire une réclamation auprès de la CNIL (cnil.fr). Certaines données (facturation, preuve des tirages) doivent être conservées malgré une demande d’effacement.
+      </p>
+      <h2>Sécurité</h2>
+      <p>Connexions chiffrées, journal des tirages en ajout seul, photos servies uniquement à leur propriétaire.</p>
+    </>
+  ),
+};
