@@ -37,7 +37,7 @@ ${incomplete ? `<p class="draft">${esc(t("Draft invoice: the seller details are 
 <div><b>${esc(t("Seller"))}</b><br>${esc(seller.name)}<br>${esc(seller.form)} · ${esc(t("Capital: {capital}", { capital: seller.capital }))}<br>${esc(seller.address)}<br>${esc(seller.registration)}<br>${esc(t("VAT number: {vat}", { vat: seller.vat }))}<br>${esc(seller.email)}</div>
 <div><b>${esc(t("Customer"))}</b><br>${esc(t("Customer reference: {ref}", { ref: inv.customerRef }))}</div>
 </div>
-<table><thead><tr><th>${esc(t("Description"))}</th><th>${esc(t("Qty"))}</th><th>${esc(t("Amount excl. VAT"))}</th></tr></thead>
+<table><thead><tr><th>${esc(t("Invoice line description"))}</th><th>${esc(t("Qty"))}</th><th>${esc(t("Amount excl. VAT"))}</th></tr></thead>
 <tbody><tr><td>${esc(inv.description)}</td><td>${inv.quantity}</td><td>${esc(money(inv.netCents))}</td></tr></tbody>
 <tfoot>
 <tr><td colspan="2">${esc(t("Total excl. VAT"))}</td><td>${esc(money(inv.netCents))}</td></tr>

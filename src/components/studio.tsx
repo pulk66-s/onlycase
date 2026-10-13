@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import { DayBars, Trend, type DayPoint } from "./charts";
 import { Media } from "./media";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -9,7 +10,7 @@ import { MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } fr
 import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
 import { useT } from "@/i18n/provider";
 import type { TFunction } from "@/i18n/translate";
-import { api, eur, tierOf, type PityCfgInput, type Studio, type StudioCase, type StudioPhoto, type StudioSeries, type TierDef } from "./types";
+import { api, eur, pct, tierOf, type PityCfgInput, type Studio, type StudioCase, type StudioPhoto, type StudioSeries, type TierDef } from "./types";
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 const toCents = (v: string) => Math.round(parseFloat(v.replace(",", ".")) * 100);
@@ -21,6 +22,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
   const t = useT();
   const [studio, setStudio] = useState<Studio | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [dashOpen, setDashOpen] = useState(false);
 
   const load = useCallback(async () => {
     try { setStudio(await api<Studio>("/api/creator")); } catch (e) { toast((e as Error).message); }
@@ -58,6 +60,10 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
             <div className="kpi"><b>{eur(total)}</b><span>{t("your share ({pct}%)", { pct: c.revenueShareBps / 100 })}</span></div>
           </div>
           <p className="note">{t("Payouts are not connected yet: this amount is indicative.")}</p>
+          <details className="mobile-only" onToggle={(e) => setDashOpen((e.target as HTMLDetailsElement).open)}>
+            <summary>{t("Sales dashboard")}</summary>
+            {dashOpen && <CreatorDashboard />}
+          </details>
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn btn-outline btn-sm" onClick={() => onOpenCreator(c.handle)}>{t("My public page")}</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => {
@@ -92,10 +98,13 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
         {series ? (
           <SeriesEditor key={series.id} s={series} kyc={c.kycVerified} run={run} onBack={() => setSelected(null)} />
         ) : (
-          <section className="section studio-empty desktop-only">
-            <h2>{t("Select a collection")}</h2>
-            <p className="sub">{t("Pick a collection on the left to edit its photos, rarities, odds and drops — or create a new one.")}</p>
-          </section>
+          <div className="desktop-only">
+            <CreatorDashboard />
+            <section className="section studio-empty">
+              <h2>{t("Select a collection")}</h2>
+              <p className="sub">{t("Pick a collection on the left to edit its photos, rarities, odds and drops — or create a new one.")}</p>
+            </section>
+          </div>
         )}
       </div>
     </div>
@@ -586,5 +595,47 @@ function PhotoCard({ p, tiers, draft, run, simple }: { p: StudioPhoto; tiers: Ti
         </>
       )}
     </div>
+  );
+}
+
+type CreatorDash = {
+  days: number; revenueCents: number; shareCents: number; revenueTrend: number | null; purchases: number; purchasesTrend: number | null;
+  openings: number; openingsTrend: number | null; averageBasketCents: number;
+  audience: { buyers: number; newBuyers: number; repeatRate: number; completions: number };
+  dailyRevenue: DayPoint[]; dailyPurchases: DayPoint[]; bestSellers: { name: string; purchases: number; revenueCents: number }[];
+};
+
+/** Sales of the last 30 days against the 30 before, the daily curve, best sellers and audience. */
+function CreatorDashboard() {
+  const t = useT();
+  const [d, setD] = useState<CreatorDash | null>(null);
+  useEffect(() => { api<CreatorDash>("/api/creator/dashboard").then(setD).catch(() => {}); }, []);
+  if (!d) return <p className="section note">{t("Loading…")}</p>;
+  const a = d.audience;
+  return (
+    <section className="section">
+      <h2>{t("Sales dashboard")}</h2>
+      <p className="sub">{t("Last {n} days, compared with the {n} days before.", { n: d.days })}</p>
+      <div className="kpis">
+        <div className="kpi"><b>{eur(d.revenueCents)}</b><span>{t("revenue")}</span><Trend value={d.revenueTrend} /></div>
+        <div className="kpi"><b>{eur(d.shareCents)}</b><span>{t("your share (indicative)")}</span></div>
+        <div className="kpi"><b>{d.purchases}</b><span>{t("purchases")}</span><Trend value={d.purchasesTrend} /></div>
+        <div className="kpi"><b>{d.openings}</b><span>{t("openings")}</span><Trend value={d.openingsTrend} /></div>
+        <div className="kpi"><b>{eur(d.averageBasketCents)}</b><span>{t("average basket")}</span></div>
+        <div className="kpi"><b>{a.buyers}</b><span>{t("buyers · {n} new", { n: a.newBuyers })}</span></div>
+        <div className="kpi"><b>{pct(a.repeatRate, 0)}</b><span>{t("buy more than once")}</span></div>
+        <div className="kpi"><b>{a.completions}</b><span>{t("completed collections")}</span></div>
+      </div>
+      <div className="dash-grid">
+        <DayBars title={t("Revenue per day")} data={d.dailyRevenue} format={eur} />
+        <DayBars title={t("Purchases per day")} data={d.dailyPurchases} format={(v) => String(v)} />
+      </div>
+      <h3>{t("Best sellers")}</h3>
+      {d.bestSellers.length === 0 ? <p className="note">{t("No sale in this period yet.")}</p> : (
+        <ul className="dash-list">
+          {d.bestSellers.map((b) => <li key={b.name}><span>{b.name}</span><b>{eur(b.revenueCents)} · {t(b.purchases === 1 ? "{n} purchase" : "{n} purchases", { n: b.purchases })}</b></li>)}
+        </ul>
+      )}
+    </section>
   );
 }

@@ -21,7 +21,7 @@ const dict: Record<string, string> = {
   "VAT number: {vat}": "N° de TVA : {vat}",
   "Customer": "Client",
   "Customer reference: {ref}": "Référence client : {ref}",
-  "Description": "Désignation",
+  "Invoice line description": "Désignation",
   "Qty": "Qté",
   "Amount excl. VAT": "Montant HT",
   "Total excl. VAT": "Total HT",

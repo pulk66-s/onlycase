@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocale, useT } from "@/i18n/provider";
 import { reasonLabel } from "./report";
-import { api } from "./types";
+import { DayBars, Trend, type DayPoint } from "./charts";
+import { api, eur } from "./types";
 
 type QueueItem = {
   photo: { id: string; number: number; title: string; hidden: boolean; imageUrl: string };
@@ -36,7 +37,7 @@ type AdminUser = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "log";
+type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "log";
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: string, iso: string) =>
   new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -50,7 +51,7 @@ const post = (url: string, body: unknown) => api(url, { method: "POST", headers:
 /** Moderation panel (moderators only; every endpoint is also checked on the server). */
 export function AdminView({ toast }: { toast: (m: string) => void }) {
   const t = useT();
-  const [section, setSection] = useState<Section>("review");
+  const [section, setSection] = useState<Section>("overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [version, setVersion] = useState(0);
   const loadOverview = useCallback(() => {
@@ -64,7 +65,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["log", t("Journal"), undefined],
   ];
   return (
@@ -77,6 +78,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
           ))}
         </div>
       </section>
+      {section === "overview" && <Overview key={version} go={setSection} />}
       {section === "review" && <ReviewQueue items={overview?.pendingSeries ?? null} run={run} />}
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
@@ -88,6 +90,69 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
 }
 
 type Run = (fn: () => Promise<unknown>, ok: string) => Promise<void>;
+
+type AdminDashboard = {
+  queues: { pendingSeries: number; pendingSeriesOldestDays: number | null; photoReports: number; urgentPhotoReports: number; photoReportsOldestDays: number | null; messageReports: number; messageReportsOldestDays: number | null };
+  moderation: { avgPhotoResolutionHours: number | null; avgMessageResolutionHours: number | null; handledLast30Days: number; actionsLast7Days: Record<string, number>; banned: number; hiddenPhotos: number; suspendedSeries: number };
+  platform: { users: number; creators: number; liveSeries: number; newUsers7: number; newUsersTrend: number | null; revenue7Cents: number; revenueTrend: number | null; purchases7: number; openings7: number; openingsTrend: number | null };
+  daily: { newUsers: DayPoint[]; revenueCents: DayPoint[]; openings: DayPoint[] };
+};
+
+function Overview({ go }: { go: (s: Section) => void }) {
+  const t = useT();
+  const [d, setD] = useState<AdminDashboard | null>(null);
+  useEffect(() => { api<AdminDashboard>("/api/admin/dashboard").then(setD).catch(() => {}); }, []);
+  if (!d) return <p className="section note">{t("Loading…")}</p>;
+  const q = d.queues, m = d.moderation, p = d.platform;
+  const age = (days: number | null) => (days === null ? "" : days === 0 ? t("oldest: today") : t("oldest: {n} d", { n: days }));
+  const hours = (h: number | null) => (h === null ? "—" : h < 48 ? t("{n} h", { n: Math.round(h) }) : t("{n} d", { n: Math.round(h / 24) }));
+  const queue = (section: Section, n: number, label: string, oldest: number | null, urgent = 0) => (
+    <button className={`kpi${n > 0 ? " alert" : ""}`} onClick={() => go(section)}>
+      <b>{n}</b><span>{label}{urgent > 0 && ` · ${t("{n} urgent", { n: urgent })}`}{n > 0 && oldest !== null && ` · ${age(oldest)}`}</span>
+    </button>
+  );
+  const actions = Object.entries(m.actionsLast7Days).sort((x, y) => y[1] - x[1]);
+  return (
+    <>
+      <section className="section">
+        <h2>{t("Needs attention")}</h2>
+        <div className="kpis">
+          {queue("review", q.pendingSeries, t("collections to review"), q.pendingSeriesOldestDays)}
+          {queue("reports", q.photoReports, t("photos reported"), q.photoReportsOldestDays, q.urgentPhotoReports)}
+          {queue("messages", q.messageReports, t("messages reported"), q.messageReportsOldestDays)}
+        </div>
+      </section>
+      <section className="section">
+        <h2>{t("Moderation")}</h2>
+        <div className="kpis">
+          <div className="kpi"><b>{m.handledLast30Days}</b><span>{t("reports handled in 30 days")}</span></div>
+          <div className="kpi"><b>{hours(m.avgPhotoResolutionHours)}</b><span>{t("average time, photo reports")}</span></div>
+          <div className="kpi"><b>{hours(m.avgMessageResolutionHours)}</b><span>{t("average time, message reports")}</span></div>
+          <div className="kpi"><b>{m.banned + m.hiddenPhotos + m.suspendedSeries}</b><span>{t("{banned} banned · {photos} photos hidden · {series} collections suspended", { banned: m.banned, photos: m.hiddenPhotos, series: m.suspendedSeries })}</span></div>
+        </div>
+        {actions.length > 0 && (
+          <ul className="dash-list" aria-label={t("Actions over the last 7 days")}>
+            {actions.map(([action, n]) => <li key={action}><span>{t(ACTION_LABEL[action] ?? action)}</span><b>{n}</b></li>)}
+          </ul>
+        )}
+      </section>
+      <section className="section">
+        <h2>{t("Platform, last 7 days")}</h2>
+        <div className="kpis">
+          <div className="kpi"><b>{eur(p.revenue7Cents)}</b><span>{t("revenue ({n} purchases)", { n: p.purchases7 })}</span><Trend value={p.revenueTrend} /></div>
+          <div className="kpi"><b>{p.openings7}</b><span>{t("openings")}</span><Trend value={p.openingsTrend} /></div>
+          <div className="kpi"><b>{p.newUsers7}</b><span>{t("new accounts ({n} in total)", { n: p.users })}</span><Trend value={p.newUsersTrend} /></div>
+          <div className="kpi"><b>{p.creators}</b><span>{t("creators · {n} live collections", { n: p.liveSeries })}</span></div>
+        </div>
+        <div className="dash-grid">
+          <DayBars title={t("Revenue per day")} data={d.daily.revenueCents} format={eur} />
+          <DayBars title={t("Openings per day")} data={d.daily.openings} format={(v) => String(v)} />
+          <DayBars title={t("New accounts per day")} data={d.daily.newUsers} format={(v) => String(v)} />
+        </div>
+      </section>
+    </>
+  );
+}
 
 function ReviewQueue({ items, run }: { items: PendingSeries[] | null; run: Run }) {
   const t = useT();
