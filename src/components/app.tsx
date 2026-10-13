@@ -106,7 +106,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
 
   const remaining = data?.me && data.me.weeklySpendLimitCents != null ? data.me.weeklySpendLimitCents - data.me.weeklySpentCents : Infinity;
   const price = (q: 1 | 10) => (q === 10 ? data?.case.bundlePriceCents : data?.case.priceCents) ?? 0;
-  const canBuy = (q: 1 | 10) => !!data?.case.active && price(q) <= remaining;
+  const excluded = !!data?.me?.selfExcludedUntil;
+  const canBuy = (q: 1 | 10) => !!data?.case.active && !excluded && price(q) <= remaining;
 
   function start(q: 1 | 10, seriesInfo: JobSeries) {
     if (!caseSlug) return;
@@ -148,7 +149,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   }
   function doBuy(q: 1 | 10) {
     if (!data || !coll) return;
-    if (!canBuy(q)) { toast(data.case.active ? "Weekly spending limit reached." : "This drop is no longer on sale."); return; }
+    if (!canBuy(q)) { toast(excluded ? "You are self-excluded: purchases are unavailable." : data.case.active ? "Weekly spending limit reached." : "This drop is no longer on sale."); return; }
     start(q, { title: data.series.title, total: coll.total, owned: coll.owned });
   }
   async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refreshAfterChange(); }
@@ -375,7 +376,8 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
           </button>
         </div>
         {!data.case.active && <p className="warn">This drop is no longer on sale.</p>}
-        {data.case.active && remaining < data.case.priceCents && <p className="warn">Weekly spending limit reached.</p>}
+        {data.me?.selfExcludedUntil && <p className="warn">You are self-excluded until {new Date(data.me.selfExcludedUntil).toLocaleDateString()}.</p>}
+        {data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">Weekly spending limit reached.</p>}
         <p className="note consent">By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal (<Link href="/legal/cgv">Terms of Sale</Link>). Random result, no monetary value (<Link href="/legal/jeu-responsable">odds</Link>). Payment simulated locally.</p>
       </section>
 

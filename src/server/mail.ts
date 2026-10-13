@@ -50,4 +50,13 @@ export const mails = {
       text: t("You asked to change your password. Open this link (valid for 1 hour):\n{link}\n\nIf this wasn't you, ignore this message: your password is unchanged.", { link }),
     };
   },
+  selfExclusion: (to: string, until: Date, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const date = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(until);
+    return {
+      to,
+      subject: t("Your self-exclusion is active"),
+      text: t("You excluded yourself from OnlyCase until {date}.\n\nUntil then you cannot buy or craft cases; this cannot be lifted early. You can still browse your collection.\n\nIf you need help: Joueurs Info Service, 09 74 75 13 13 (France, 7 days a week).", { date }),
+    };
+  },
 };

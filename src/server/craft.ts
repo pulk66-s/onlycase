@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { craftCostOf } from "@/lib/draw/config";
 import { prisma } from "./db";
+import { assertNotSelfExcluded } from "./limit";
 import { fulfillInTx, SHARDS_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
 import { IDEMPOTENCY_KEY_RE } from "./purchases";
@@ -26,9 +27,10 @@ export async function craftCase(userId: string, caseSlug: string, idempotencyKey
 
   try {
     return await prisma.$transaction(async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true } });
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
       if (!user) throw new AppError("UNAUTHENTICATED");
       if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+      assertNotSelfExcluded(user.selfExcludedUntil);
 
       const kase = await tx.case.findUnique({ where: { slug: caseSlug }, include: { series: { include: { creator: true } } } });
       if (!kase) throw new AppError("NOT_FOUND");

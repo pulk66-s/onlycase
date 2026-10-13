@@ -203,6 +203,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>Your control tools</h2>
       <ul>
         <li><b>Weekly spending limit</b>, to be set in your profile: you can lower it at any time with immediate effect, and a raise only applies after a 48-hour reflection delay.</li>
+        <li><b>Self-exclusion</b> for 7, 30, 90 or 180 days from your profile: purchases and crafts are blocked and it cannot be lifted early.</li>
         <li>Full history of your openings and spending in your profile.</li>
         <li>Export of your data and the option to request closure of your account.</li>
       </ul>

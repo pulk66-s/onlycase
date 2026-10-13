@@ -10,6 +10,7 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
   const [p, setP] = useState<Profile | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [limit, setLimit] = useState("");
+  const [excludeDays, setExcludeDays] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [delPassword, setDelPassword] = useState("");
   const [delBusy, setDelBusy] = useState(false);
@@ -22,6 +23,16 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
     } catch (e) { toast((e as Error).message); }
   }, [toast]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
+
+  async function confirmExclusion() {
+    if (excludeDays === null) return;
+    try {
+      await api("/api/me/self-exclusion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: excludeDays }) });
+      toast("Self-exclusion activated.");
+      setExcludeDays(null);
+      await load(); await onChanged();
+    } catch (e) { toast((e as Error).message); }
+  }
 
   async function deleteAccount() {
     setDelBusy(true);
@@ -117,6 +128,18 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         </ul>
       </section>
 
+      <section className="section" id="exclusion">
+        <h2>Self-exclusion</h2>
+        {p.selfExcludedUntil ? (
+          <p className="note warn">You are excluded until {new Date(p.selfExcludedUntil).toLocaleDateString()}: you cannot buy or craft cases. This cannot be lifted early; you can extend it.</p>
+        ) : (
+          <p className="sub">Need a break? Block purchases and crafts for a period you choose. It cannot be lifted before it ends.</p>
+        )}
+        <div className="filters">
+          {[7, 30, 90, 180].map((d) => <button key={d} className="fchip" onClick={() => setExcludeDays(d)}>{d} days</button>)}
+        </div>
+      </section>
+
       <section className="section">
         <h2>My data and account</h2>
         <div className="row">
@@ -129,6 +152,18 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
           immediate and irreversible; billing and draw-log records we are required to keep are anonymised. See the <Link href="/legal/confidentialite">privacy policy</Link>.
         </p>
       </section>
+      {excludeDays !== null && (
+        <div className="modal-back" onClick={() => setExcludeDays(null)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="excl-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="excl-title">Exclude yourself for {excludeDays} days?</h3>
+            <p className="note">You will not be able to buy or craft cases until the end of this period, and you will not be able to cancel it.</p>
+            <div className="actions">
+              <button className="btn btn-ghost" autoFocus onClick={() => setExcludeDays(null)}>Cancel</button>
+              <button className="btn btn-primary danger" onClick={() => void confirmExclusion()}>Exclude me</button>
+            </div>
+          </div>
+        </div>
+      )}
       {deleting && (
         <div className="modal-back" onClick={() => !delBusy && setDeleting(false)}>
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="del-title" onClick={(e) => e.stopPropagation()}>

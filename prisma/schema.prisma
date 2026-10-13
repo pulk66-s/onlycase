@@ -99,6 +99,8 @@ model User {
   adultDeclaredAt       DateTime?
   /// Express request for immediate delivery and waiver of the right of withdrawal (L.221-28 13°), required before the first paid opening.
   withdrawalWaivedAt    DateTime?
+  /// Self-exclusion: no purchase or craft until this date. It can be extended but never shortened.
+  selfExcludedUntil     DateTime?
   /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).

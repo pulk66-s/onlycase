@@ -118,7 +118,7 @@ export async function getUserCaseState(userId: string, kase: { id: string; drawC
 
   const [row, user, spent] = await Promise.all([
     prisma.pityState.findUnique({ where: { userId_caseId: { userId, caseId: kase.id } } }),
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { weeklySpendLimitCents: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { weeklySpendLimitCents: true, selfExcludedUntil: true } }),
     weeklySpendCents(prisma, userId),
   ]);
   const pity = { sinceLegendary: row?.sinceLegendary ?? 0, sinceRare: row?.sinceRare ?? 0 };
@@ -131,5 +131,6 @@ export async function getUserCaseState(userId: string, kase: { id: string; drawC
     softPityActive: pity.sinceLegendary + 1 > cfg.pity.softStart,
     weeklySpentCents: spent,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
+    selfExcludedUntil: user.selfExcludedUntil && user.selfExcludedUntil.getTime() > Date.now() ? user.selfExcludedUntil : null,
   };
 }

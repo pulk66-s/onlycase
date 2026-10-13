@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { createDemoSeries } from "./demo";
 import { confirmPayment, createPurchase } from "./purchases";
-import { acceptCurrentTerms, exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, setWeeklyLimit, waiveWithdrawal } from "./profile";
+import { acceptCurrentTerms, exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, selfExclude, setWeeklyLimit, waiveWithdrawal } from "./profile";
+import { craftCase } from "./craft";
 import { prisma } from "./db";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -23,6 +24,21 @@ async function open(quantity: 1 | 10) {
 }
 
 describe("profile", () => {
+  it("self-exclusion blocks purchases and crafts, and can be extended but not shortened", async () => {
+    const r = await selfExclude(userId, 30);
+    expect(r.selfExcludedUntil.getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    expect((await getProfile(userId)).selfExcludedUntil).not.toBeNull();
+    await expect(open(1)).rejects.toMatchObject({ code: "SELF_EXCLUDED" });
+    await expect(craftCase(userId, "golden-hour", randomUUID())).rejects.toMatchObject({ code: "SELF_EXCLUDED" });
+    await expect(selfExclude(userId, 7)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(selfExclude(userId, 12)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await selfExclude(userId, 90);
+    // Once the date has passed, playing is possible again.
+    await prisma.user.update({ where: { id: userId }, data: { selfExcludedUntil: new Date(Date.now() - 1000) } });
+    expect((await getProfile(userId)).selfExcludedUntil).toBeNull();
+    await expect(open(1)).resolves.toBeUndefined();
+  });
+
   it("refuses a purchase until the withdrawal waiver is given", async () => {
     await prisma.user.update({ where: { id: userId }, data: { withdrawalWaivedAt: null } });
     const buy = () => createPurchase({ userId, caseSlug: "golden-hour", quantity: 1, idempotencyKey: randomUUID(), provider: "mock" });

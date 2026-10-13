@@ -1,6 +1,8 @@
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
+import { asLocale } from "@/i18n/config";
 import { prisma } from "./db";
+import { mails, sendMail } from "./mail";
 import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
 import { SHARDS_PROVIDER } from "./draw";
 import { AppError } from "./errors";
@@ -46,6 +48,7 @@ export async function getProfile(userId: string) {
     termsOutdated: user.termsVersion !== TERMS_VERSION,
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
+    selfExcludedUntil: user.selfExcludedUntil && user.selfExcludedUntil.getTime() > Date.now() ? user.selfExcludedUntil : null,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
     pendingLimit: user.pendingWeeklySpendLimitCents !== null && user.pendingLimitAt ? { cents: user.pendingWeeklySpendLimitCents, effectiveAt: user.pendingLimitAt } : null,
     maxWeeklyLimitCents: MAX_WEEKLY_LIMIT_CENTS,
@@ -152,6 +155,26 @@ export async function exportUserData(userId: string) {
     reportsFiled: { photos: photoReports, messages: messageReports },
     creator,
   };
+}
+
+/** Durations offered for self-exclusion, in days. */
+export const SELF_EXCLUSION_DAYS = [7, 30, 90, 180] as const;
+
+/**
+ * Self-exclusion: blocks purchases and crafts for the chosen period. It cannot be lifted early; choosing a longer
+ * period extends it, a shorter one is refused. Browsing, the collection, data export and account deletion stay available.
+ */
+export async function selfExclude(userId: string, days: number) {
+  if (!(SELF_EXCLUSION_DAYS as readonly number[]).includes(days)) throw new AppError("INVALID_INPUT", "Choose one of the proposed durations.");
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { selfExcludedUntil: true, email: true, locale: true } });
+  const until = new Date(Date.now() + days * 86_400_000);
+  if (user.selfExcludedUntil && user.selfExcludedUntil.getTime() > until.getTime()) {
+    throw new AppError("INVALID_INPUT", "You are already excluded for longer. An exclusion cannot be shortened.");
+  }
+  await prisma.user.update({ where: { id: userId }, data: { selfExcludedUntil: until, pendingWeeklySpendLimitCents: null, pendingLimitAt: null } });
+  // The confirmation is a courtesy: a mail failure must not undo the exclusion.
+  await sendMail(mails.selfExclusion(user.email, until, asLocale(user.locale))).catch((e) => console.error("self-exclusion mail failed", e));
+  return { selfExcludedUntil: until };
 }
 
 /** Records the express request for immediate delivery and the waiver of the right of withdrawal (kept as proof). */
