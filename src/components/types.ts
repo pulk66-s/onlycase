@@ -139,7 +139,10 @@ export type ConversationSummary = {
   id: string; with: { name: string; handle: string | null };
   last: { body: string; mine: boolean; createdAt: string }; unread: number;
 };
+export type ReportReason = "HARASSMENT" | "SEXUAL_SOLICITATION" | "THREAT" | "SPAM" | "MINOR" | "OTHER";
 export type ConversationView = {
   id: string; with: { name: string; handle: string | null };
-  messages: { id: string; mine: boolean; body: string; createdAt: string }[];
+  /** "me": I blocked them; "locked": messaging is off (without saying who blocked). */
+  blocked: "me" | "locked" | null;
+  messages: { id: string; mine: boolean; body: string; createdAt: string; reported: boolean }[];
 };

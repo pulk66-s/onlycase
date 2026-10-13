@@ -1,7 +1,71 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, type ConversationSummary, type ConversationView } from "./types";
+import { api, type ConversationSummary, type ConversationView, type ReportReason } from "./types";
+
+const REASONS: { key: ReportReason; label: string }[] = [
+  { key: "HARASSMENT", label: "Harassment or insults" },
+  { key: "SEXUAL_SOLICITATION", label: "Unwanted sexual content or requests" },
+  { key: "THREAT", label: "Threats" },
+  { key: "SPAM", label: "Spam or scam" },
+  { key: "MINOR", label: "Involves a minor" },
+  { key: "OTHER", label: "Something else" },
+];
+const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+/** Report form for one message, or for the whole conversation when `messageId` is null. Offers to block afterwards. */
+function ReportPanel({ convId, messageId, name, canBlock, onClose, onBlocked, toast }: {
+  convId: string; messageId: string | null; name: string; canBlock: boolean; onClose: (reported: boolean) => void; onBlocked: () => void; toast: (m: string) => void;
+}) {
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [details, setDetails] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const needsDetails = reason === "OTHER" && !details.trim();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!reason || needsDetails || busy) return;
+    setBusy(true);
+    try { await api(`/api/messages/${convId}/report`, json("POST", { reason, messageId, details: details.trim() || null })); setSent(true); }
+    catch (err) { toast((err as Error).message); }
+    setBusy(false);
+  }
+  async function block() {
+    try { await api(`/api/messages/${convId}/block`, json("PUT")); toast(`${name} blocked`); onBlocked(); onClose(true); }
+    catch (err) { toast((err as Error).message); }
+  }
+
+  if (sent) {
+    return (
+      <div className="report-panel" role="status">
+        <b>Thank you, your report was sent.</b>
+        <p className="note">Our team will review it. {canBlock ? `You can also stop ${name} from contacting you.` : ""}</p>
+        <div className="row">
+          {canBlock && <button className="btn btn-outline btn-sm danger" onClick={block}>Block {name}</button>}
+          <button className="btn btn-primary btn-sm" onClick={() => onClose(true)}>Done</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <form className="report-panel" onSubmit={submit}>
+      <b>{messageId ? "Report this message" : `Report ${name}`}</b>
+      <fieldset className="report-reasons">
+        <legend className="note">What is wrong?</legend>
+        {REASONS.map((r) => (
+          <label key={r.key} className="check small"><input type="radio" name="report-reason" checked={reason === r.key} onChange={() => setReason(r.key)} /><span>{r.label}</span></label>
+        ))}
+      </fieldset>
+      <textarea rows={2} maxLength={500} value={details} placeholder={reason === "OTHER" ? "Tell us what happened (required)" : "More details (optional)"} aria-label="Details" onChange={(e) => setDetails(e.target.value)} />
+      <p className="note">If someone is in immediate danger, contact the emergency services.</p>
+      <div className="row">
+        <button className="btn btn-primary btn-sm" disabled={!reason || needsDetails || busy}>{busy ? "Sending…" : "Send report"}</button>
+        <button type="button" className="auth-link" onClick={() => onClose(false)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
 
 const POLL_MS = 5000;
 const time = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -61,6 +125,7 @@ function Thread({ id, toast, onRead, onBack }: { id: string; toast: (m: string) 
   const [conv, setConv] = useState<ConversationView | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [reporting, setReporting] = useState<{ messageId: string | null } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const count = conv?.messages.length ?? 0;
 
@@ -73,6 +138,10 @@ function Thread({ id, toast, onRead, onBack }: { id: string; toast: (m: string) 
     return () => clearInterval(t);
   }, [load]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [count]);
+
+  async function toggleBlock(block: boolean) {
+    try { await api(`/api/messages/${id}/block`, json(block ? "PUT" : "DELETE")); await load(); } catch (e) { toast((e as Error).message); }
+  }
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -89,23 +158,47 @@ function Thread({ id, toast, onRead, onBack }: { id: string; toast: (m: string) 
   return (
     <section className="section thread">
       <button className="auth-link" onClick={onBack}>← Inbox</button>
-      {conv && <h2>{conv.with.name}{conv.with.handle && <small className="note"> @{conv.with.handle}</small>}</h2>}
+      {conv && (
+        <div className="row between">
+          <h2>{conv.with.name}{conv.with.handle && <small className="note"> @{conv.with.handle}</small>}</h2>
+          <span className="thread-actions">
+            <button className="auth-link" onClick={() => setReporting({ messageId: null })}>Report</button>
+            {conv.blocked === "me"
+              ? <button className="auth-link" onClick={() => void toggleBlock(false)}>Unblock</button>
+              : conv.blocked === null && <button className="auth-link danger" onClick={() => { if (window.confirm(`Block ${conv.with.name}? Neither of you will be able to send messages in this conversation.`)) void toggleBlock(true); }}>Block</button>}
+          </span>
+        </div>
+      )}
+      {conv && reporting && (
+        <ReportPanel key={reporting.messageId ?? "conv"} convId={id} messageId={reporting.messageId} name={conv.with.name} canBlock={conv.blocked === null}
+          toast={toast} onBlocked={() => void load()} onClose={(reported) => { setReporting(null); if (reported) void load(); }} />
+      )}
       <div className="bubbles" aria-live="polite">
         {conv?.messages.length === 0 && <p className="note">Say hello 👋</p>}
         {conv?.messages.map((m) => (
           <div key={m.id} className={`bubble${m.mine ? " mine" : ""}`}>
             <p>{m.body}</p>
             <small>{time(m.createdAt)}</small>
+            {!m.mine && (m.reported
+              ? <small className="bubble-flag done"> · Reported</small>
+              : <button className="bubble-flag" onClick={() => setReporting({ messageId: m.id })} aria-label="Report this message">⚑ Report</button>)}
           </div>
         ))}
         <div ref={endRef} />
       </div>
-      <form className="compose" onSubmit={send}>
-        <textarea rows={2} value={text} maxLength={2000} placeholder="Write a message…" aria-label="Message"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
-        <button className="btn btn-primary" disabled={sending || !text.trim()}>Send</button>
-      </form>
+      {conv?.blocked ? (
+        <p className="note blocked-note" role="status">
+          {conv.blocked === "me" ? `You blocked ${conv.with.name}. ` : "Messaging is unavailable in this conversation."}
+          {conv.blocked === "me" && <button className="auth-link inline" onClick={() => void toggleBlock(false)}>Unblock</button>}
+        </p>
+      ) : (
+        <form className="compose" onSubmit={send}>
+          <textarea rows={2} value={text} maxLength={2000} placeholder="Write a message…" aria-label="Message"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
+          <button className="btn btn-primary" disabled={sending || !text.trim()}>Send</button>
+        </form>
+      )}
     </section>
   );
 }

@@ -16,7 +16,7 @@ const note = (raw?: string | null) => {
   return n || null;
 };
 
-async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user", targetId: string, targetLabel: string, n?: string | null) {
+export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation", targetId: string, targetLabel: string, n?: string | null) {
   await tx.moderationLog.create({ data: { adminId, action, targetType, targetId, targetLabel, note: note(n) } });
 }
 
@@ -82,13 +82,14 @@ export async function listReportQueue(view: "open" | "done") {
 }
 
 export async function moderationCounts() {
-  const [photos, hidden, suspended, banned] = await Promise.all([
+  const [photos, hidden, suspended, banned, messages] = await Promise.all([
     prisma.photo.count({ where: { reports: { some: { status: "OPEN" } } } }),
     prisma.photo.count({ where: { hiddenAt: { not: null } } }),
     prisma.series.count({ where: { status: "SUSPENDED" } }),
     prisma.user.count({ where: { bannedAt: { not: null } } }),
+    prisma.messageReport.count({ where: { status: "OPEN" } }),
   ]);
-  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned };
+  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages };
 }
 
 /* ---------- Decisions on a reported photo ---------- */
@@ -169,7 +170,7 @@ export async function restorePhoto(adminId: string, photoId: string, rawNote?: s
 }
 
 /** Bans the account: sessions are revoked, creator mode is switched off and its published collections are suspended. */
-async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote?: string | null) {
+export async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote?: string | null) {
   const user = await tx.user.findUnique({ where: { id: userId }, include: { creator: { select: { id: true } } } });
   if (!user) throw new AppError("NOT_FOUND");
   if (user.role === "ADMIN") throw new AppError("FORBIDDEN", "Moderators cannot be banned.");

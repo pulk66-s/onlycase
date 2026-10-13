@@ -1,5 +1,6 @@
 import { AppError } from "./errors";
 import { prisma } from "./db";
+import { blockStateFor, blockUser, isBlockedBetween, otherUserId, reportedMessageIds, reportMessage, unblockUser } from "./message-safety";
 import { rateLimit } from "./ratelimit";
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -39,6 +40,8 @@ export async function sendMessage(userId: string, conversationId: string, rawBod
   if (!body) throw new AppError("INVALID_INPUT", "Message is empty.");
   if (body.length > MAX_MESSAGE_LENGTH) throw new AppError("INVALID_INPUT", `Message is too long (${MAX_MESSAGE_LENGTH} characters max).`);
   const { conv, side } = await participant(userId, conversationId);
+  // Same answer whoever blocked, so the blocked person is not told.
+  if (await isBlockedBetween(userId, otherUserId(conv, userId))) throw new AppError("INVALID_INPUT", "Messaging is unavailable in this conversation.");
   // Writing to a creator who switched off creator mode is not possible; the creator can still answer old threads.
   if (side === "user") {
     const c = await prisma.creator.findUniqueOrThrow({ where: { id: conv.creatorId }, select: { active: true } });
@@ -110,9 +113,26 @@ export async function getConversation(userId: string, conversationId: string) {
     where: { id: conversationId },
     data: side === "user" ? { userReadAt: new Date() } : { creatorReadAt: new Date() },
   });
+  const other = otherUserId(conv, userId);
+  const [blocked, reported] = await Promise.all([blockStateFor(userId, other), reportedMessageIds(userId, conversationId)]);
   return {
     id: conv.id,
     with: side === "user" ? { name: conv.creator.displayName, handle: conv.creator.handle } : { name: conv.user.username, handle: null },
-    messages: latest.reverse().map((m) => toMessage(m, userId)),
+    blocked,
+    messages: latest.reverse().map((m) => ({ ...toMessage(m, userId), reported: reported.has(m.id) })),
   };
+}
+
+/** Reports a message of the other side (or the whole conversation when `messageId` is omitted). */
+export async function reportInConversation(userId: string, conversationId: string, input: Parameters<typeof reportMessage>[2]) {
+  const { conv } = await participant(userId, conversationId);
+  return reportMessage(userId, conv, input);
+}
+
+/** Blocks or unblocks the other person of a conversation. */
+export async function setBlocked(userId: string, conversationId: string, blocked: boolean) {
+  const { conv } = await participant(userId, conversationId);
+  const other = otherUserId(conv, userId);
+  if (blocked) await blockUser(userId, other); else await unblockUser(userId, other);
+  return { blocked: await blockStateFor(userId, other) };
 }

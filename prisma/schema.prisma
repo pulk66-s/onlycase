@@ -63,6 +63,10 @@ enum ModerationActionType {
   RESTORE_SERIES
   BAN_USER
   UNBAN_USER
+  /// A message report was handled without dismissing it (the reported person may also have been banned).
+  ACTION_MESSAGE_REPORT
+  /// A moderator opened the conversation behind a message report (private messages: every access is journaled).
+  VIEW_CONVERSATION
 }
 
 enum ShardReason {
@@ -108,6 +112,10 @@ model User {
   messages          Message[]
   reports           Report[]           @relation("Reporter")
   moderationLog     ModerationLog[]
+  messageReports    MessageReport[]    @relation("MessageReporter")
+  messageReported   MessageReport[]    @relation("MessageReported")
+  blocksGiven       UserBlock[]        @relation("Blocker")
+  blocksReceived    UserBlock[]        @relation("Blocked")
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -376,6 +384,7 @@ model Conversation {
   createdAt     DateTime @default(now())
 
   messages Message[]
+  reports  MessageReport[]
 
   @@unique([userId, creatorId])
   @@index([creatorId, lastMessageAt])
@@ -390,6 +399,8 @@ model Message {
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
   body           String
   createdAt      DateTime     @default(now())
+
+  reports MessageReport[]
 
   @@index([conversationId, createdAt])
 }
@@ -430,4 +441,58 @@ model ModerationLog {
   createdAt   DateTime             @default(now())
 
   @@index([createdAt])
+}
+
+enum MessageReportReason {
+  HARASSMENT
+  SEXUAL_SOLICITATION
+  THREAT
+  SPAM
+  MINOR
+  OTHER
+}
+
+enum MessageReportStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+/// A member's report about a message (or a whole conversation when `messageId` is null) received from the other party.
+model MessageReport {
+  id             String              @id @default(cuid())
+  reporterId     String
+  reporter       User                @relation("MessageReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  /// The person being reported (the other side of the conversation).
+  reportedUserId String
+  reportedUser   User                @relation("MessageReported", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messageId      String?
+  message        Message?            @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  /// Copy of the reported message at report time, kept as evidence.
+  bodySnapshot   String?
+  reason         MessageReportReason
+  details        String?
+  status         MessageReportStatus @default(OPEN)
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime            @default(now())
+
+  @@unique([reporterId, messageId])
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@index([conversationId])
+}
+
+/// `blocker` no longer wants to exchange messages with `blocked`: neither side can send in their conversation.
+model UserBlock {
+  blockerId String
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
 }
