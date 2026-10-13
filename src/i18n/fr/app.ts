@@ -1,4 +1,5 @@
 const dict: Record<string, string> = {
+  "Back to the main menu": "Retour au menu principal",
   // Navigation and page titles
   "Explore": "Explorer",
   "Collection": "Collection",

@@ -217,7 +217,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   return (
     <div className="layout">
       <aside className="rail">
-        <div className="logo">Only<b>Case</b></div>
+        <button type="button" className="logo logo-home" aria-label={t("Back to the main menu")} onClick={() => { setTab("explore"); backToList(); setChatId(null); toTop(); }}>Only<b>Case</b></button>
         <nav>
           {navItems.map((n) => (
             <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
