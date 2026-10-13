@@ -6,7 +6,7 @@ import { AppError } from "./errors";
 export function errorResponse(e: unknown, req?: Request): Response {
   if (e instanceof AppError) {
     // Messages are written in English; the French dictionary translates them (see src/i18n/fr/server.ts).
-    const message = req ? translate(localeOfRequest(req), e.message) : e.message;
+    const message = req ? translate(localeOfRequest(req), e.template, e.vars) : e.message;
     return Response.json({ error: { code: e.code, message } }, { status: e.status });
   }
   if (e instanceof ZodError) {

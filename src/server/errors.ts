@@ -1,3 +1,5 @@
+import { interpolate, type Vars } from "@/i18n/config";
+
 export type ErrorCode =
   | "UNAUTHENTICATED"
   | "AGE_NOT_VERIFIED"
@@ -85,11 +87,16 @@ const STATUS: Record<ErrorCode, number> = {
 
 export class AppError extends Error {
   readonly status: number;
+  /**
+   * `message` is an English template; `{placeholders}` are filled from `vars`. The French dictionary is keyed by the template,
+   * so a message with dynamic values stays translatable: `new AppError("X", "Limit is {max} €.", { max: 500 })`.
+   */
   constructor(
     readonly code: ErrorCode,
-    message: string = code,
+    readonly template: string = code,
+    readonly vars?: Vars,
   ) {
-    super(message);
+    super(interpolate(template, vars));
     this.status = STATUS[code];
   }
 }

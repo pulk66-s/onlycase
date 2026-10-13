@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { COMPANY, LEGAL_PAGES } from "@/lib/legal/company";
+import { getLocale } from "@/i18n/server";
 import { CONTENT } from "../content";
+import { CONTENT_FR_A } from "../content.fr-a";
+import { CONTENT_FR_B } from "../content.fr-b";
 
 export function generateStaticParams() {
   return LEGAL_PAGES.map((p) => ({ slug: p.slug }));
@@ -26,11 +29,13 @@ async function LegalDoc({ params }: { params: PageProps<"/legal/[slug]">["params
   const { slug } = await params;
   const page = LEGAL_PAGES.find((p) => p.slug === slug);
   if (!page) notFound();
+  // French texts fall back to the English ones page by page while they are being written.
+  const content = (await getLocale()) === "fr" ? { ...CONTENT, ...CONTENT_FR_A, ...CONTENT_FR_B } : CONTENT;
   return (
     <article className="legal-doc">
       <h1>{page.title}</h1>
       <p className="updated">Last updated: {COMPANY.updatedAt}</p>
-      {CONTENT[page.slug]}
+      {content[page.slug]}
     </article>
   );
 }
