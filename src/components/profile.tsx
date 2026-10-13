@@ -12,6 +12,7 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
   const [p, setP] = useState<Profile | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [limit, setLimit] = useState("");
+  const [invoices, setInvoices] = useState<{ id: string; number: string; issuedAt: string; totalCents: number; description: string }[]>([]);
   const [excludeDays, setExcludeDays] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [delPassword, setDelPassword] = useState("");
@@ -21,6 +22,7 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
     try {
       const [me, h] = await Promise.all([api<Profile>("/api/me"), api<{ openings: HistoryItem[] }>("/api/me/history")]);
       setP(me); setHistory(h.openings);
+      api<{ invoices: typeof invoices }>("/api/me/invoices").then((r) => setInvoices(r.invoices)).catch(() => {});
       setLimit(me.weeklySpendLimitCents != null ? String(me.weeklySpendLimitCents / 100) : "");
     } catch (e) { toast((e as Error).message); }
   }, [toast]);
@@ -136,6 +138,23 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="section" id="invoices">
+        <h2>{t("My invoices")}</h2>
+        {invoices.length === 0 ? <p className="note">{t("No invoice yet: one is issued for each paid purchase.")}</p> : (
+          <ul className="history">
+            {invoices.map((inv) => (
+              <li key={inv.id}>
+                <span className="t"><b>{inv.number}</b> <small>· {inv.description}</small></span>
+                <span>{eur(inv.totalCents)}</span>
+                <time>{dateFmt.format(new Date(inv.issuedAt))}</time>
+                <a className="btn btn-outline btn-sm" href={`/api/me/invoices/${inv.id}`} target="_blank" rel="noreferrer">{t("View")}</a>
+                <a className="btn btn-outline btn-sm" href={`/api/me/invoices/${inv.id}?download=1`} download>{t("Download")}</a>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="section" id="exclusion">

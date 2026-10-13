@@ -137,6 +137,7 @@ model User {
   blocksGiven       UserBlock[]        @relation("Blocker")
   blocksReceived    UserBlock[]        @relation("Blocked")
   spendAlerts       SpendAlert[]
+  invoices          Invoice[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -295,6 +296,7 @@ model Purchase {
   fulfilledAt    DateTime?
   /// Set when the confirmation email (receipt on a durable medium) has been sent, so a replayed webhook never sends it twice.
   receiptSentAt  DateTime?
+  invoice        Invoice?
 
   openings Opening[]
 
@@ -542,4 +544,42 @@ model SpendAlert {
   createdAt DateTime @default(now())
 
   @@index([userId, level, createdAt])
+}
+
+/// Sales invoice for a paid purchase. Numbered in an unbroken chronological sequence per year, and never modified afterwards:
+/// the seller details and amounts are a snapshot. It holds no personal data (the customer is a reference), so it survives
+/// account deletion for the legal retention period.
+model Invoice {
+  id              String   @id @default(cuid())
+  /// e.g. OC-2026-000001
+  number          String   @unique
+  year            Int
+  seq             Int
+  purchaseId      String   @unique
+  purchase        Purchase @relation(fields: [purchaseId], references: [id])
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  issuedAt        DateTime @default(now())
+  currency        String
+  /// VAT rate applied, in basis points (2000 = 20 %).
+  vatRateBps      Int
+  /// Amounts in cents: total including VAT, net of VAT, and the VAT itself (net + vat = total).
+  totalCents      Int
+  netCents        Int
+  vatCents        Int
+  description     String
+  quantity        Int
+  paymentProvider String
+  customerRef     String
+  /// Seller details as they were on the issue date.
+  seller          Json
+
+  @@unique([year, seq])
+  @@index([userId, issuedAt])
+}
+
+/// Last invoice number issued per year (incremented in the same transaction as the invoice, so numbers never skip).
+model InvoiceCounter {
+  year Int @id
+  last Int
 }

@@ -1,8 +1,8 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
-import { COMPANY } from "@/lib/legal/company";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
+import type { SellerSnapshot } from "./invoices";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -63,17 +63,19 @@ export const mails = {
   },
   receipt: (to: string, r: Receipt, locale: Locale = "en"): Mail => {
     const t = translator(locale);
-    const money = new Intl.NumberFormat(locale, { style: "currency", currency: r.currency }).format(r.amountCents / 100);
+    const money = (c: number) => new Intl.NumberFormat(locale, { style: "currency", currency: r.currency }).format(c / 100);
     const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
+    const rate = `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(r.vatRateBps / 100)} %`;
     return {
       to,
-      subject: t("Your OnlyCase order {ref}", { ref: r.ref }),
+      subject: t("Your OnlyCase invoice {number}", { number: r.number }),
       text: t(
-        "Thank you for your purchase on OnlyCase.\n\nOrder: {ref}\nDate: {date}\nItem: {item} ({series})\nQuantity: {quantity}\nTotal paid (VAT included): {total}\nPayment: {provider}\n\nSeller: {seller}, {address}. Contact: {contact}.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on {waiverDate}, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: {terms}\n\nResults are random and have no monetary value; the odds are published at {odds}. Keep this email as your proof of purchase.",
+        "Thank you for your purchase on OnlyCase.\n\nInvoice: {number}\nDate: {date}\nItem: {item}\nQuantity: {quantity}\nTotal excl. VAT: {net}\nVAT ({rate}): {vat}\nTotal paid (VAT included): {total}\nPayment: {provider}\n\nView, print or save your invoice as PDF: {invoiceUrl}\n\nSeller: {seller}, {address}. Contact: {contact}.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on {waiverDate}, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: {terms}\n\nResults are random and have no monetary value; the odds are published at {odds}. Keep this email as your proof of purchase.",
         {
-          ref: r.ref, date: dateTime.format(r.paidAt), item: r.item, series: r.series, quantity: r.quantity, total: money, provider: r.provider,
-          seller: COMPANY.legalName, address: COMPANY.address, contact: COMPANY.email,
-          waiverDate: dateTime.format(r.waivedAt ?? r.paidAt), terms: `${appUrl()}/legal/cgv`, odds: `${appUrl()}/legal/jeu-responsable`,
+          number: r.number, date: dateTime.format(r.issuedAt), item: r.item, quantity: r.quantity, net: money(r.netCents), rate, vat: money(r.vatCents),
+          total: money(r.totalCents), provider: r.provider, invoiceUrl: `${appUrl()}/api/me/invoices/${r.invoiceId}`,
+          seller: r.seller.name, address: r.seller.address, contact: r.seller.email,
+          waiverDate: dateTime.format(r.waivedAt ?? r.issuedAt), terms: `${appUrl()}/legal/cgv`, odds: `${appUrl()}/legal/jeu-responsable`,
         },
       ),
     };
@@ -92,5 +94,6 @@ export const mails = {
 };
 
 export type Receipt = {
-  ref: string; paidAt: Date; waivedAt: Date | null; item: string; series: string; quantity: number; amountCents: number; currency: string; provider: string;
+  invoiceId: string; number: string; issuedAt: Date; waivedAt: Date | null; item: string; quantity: number; currency: string; provider: string;
+  totalCents: number; netCents: number; vatCents: number; vatRateBps: number; seller: SellerSnapshot;
 };

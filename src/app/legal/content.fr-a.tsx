@@ -84,6 +84,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       <p>
         Les prix sont indiqués en euros, toutes taxes comprises. Le paiement est traité par <V>{C.paymentProvider}</V> ; nous ne
         conservons pas vos données de carte bancaire. L’achat est confirmé et les tirages sont effectués une fois le paiement validé.
+        Une facture indiquant la TVA est émise pour chaque achat payé ; elle vous est envoyée par e-mail et disponible dans votre profil, rubrique « Mes factures ».
       </p>
       <h2>2. Nature du service</h2>
       <p>

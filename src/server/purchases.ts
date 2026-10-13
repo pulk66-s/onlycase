@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { asLocale } from "@/i18n/config";
 import { mails, sendMail } from "./mail";
+import { issueInvoice, type SellerSnapshot } from "./invoices";
 import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { fulfillInTx, lockPurchase, SHARDS_PROVIDER, type FulfillResult } from "./draw";
@@ -115,11 +116,13 @@ export async function confirmPayment(purchaseId: string, providerRef: string): P
 async function afterPayment(purchaseId: string) {
   const p = await prisma.purchase.findUnique({ where: { id: purchaseId }, select: { userId: true, provider: true } });
   if (!p || p.provider === SHARDS_PROVIDER) return;
+  // The invoice exists whether or not the email goes through.
+  await issueInvoice(purchaseId).catch((e) => console.error("invoice failed", e));
   await sendReceipt(purchaseId).catch((e) => console.error("receipt mail failed", e));
   await checkSpendAlert(p.userId).catch((e) => console.error("spend alert failed", e));
 }
 
-/** Emails the receipt of a paid purchase (durable medium, L.221-13), at most once. Crafts with shards have no receipt. */
+/** Emails the invoice of a paid purchase (durable medium, L.221-13), at most once. Crafts with shards have none. */
 export async function sendReceipt(purchaseId: string) {
   const claimed = await prisma.purchase.updateMany({
     where: { id: purchaseId, receiptSentAt: null, status: "FULFILLED", provider: { not: SHARDS_PROVIDER }, amountCents: { gt: 0 } },
@@ -127,14 +130,14 @@ export async function sendReceipt(purchaseId: string) {
   });
   if (claimed.count === 0) return;
   try {
-    const p = await prisma.purchase.findUniqueOrThrow({
-      where: { id: purchaseId },
-      include: { user: { select: { email: true, locale: true, withdrawalWaivedAt: true } }, case: { select: { name: true, series: { select: { title: true } } } } },
-    });
-    await sendMail(mails.receipt(p.user.email, {
-      ref: p.id.slice(-10).toUpperCase(), paidAt: p.paidAt ?? p.createdAt, waivedAt: p.user.withdrawalWaivedAt, item: p.case.name, series: p.case.series.title,
-      quantity: p.quantity, amountCents: p.amountCents, currency: p.currency, provider: p.provider,
-    }, asLocale(p.user.locale)));
+    const inv = await issueInvoice(purchaseId);
+    if (!inv) return;
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: inv.userId }, select: { email: true, locale: true, withdrawalWaivedAt: true } });
+    await sendMail(mails.receipt(user.email, {
+      invoiceId: inv.id, number: inv.number, issuedAt: inv.issuedAt, waivedAt: user.withdrawalWaivedAt, item: inv.description, quantity: inv.quantity,
+      currency: inv.currency, provider: inv.paymentProvider, totalCents: inv.totalCents, netCents: inv.netCents, vatCents: inv.vatCents,
+      vatRateBps: inv.vatRateBps, seller: inv.seller as SellerSnapshot,
+    }, asLocale(user.locale)));
   } catch (e) {
     await prisma.purchase.update({ where: { id: purchaseId }, data: { receiptSentAt: null } }).catch(() => {});
     throw e;

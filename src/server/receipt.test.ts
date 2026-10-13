@@ -4,6 +4,8 @@ import { resetDb } from "../../test/db";
 import { createDemoSeries } from "./demo";
 import { prisma } from "./db";
 import * as mail from "./mail";
+import { invoiceHtml } from "./invoice-html";
+import { getInvoice, issueInvoice, listInvoices } from "./invoices";
 import { confirmPayment, createPurchase, sendReceipt } from "./purchases";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -33,7 +35,8 @@ describe("purchase receipt", () => {
     expect(sendMail).toHaveBeenCalledTimes(1);
     const m = sendMail.mock.calls[0][0];
     expect(m.to).toBe("r@test.local");
-    expect(m.subject).toContain(p.id.slice(-10).toUpperCase());
+    expect(m.subject).toMatch(/OC-\d{4}-000001/);
+    expect(m.text).toMatch(/Total excl\. VAT: .*\n.*VAT \(20 %\)/);
     expect(m.text).toContain("Quantity: 10");
     expect(m.text).toMatch(/right of withdrawal/);
   });
@@ -42,6 +45,7 @@ describe("purchase receipt", () => {
     await prisma.user.update({ where: { id: userId }, data: { locale: "fr" } });
     await buy();
     expect(sendMail.mock.calls[0][0].text).toContain("droit de rétractation");
+    expect(sendMail.mock.calls[0][0].text).toContain("Total HT");
   });
 
   it("is sent again if the mail server failed the first time", async () => {
@@ -51,5 +55,30 @@ describe("purchase receipt", () => {
     expect((await prisma.purchase.findUniqueOrThrow({ where: { id: p.id } })).receiptSentAt).toBeNull();
     await sendReceipt(p.id);
     expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("invoices", () => {
+  it("numbers invoices without gaps, splits the VAT, and issues one per purchase", async () => {
+    const a = await buy();
+    const b = await buy(10);
+    const [ia, ib] = await Promise.all([a, b].map((p) => issueInvoice(p.id)));
+    expect([ia!.number, ib!.number]).toEqual([`OC-${new Date().getUTCFullYear()}-000001`, `OC-${new Date().getUTCFullYear()}-000002`]);
+    expect(ia!.netCents + ia!.vatCents).toBe(ia!.totalCents);
+    expect(ia!.vatRateBps).toBe(2000);
+    expect((await issueInvoice(a.id))!.id).toBe(ia!.id);
+    expect(await prisma.invoice.count()).toBe(2);
+    expect((await listInvoices(userId)).map((i) => i.number)).toEqual([ib!.number, ia!.number]);
+  });
+
+  it("is private to its customer and escapes what it prints", async () => {
+    const p = await buy();
+    const inv = (await issueInvoice(p.id))!;
+    const other = (await createUser({ email: "o@test.local", username: "o" })).id;
+    expect(await getInvoice(other, inv.id)).toBeNull();
+    const html = invoiceHtml({ ...inv, description: "<script>alert(1)</script>" }, "fr");
+    expect(html).not.toContain("<script>alert");
+    expect(html).toContain("Total TTC");
+    expect(html).toContain(inv.number);
   });
 });

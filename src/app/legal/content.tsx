@@ -88,6 +88,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <p>
         Prices are shown in euros, including all taxes. Payment is processed by <V>{C.paymentProvider}</V>; we do not
         store your card details. The purchase is confirmed and the draws are performed once payment is validated.
+        An invoice showing the VAT is issued for each paid purchase; it is emailed to you and available in your profile under “My invoices”.
       </p>
       <h2>2. Nature of the service</h2>
       <p>

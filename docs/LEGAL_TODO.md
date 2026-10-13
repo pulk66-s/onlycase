@@ -82,7 +82,7 @@
 - [ ] Assurances (cyber, RC) et comptes bancaires adaptés
 
 ## Fait le 13 octobre 2026
-Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (sans facture TVA détaillée) et interface/pages légales en français (à relire par un avocat) ajoutés ensuite. Reste de ces chantiers : alertes de dépense, vraie facture avec TVA, CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
+Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (avec facture numérotée et TVA, taux unique) et interface/pages légales en français (à relire par un avocat) ajoutés ensuite. Alertes de dépense (80 % / limite atteinte / dépense élevée sans limite) et facture TVA ajoutées ensuite. Reste : TVA OSS par pays de l'acheteur (taux unique 20 % configurable via VAT_RATE_BPS), avoirs en cas de remboursement, informations marketplace (qui vend ?), CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
 
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
