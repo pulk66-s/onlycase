@@ -1,3 +1,4 @@
+import { mediaKindOf } from "@/lib/media";
 import { parseTiers } from "@/lib/rarity";
 import { craftCostOf } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
@@ -62,7 +63,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
       quantity,
       removed: p.hiddenAt !== null,
       imageUrl: quantity > 0 && !p.hiddenAt ? photoImageUrl(p.id) : null,
-      thumbUrl: quantity > 0 && !p.hiddenAt ? `${photoImageUrl(p.id)}?size=thumb` : null,
+      kind: mediaKindOf(p.storageKey),
+      thumbUrl: quantity > 0 && !p.hiddenAt && mediaKindOf(p.storageKey) === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
     };
   });
   const drawable = photos.filter((p) => !p.isBonus);

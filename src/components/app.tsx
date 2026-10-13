@@ -166,7 +166,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
     const t = c.tiers.findIndex((x) => x.key === p.rarity);
     const ref = c.tiers[Math.max(0, t)];
     const level = c.tiers.length <= 1 ? 0 : Math.round((Math.max(0, t) * 4) / (c.tiers.length - 1));
-    const card: ShowCard = { tier: { ...ref, level, index: Math.max(0, t) }, photo: { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl }, badge: `Owned ×${p.quantity}` };
+    const card: ShowCard = { tier: { ...ref, level, index: Math.max(0, t) }, photo: { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl, kind: p.kind }, badge: `Owned ×${p.quantity}` };
     setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
     setJob({ kind: "show", id: crypto.randomUUID(), card });
   }
