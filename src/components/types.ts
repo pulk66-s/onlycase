@@ -98,7 +98,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export type Profile = {
-  username: string; role: "USER" | "CREATOR" | "ADMIN"; email: string; memberSince: string; ageVerifiedAt: string | null; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
+  username: string; role: "USER" | "CREATOR" | "ADMIN"; email: string; memberSince: string; ageVerifiedAt: string | null; termsOutdated: boolean; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
   weeklySpendLimitCents: number | null; maxWeeklyLimitCents: number; weeklySpentCents: number;
   stats: {
     openings: number; purchases: number; totalSpentCents: number; distinctPhotos: number; totalPhotos: number;

@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { TERMS_VERSION } from "@/lib/legal/company";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { appUrl, mails, sendMail } from "./mail";
@@ -67,7 +68,7 @@ export async function register(input: { email: string; username: string; passwor
   }
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(input.password), termsAcceptedAt: now, adultDeclaredAt: now },
+    data: { passwordHash: await hashPassword(input.password), termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
   });
   await sendVerification(user);
 }
@@ -154,7 +155,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
       const user = await createUser({ email, username });
       return await prisma.user.update({
         where: { id: user.id },
-        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null },
+        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null },
       });
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
@@ -169,5 +170,5 @@ export async function createDevAccount() {
   const id = Math.random().toString(36).slice(2, 8);
   const now = new Date();
   const user = await createUser({ email: `dev-${id}@onlycase.local`, username: `dev_${id}`, ageVerifiedAt: now });
-  return prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: now, termsAcceptedAt: now, adultDeclaredAt: now } });
+  return prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now } });
 }

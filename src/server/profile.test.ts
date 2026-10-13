@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { createDemoSeries } from "./demo";
 import { confirmPayment, createPurchase } from "./purchases";
-import { exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, setWeeklyLimit } from "./profile";
+import { acceptCurrentTerms, exportUserData, getHistory, getProfile, MAX_WEEKLY_LIMIT_CENTS, setWeeklyLimit } from "./profile";
 import { prisma } from "./db";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -23,6 +23,12 @@ async function open(quantity: 1 | 10) {
 }
 
 describe("profile", () => {
+  it("asks for the terms again until the current version is accepted", async () => {
+    expect((await getProfile(userId)).termsOutdated).toBe(true);
+    await acceptCurrentTerms(userId);
+    expect((await getProfile(userId)).termsOutdated).toBe(false);
+  });
+
   it("aggregates statistics and history", async () => {
     await open(10);
     const p = await getProfile(userId);

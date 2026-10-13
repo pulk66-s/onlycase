@@ -1,3 +1,4 @@
+import { TERMS_VERSION } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { prisma } from "./db";
 import { SHARDS_PROVIDER } from "./draw";
@@ -39,6 +40,7 @@ export async function getProfile(userId: string) {
     memberSince: user.createdAt,
     ageVerifiedAt: user.ageVerifiedAt,
     emailVerifiedAt: user.emailVerifiedAt,
+    termsOutdated: user.termsVersion !== TERMS_VERSION,
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
@@ -101,4 +103,9 @@ export async function exportUserData(userId: string) {
     prisma.shardBalance.findMany({ where: { userId }, select: { balance: true, series: { select: { slug: true } } } }),
   ]);
   return { exportedAt: new Date().toISOString(), user, purchases, openings, inventory, shardBalances: shards };
+}
+
+/** Records that the user accepted the current version of the legal texts (re-consent after an update). */
+export async function acceptCurrentTerms(userId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION } });
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { App } from "./app";
+import Link from "next/link";
 import { AuthScreen, type Notice } from "./auth";
 
 const NOTICES: Record<string, Notice> = {
@@ -17,12 +18,14 @@ const NOTICES: Record<string, Notice> = {
 export function Root() {
   const [state, setState] = useState<"loading" | "anon" | "user">("loading");
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [termsOutdated, setTermsOutdated] = useState(false);
   const [resetToken, setResetToken] = useState<string | null>(null);
 
   const check = useCallback(async () => {
     try {
       const res = await fetch("/api/me");
       setState(res.ok ? "user" : "anon");
+      if (res.ok) setTermsOutdated(Boolean((await res.json()).termsOutdated));
     } catch { setState("anon"); }
   }, []);
 
@@ -49,5 +52,35 @@ export function Root() {
 
   if (state === "loading") return <div className="auth-loading" aria-busy="true" />;
   if (state === "anon") return <AuthScreen notice={notice} resetToken={resetToken} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />;
-  return <App onLogout={logout} />;
+  return (
+    <>
+      <App onLogout={logout} />
+      {termsOutdated && <TermsGate onAccepted={() => setTermsOutdated(false)} onLogout={logout} />}
+    </>
+  );
+}
+
+/** Blocks the app until the user accepts the updated legal texts. */
+function TermsGate({ onAccepted, onLogout }: { onAccepted: () => void; onLogout: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function accept() {
+    setBusy(true);
+    const res = await fetch("/api/me/terms", { method: "POST" }).catch(() => null);
+    setBusy(false);
+    if (res?.ok) onAccepted(); else setError("Something went wrong. Please try again.");
+  }
+  return (
+    <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+      <div className="modal">
+        <h3 id="terms-title">Our terms have been updated</h3>
+        <p>Please review the <Link href="/legal/cgu" target="_blank">Terms of Use</Link>, the <Link href="/legal/cgv" target="_blank">Terms of Sale</Link> and the <Link href="/legal/confidentialite" target="_blank">Privacy policy</Link> and accept them to keep using OnlyCase.</p>
+        {error && <p className="note" role="alert">{error}</p>}
+        <div className="actions">
+          <button className="btn" type="button" onClick={onLogout}>Log out</button>
+          <button className="btn btn-primary" type="button" disabled={busy} onClick={accept}>I accept</button>
+        </div>
+      </div>
+    </div>
+  );
 }

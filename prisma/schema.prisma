@@ -89,6 +89,8 @@ model User {
   googleId              String?   @unique
   /// Proof of acceptance of the terms of use/sale and of the age declaration at sign-up.
   termsAcceptedAt       DateTime?
+  /// Version (date) of the legal texts accepted; when it differs from TERMS_VERSION the user must accept again.
+  termsVersion          String?
   adultDeclaredAt       DateTime?
   /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?

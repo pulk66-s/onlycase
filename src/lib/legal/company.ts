@@ -21,6 +21,9 @@ export const COMPANY = {
   updatedAt: "October 10, 2026",
 } as const;
 
+/** Bump together with `updatedAt` whenever the terms change: every user is then asked to accept them again. */
+export const TERMS_VERSION = "2026-10-10";
+
 export const LEGAL_PAGES = [
   { slug: "mentions-legales", title: "Legal notice" },
   { slug: "cgu", title: "Terms of Use" },
