@@ -1,6 +1,7 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
+import { COMPANY } from "@/lib/legal/company";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -59,4 +60,25 @@ export const mails = {
       text: t("You excluded yourself from OnlyCase until {date}.\n\nUntil then you cannot buy or craft cases; this cannot be lifted early. You can still browse your collection.\n\nIf you need help: Joueurs Info Service, 09 74 75 13 13 (France, 7 days a week).", { date }),
     };
   },
+  receipt: (to: string, r: Receipt, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const money = new Intl.NumberFormat(locale, { style: "currency", currency: r.currency }).format(r.amountCents / 100);
+    const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" });
+    return {
+      to,
+      subject: t("Your OnlyCase order {ref}", { ref: r.ref }),
+      text: t(
+        "Thank you for your purchase on OnlyCase.\n\nOrder: {ref}\nDate: {date}\nItem: {item} ({series})\nQuantity: {quantity}\nTotal paid (VAT included): {total}\nPayment: {provider}\n\nSeller: {seller}, {address}. Contact: {contact}.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on {waiverDate}, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: {terms}\n\nResults are random and have no monetary value; the odds are published at {odds}. Keep this email as your proof of purchase.",
+        {
+          ref: r.ref, date: dateTime.format(r.paidAt), item: r.item, series: r.series, quantity: r.quantity, total: money, provider: r.provider,
+          seller: COMPANY.legalName, address: COMPANY.address, contact: COMPANY.email,
+          waiverDate: dateTime.format(r.waivedAt ?? r.paidAt), terms: `${appUrl()}/legal/cgv`, odds: `${appUrl()}/legal/jeu-responsable`,
+        },
+      ),
+    };
+  },
+};
+
+export type Receipt = {
+  ref: string; paidAt: Date; waivedAt: Date | null; item: string; series: string; quantity: number; amountCents: number; currency: string; provider: string;
 };

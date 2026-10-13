@@ -1,7 +1,9 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
+import { asLocale } from "@/i18n/config";
+import { mails, sendMail } from "./mail";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
-import { fulfillInTx, lockPurchase, type FulfillResult } from "./draw";
+import { fulfillInTx, lockPurchase, SHARDS_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -93,8 +95,8 @@ async function findByIdempotencyKey(userId: string, idempotencyKey: string, case
  * Called when the provider confirms payment (webhook). Idempotent: a replayed
  * webhook returns the draws already dealt instead of making new ones.
  */
-export function confirmPayment(purchaseId: string, providerRef: string): Promise<FulfillResult> {
-  return prisma.$transaction(async (tx) => {
+export async function confirmPayment(purchaseId: string, providerRef: string): Promise<FulfillResult> {
+  const result = await prisma.$transaction(async (tx) => {
     const p = await lockPurchase(tx, purchaseId);
     if (p.status === "PENDING") {
       await tx.purchase.update({ where: { id: purchaseId }, data: { status: "PAID", paidAt: new Date(), providerRef } });
@@ -103,4 +105,29 @@ export function confirmPayment(purchaseId: string, providerRef: string): Promise
     }
     return fulfillInTx(tx, purchaseId);
   });
+  // The receipt is sent once the payment is committed; a slow or failing mail server never blocks or undoes the purchase.
+  await Promise.race([sendReceipt(purchaseId), new Promise((r) => setTimeout(r, 5000))]).catch((e) => console.error("receipt mail failed", e));
+  return result;
+}
+
+/** Emails the receipt of a paid purchase (durable medium, L.221-13), at most once. Crafts with shards have no receipt. */
+export async function sendReceipt(purchaseId: string) {
+  const claimed = await prisma.purchase.updateMany({
+    where: { id: purchaseId, receiptSentAt: null, status: "FULFILLED", provider: { not: SHARDS_PROVIDER }, amountCents: { gt: 0 } },
+    data: { receiptSentAt: new Date() },
+  });
+  if (claimed.count === 0) return;
+  try {
+    const p = await prisma.purchase.findUniqueOrThrow({
+      where: { id: purchaseId },
+      include: { user: { select: { email: true, locale: true, withdrawalWaivedAt: true } }, case: { select: { name: true, series: { select: { title: true } } } } },
+    });
+    await sendMail(mails.receipt(p.user.email, {
+      ref: p.id.slice(-10).toUpperCase(), paidAt: p.paidAt ?? p.createdAt, waivedAt: p.user.withdrawalWaivedAt, item: p.case.name, series: p.case.series.title,
+      quantity: p.quantity, amountCents: p.amountCents, currency: p.currency, provider: p.provider,
+    }, asLocale(p.user.locale)));
+  } catch (e) {
+    await prisma.purchase.update({ where: { id: purchaseId }, data: { receiptSentAt: null } }).catch(() => {});
+    throw e;
+  }
 }

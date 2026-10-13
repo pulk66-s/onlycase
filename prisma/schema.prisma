@@ -290,6 +290,8 @@ model Purchase {
   createdAt      DateTime       @default(now())
   paidAt         DateTime?
   fulfilledAt    DateTime?
+  /// Set when the confirmation email (receipt on a durable medium) has been sent, so a replayed webhook never sends it twice.
+  receiptSentAt  DateTime?
 
   openings Opening[]
 
