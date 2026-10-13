@@ -1,3 +1,4 @@
+import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { Locale } from "@/i18n/config";
 import { translate } from "@/i18n/translate";
 import type { MediaKind } from "@/lib/media";
@@ -47,7 +48,7 @@ export type CaseData = {
   guaranteeTier: { label: string; color: string };
   me: {
     pity: Pity; legendaryGuaranteedIn: number; rareGuaranteedIn: number; nextLegendaryChance: number; softPityActive: boolean;
-    weeklySpentCents: number; weeklySpendLimitCents: number | null; selfExcludedUntil: string | null;
+    weeklySpentCents: number; weeklySpendLimitCents: number | null; selfExcludedUntil: string | null; spendAlert: SpendAlertLevel | null;
   } | null;
 };
 export type Photo = {
@@ -107,7 +108,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 export type Profile = {
   username: string; role: "USER" | "CREATOR" | "ADMIN"; email: string; memberSince: string; ageVerifiedAt: string | null; termsOutdated: boolean; withdrawalWaived: boolean; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
-  weeklySpendLimitCents: number | null; pendingLimit: { cents: number; effectiveAt: string } | null; selfExcludedUntil: string | null; maxWeeklyLimitCents: number; weeklySpentCents: number;
+  weeklySpendLimitCents: number | null; pendingLimit: { cents: number; effectiveAt: string } | null; selfExcludedUntil: string | null; spendAlert: SpendAlertLevel | null; spendAlertEmails: boolean; maxWeeklyLimitCents: number; weeklySpentCents: number;
   stats: {
     openings: number; purchases: number; totalSpentCents: number; distinctPhotos: number; totalPhotos: number;
     shards: number; completedSeries: number; bestRarity: { label: string; color: string } | null; countsByLevel: number[];

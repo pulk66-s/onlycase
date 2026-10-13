@@ -101,6 +101,8 @@ model User {
   withdrawalWaivedAt    DateTime?
   /// Self-exclusion: no purchase or craft until this date. It can be extended but never shortened.
   selfExcludedUntil     DateTime?
+  /// Email alerts when the weekly spending gets close to the limit (or high without any limit). On by default.
+  spendAlertEmails      Boolean   @default(true)
   /// Weekly spending limit set by the user (null = no personal limit).
   weeklySpendLimitCents Int?
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).
@@ -134,6 +136,7 @@ model User {
   messageReported   MessageReport[]    @relation("MessageReported")
   blocksGiven       UserBlock[]        @relation("Blocker")
   blocksReceived    UserBlock[]        @relation("Blocked")
+  spendAlerts       SpendAlert[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -528,4 +531,15 @@ model RateLimitHit {
   at  DateTime @default(now())
 
   @@index([key, at])
+}
+
+/// A spending alert already emailed (one per level and per 7 days, so a user is not nagged on every purchase).
+model SpendAlert {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level     String
+  createdAt DateTime @default(now())
+
+  @@index([userId, level, createdAt])
 }

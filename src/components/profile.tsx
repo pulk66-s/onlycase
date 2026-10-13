@@ -26,6 +26,13 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
   }, [toast]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
 
+  async function toggleAlerts(enabled: boolean) {
+    try {
+      await api("/api/me/alerts", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+      await load();
+    } catch (e) { toast((e as Error).message); }
+  }
+
   async function confirmExclusion() {
     if (excludeDays === null) return;
     try {
@@ -107,6 +114,7 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
           <input type="number" inputMode="decimal" min={0} max={p.maxWeeklyLimitCents / 100} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder={t("Amount in €")} aria-label={t("Weekly limit in euros")} />
           <button className="btn btn-outline btn-sm" disabled={limit === ""} onClick={() => saveLimit(Number(limit))}>{t("Set")}</button>
         </div>
+        <label className="check"><input type="checkbox" checked={p.spendAlertEmails} onChange={(e) => void toggleAlerts(e.target.checked)} /><span>{t("Email me when I get close to my limit, or spend a lot without one.")}</span></label>
         <div className="filters">
           {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>€{v}</button>)}
           <button className="fchip" onClick={() => saveLimit(0)}>{t("Pause (€0)")}</button>

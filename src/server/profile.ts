@@ -1,5 +1,6 @@
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
+import { spendAlertLevel } from "@/lib/spend-alert";
 import { asLocale } from "@/i18n/config";
 import { prisma } from "./db";
 import { mails, sendMail } from "./mail";
@@ -48,6 +49,8 @@ export async function getProfile(userId: string) {
     termsOutdated: user.termsVersion !== TERMS_VERSION,
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
+    spendAlert: spendAlertLevel(spentWeek, user.weeklySpendLimitCents),
+    spendAlertEmails: user.spendAlertEmails,
     selfExcludedUntil: user.selfExcludedUntil && user.selfExcludedUntil.getTime() > Date.now() ? user.selfExcludedUntil : null,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
     pendingLimit: user.pendingWeeklySpendLimitCents !== null && user.pendingLimitAt ? { cents: user.pendingWeeklySpendLimitCents, effectiveAt: user.pendingLimitAt } : null,
@@ -185,4 +188,8 @@ export async function waiveWithdrawal(userId: string) {
 /** Records that the user accepted the current version of the legal texts (re-consent after an update). */
 export async function acceptCurrentTerms(userId: string) {
   await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION } });
+}
+
+export async function setSpendAlertEmails(userId: string, enabled: boolean) {
+  await prisma.user.update({ where: { id: userId }, data: { spendAlertEmails: enabled } });
 }

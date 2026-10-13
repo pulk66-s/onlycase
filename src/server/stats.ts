@@ -2,6 +2,7 @@ import { parseDrawConfig, PITY_DISABLED, type DrawConfig } from "@/lib/draw/conf
 import { parseTiers } from "@/lib/rarity";
 import { legendaryChance, simulate } from "@/lib/draw/engine";
 import { prisma } from "./db";
+import { spendAlertLevel } from "@/lib/spend-alert";
 import { applyDueLimit } from "./limit";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
@@ -131,6 +132,7 @@ export async function getUserCaseState(userId: string, kase: { id: string; drawC
     softPityActive: pity.sinceLegendary + 1 > cfg.pity.softStart,
     weeklySpentCents: spent,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
+    spendAlert: spendAlertLevel(spent, user.weeklySpendLimitCents),
     selfExcludedUntil: user.selfExcludedUntil && user.selfExcludedUntil.getTime() > Date.now() ? user.selfExcludedUntil : null,
   };
 }

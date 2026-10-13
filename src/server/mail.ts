@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import { COMPANY } from "@/lib/legal/company";
+import type { SpendAlertLevel } from "@/lib/spend-alert";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -76,6 +77,17 @@ export const mails = {
         },
       ),
     };
+  },
+  spendAlert: (to: string, a: { level: SpendAlertLevel; spentCents: number; limitCents: number | null }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const fmt = (c: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(c / 100);
+    const vars = { spent: fmt(a.spentCents), limit: a.limitCents === null ? "" : fmt(a.limitCents), profile: `${appUrl()}/#limite` };
+    const help = t("Spending more than planned? You can lower your limit, or exclude yourself for a while, from your profile: {profile}\nJoueurs Info Service: 09 74 75 13 13 (France, 7 days a week).", vars);
+    const body =
+      a.level === "NEAR_LIMIT" ? t("You have spent {spent} over the last 7 days, close to your weekly limit of {limit}.", vars)
+      : a.level === "LIMIT_REACHED" ? t("You have reached your weekly spending limit of {limit} ({spent} spent over the last 7 days). Purchases are paused until your spending falls back below it.", vars)
+      : t("You have spent {spent} over the last 7 days and you have not set a spending limit.", vars);
+    return { to, subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
   },
 };
 

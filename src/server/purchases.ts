@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { asLocale } from "@/i18n/config";
 import { mails, sendMail } from "./mail";
+import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { fulfillInTx, lockPurchase, SHARDS_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
@@ -105,9 +106,17 @@ export async function confirmPayment(purchaseId: string, providerRef: string): P
     }
     return fulfillInTx(tx, purchaseId);
   });
-  // The receipt is sent once the payment is committed; a slow or failing mail server never blocks or undoes the purchase.
-  await Promise.race([sendReceipt(purchaseId), new Promise((r) => setTimeout(r, 5000))]).catch((e) => console.error("receipt mail failed", e));
+  // Emails go out once the payment is committed; a slow or failing mail server never blocks or undoes the purchase.
+  await Promise.race([afterPayment(purchaseId), new Promise((r) => setTimeout(r, 5000))]).catch((e) => console.error("post-payment mails failed", e));
   return result;
+}
+
+/** What follows a committed payment: the receipt, then the spending alert if a threshold was crossed. */
+async function afterPayment(purchaseId: string) {
+  const p = await prisma.purchase.findUnique({ where: { id: purchaseId }, select: { userId: true, provider: true } });
+  if (!p || p.provider === SHARDS_PROVIDER) return;
+  await sendReceipt(purchaseId).catch((e) => console.error("receipt mail failed", e));
+  await checkSpendAlert(p.userId).catch((e) => console.error("spend alert failed", e));
 }
 
 /** Emails the receipt of a paid purchase (durable medium, L.221-13), at most once. Crafts with shards have no receipt. */

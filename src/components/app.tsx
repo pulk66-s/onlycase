@@ -395,6 +395,8 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
           </button>
         </div>
         {!data.case.active && <p className="warn">{t("This drop is no longer on sale.")}</p>}
+        {data.me?.spendAlert === "NEAR_LIMIT" && <p className="warn">{t("You have used {spent} of your {limit} weekly limit.", { spent: eur(data.me.weeklySpentCents), limit: eur(data.me.weeklySpendLimitCents ?? 0) })}</p>}
+        {data.me?.spendAlert === "HIGH_SPEND" && <p className="warn">{t("You spent {spent} over the last 7 days without a limit. You can set one in your profile.", { spent: eur(data.me.weeklySpentCents) })}</p>}
         {data.me?.selfExcludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(data.me.selfExcludedUntil).toLocaleDateString(locale) })}</p>}
         {data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
         <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>
