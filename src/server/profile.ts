@@ -96,14 +96,55 @@ export async function getHistory(userId: string, limit = 50) {
 
 /** Export of personal data (right to portability). */
 export async function exportUserData(userId: string) {
-  const [user, purchases, openings, inventory, shards] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, username: true, createdAt: true, ageVerifiedAt: true, weeklySpendLimitCents: true } }),
-    prisma.purchase.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { id: true, quantity: true, amountCents: true, currency: true, status: true, createdAt: true, paidAt: true } }),
+  const [user, purchases, openings, inventory, shards, shardTx, seeds, conversations, blocks, photoReports, messageReports, creator] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, weeklySpendLimitCents: true },
+    }),
+    prisma.purchase.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { id: true, quantity: true, amountCents: true, currency: true, status: true, provider: true, createdAt: true, paidAt: true } }),
     prisma.opening.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { purchaseId: true, index: true, nonce: true, rarity: true, isNew: true, shardsGained: true, createdAt: true, photo: { select: { number: true, title: true } } } }),
     prisma.inventoryItem.findMany({ where: { userId }, select: { quantity: true, source: true, firstObtainedAt: true, photo: { select: { number: true, title: true, rarity: true } } } }),
     prisma.shardBalance.findMany({ where: { userId }, select: { balance: true, series: { select: { slug: true } } } }),
+    prisma.shardTransaction.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { delta: true, reason: true, createdAt: true, series: { select: { slug: true } } } }),
+    // The plain-text seed of the active server seed is never exported: it would reveal future draws.
+    prisma.serverSeed.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { hash: true, clientSeed: true, nextNonce: true, revealedAt: true, createdAt: true, seed: true } }),
+    prisma.conversation.findMany({
+      where: { OR: [{ userId }, { creator: { userId } }] },
+      orderBy: { createdAt: "asc" },
+      select: {
+        createdAt: true, user: { select: { username: true } }, creator: { select: { handle: true } },
+        messages: { orderBy: { createdAt: "asc" }, select: { senderId: true, body: true, createdAt: true } },
+      },
+    }),
+    prisma.userBlock.findMany({ where: { blockerId: userId }, select: { createdAt: true, blocked: { select: { username: true } } } }),
+    prisma.report.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, createdAt: true, photo: { select: { number: true, title: true } } } }),
+    prisma.messageReport.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, bodySnapshot: true, createdAt: true } }),
+    prisma.creator.findUnique({
+      where: { userId },
+      select: {
+        handle: true, displayName: true, bio: true, active: true, kycVerifiedAt: true, createdAt: true,
+        series: { select: { slug: true, title: true, description: true, status: true, rightsAttestedAt: true, createdAt: true, photos: { select: { number: true, title: true, rarity: true, isBonus: true } } } },
+      },
+    }),
   ]);
-  return { exportedAt: new Date().toISOString(), user, purchases, openings, inventory, shardBalances: shards };
+  return {
+    exportedAt: new Date().toISOString(),
+    user,
+    purchases,
+    openings,
+    inventory,
+    shardBalances: shards,
+    shardTransactions: shardTx,
+    fairnessSeeds: seeds.map(({ seed, ...s }) => ({ ...s, serverSeed: s.revealedAt ? seed : null })),
+    conversations: conversations.map((c) => ({
+      with: c.user.username === user.username ? c.creator.handle : c.user.username,
+      startedAt: c.createdAt,
+      messages: c.messages.map((m) => ({ from: m.senderId === userId ? "me" : "them", body: m.body, at: m.createdAt })),
+    })),
+    blockedUsers: blocks.map((b) => ({ username: b.blocked.username, at: b.createdAt })),
+    reportsFiled: { photos: photoReports, messages: messageReports },
+    creator,
+  };
 }
 
 /** Records the express request for immediate delivery and the waiver of the right of withdrawal (kept as proof). */

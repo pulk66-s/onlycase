@@ -1,0 +1,54 @@
+import { prisma } from "./db";
+import { AppError } from "./errors";
+import { verifyPassword } from "./password";
+
+/**
+ * Erases an account (GDPR art. 17). The `User` row is kept but pseudonymised, because the draw log (`Opening`, append-only),
+ * purchases (accounting retention) and moderation evidence must stay consistent; nothing that identifies the person remains.
+ * Messages are deleted unless a moderation report relies on them (the report keeps its own snapshot, the message body is blanked).
+ * A creator's draws are taken off sale; buyers keep what they own.
+ */
+export async function deleteAccount(userId: string, password: string | undefined) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { creator: { select: { id: true } } } });
+  if (user.deletedAt) throw new AppError("NOT_FOUND");
+  if (user.bannedAt) throw new AppError("FORBIDDEN", "This account is suspended; contact support to delete it.");
+  if (user.passwordHash && !(await verifyPassword(password ?? "", user.passwordHash))) {
+    throw new AppError("INVALID_CREDENTIALS", "Wrong password.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const creatorId = user.creator?.id;
+    const mine = { OR: [{ userId }, ...(creatorId ? [{ creatorId }] : [])] };
+
+    // Messages: blank the ones kept as report evidence, delete the rest, then the conversations that no report points to.
+    const reported = { reports: { some: {} } };
+    await tx.message.updateMany({ where: { senderId: userId, ...reported }, data: { body: "[deleted]" } });
+    await tx.message.deleteMany({ where: { senderId: userId, reports: { none: {} } } });
+    await tx.conversation.deleteMany({ where: { ...mine, reports: { none: {} }, messages: { none: { reports: { some: {} } } } } });
+
+    await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
+    await tx.session.deleteMany({ where: { userId } });
+    await tx.emailToken.deleteMany({ where: { userId } });
+
+    if (creatorId) {
+      await tx.series.updateMany({ where: { creatorId, status: { in: ["LIVE", "DRAFT"] } }, data: { status: "ARCHIVED" } });
+      await tx.case.updateMany({ where: { series: { creatorId } }, data: { active: false } });
+      await tx.creator.update({ where: { id: creatorId }, data: { active: false, displayName: "Deleted creator", handle: `deleted-${creatorId}`, bio: null } });
+    }
+
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        email: `deleted-${userId}@deleted.invalid`,
+        username: `deleted-${userId}`,
+        passwordHash: null,
+        googleId: null,
+        emailVerifiedAt: null,
+        ageVerifiedAt: null,
+        weeklySpendLimitCents: null,
+        deletedAt: now,
+      },
+    });
+  });
+}

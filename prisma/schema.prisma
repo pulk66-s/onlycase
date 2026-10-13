@@ -99,6 +99,8 @@ model User {
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).
   bannedAt              DateTime?
   banReason             String?
+  /// Account erased on the user's request: personal data is wiped, the row stays so accounting and the draw log remain consistent.
+  deletedAt             DateTime?
   createdAt             DateTime  @default(now())
 
   creator           Creator?

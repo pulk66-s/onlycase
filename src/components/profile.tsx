@@ -10,6 +10,9 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
   const [p, setP] = useState<Profile | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [limit, setLimit] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [delPassword, setDelPassword] = useState("");
+  const [delBusy, setDelBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -19,6 +22,14 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
     } catch (e) { toast((e as Error).message); }
   }, [toast]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
+
+  async function deleteAccount() {
+    setDelBusy(true);
+    try {
+      await api("/api/me/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: delPassword || undefined }) });
+      onLogout();
+    } catch (e) { toast((e as Error).message); setDelBusy(false); }
+  }
 
   async function saveLimit(euros: number) {
     try {
@@ -110,13 +121,30 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         <div className="row">
           <a className="btn btn-outline btn-sm" href="/api/me/export" download>Download my data</a>
           <button className="btn btn-outline btn-sm" onClick={onLogout}>Log out</button>
-          <a className="btn btn-outline btn-sm danger" href="mailto:?subject=Deletion%20of%20my%20OnlyCase%20account">Request deletion</a>
+          <button className="btn btn-outline btn-sm danger" onClick={() => { setDelPassword(""); setDeleting(true); }}>Delete my account</button>
         </div>
         <p className="note">
-          Export in JSON format (purchases, draws, collection). Deletion is requested by email; some billing data
-          must be retained. See the <Link href="/legal/confidentialite">privacy policy</Link>.
+          Export in JSON format (profile, purchases, draws, collection, messages, fairness seeds, creator data). Deleting your account is
+          immediate and irreversible; billing and draw-log records we are required to keep are anonymised. See the <Link href="/legal/confidentialite">privacy policy</Link>.
         </p>
       </section>
+      {deleting && (
+        <div className="modal-back" onClick={() => !delBusy && setDeleting(false)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="del-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="del-title">Delete your account?</h3>
+            <p className="note">Your profile, messages and sign-in are erased and your collection and shards are lost. This cannot be undone.{p?.role === "CREATOR" && " Your draws will be taken off sale."}</p>
+            {p?.hasPassword && (
+              <label className="field"><span>Confirm your password</span>
+                <input type="password" autoComplete="current-password" value={delPassword} onChange={(e) => setDelPassword(e.target.value)} />
+              </label>
+            )}
+            <div className="actions">
+              <button className="btn btn-ghost" autoFocus disabled={delBusy} onClick={() => setDeleting(false)}>Cancel</button>
+              <button className="btn btn-primary danger" disabled={delBusy || (p?.hasPassword === true && !delPassword)} onClick={() => void deleteAccount()}>Delete forever</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
