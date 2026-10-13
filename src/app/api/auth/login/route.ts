@@ -8,8 +8,8 @@ const body = z.object({ email: z.string().email().max(254), password: z.string()
 
 export const POST = handle(async (req) => {
   const { email, password } = body.parse(await req.json());
-  rateLimit(`login-ip:${clientIp(req)}`, 30, 900_000);
-  rateLimit(`login:${normalizeEmail(email)}`, 8, 900_000);
+  await rateLimit(`login-ip:${clientIp(req)}`, 30, 900_000);
+  await rateLimit(`login:${normalizeEmail(email)}`, 8, 900_000);
   const user = await login(email, password);
   await startSession(user.id);
   return Response.json({ ok: true });

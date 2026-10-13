@@ -47,7 +47,7 @@ export async function sendMessage(userId: string, conversationId: string, rawBod
     const c = await prisma.creator.findUniqueOrThrow({ where: { id: conv.creatorId }, select: { active: true } });
     if (!c.active) throw new AppError("NOT_FOUND");
   }
-  rateLimit(`msg:${userId}`, 20, 60_000);
+  await rateLimit(`msg:${userId}`, 20, 60_000);
   const now = new Date();
   const [message] = await prisma.$transaction([
     prisma.message.create({ data: { conversationId, senderId: userId, body, createdAt: now } }),

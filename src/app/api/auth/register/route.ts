@@ -13,7 +13,7 @@ const body = z.object({
 
 /** Creates the account and sends the verification link. The response doesn't say whether the email already existed. */
 export const POST = handle(async (req) => {
-  rateLimit(`register:${clientIp(req)}`, 10, 3_600_000);
+  await rateLimit(`register:${clientIp(req)}`, 10, 3_600_000);
   await register(body.parse(await req.json()));
   return Response.json({ ok: true });
 });

@@ -502,3 +502,12 @@ model UserBlock {
   @@id([blockerId, blockedId])
   @@index([blockedId])
 }
+
+/// One recorded attempt for the rate limiter (shared between server instances, survives restarts). Old rows are purged lazily.
+model RateLimitHit {
+  id  Int      @id @default(autoincrement())
+  key String
+  at  DateTime @default(now())
+
+  @@index([key, at])
+}

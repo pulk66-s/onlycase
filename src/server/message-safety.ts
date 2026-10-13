@@ -54,7 +54,7 @@ export async function reportMessage(
   } else if (await prisma.messageReport.count({ where: { reporterId: me, conversationId: conv.id, messageId: null, status: "OPEN" } }) > 0) {
     throw new AppError("INVALID_INPUT", "You already reported this conversation.");
   }
-  rateLimit(`msgreport:${me}`, 10, 3_600_000);
+  await rateLimit(`msgreport:${me}`, 10, 3_600_000);
 
   try {
     await prisma.messageReport.create({ data: { reporterId: me, reportedUserId, conversationId: conv.id, messageId: input.messageId ?? null, bodySnapshot, reason: input.reason, details } });

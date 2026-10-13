@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   if (!code || !saved.state || params.get("state") !== saved.state) return back("google_failed");
 
   try {
-    rateLimit(`google-ip:${clientIp(req)}`, 30, 900_000);
+    await rateLimit(`google-ip:${clientIp(req)}`, 30, 900_000);
     const profile = await fetchGoogleProfile(code, saved.verifier);
     const user = await loginWithGoogle(profile, saved.consent);
     await startSession(user.id);

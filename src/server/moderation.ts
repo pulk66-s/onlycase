@@ -33,7 +33,7 @@ export async function reportPhoto(userId: string, photoId: string, input: { reas
     select: { id: true, number: true, title: true, hiddenAt: true, series: { select: { title: true } } },
   });
   if (!photo) throw new AppError("NOT_FOUND");
-  rateLimit(`report:${userId}`, 10, 3_600_000);
+  await rateLimit(`report:${userId}`, 10, 3_600_000);
 
   try {
     await prisma.report.create({ data: { reporterId: userId, photoId, reason: input.reason, details } });
