@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { LocaleSwitcher } from "./locale-switcher";
 import { api } from "./types";
 
 export type Notice = { kind: "ok" | "error"; text: string };
@@ -142,6 +143,7 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth">
+      <div className="auth-locale"><LocaleSwitcher /></div>
       <aside className="auth-brand desktop-only">
         <div className="logo">Only<b>Case</b></div>
         <h2>Open a case.<br />Collect the photo.</h2>

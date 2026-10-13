@@ -1,0 +1,9 @@
+import app from "./app";
+import account from "./account";
+import studio from "./studio";
+import server from "./server";
+import legal from "./legal";
+import mail from "./mail";
+
+/** French dictionary: English source text → French. Each area has its own file. */
+export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail };

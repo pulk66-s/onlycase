@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Footer } from "@/components/footer";
 import { LEGAL_PAGES } from "@/lib/legal/company";
 
@@ -7,6 +8,7 @@ export default function LegalLayout({ children }: LayoutProps<"/legal">) {
     <div className="legal">
       <header className="legal-top">
         <Link href="/" className="logo">Only<b>Case</b></Link>
+        <LocaleSwitcher />
         <Link href="/" className="back">← Back</Link>
       </header>
       <div className="legal-body">

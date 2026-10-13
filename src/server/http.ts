@@ -1,9 +1,13 @@
 import { ZodError } from "zod";
+import { localeOfRequest } from "@/i18n/server";
+import { translate } from "@/i18n/translate";
 import { AppError } from "./errors";
 
-export function errorResponse(e: unknown): Response {
+export function errorResponse(e: unknown, req?: Request): Response {
   if (e instanceof AppError) {
-    return Response.json({ error: { code: e.code, message: e.message } }, { status: e.status });
+    // Messages are written in English; the French dictionary translates them (see src/i18n/fr/server.ts).
+    const message = req ? translate(localeOfRequest(req), e.message) : e.message;
+    return Response.json({ error: { code: e.code, message } }, { status: e.status });
   }
   if (e instanceof ZodError) {
     return Response.json({ error: { code: "INVALID_BODY", issues: e.issues } }, { status: 400 });
@@ -30,7 +34,7 @@ export function handle<C>(fn: (req: Request, ctx: C) => Promise<Response>) {
       assertSameOrigin(req);
       return await fn(req, ctx);
     } catch (e) {
-      return errorResponse(e);
+      return errorResponse(e, req);
     }
   };
 }

@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { asLocale, type Locale } from "@/i18n/config";
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { prisma } from "./db";
 import { AppError } from "./errors";
@@ -38,12 +39,12 @@ async function consumeToken(token: string, purpose: "VERIFY_EMAIL" | "RESET_PASS
   return row.userId;
 }
 
-async function sendVerification(user: { id: string; email: string }) {
+async function sendVerification(user: { id: string; email: string; locale: string }) {
   const token = await issueToken(user.id, "VERIFY_EMAIL", VERIFY_TTL_MS);
-  await sendMail(mails.verify(user.email, `${appUrl()}/api/auth/verify-email?token=${token}`));
+  await sendMail(mails.verify(user.email, `${appUrl()}/api/auth/verify-email?token=${token}`, asLocale(user.locale)));
 }
 
-export async function register(input: { email: string; username: string; password: string; acceptTerms: boolean; adult: boolean }) {
+export async function register(input: { email: string; username: string; password: string; acceptTerms: boolean; adult: boolean; locale?: Locale }) {
   const email = normalizeEmail(input.email);
   if (!input.acceptTerms || !input.adult) {
     throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
@@ -68,9 +69,9 @@ export async function register(input: { email: string; username: string; passwor
   }
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(input.password), termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
+    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
   });
-  await sendVerification(user);
+  await sendVerification({ ...user, locale: input.locale ?? "en" });
 }
 
 export async function verifyEmail(token: string) {
@@ -107,7 +108,7 @@ export async function requestPasswordReset(emailRaw: string) {
   const user = await prisma.user.findUnique({ where: { email: normalizeEmail(emailRaw) } });
   if (!user || !user.emailVerifiedAt) return;
   const token = await issueToken(user.id, "RESET_PASSWORD", RESET_TTL_MS);
-  await sendMail(mails.reset(user.email, `${appUrl()}/?reset=${token}`));
+  await sendMail(mails.reset(user.email, `${appUrl()}/?reset=${token}`, asLocale(user.locale)));
 }
 
 export async function resetPassword(token: string, password: string) {

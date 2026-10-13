@@ -109,6 +109,8 @@ model User {
   banReason             String?
   /// Account erased on the user's request: personal data is wiped, the row stays so accounting and the draw log remain consistent.
   deletedAt             DateTime?
+  /// Interface language (also the language of the emails we send).
+  locale                String    @default("en")
   createdAt             DateTime  @default(now())
 
   creator           Creator?

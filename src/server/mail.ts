@@ -1,4 +1,6 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import type { Locale } from "@/i18n/config";
+import { translator } from "@/i18n/translate";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -32,14 +34,20 @@ export async function sendMail(mail: Mail) {
 }
 
 export const mails = {
-  verify: (to: string, link: string): Mail => ({
-    to,
-    subject: "Confirm your OnlyCase email address",
-    text: `Welcome to OnlyCase!\n\nConfirm your email address by opening this link (valid for 24 hours):\n${link}\n\nIf you didn't create an account, ignore this message.`,
-  }),
-  reset: (to: string, link: string): Mail => ({
-    to,
-    subject: "Reset your OnlyCase password",
-    text: `You asked to change your password. Open this link (valid for 1 hour):\n${link}\n\nIf this wasn't you, ignore this message: your password is unchanged.`,
-  }),
+  verify: (to: string, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("Confirm your OnlyCase email address"),
+      text: t("Welcome to OnlyCase!\n\nConfirm your email address by opening this link (valid for 24 hours):\n{link}\n\nIf you didn't create an account, ignore this message.", { link }),
+    };
+  },
+  reset: (to: string, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("Reset your OnlyCase password"),
+      text: t("You asked to change your password. Open this link (valid for 1 hour):\n{link}\n\nIf this wasn't you, ignore this message: your password is unchanged.", { link }),
+    };
+  },
 };

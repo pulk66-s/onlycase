@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LEGAL_PAGES } from "@/lib/legal/company";
+import { LocaleSwitcher } from "./locale-switcher";
 
 export type FooterTab = "explore" | "collection" | "studio" | "fairness" | "profile";
 
@@ -67,6 +68,7 @@ export function Footer({ onNavigate }: { onNavigate?: (tab: FooterTab) => void }
 
         <div className="footer-bottom">
           <p>© 2026 OnlyCase. All rights reserved.</p>
+          <LocaleSwitcher />
           <p className="fnote">Adults-only content. Results are random and photos have no monetary value. Play responsibly.</p>
         </div>
       </div>
