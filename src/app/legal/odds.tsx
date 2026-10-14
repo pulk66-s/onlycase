@@ -5,7 +5,7 @@ import { parseTiers } from "@/lib/rarity";
 import { prisma } from "@/server/db";
 import { consolidated } from "@/server/stats";
 
-const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)} %`;
+const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}\u00a0%`;
 
 /** Published odds of every draw currently on sale, read from the real configuration (never typed by hand). */
 export async function Odds() {

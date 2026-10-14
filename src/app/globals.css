@@ -279,7 +279,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
 /* ---------- Footer ---------- */
 
 /* ---------- Legal pages ---------- */
-.legal { display: flex; flex-direction: column; min-height: 100dvh; max-width: 980px; margin: 0 auto; }
+.legal { display: flex; flex-direction: column; min-height: 100dvh; width: 100%; max-width: 980px; margin: 0 auto; }
 .legal-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .legal-top .logo { text-decoration: none; color: var(--text); } .back { color: var(--accent); font-weight: 700; text-decoration: none; font-size: 14px; }
 .legal-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
