@@ -19,6 +19,8 @@ const signup = { email: "Fan@Test.local", username: "fan", password: "a-strong-p
 
 beforeEach(async () => {
   await resetDb();
+  // Open sign-up (the private beta and its invitations are tested in beta.test.ts).
+  await prisma.featureFlag.create({ data: { key: "beta", enabled: false } });
   sent.length = 0;
 });
 

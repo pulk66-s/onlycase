@@ -574,6 +574,14 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .switch.on { background: var(--text); border-color: var(--text); }
 .switch.on span { transform: translateX(18px); background: #fff; }
 
+/* ---------- Beta: feedback and access requests ---------- */
+.beta-chip { font-size: 12px; color: var(--accent-2); border-color: var(--accent); background: var(--accent-soft); white-space: nowrap; }
+.modal.feedback { max-width: 480px; } .modal.feedback .filters { margin-top: 0; }
+.modal.feedback textarea { font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: var(--text); }
+.modal.feedback small { align-self: flex-end; margin-top: -8px; }
+.fb-msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 14px; }
+.admin-row .row-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
 /* ---------- Trading ---------- */
 .trade-rules { margin: 12px 0 16px; padding-left: 18px; color: #3d4a58; font-size: 14px; line-height: 1.5; } .trade-rules li + li { margin-top: 6px; }
 .offer { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 12px; }

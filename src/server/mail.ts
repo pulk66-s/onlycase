@@ -52,6 +52,22 @@ export const mails = {
       text: t("You asked to change your password. Open this link (valid for 1 hour):\n{link}\n\nIf this wasn't you, ignore this message: your password is unchanged.", { link }),
     };
   },
+  accessApproved: (to: string, firstName: string, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("Your OnlyCase beta access"),
+      text: t("Hello {name},\n\nYour request to join the OnlyCase beta has been approved. Create your account with this link (valid for 14 days):\n{link}\n\nDuring the beta, use the Feedback button in the app to tell us about any problem.", { name: firstName, link }),
+    };
+  },
+  accessRejected: (to: string, firstName: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("Your OnlyCase beta request"),
+      text: t("Hello {name},\n\nThank you for your interest in OnlyCase. We can't open an account for you during this beta, which has a limited number of places. We'll let you know when OnlyCase opens more widely.", { name: firstName }),
+    };
+  },
   selfExclusion: (to: string, until: Date, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     const date = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(until);

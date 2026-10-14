@@ -140,5 +140,14 @@ const dict: Record<string, string> = {
   "A spare copy in this offer is no longer available.": "Un double de cette offre n'est plus disponible.",
   "This offer is no longer open.": "Cette offre n'est plus ouverte.",
   "Choose a collection.": "Choisissez une collection.",
+
+  // Bêta privée et retours
+  INVITE_REQUIRED: "OnlyCase est en bêta privée : demandez d'abord un accès.",
+  "OnlyCase is in private beta: ask for access first.": "OnlyCase est en bêta privée : demandez d'abord un accès.",
+  "This invitation is invalid, already used or expired.": "Cette invitation est invalide, déjà utilisée ou expirée.",
+  "Enter your first and last name.": "Indiquez votre prénom et votre nom.",
+  "This person has already created their account.": "Cette personne a déjà créé son compte.",
+  "Describe the problem or the idea.": "Décrivez le problème ou l'idée.",
+  "At most {max} characters.": "{max} caractères au maximum.",
 };
 export default dict;

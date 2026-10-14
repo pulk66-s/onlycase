@@ -29,6 +29,9 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.conversation.deleteMany({ where: { ...mine, reports: { none: {} }, messages: { none: { reports: { some: {} } } } } });
 
     await closeOpenTrades(tx, userId);
+    // Beta: the access request (name, address) and the feedback sent are personal data too.
+    await tx.accessRequest.deleteMany({ where: { OR: [{ userId }, { email: user.email }] } });
+    await tx.feedback.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });

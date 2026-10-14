@@ -76,6 +76,9 @@ enum ModerationActionType {
   REJECT_SERIES
   /// A feature flag was switched on or off.
   TOGGLE_FLAG
+  /// A beta access request was approved (an invitation link is emailed) or turned down.
+  APPROVE_ACCESS
+  REJECT_ACCESS
 }
 
 enum ShardReason {
@@ -146,6 +149,10 @@ model User {
   invoices          Invoice[]
   tradesSent        TradeOffer[]       @relation("TradeSender")
   tradesReceived    TradeOffer[]       @relation("TradeRecipient")
+  accessRequest     AccessRequest?
+  accessDecisions   AccessRequest[]    @relation("AccessDecider")
+  feedback          Feedback[]
+  feedbackResolved  Feedback[]         @relation("FeedbackResolver")
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -637,4 +644,64 @@ model TradeItem {
   fromSender Boolean
 
   @@unique([tradeId, photoId])
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Private beta: someone asks for an account; a moderator approves (an invitation link is emailed) or turns it down.
+model AccessRequest {
+  id              String              @id @default(cuid())
+  firstName       String
+  lastName        String
+  /// Normalised (lowercase): one request per address.
+  email           String              @unique
+  locale          String              @default("en")
+  status          AccessRequestStatus @default(PENDING)
+  createdAt       DateTime            @default(now())
+  decidedAt       DateTime?
+  decidedById     String?
+  decidedBy       User?               @relation("AccessDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  /// Hash of the invitation token (the token itself is only in the email). Replaced when the invitation is sent again.
+  inviteTokenHash String?             @unique
+  inviteExpiresAt DateTime?
+  /// The account created from this invitation (the request is then used up).
+  userId          String?             @unique
+  user            User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  usedAt          DateTime?
+
+  @@index([status, createdAt])
+}
+
+enum FeedbackKind {
+  BUG
+  IDEA
+  OTHER
+}
+
+enum FeedbackStatus {
+  OPEN
+  RESOLVED
+}
+
+/// A problem or an idea sent by a member from the app (beta feedback).
+model Feedback {
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id])
+  kind         FeedbackKind
+  message      String
+  /// Where the member was (app tab, case…) and their browser, to reproduce the problem.
+  page         String?
+  userAgent    String?
+  status       FeedbackStatus @default(OPEN)
+  createdAt    DateTime       @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+  resolvedBy   User?          @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
 }

@@ -141,6 +141,10 @@ export async function exportUserData(userId: string) {
       },
     }),
   ]);
+  const [accessRequest, feedback] = await Promise.all([
+    prisma.accessRequest.findFirst({ where: { userId }, select: { firstName: true, lastName: true, email: true, status: true, createdAt: true, decidedAt: true, usedAt: true } }),
+    prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { kind: true, message: true, page: true, status: true, createdAt: true } }),
+  ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
     orderBy: { createdAt: "asc" },
@@ -167,6 +171,8 @@ export async function exportUserData(userId: string) {
     reportsFiled: { photos: photoReports, messages: messageReports },
     invoices,
     creator,
+    betaAccessRequest: accessRequest,
+    feedback,
     trades: trades.map((t) => {
       const sent = t.senderId === userId;
       const photo = (i: (typeof t.items)[number]) => ({ series: i.photo.series.slug, number: i.photo.number, title: i.photo.title });

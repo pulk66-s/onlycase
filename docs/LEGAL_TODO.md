@@ -82,6 +82,12 @@ Rendre les photos tirées transférables entre joueurs les rapproche d'objets ay
 - [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération)
 - [ ] Mentionner les échanges (pseudo et doubles visibles des autres échangeurs) dans la politique de confidentialité
 
+## Bêta privée (flags `beta` et `feedback`, activés)
+Inscription sur demande (prénom, nom, e-mail) validée à la main, et retours des testeurs (message, onglet de l'app, navigateur). Déjà codé : demande et retours supprimés avec le compte, inclus dans l'export RGPD, mêmes réponses que la personne soit membre ou non.
+- [ ] Politique de confidentialité : mentionner les demandes d'accès et les retours bêta (finalité, durée de conservation)
+- [ ] Purger les demandes refusées ou jamais utilisées après une durée à fixer (aucune purge automatique aujourd'hui)
+- [ ] CGU : préciser que le service est en bêta (fonctionnalités susceptibles de changer, disponibilité non garantie)
+
 ## Phase 5 – Avant ouverture
 - [ ] Test de bout en bout avec les vrais prestataires
 - [ ] Bêta fermée

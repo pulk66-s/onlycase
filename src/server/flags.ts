@@ -16,6 +16,9 @@ export async function getFlags(): Promise<FlagState> {
   return state;
 }
 
+/** Tests: forget the cached state (the table is emptied between tests). */
+export const resetFlagCache = () => { cache = null; };
+
 export async function isEnabled(key: FlagKey) {
   return (await getFlags())[key];
 }

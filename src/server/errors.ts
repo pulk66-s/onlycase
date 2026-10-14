@@ -43,7 +43,8 @@ export type ErrorCode =
   | "ALREADY_REPORTED"
   | "FEATURE_DISABLED"
   | "TRADING_OPT_IN_REQUIRED"
-  | "TRADE_UNAVAILABLE";
+  | "TRADE_UNAVAILABLE"
+  | "INVITE_REQUIRED";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -89,6 +90,7 @@ const STATUS: Record<ErrorCode, number> = {
   FEATURE_DISABLED: 503,
   TRADING_OPT_IN_REQUIRED: 403,
   TRADE_UNAVAILABLE: 409,
+  INVITE_REQUIRED: 403,
 };
 
 export class AppError extends Error {
