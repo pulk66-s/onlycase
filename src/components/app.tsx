@@ -249,7 +249,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
-            {showBuy && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
+            {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
             <button className="chip mobile-only" onClick={toggleSound} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
           </div>
         </header>
@@ -259,7 +259,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "explore" && (
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
-                <CasesView data={data} coll={coll} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator} />
+                <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator} />
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
@@ -272,7 +272,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />
         </div>
 
-        {showBuy && data && (
+        {showBuy && flags.purchases && data && (
           <div className="buybar">
             <button className="btn btn-primary" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("Open · {price}", { price: eur(price(1)) })}</button>
             <button className="btn btn-gold" disabled={!canBuy(10)} onClick={() => buy(10)}>×10 · {eur(price(10))}</button>
@@ -366,8 +366,8 @@ function PityBlock({ data }: { data: CaseData }) {
   );
 }
 
-function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: {
-  data: CaseData; coll: CaseCollection; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
+function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCreator }: {
+  data: CaseData; coll: CaseCollection; buyable: boolean; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
   onBack: () => void; onCreator: (handle: string) => void;
 }) {
   const t = useT();
@@ -386,23 +386,27 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
           {data.series.photoCount === 1 ? t("{n} photo to collect", { n: data.series.photoCount }) : t("{n} photos to collect", { n: data.series.photoCount })} · {missing > 0 ? <b>{t("{n} missing", { n: missing })}</b> : <b>{t("series complete 🎉")}</b>}.{" "}
           {t("Every duplicate gives you shards ✦ to craft free case openings.")}
         </p>
-        <div className="case-hero" onClick={() => canBuy(1) && onBuy(1)} role="button" tabIndex={0}
-          onKeyDown={(e) => e.key === "Enter" && canBuy(1) && onBuy(1)} aria-label={t("Open a case")}>
-          <Pack title={data.series.title} />
-          <span className="tap">{t("Tap to open")}</span>
-        </div>
-        <div className="buy-row">
+        {buyable ? (
+          <div className="case-hero" onClick={() => canBuy(1) && onBuy(1)} role="button" tabIndex={0}
+            onKeyDown={(e) => e.key === "Enter" && canBuy(1) && onBuy(1)} aria-label={t("Open a case")}>
+            <Pack title={data.series.title} />
+            <span className="tap">{t("Tap to open")}</span>
+          </div>
+        ) : (
+          <div className="case-hero"><Pack title={data.series.title} /></div>
+        )}
+        {buyable && <div className="buy-row">
           <button className="btn btn-primary" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Open · {price}", { price: eur(data.case.priceCents) })}</button>
           <button className="btn btn-gold" disabled={!canBuy(10)} onClick={() => onBuy(10)}>
             ×10 · {eur(data.case.bundlePriceCents)}{save > 0 && <small> −{save}%</small>}
           </button>
-        </div>
+        </div>}
         {!data.case.active && <p className="warn">{t("This drop is no longer on sale.")}</p>}
         {data.me?.spendAlert === "NEAR_LIMIT" && <p className="warn">{t("You have used {spent} of your {limit} weekly limit.", { spent: eur(data.me.weeklySpentCents), limit: eur(data.me.weeklySpendLimitCents ?? 0) })}</p>}
         {data.me?.spendAlert === "HIGH_SPEND" && <p className="warn">{t("You spent {spent} over the last 7 days without a limit. You can set one in your profile.", { spent: eur(data.me.weeklySpentCents) })}</p>}
         {data.me?.selfExcludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(data.me.selfExcludedUntil).toLocaleDateString(locale) })}</p>}
-        {data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
-        <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>
+        {buyable && data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
+        {buyable && <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>}
       </section>
 
       <div className="case-col">
@@ -420,7 +424,7 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
               </figure>
             ))}
           </div>
-          <button className="btn btn-primary peek-cta" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Unlock yours · {price}", { price: eur(data.case.priceCents) })}</button>
+          {buyable && <button className="btn btn-primary peek-cta" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Unlock yours · {price}", { price: eur(data.case.priceCents) })}</button>}
         </section>
       )}
 

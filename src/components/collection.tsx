@@ -1,12 +1,14 @@
 "use client";
 
 import { useT } from "@/i18n/provider";
+import { useFlags } from "./flags";
 import { Media } from "./media";
 import { useState, type CSSProperties } from "react";
 import { tierOf, type Collection, type CraftCase, type Photo } from "./types";
 
 export function CollectionView({ coll, onCraft, onView }: { coll: Collection; onCraft: (c: CraftCase) => void; onView: (p: Photo) => void }) {
   const t = useT();
+  const flags = useFlags();
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
   const photos = coll.photos.filter((p) => filter === "all" || (filter === "owned" ? p.quantity > 0 : p.quantity === 0));
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
@@ -26,7 +28,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
         </div>
       </section>
 
-      <section className="section craftbox">
+      {flags.craft && <section className="section craftbox">
         <h2>{t("Craft a case")}</h2>
         <p className="note">{t("Duplicates give shards ✦. Spend them to open one of this collection's cases for free.")}</p>
         {coll.craftCases.length === 0 && <p className="note">{t("No case of this collection is available to craft right now.")}</p>}
@@ -40,7 +42,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
             </div>
           );
         })}
-      </section>
+      </section>}
 
       <div className="grid">
         {photos.map((p) => {

@@ -3,6 +3,7 @@ import { asLocale, type Locale } from "@/i18n/config";
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { requireFlag } from "./flags";
 import { appUrl, mails, sendMail } from "./mail";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 import { newToken, sha256 } from "./session";
@@ -147,6 +148,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
     });
   }
 
+  await requireFlag("signups");
   if (!consent) throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
   const now = new Date();
   const base = (g.name ?? email.split("@")[0]).toLowerCase().replace(/[^a-z0-9_]+/g, "").slice(0, 16) || "membre";

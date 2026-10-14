@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocale, useT } from "@/i18n/provider";
 import { reasonLabel } from "./report";
 import { DayBars, Trend, type DayPoint } from "./charts";
+import type { FlagState } from "@/lib/flags";
+import { setFlagsLocally } from "./flags";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -37,7 +39,7 @@ type AdminUser = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "features" | "log";
+type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "log";
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: string, iso: string) =>
   new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -66,7 +68,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
     ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
-    ["users", t("Accounts"), c?.bannedUsers], ["features", t("Features"), undefined], ["log", t("Journal"), undefined],
+    ["users", t("Accounts"), c?.bannedUsers], ["log", t("Journal"), undefined],
   ];
   return (
     <div className="admin">
@@ -78,13 +80,12 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
           ))}
         </div>
       </section>
-      {section === "overview" && <Overview key={version} go={setSection} />}
+      {section === "overview" && <Overview key={version} go={setSection} run={run} />}
       {section === "review" && <ReviewQueue items={overview?.pendingSeries ?? null} run={run} />}
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
-      {section === "features" && <Features run={run} />}
       {section === "log" && <Journal key={version} />}
     </div>
   );
@@ -99,7 +100,7 @@ type AdminDashboard = {
   daily: { newUsers: DayPoint[]; revenueCents: DayPoint[]; openings: DayPoint[] };
 };
 
-function Overview({ go }: { go: (s: Section) => void }) {
+function Overview({ go, run }: { go: (s: Section) => void; run: Run }) {
   const t = useT();
   const [d, setD] = useState<AdminDashboard | null>(null);
   useEffect(() => { api<AdminDashboard>("/api/admin/dashboard").then(setD).catch(() => {}); }, []);
@@ -115,6 +116,7 @@ function Overview({ go }: { go: (s: Section) => void }) {
   const actions = Object.entries(m.actionsLast7Days).sort((x, y) => y[1] - x[1]);
   return (
     <>
+      <Features run={run} />
       <section className="section">
         <h2>{t("Needs attention")}</h2>
         <div className="kpis">
@@ -393,9 +395,11 @@ function Features({ run }: { run: Run }) {
   const toggle = (f: FlagRow) => run(async () => {
     const r = await api<{ flags: FlagRow[] }>("/api/admin/flags", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: f.key, enabled: !f.enabled }) });
     setFlags(r.flags);
+    setFlagsLocally(Object.fromEntries(r.flags.map((x) => [x.key, x.enabled])) as FlagState);
   }, f.enabled ? t("{name} switched off", { name: t(f.label) }) : t("{name} switched on", { name: t(f.label) }));
   return (
     <section className="section">
+      <h2>{t("Features")}</h2>
       <p className="note">{t("Switch a feature off to stop it for everyone, instantly. Nothing is deleted; switch it back on whenever you want.")}</p>
       {flags.map((f) => (
         <div key={f.key} className="admin-row">

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
+import { loginWithGoogle } from "./accounts";
 import { prisma } from "./db";
 import { getFlags, isEnabled, requireFlag, setFlag } from "./flags";
 
@@ -22,6 +23,15 @@ describe("feature flags", () => {
     await expect(requireFlag("craft")).rejects.toMatchObject({ code: "FEATURE_DISABLED", status: 503 });
     await setFlag(a.id, "craft", true);
     await expect(requireFlag("craft")).resolves.toBeUndefined();
+  });
+
+  it("blocks account creation through Google when sign-ups are off, but not existing members", async () => {
+    const a = await admin();
+    await setFlag(a.id, "signups", false);
+    const profile = { sub: "g-1", email: "new@x.fr", emailVerified: true, name: "New" };
+    await expect(loginWithGoogle(profile, true)).rejects.toMatchObject({ code: "FEATURE_DISABLED" });
+    await prisma.user.update({ where: { id: a.id }, data: { googleId: "g-admin" } });
+    await expect(loginWithGoogle({ ...profile, sub: "g-admin" }, true)).resolves.toMatchObject({ id: a.id });
   });
 
   it("journals only real changes", async () => {

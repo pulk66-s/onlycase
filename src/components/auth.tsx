@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/provider";
+import { useFlags } from "./flags";
 import { LocaleSwitcher } from "./locale-switcher";
 import { api } from "./types";
 
@@ -13,7 +14,10 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
   notice: Notice | null; resetToken: string | null; onLoggedIn: () => void; onResetDone: () => void;
 }) {
   const t = useT();
-  const [mode, setMode] = useState<Mode>(resetToken ? "reset" : "login");
+  const flags = useFlags();
+  const [chosenMode, setMode] = useState<Mode>(resetToken ? "reset" : "login");
+  /** With sign-ups switched off, the registration form is never shown (even if it was already open). */
+  const mode: Mode = !flags.signups && chosenMode === "register" ? "login" : chosenMode;
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -85,7 +89,7 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
       {(mode === "login" || mode === "register") && (
         <div className="auth-tabs" role="tablist">
           <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>{t("Log in")}</button>
-          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>{t("Sign up")}</button>
+          {flags.signups && <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>{t("Sign up")}</button>}
         </div>
       )}
       {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{t(msg.text)}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>{t("Resend the link")}</button></>}</p>}
