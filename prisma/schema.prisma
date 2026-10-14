@@ -41,6 +41,8 @@ enum ItemSource {
   DRAW
   CRAFT
   REWARD
+  /// Received from another member in an accepted trade.
+  TRADE
 }
 
 enum ReportReason {
@@ -83,41 +85,43 @@ enum ShardReason {
 }
 
 model User {
-  id                    String    @id @default(cuid())
-  email                 String    @unique
-  username              String    @unique
-  role                  Role      @default(USER)
-  ageVerifiedAt         DateTime?
+  id                           String    @id @default(cuid())
+  email                        String    @unique
+  username                     String    @unique
+  role                         Role      @default(USER)
+  ageVerifiedAt                DateTime?
   /// scrypt password hash; null for an account created only through Google.
-  passwordHash          String?
+  passwordHash                 String?
   /// Set once the email address is proven (link received by email, or email verified by Google).
-  emailVerifiedAt       DateTime?
+  emailVerifiedAt              DateTime?
   /// Google identifier ("sub") of the linked account.
-  googleId              String?   @unique
+  googleId                     String?   @unique
   /// Proof of acceptance of the terms of use/sale and of the age declaration at sign-up.
-  termsAcceptedAt       DateTime?
+  termsAcceptedAt              DateTime?
   /// Version (date) of the legal texts accepted; when it differs from TERMS_VERSION the user must accept again.
-  termsVersion          String?
-  adultDeclaredAt       DateTime?
+  termsVersion                 String?
+  adultDeclaredAt              DateTime?
   /// Express request for immediate delivery and waiver of the right of withdrawal (L.221-28 13°), required before the first paid opening.
-  withdrawalWaivedAt    DateTime?
+  withdrawalWaivedAt           DateTime?
   /// Self-exclusion: no purchase or craft until this date. It can be extended but never shortened.
-  selfExcludedUntil     DateTime?
+  selfExcludedUntil            DateTime?
   /// Email alerts when the weekly spending gets close to the limit (or high without any limit). On by default.
-  spendAlertEmails      Boolean   @default(true)
+  spendAlertEmails             Boolean   @default(true)
   /// Weekly spending limit set by the user (null = no personal limit).
-  weeklySpendLimitCents Int?
+  weeklySpendLimitCents        Int?
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).
   /// A raised limit only applies after a cooling-off delay (see src/server/limit.ts); lowering it is immediate.
   pendingWeeklySpendLimitCents Int?
-  pendingLimitAt        DateTime?
-  bannedAt              DateTime?
-  banReason             String?
+  pendingLimitAt               DateTime?
+  bannedAt                     DateTime?
+  banReason                    String?
   /// Account erased on the user's request: personal data is wiped, the row stays so accounting and the draw log remain consistent.
-  deletedAt             DateTime?
+  deletedAt                    DateTime?
   /// Interface language (also the language of the emails we send).
-  locale                String    @default("en")
-  createdAt             DateTime  @default(now())
+  locale                       String    @default("en")
+  /// Opted in to trading: the member's spare copies are visible to other opted-in members, who can send offers. Null = not trading.
+  tradingOptInAt               DateTime?
+  createdAt                    DateTime  @default(now())
 
   creator           Creator?
   purchases         Purchase[]
@@ -140,6 +144,8 @@ model User {
   blocksReceived    UserBlock[]        @relation("Blocked")
   spendAlerts       SpendAlert[]
   invoices          Invoice[]
+  tradesSent        TradeOffer[]       @relation("TradeSender")
+  tradesReceived    TradeOffer[]       @relation("TradeRecipient")
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -233,6 +239,7 @@ model Photo {
   inventory InventoryItem[]
   openings  Opening[]
   reports   Report[]
+  trades    TradeItem[]
 
   @@unique([seriesId, number])
   @@index([seriesId, rarity])
@@ -591,4 +598,43 @@ model FeatureFlag {
   key       String   @id
   enabled   Boolean
   updatedAt DateTime @updatedAt
+}
+
+/// An expired offer stays PENDING in the table; it is shown and handled as expired once `expiresAt` is past.
+enum TradeStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  /// A spare copy was gone (traded, or its photo taken down) when the offer was accepted: closed without moving anything.
+  UNAVAILABLE
+}
+
+/// A swap of spare copies between two members, photos for photos (never money, never shards). Kept as the trade history.
+model TradeOffer {
+  id          String      @id @default(cuid())
+  senderId    String
+  sender      User        @relation("TradeSender", fields: [senderId], references: [id])
+  recipientId String
+  recipient   User        @relation("TradeRecipient", fields: [recipientId], references: [id])
+  status      TradeStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+  expiresAt   DateTime
+  closedAt    DateTime?
+  items       TradeItem[]
+
+  @@index([recipientId, status])
+  @@index([senderId, status])
+}
+
+/// One copy changing hands. `fromSender` = given by the sender of the offer; otherwise asked from the recipient.
+model TradeItem {
+  id         String     @id @default(cuid())
+  tradeId    String
+  trade      TradeOffer @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  photoId    String
+  photo      Photo      @relation(fields: [photoId], references: [id])
+  fromSender Boolean
+
+  @@unique([tradeId, photoId])
 }

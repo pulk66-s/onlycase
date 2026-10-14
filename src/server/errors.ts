@@ -41,7 +41,9 @@ export type ErrorCode =
   | "FORBIDDEN"
   | "ACCOUNT_BANNED"
   | "ALREADY_REPORTED"
-  | "FEATURE_DISABLED";
+  | "FEATURE_DISABLED"
+  | "TRADING_OPT_IN_REQUIRED"
+  | "TRADE_UNAVAILABLE";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -85,6 +87,8 @@ const STATUS: Record<ErrorCode, number> = {
   ACCOUNT_BANNED: 403,
   ALREADY_REPORTED: 409,
   FEATURE_DISABLED: 503,
+  TRADING_OPT_IN_REQUIRED: 403,
+  TRADE_UNAVAILABLE: 409,
 };
 
 export class AppError extends Error {

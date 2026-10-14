@@ -14,16 +14,18 @@ import { Pack } from "./pack";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import { StudioView } from "./studio";
+import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
   type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard,
 } from "./types";
 
-type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile" | "admin";
+type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
+  { key: "trades", label: "Trades", icon: "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" },
   { key: "messages", label: "Messages", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
   { key: "studio", label: "Studio", icon: "M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 16.7 6.7 19.6l1.1-6L3.4 9.4l6-.8z" },
   { key: "fairness", label: "Fairness", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4" },
@@ -88,6 +90,16 @@ export function App({ onLogout }: { onLogout: () => void }) {
     const iv = setInterval(refreshUnread, 15000);
     return () => clearInterval(iv);
   }, [refreshUnread]);
+  /** Trade offers waiting for my answer (navigation badge), refreshed with the message count. */
+  const [tradeOffers, setTradeOffers] = useState(0);
+  const refreshTrades = useCallback(() => {
+    fetch("/api/trades/pending").then((r) => (r.ok ? r.json() : null)).then((r) => r && setTradeOffers(r.pending)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    queueMicrotask(refreshTrades);
+    const iv = setInterval(refreshTrades, 30000);
+    return () => clearInterval(iv);
+  }, [refreshTrades]);
   const toast = useCallback((m: string) => { setMsg(m); setTimeout(() => setMsg(null), 3200); }, []);
   async function openChat(handle: string) {
     try {
@@ -212,9 +224,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
     [data]);
   const flags = useFlags();
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
-  const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : true));
+  const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -224,7 +236,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav>
           {navItems.map((n) => (
             <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}
             </button>
           ))}
         </nav>
@@ -263,6 +275,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
+          {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
@@ -281,7 +294,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav className="tabbar">
           {navItems.map((n) => (
             <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}
             </button>
           ))}
         </nav>

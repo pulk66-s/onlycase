@@ -124,5 +124,21 @@ const dict: Record<string, string> = {
   "Not enough shards.": "Pas assez d'éclats.",
   "You already own this photo.": "Vous possédez déjà cette photo.",
   "Your age is not verified yet: you cannot buy a case.": "Votre âge n'est pas encore vérifié : vous ne pouvez pas acheter de case.",
+
+  // Échanges
+  "Turn trading on first.": "Activez d'abord les échanges.",
+  "A trade needs at least one photo on each side.": "Un échange demande au moins une photo de chaque côté.",
+  "At most {max} photos on each side.": "{max} photos au maximum de chaque côté.",
+  "The same photo can't be on both sides.": "La même photo ne peut pas être des deux côtés.",
+  "This member isn't trading.": "Ce membre ne fait pas d'échanges.",
+  "This member isn't trading anymore.": "Ce membre ne fait plus d'échanges.",
+  "One of these photos can't be traded.": "L'une de ces photos ne peut pas être échangée.",
+  "One of these photos can't be traded anymore.": "L'une de ces photos ne peut plus être échangée.",
+  "You can only trade your spare copies.": "Vous ne pouvez échanger que vos doubles.",
+  "This member no longer has a spare copy of one of these photos.": "Ce membre n'a plus de double de l'une de ces photos.",
+  "You already have {max} offers waiting for an answer.": "Vous avez déjà {max} offres en attente de réponse.",
+  "A spare copy in this offer is no longer available.": "Un double de cette offre n'est plus disponible.",
+  "This offer is no longer open.": "Cette offre n'est plus ouverte.",
+  "Choose a collection.": "Choisissez une collection.",
 };
 export default dict;

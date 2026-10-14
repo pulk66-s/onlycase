@@ -75,6 +75,13 @@
 - [x] Rate limiting persistant (aujourd'hui en mémoire)
 - [ ] Réévaluer la page cookies si Google OAuth, PSP ou vérif. d'âge ajoutent des traceurs
 
+## Échanges entre membres (flag `trading`, désactivé par défaut)
+Rendre les photos tirées transférables entre joueurs les rapproche d'objets ayant une valeur : c'est le critère qui fait basculer une loot box vers le jeu d'argent (L.320-1 CSI) ou le régime JONUM (loi SREN 2024, jeux à objets numériques monétisables). Garde-fous déjà codés : doubles uniquement, photos contre photos (ni argent ni éclats, pas de don), opt-in, majeurs vérifiés, 5 photos max par côté, offres limitées et journalisées.
+- [ ] Faire valider par l'avocat **avant d'activer le flag** : les échanges sans argent suffisent-ils à écarter la qualification, sachant qu'une revente hors plateforme reste possible ?
+- [ ] Ajouter une clause CGU : échanges sans contrepartie financière, interdiction de vendre ou d'acheter des photos hors plateforme, sanction (bannissement)
+- [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération)
+- [ ] Mentionner les échanges (pseudo et doubles visibles des autres échangeurs) dans la politique de confidentialité
+
 ## Phase 5 – Avant ouverture
 - [ ] Test de bout en bout avec les vrais prestataires
 - [ ] Bêta fermée
