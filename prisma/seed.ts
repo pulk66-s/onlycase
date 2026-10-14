@@ -54,7 +54,7 @@ async function main() {
   }
   await ensureDemoPlans();
   await ensureDevUser();
-  const creators = await seedDemoCreators(DEV_PASSWORD);
+  const creators = await seedDemoCreators(DEV_PASSWORD, { log: (m) => console.log(m) });
   console.log(creators.length ? `Demo creators created: ${creators.join(", ")} (password ${DEV_PASSWORD}).` : "Demo creators already present.");
   console.log(`Dev account: ${DEV_EMAIL} / ${DEV_PASSWORD}.`);
 }

@@ -8,19 +8,23 @@ import { caseIssues } from "./creator";
 import { prisma } from "./db";
 import { download } from "./demo-media";
 import { hashPassword } from "./password";
-import { saveImage } from "./storage";
+import { deleteImage, saveImage } from "./storage";
 import { createUser } from "./users";
 
 /** Price, odds and pity of one demo case. `boost` > 1 shifts the odds towards the rare tiers, < 1 towards the common ones. */
 type CaseSpec = { name: string; price: number; bundle?: number; boost?: number; softStart?: number; hard?: number; rareEvery?: number };
+/** A photo: its title, and the (English) Wikimedia Commons search its picture comes from. */
+type PhotoSpec = [title: string, query: string];
 type SeriesSpec = {
   slug: string;
   title: string;
   description: string;
+  /** Search used for the cover, and as a fallback when a photo's own search finds nothing new. */
+  query: string;
   /** Rarity names, from most common to rarest; `photos[i]` are the photos of rarity i. */
   tiers: string[];
-  photos: string[][];
-  bonus?: string;
+  photos: PhotoSpec[][];
+  bonus?: PhotoSpec;
   status?: "LIVE" | "IN_REVIEW" | "DRAFT" | "ARCHIVED";
   cases: CaseSpec[];
 };
@@ -41,27 +45,29 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "chaises-de-caractere",
         title: "Chaises de caractère",
         description: "Des chaises qui ont quelque chose à dire. Surtout la bancale.",
+        query: "chairs",
         tiers: ["Tabouret", "Chaise", "Fauteuil", "Trône"],
         photos: [
-          ["Chaise de cuisine", "Chaise pliante", "Chaise de jardin en plastique", "Chaise d'école", "Chaise bancale"],
-          ["Chaise Louis XV", "Rocking-chair", "Chaise de bureau qui grince"],
-          ["Fauteuil club", "Chaise de dentiste"],
-          ["Le trône de tonton Bernard"],
+          [["Chaise de cuisine", "kitchen chair"], ["Chaise pliante", "folding chair"], ["Chaise de jardin en plastique", "monobloc chair"], ["Chaise d'école", "school chair"], ["Chaise bancale", "broken chair"]],
+          [["Chaise Louis XV", "Louis XV chair"], ["Rocking-chair", "rocking chair"], ["Chaise de bureau qui grince", "office chair"]],
+          [["Fauteuil club", "leather armchair"], ["Chaise de dentiste", "dental chair"]],
+          [["Le trône de tonton Bernard", "throne"]],
         ],
-        bonus: "La chaise vide (version director's cut)",
+        bonus: ["La chaise vide (version director's cut)", "director's chair"],
         cases: [STANDARD, PREMIUM, BUDGET],
       },
       {
         slug: "tables-qui-ont-vecu",
         title: "Tables qui ont vécu",
         description: "Rayures, taches de café, un pied calé avec un carton : chaque table a son histoire.",
+        query: "wooden table",
         tiers: ["Banale", "Solide", "Massive", "Ancestrale", "Mythique"],
         photos: [
-          ["Table basse IKEA", "Table de camping", "Table de pique-nique", "Table de ping-pong", "Table pliante"],
-          ["Table en chêne", "Table de nuit", "Table à repasser"],
-          ["Table de billard", "Table ronde"],
-          ["Table de la cantine 1994"],
-          ["La table des négociations"],
+          [["Table basse IKEA", "coffee table"], ["Table de camping", "camping table"], ["Table de pique-nique", "picnic table"], ["Table de ping-pong", "table tennis table"], ["Table pliante", "folding table"]],
+          [["Table en chêne", "oak table"], ["Table de nuit", "nightstand"], ["Table à repasser", "ironing board"]],
+          [["Table de billard", "billiard table"], ["Table ronde", "round table furniture"]],
+          [["Table de la cantine 1994", "school cafeteria"]],
+          [["La table des négociations", "conference table"]],
         ],
         cases: [STANDARD, { name: "Grand banquet", price: 349, boost: 1.3 }],
       },
@@ -69,8 +75,13 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "tabourets-en-liberte",
         title: "Tabourets en liberté",
         description: "Collection en cours de validation. Les tabourets s'impatientent.",
+        query: "bar stool",
         tiers: ["Bas", "Haut", "De bar"],
-        photos: [["Tabouret de traite", "Tabouret de piano", "Escabeau"], ["Tabouret de cuisine", "Tabouret en métal"], ["Tabouret du PMU"]],
+        photos: [
+          [["Tabouret de traite", "milking stool"], ["Tabouret de piano", "piano stool"], ["Escabeau", "step stool"]],
+          [["Tabouret de cuisine", "kitchen stool"], ["Tabouret en métal", "metal stool"]],
+          [["Tabouret du PMU", "bar stools"]],
+        ],
         status: "IN_REVIEW",
         cases: [STANDARD],
       },
@@ -85,27 +96,29 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "sommets-moyens",
         title: "Sommets moyens",
         description: "Pas l'Everest. Pas une colline non plus. Le juste milieu.",
+        query: "hiking mountain",
         tiers: ["Sentier", "Col", "Crête", "Sommet", "Panorama"],
         photos: [
-          ["Le parking du départ", "Premier lacet", "Banc avec vue", "Vache curieuse", "Cairn approximatif", "Ruisseau à traverser"],
-          ["Refuge fermé", "Pique-nique au col", "Brouillard total"],
-          ["Arête venteuse", "Lever de soleil raté"],
-          ["La croix du sommet"],
-          ["Mer de nuages"],
+          [["Le parking du départ", "trailhead parking"], ["Premier lacet", "mountain trail switchback"], ["Banc avec vue", "bench mountain view"], ["Vache curieuse", "alpine cow"], ["Cairn approximatif", "cairn"], ["Ruisseau à traverser", "mountain stream"]],
+          [["Refuge fermé", "mountain hut"], ["Pique-nique au col", "mountain pass"], ["Brouillard total", "mountain fog"]],
+          [["Arête venteuse", "mountain ridge"], ["Lever de soleil raté", "mountain sunrise"]],
+          [["La croix du sommet", "summit cross"]],
+          [["Mer de nuages", "sea of clouds"]],
         ],
-        bonus: "Selfie avec un bouquetin",
+        bonus: ["Selfie avec un bouquetin", "alpine ibex"],
         cases: [STANDARD, PREMIUM],
       },
       {
         slug: "chaussettes-de-rando",
         title: "Chaussettes de randonnée",
         description: "Laine mérinos, coton, et une chaussette orpheline très rare.",
+        query: "socks",
         tiers: ["Usée", "Propre", "Technique", "Orpheline"],
         photos: [
-          ["Chaussette trouée", "Chaussette mouillée", "Chaussette à rayures", "Chaussette de grand-père"],
-          ["Chaussette mérinos", "Chaussette de compression"],
-          ["Chaussette chauffante"],
-          ["La chaussette orpheline"],
+          [["Chaussette trouée", "sock with hole"], ["Chaussette mouillée", "wet socks"], ["Chaussette à rayures", "striped socks"], ["Chaussette de grand-père", "wool socks"]],
+          [["Chaussette mérinos", "hiking socks"], ["Chaussette de compression", "compression stockings"]],
+          [["Chaussette chauffante", "knitted socks"]],
+          [["La chaussette orpheline", "single sock"]],
         ],
         cases: [BUDGET, STANDARD],
       },
@@ -120,12 +133,13 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "bonnets-de-bain",
         title: "Bonnets de bain",
         description: "Silicone, latex, fleurs en relief : le catalogue complet.",
+        query: "swimming cap",
         tiers: ["Latex", "Silicone", "À fleurs", "Doré"],
         photos: [
-          ["Bonnet blanc réglementaire", "Bonnet du club", "Bonnet trop petit", "Bonnet perdu"],
-          ["Bonnet bleu nuit", "Bonnet à drapeau"],
-          ["Bonnet à fleurs de mamie", "Bonnet à écailles"],
-          ["Le bonnet doré du champion"],
+          [["Bonnet blanc réglementaire", "swimming cap"], ["Bonnet du club", "swim cap"], ["Bonnet trop petit", "swimmer cap goggles"], ["Bonnet perdu", "swimming pool lanes"]],
+          [["Bonnet bleu nuit", "swimming race"], ["Bonnet à drapeau", "olympic swimmer"]],
+          [["Bonnet à fleurs de mamie", "vintage bathing cap"], ["Bonnet à écailles", "bathing cap 1920s"]],
+          [["Le bonnet doré du champion", "swimming gold medal"]],
         ],
         cases: [STANDARD, PREMIUM],
       },
@@ -133,24 +147,30 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "frites-de-piscine",
         title: "Frites de piscine",
         description: "Le flotteur le plus sous-estimé de l'histoire de la natation.",
+        query: "pool noodle",
         tiers: ["Molle", "Ferme", "Fluo", "Légendaire", "Cosmique", "Interdite"],
         photos: [
-          ["Frite verte", "Frite rose", "Frite coupée en deux", "Frite mordillée"],
-          ["Frite double", "Frite en U"],
-          ["Frite jaune fluo", "Frite phosphorescente"],
-          ["Frite géante"],
-          ["Frite en orbite"],
-          ["La frite du maître-nageur"],
+          [["Frite verte", "pool noodle"], ["Frite rose", "pool noodles"], ["Frite coupée en deux", "foam noodle"], ["Frite mordillée", "pool float"]],
+          [["Frite double", "inflatable pool toy"], ["Frite en U", "aqua aerobics"]],
+          [["Frite jaune fluo", "swimming pool toys"], ["Frite phosphorescente", "swimming pool at night"]],
+          [["Frite géante", "giant inflatable"]],
+          [["Frite en orbite", "neutral buoyancy astronaut"]],
+          [["La frite du maître-nageur", "lifeguard"]],
         ],
-        bonus: "Bataille de frites",
+        bonus: ["Bataille de frites", "pool party"],
         cases: [STANDARD, BUDGET, { name: "Grand bain", price: 799, bundle: 5990, boost: 2, softStart: 30, hard: 40, rareEvery: 4 }],
       },
       {
         slug: "plongeoirs",
         title: "Plongeoirs",
         description: "Vue d'en bas, la peur d'en haut. Collection archivée.",
+        query: "diving tower",
         tiers: ["1 mètre", "3 mètres", "10 mètres"],
-        photos: [["Plongeoir municipal", "Plongeoir rouillé", "Échelle glissante"], ["Plongeoir de 3 m", "Vue plongeante"], ["Le 10 mètres"]],
+        photos: [
+          [["Plongeoir municipal", "diving board"], ["Plongeoir rouillé", "old diving board"], ["Échelle glissante", "pool ladder"]],
+          [["Plongeoir de 3 m", "springboard diving"], ["Vue plongeante", "diving platform"]],
+          [["Le 10 mètres", "platform diving"]],
+        ],
         status: "ARCHIVED",
         cases: [STANDARD],
       },
@@ -165,27 +185,29 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "ecrans-bleus",
         title: "Écrans bleus mémorables",
         description: "Microsoft Windows, toutes versions confondues, au pire moment possible.",
+        query: "blue screen of death",
         tiers: ["Mise à jour", "Redémarrage", "Écran bleu", "Kernel panic"],
         photos: [
-          ["Windows 95 au démarrage", "Mise à jour 1 sur 47", "Clippy a une suggestion", "Le sablier éternel", "Ctrl+Alt+Suppr"],
-          ["Écran bleu en réunion", "Écran bleu à l'aéroport", "Teams qui plante"],
-          ["Écran bleu sur panneau publicitaire", "Excel a cessé de fonctionner"],
-          ["L'écran bleu de la démo Windows 98"],
+          [["Windows 95 au démarrage", "Windows 95"], ["Mise à jour 1 sur 47", "Windows update"], ["Clippy a une suggestion", "Clippy"], ["Le sablier éternel", "hourglass"], ["Ctrl+Alt+Suppr", "computer keyboard"]],
+          [["Écran bleu en réunion", "blue screen of death"], ["Écran bleu à l'aéroport", "blue screen airport"], ["Teams qui plante", "video conference"]],
+          [["Écran bleu sur panneau publicitaire", "blue screen billboard"], ["Excel a cessé de fonctionner", "spreadsheet"]],
+          [["L'écran bleu de la démo Windows 98", "Windows 98"]],
         ],
-        bonus: "Le trombone retraité",
+        bonus: ["Le trombone retraité", "paper clip"],
         cases: [STANDARD, PREMIUM, BUDGET],
       },
       {
         slug: "cimetiere-google",
         title: "Le cimetière Google",
         description: "Hommage aux produits Google partis trop tôt. Paix à leurs serveurs.",
+        query: "Googleplex",
         tiers: ["Bêta", "Lancé", "Abandonné", "Ressuscité", "Culte"],
         photos: [
-          ["Google Wave", "Google Buzz", "Google Glass dans un tiroir", "Allo", "Inbox"],
-          ["Google+", "Picasa", "Google Reader"],
-          ["Stadia", "Orkut"],
-          ["Le doodle du dinosaure"],
-          ["Google Reader (on n'oublie pas)"],
+          [["Google Wave", "Google Wave"], ["Google Buzz", "Google Buzz"], ["Google Glass dans un tiroir", "Google Glass"], ["Allo", "Android smartphone"], ["Inbox", "Gmail"]],
+          [["Google+", "Google Plus"], ["Picasa", "Picasa"], ["Google Reader", "RSS feed icon"]],
+          [["Stadia", "Stadia controller"], ["Orkut", "Orkut"]],
+          [["Le doodle du dinosaure", "Chrome dinosaur"]],
+          [["Google Reader (on n'oublie pas)", "Google headquarters"]],
         ],
         cases: [STANDARD, { name: "Version bêta", price: 149, bundle: 1190, boost: 0.85 }],
       },
@@ -193,8 +215,13 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "startups-qui-pivotent",
         title: "Startups qui pivotent",
         description: "De la blockchain pour chiens à l'IA pour chats. Brouillon.",
+        query: "open space office",
         tiers: ["Seed", "Série A", "Licorne"],
-        photos: [["Baby-foot inutilisé", "Mur de post-it", "Sac à dos logoté"], ["Levée de fonds", "Afterwork kombucha"], ["Le pitch deck de 300 slides"]],
+        photos: [
+          [["Baby-foot inutilisé", "foosball table"], ["Mur de post-it", "sticky notes wall"], ["Sac à dos logoté", "laptop backpack"]],
+          [["Levée de fonds", "startup pitch"], ["Afterwork kombucha", "kombucha"]],
+          [["Le pitch deck de 300 slides", "projector presentation"]],
+        ],
         status: "DRAFT",
         cases: [STANDARD],
       },
@@ -209,23 +236,29 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "nuages-en-forme-de",
         title: "Nuages en forme de…",
         description: "Un lapin ? Un canard ? Un plan de financement ? À vous de voir.",
+        query: "clouds sky",
         tiers: ["Cirrus", "Stratus", "Cumulus", "Cumulonimbus", "Arc-en-ciel"],
         photos: [
-          ["Nuage en forme de lapin", "Nuage en forme de chaussure", "Nuage en forme de France", "Nuage plat", "Nuage gris normal"],
-          ["Nuage en forme de baleine", "Nuage en forme de croissant", "Traînée d'avion"],
-          ["Nuage en forme de dragon", "Nuage lenticulaire"],
-          ["Orage sur la mer"],
-          ["Double arc-en-ciel"],
+          [["Nuage en forme de lapin", "cumulus cloud"], ["Nuage en forme de chaussure", "cloud shape"], ["Nuage en forme de France", "cirrus clouds"], ["Nuage plat", "stratus cloud"], ["Nuage gris normal", "overcast sky"]],
+          [["Nuage en forme de baleine", "whale shaped cloud"], ["Nuage en forme de croissant", "altocumulus"], ["Traînée d'avion", "contrail"]],
+          [["Nuage en forme de dragon", "dramatic clouds"], ["Nuage lenticulaire", "lenticular cloud"]],
+          [["Orage sur la mer", "thunderstorm over sea"]],
+          [["Double arc-en-ciel", "double rainbow"]],
         ],
-        bonus: "Le nuage qui ressemble à mon chat",
+        bonus: ["Le nuage qui ressemble à mon chat", "cat looking out window"],
         cases: [STANDARD, PREMIUM],
       },
       {
         slug: "meteo-du-lundi",
         title: "Météo du lundi",
         description: "Il pleut toujours le lundi. La preuve en images.",
+        query: "rain street",
         tiers: ["Bruine", "Averse", "Déluge"],
-        photos: [["Pare-brise mouillé", "Flaque piège", "Parapluie retourné", "Vitre embuée"], ["Averse soudaine", "Bus sous la pluie"], ["Rue inondée"]],
+        photos: [
+          [["Pare-brise mouillé", "rain windshield"], ["Flaque piège", "puddle"], ["Parapluie retourné", "broken umbrella"], ["Vitre embuée", "raindrops window"]],
+          [["Averse soudaine", "heavy rain"], ["Bus sous la pluie", "bus in the rain"]],
+          [["Rue inondée", "flooded street"]],
+        ],
         cases: [BUDGET, STANDARD],
       },
     ],
@@ -239,12 +272,13 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "pigeons-de-paris",
         title: "Pigeons de Paris",
         description: "Les vrais habitants de la capitale, dans leurs meilleures poses.",
+        query: "pigeon Paris",
         tiers: ["Pigeon", "Pigeon voyageur", "Pigeon influenceur", "Pigeon impérial"],
         photos: [
-          ["Pigeon sur un banc", "Pigeon dans le métro", "Pigeon qui boite", "Pigeon devant la boulangerie", "Pigeon mouillé"],
-          ["Pigeon sur la tour Eiffel", "Pigeon en terrasse", "Pigeon et miette de croissant"],
-          ["Pigeon qui pose", "Pigeon sur une statue"],
-          ["Le pigeon blanc du Louvre"],
+          [["Pigeon sur un banc", "pigeon bench"], ["Pigeon dans le métro", "pigeon metro"], ["Pigeon qui boite", "feral pigeon"], ["Pigeon devant la boulangerie", "pigeon bread"], ["Pigeon mouillé", "pigeon rain"]],
+          [["Pigeon sur la tour Eiffel", "pigeon Eiffel Tower"], ["Pigeon en terrasse", "pigeon cafe"], ["Pigeon et miette de croissant", "pigeons eating"]],
+          [["Pigeon qui pose", "pigeon portrait"], ["Pigeon sur une statue", "pigeon on statue"]],
+          [["Le pigeon blanc du Louvre", "white pigeon"]],
         ],
         cases: [STANDARD, PREMIUM, BUDGET],
       },
@@ -252,12 +286,13 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         slug: "goelands-agressifs",
         title: "Goélands agressifs",
         description: "Ils veulent votre sandwich. Ils l'auront.",
+        query: "seagull",
         tiers: ["Méfiant", "Insistant", "Voleur", "Boss final"],
         photos: [
-          ["Goéland sur un lampadaire", "Goéland qui crie", "Goéland sur le port", "Goéland qui fixe"],
-          ["Goéland et frites", "Goéland en piqué"],
-          ["Goéland qui vole une glace"],
-          ["Le roi du parking de la plage"],
+          [["Goéland sur un lampadaire", "gull on lamp post"], ["Goéland qui crie", "herring gull calling"], ["Goéland sur le port", "seagull harbour"], ["Goéland qui fixe", "herring gull portrait"]],
+          [["Goéland et frites", "seagull chips"], ["Goéland en piqué", "seagull in flight"]],
+          [["Goéland qui vole une glace", "seagull stealing food"]],
+          [["Le roi du parking de la plage", "great black-backed gull"]],
         ],
         cases: [STANDARD, { name: "Sandwich offert", price: 299, boost: 1.25 }],
       },
@@ -281,7 +316,48 @@ function drawConfigFor(n: number, c: CaseSpec): DrawConfig {
   });
 }
 
-/* ---------- Generated art: a themed caption over a random photo (or over a gradient when offline) ---------- */
+/* ---------- Pictures: Wikimedia Commons search results, with a caption (gradient when offline) ---------- */
+
+const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
+const WIKIMEDIA_HEADERS = { "User-Agent": "OnlyCaseDevSeed/1.0 (local development seed data)" };
+
+/** Thumbnail URLs (960 px wide) of the Commons photos matching `query`, best match first. */
+async function commonsSearch(query: string): Promise<string[]> {
+  const params = new URLSearchParams({
+    action: "query", format: "json", generator: "search", gsrnamespace: "6", gsrlimit: "12",
+    prop: "imageinfo", iiprop: "url|mime", iiurlwidth: "960", gsrsearch: `${query} filetype:bitmap`,
+  });
+  try {
+    const data = JSON.parse((await download(`${COMMONS_API}?${params}`, WIKIMEDIA_HEADERS)).toString()) as {
+      query?: { pages: Record<string, { index: number; imageinfo?: { mime: string; thumburl?: string }[] }> };
+    };
+    return Object.values(data.query?.pages ?? {})
+      .sort((a, b) => a.index - b.index)
+      .map((p) => p.imageinfo?.[0])
+      .filter((i) => i?.thumburl && /^image\/(jpeg|png|webp)$/.test(i.mime))
+      .map((i) => i!.thumburl!.split("?")[0]);
+  } catch {
+    return [];
+  }
+}
+
+/** Picks pictures for one collection without ever using the same file twice. */
+function picturePicker(fallbackQuery: string) {
+  const used = new Set<string>();
+  return async (query: string): Promise<Buffer | null> => {
+    for (const q of [query, fallbackQuery]) {
+      for (const url of await commonsSearch(q)) {
+        if (used.has(url)) continue;
+        try {
+          const buf = await download(url, WIKIMEDIA_HEADERS);
+          used.add(url);
+          return buf;
+        } catch { /* try the next result */ }
+      }
+    }
+    return null;
+  };
+}
 
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const hueOf = (s: string) => createHash("sha1").update(s).digest().readUInt16BE(0) % 360;
@@ -296,45 +372,72 @@ function wrap(text: string, max: number): string[] {
   return lines;
 }
 
-async function background(seed: string, w: number, h: number): Promise<Buffer> {
-  try {
-    return await download(`https://picsum.photos/seed/${encodeURIComponent(seed)}/${w}/${h}`);
-  } catch {
-    const hue = hueOf(seed);
-    return Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-        `<stop offset="0" stop-color="hsl(${hue},70%,55%)"/><stop offset="1" stop-color="hsl(${(hue + 70) % 360},60%,25%)"/></linearGradient></defs>` +
-        `<rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w * 0.7}" cy="${h * 0.3}" r="${w * 0.35}" fill="#fff" opacity=".12"/></svg>`,
-    );
-  }
+function gradient(seed: string, w: number, h: number) {
+  const hue = hueOf(seed);
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+      `<stop offset="0" stop-color="hsl(${hue},70%,55%)"/><stop offset="1" stop-color="hsl(${(hue + 70) % 360},60%,25%)"/></linearGradient></defs>` +
+      `<rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w * 0.7}" cy="${h * 0.3}" r="${w * 0.35}" fill="#fff" opacity=".12"/></svg>`,
+  );
 }
 
-async function artwork(o: { seed: string; w: number; h: number; title: string; subtitle: string; badge?: { label: string; color: string }; corner?: string }) {
+async function artwork(o: { picture: Buffer | null; w: number; h: number; title: string; subtitle: string; badge?: { label: string; color: string }; corner?: string }) {
   const { w, h } = o;
   const size = Math.round(w / 13);
   const lines = wrap(o.title, 18);
   const top = h - 90 - lines.length * size * 1.15;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" font-family="DejaVu Sans, Arial, sans-serif">` +
-    `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset=".35" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".88"/></linearGradient></defs>` +
-    `<rect width="100%" height="100%" fill="hsl(${hueOf(o.subtitle)},65%,40%)" opacity=".28"/><rect width="100%" height="100%" fill="url(#s)"/>` +
-    (o.corner ? `<text x="40" y="${40 + size}" fill="#fff" font-size="${size}" font-weight="700" opacity=".85">${esc(o.corner)}</text>` : "") +
+    `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".85"/></linearGradient>` +
+    `<linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".15" stop-color="#000" stop-opacity="0"/></linearGradient></defs>` +
+    `<rect width="100%" height="100%" fill="url(#s)"/><rect width="100%" height="100%" fill="url(#t)"/>` +
+    (o.corner ? `<text x="40" y="${40 + size}" fill="#fff" font-size="${size}" font-weight="700" opacity=".9">${esc(o.corner)}</text>` : "") +
     (o.badge
       ? `<rect x="40" y="${top - size * 1.6}" width="${o.badge.label.length * size * 0.42 + 40}" height="${size * 0.8}" rx="${size * 0.4}" fill="${o.badge.color}"/>` +
         `<text x="60" y="${top - size * 1.6 + size * 0.56}" fill="#fff" font-size="${size * 0.45}" font-weight="700">${esc(o.badge.label.toUpperCase())}</text>`
       : "") +
     lines.map((l, i) => `<text x="40" y="${top + i * size * 1.15}" fill="#fff" font-size="${size}" font-weight="700">${esc(l)}</text>`).join("") +
     `<text x="40" y="${h - 50}" fill="#fff" font-size="${size * 0.42}" opacity=".75" letter-spacing="2">${esc(o.subtitle.toUpperCase())}</text></svg>`;
-  return sharp(await background(o.seed, w, h)).resize(w, h, { fit: "cover" }).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 85 }).toBuffer();
+  return sharp(o.picture ?? gradient(o.title, w, h))
+    .rotate()
+    .resize(w, h, { fit: "cover", position: sharp.strategy.attention })
+    .composite([{ input: Buffer.from(svg) }])
+    .jpeg({ quality: 85 })
+    .toBuffer();
 }
 
 /* ---------- Seeding ---------- */
 
-async function createSeries(creatorId: string, handle: string, spec: SeriesSpec) {
+function tiersOf(spec: SeriesSpec): Tier[] {
   if (spec.photos.length !== spec.tiers.length) throw new Error(`${spec.slug}: one photo list per rarity is required.`);
   const tiers: Tier[] = [];
   spec.tiers.forEach((label, i) => tiers.push({ key: tierKey(label, tiers.map((t) => t.key)), label, color: TIER_PALETTE[i], shards: SHARD_LADDER[i] }));
-  const photos = spec.photos.flatMap((titles, tier) => titles.map((title) => ({ title, tier })));
+  return tiers;
+}
+
+/** Photo number -> its picture (collectibles numbered from 1, the bonus is 99), plus the cover. Stored through the regular upload pipeline. */
+async function seriesArt(handle: string, spec: SeriesSpec, tiers: Tier[]) {
+  const pick = picturePicker(spec.query);
+  const photos = new Map<number, string>();
+  let n = 0;
+  for (const [tier, list] of spec.photos.entries()) {
+    for (const [title, query] of list) {
+      n++;
+      const img = await artwork({ picture: await pick(query), w: 900, h: 1200, title, subtitle: spec.title, badge: tiers[tier], corner: `#${String(n).padStart(2, "0")}` });
+      photos.set(n, await saveImage(img, "photo"));
+    }
+  }
+  if (spec.bonus) {
+    const top = tiers.at(-1)!;
+    photos.set(99, await saveImage(await artwork({ picture: await pick(spec.bonus[1]), w: 900, h: 1200, title: spec.bonus[0], subtitle: spec.title, badge: top, corner: "BONUS" }), "photo"));
+  }
+  const cover = await saveImage(await artwork({ picture: await pick(spec.query), w: 1200, h: 1200, title: spec.title, subtitle: `@${handle}` }), "cover");
+  return { photos, cover };
+}
+
+async function createSeries(creatorId: string, handle: string, spec: SeriesSpec) {
+  const tiers = tiersOf(spec);
+  const photos = spec.photos.flatMap((list, tier) => list.map(([title]) => ({ title, tier })));
   const counts = Object.fromEntries(spec.photos.map((p, i) => [tiers[i].key, p.length]));
   const cases = spec.cases.map((c) => {
     const bundle = c.bundle ?? c.price * 9;
@@ -343,12 +446,7 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
     if (problem) throw new Error(`${spec.slug} / ${c.name}: ${problem}`);
     return { slug: `${spec.slug}-${tierKey(c.name, []).toLowerCase().replace(/_/g, "-")}`, name: `${spec.title} — ${c.name}`, priceCents: c.price, bundlePriceCents: bundle, drawConfig: cfg };
   });
-
-  const art = (title: string, n: number | null, tier: number) =>
-    artwork({ seed: `${spec.slug}-${n ?? "bonus"}`, w: 900, h: 1200, title, subtitle: spec.title, badge: { label: tiers[tier].label, color: tiers[tier].color }, corner: n ? `#${String(n).padStart(2, "0")}` : "BONUS" });
-  const photoKeys = await Promise.all(photos.map(async (p, i) => saveImage(await art(p.title, i + 1, p.tier), "photo")));
-  const bonusKey = spec.bonus ? await saveImage(await art(spec.bonus, null, tiers.length - 1), "photo") : null;
-  const coverKey = await saveImage(await artwork({ seed: `${spec.slug}-cover`, w: 1200, h: 1200, title: spec.title, subtitle: `@${handle}` }), "cover");
+  const art = await seriesArt(handle, spec, tiers);
 
   const status = spec.status ?? "LIVE";
   await prisma.series.create({
@@ -357,15 +455,15 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
       slug: spec.slug,
       title: spec.title,
       description: spec.description,
-      coverKey,
+      coverKey: art.cover,
       status,
       rightsAttestedAt: status === "DRAFT" ? null : new Date(),
       rarities: tiers,
       shardConfig: shardConfigFromTiers(tiers),
       photos: {
         create: [
-          ...photos.map((p, i) => ({ number: i + 1, title: p.title, rarity: tiers[p.tier].key, storageKey: photoKeys[i], isPreview: i < 3 })),
-          ...(bonusKey ? [{ number: 99, title: spec.bonus!, rarity: tiers.at(-1)!.key, storageKey: bonusKey, isBonus: true }] : []),
+          ...photos.map((p, i) => ({ number: i + 1, title: p.title, rarity: tiers[p.tier].key, storageKey: art.photos.get(i + 1)!, isPreview: i < 3 })),
+          ...(spec.bonus ? [{ number: 99, title: spec.bonus[0], rarity: tiers.at(-1)!.key, storageKey: art.photos.get(99)!, isBonus: true }] : []),
         ],
       },
       cases: { create: cases },
@@ -373,16 +471,40 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
   });
 }
 
+/** Redraws the pictures of an existing demo collection in place (same photo rows, so inventories and openings stay valid). */
+async function refreshSeriesArt(handle: string, spec: SeriesSpec) {
+  const series = await prisma.series.findUnique({ where: { slug: spec.slug }, include: { photos: true } });
+  if (!series) return;
+  const art = await seriesArt(handle, spec, tiersOf(spec));
+  for (const p of series.photos) {
+    const key = art.photos.get(p.number);
+    if (!key) continue;
+    await prisma.photo.update({ where: { id: p.id }, data: { storageKey: key } });
+    await deleteImage(p.storageKey);
+  }
+  await prisma.series.update({ where: { id: series.id }, data: { coverKey: art.cover } });
+  await deleteImage(series.coverKey);
+}
+
 /**
- * Development only: creates the DEMO_CREATORS (who can sign in with `password`) with their collections, generated art and cases.
- * Creators already present (same handle) are skipped, so re-running is harmless. Returns the handles created.
+ * Development only: creates the DEMO_CREATORS (who can sign in with `password`) with their collections, pictures and cases.
+ * Creators already present (same handle) are skipped, or only get their pictures redrawn with `refreshArt`. Returns the handles touched.
  */
-export async function seedDemoCreators(password: string): Promise<string[]> {
+export async function seedDemoCreators(password: string, opts: { refreshArt?: boolean; log?: (msg: string) => void } = {}): Promise<string[]> {
   if (process.env.NODE_ENV === "production") throw new Error("Demo creators are reserved for development.");
   const passwordHash = await hashPassword(password);
-  const created: string[] = [];
+  const touched: string[] = [];
   for (const spec of DEMO_CREATORS) {
-    if (await prisma.creator.findUnique({ where: { handle: spec.handle } })) continue;
+    const existing = await prisma.creator.findUnique({ where: { handle: spec.handle } });
+    if (existing) {
+      if (!opts.refreshArt) continue;
+      for (const s of spec.series) {
+        opts.log?.(`${spec.handle} / ${s.title}…`);
+        await refreshSeriesArt(spec.handle, s);
+      }
+      touched.push(spec.handle);
+      continue;
+    }
     const now = new Date();
     const user = await createUser({ email: `${spec.handle}@onlycase.local`, username: spec.handle, ageVerifiedAt: now });
     await prisma.user.update({
@@ -392,8 +514,11 @@ export async function seedDemoCreators(password: string): Promise<string[]> {
     const creator = await prisma.creator.create({
       data: { userId: user.id, handle: spec.handle, displayName: spec.displayName, bio: spec.bio, kycVerifiedAt: now },
     });
-    for (const s of spec.series) await createSeries(creator.id, spec.handle, s);
-    created.push(spec.handle);
+    for (const s of spec.series) {
+      opts.log?.(`${spec.handle} / ${s.title}…`);
+      await createSeries(creator.id, spec.handle, s);
+    }
+    touched.push(spec.handle);
   }
-  return created;
+  return touched;
 }
