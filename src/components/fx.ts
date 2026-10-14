@@ -1,4 +1,5 @@
 /** Opening effects: sounds (Web Audio, no files), particles (canvas) and vibrations. */
+import type { ParticleLayer, ParticleShape, SoundLayer } from "@/lib/opening-fx";
 
 export const RARITY_COLORS = {
   COMMON: "#9aa5b1", UNCOMMON: "#22c55e", RARE: "#3b82f6", EPIC: "#a855f7", LEGENDARY: "#f5b301",
@@ -159,11 +160,60 @@ export const sfx = {
   },
 };
 
+/**
+ * Plays a sound designed by a creator (src/lib/opening-fx.ts): each layer is a synth voice whose notes are
+ * semitones from C5, played together or as an arpeggio, with its own envelope, pitch glide and filter.
+ */
+export function playSound(layers: readonly SoundLayer[]) {
+  if (!enabled) return;
+  const a = ac(); if (!a) return;
+  for (const l of layers) {
+    l.notes.forEach((n, i) => {
+      const when = l.delayMs / 1000 + (i * l.stepMs) / 1000, f = 523.25 * 2 ** (n / 12);
+      const vol = l.volume * 0.3; // a full-volume layer sits at the level of the loudest platform sounds
+      if (vol <= 0) return;
+      if (l.wave === "noise") { noise(l.duration, vol, Math.min(16000, l.filter * 2 ** (n / 12)), "bandpass", when, l.attack, 0.9); return; }
+      const t = a.currentTime + when, o = a.createOscillator(), flt = a.createBiquadFilter(), g = a.createGain();
+      o.type = l.wave; o.frequency.setValueAtTime(f, t);
+      if (l.glide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * 2 ** (l.glide / 12)), t + l.duration);
+      flt.type = "lowpass"; flt.frequency.value = l.filter; flt.Q.value = 0.7;
+      env(g, t, vol, l.duration, Math.min(l.attack, l.duration * 0.9));
+      o.connect(flt); flt.connect(g); g.connect(bus(a)); o.start(t); o.stop(t + l.duration + 0.05);
+    });
+  }
+}
+
 /* ---------- Particles ---------- */
 type Part = {
   kind: "spark" | "conf" | "ring"; x: number; y: number; vx: number; vy: number; g: number; drag: number;
   life: number; decay: number; size: number; color: string; rot?: number; vr?: number;
+  /** Creator-chosen shape (dot when absent). */
+  shape?: ParticleShape; emoji?: string;
 };
+
+function star(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2, k = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(Math.cos(a) * k, Math.sin(a) * k);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function heart(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.9);
+  ctx.bezierCurveTo(-r * 1.6, -r * 0.2, -r * 0.6, -r * 1.3, 0, -r * 0.45);
+  ctx.bezierCurveTo(r * 0.6, -r * 1.3, r * 1.6, -r * 0.2, 0, r * 0.9);
+  ctx.fill();
+}
+/** Draws a shaped particle centred on the origin (the caller has translated/rotated the context). */
+function shapeAt(ctx: CanvasRenderingContext2D, p: Part, r: number) {
+  if (p.shape === "emoji" && p.emoji) { ctx.font = `${Math.round(r * 2.4)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(p.emoji, 0, 0); }
+  else if (p.shape === "star") star(ctx, r * 1.3);
+  else if (p.shape === "heart") heart(ctx, r);
+  else if (p.shape === "square") ctx.fillRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+  else { ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); }
+}
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export function createParticles(canvas: HTMLCanvasElement) {
@@ -171,6 +221,12 @@ export function createParticles(canvas: HTMLCanvasElement) {
   let parts: Part[] = [];
   let raf = 0;
   let w = 0, h = 0;
+  /** Shape/size applied by `emit` to the particles pushed while it runs. */
+  let style: { shape: ParticleShape; emoji?: string; size: number } | null = null;
+  const push = (p: Part) => {
+    if (style) { p.size *= style.size; if (style.shape !== "dot") { p.shape = style.shape; p.emoji = style.emoji; p.vr ??= rnd(-0.2, 0.2); } }
+    parts.push(p);
+  };
 
   function resize() {
     const d = window.devicePixelRatio || 1;
@@ -192,7 +248,15 @@ export function createParticles(canvas: HTMLCanvasElement) {
       } else if (p.kind === "conf") {
         p.rot = (p.rot ?? 0) + (p.vr ?? 0);
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-        ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 4, p.size, (p.size / 2) * Math.abs(Math.cos(p.rot * 2)) + 1);
+        ctx.fillStyle = p.color;
+        if (p.shape && p.shape !== "dot") shapeAt(ctx, p, p.size / 2);
+        else ctx.fillRect(-p.size / 2, -p.size / 4, p.size, (p.size / 2) * Math.abs(Math.cos(p.rot * 2)) + 1);
+        ctx.restore();
+      } else if (p.shape && p.shape !== "dot") {
+        // shaped sparks keep their silhouette (no additive blending, which would wash emoji out)
+        p.rot = (p.rot ?? 0) + (p.vr ?? 0) * 0.3;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot ?? 0);
+        ctx.fillStyle = p.color; shapeAt(ctx, p, p.size * (0.5 + p.life * 0.5) * 1.4);
         ctx.restore();
       } else {
         ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = p.color;
@@ -203,28 +267,29 @@ export function createParticles(canvas: HTMLCanvasElement) {
     ctx.globalAlpha = 1;
     raf = parts.length ? requestAnimationFrame(loop) : 0;
   }
-  const start = () => { if (!raf) raf = requestAnimationFrame(loop); };
+  let gone = false;
+  const start = () => { if (!raf && !gone) raf = requestAnimationFrame(loop); };
   resize();
   window.addEventListener("resize", resize);
 
-  return {
+  const api = {
     burst(x: number, y: number, color: string, n: number, speed = 5) {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
-        parts.push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.06, drag: 0.965, life: 1, decay: 0.012 + Math.random() * 0.02, size: 2 + Math.random() * 3, color });
+        push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.06, drag: 0.965, life: 1, decay: 0.012 + Math.random() * 0.02, size: 2 + Math.random() * 3, color });
       }
       start();
     },
     /** Expanding shockwave ring. */
     ring(x: number, y: number, color: string, speed = 14) {
-      parts.push({ kind: "ring", x, y, vx: 0, vy: 0, g: 0, drag: 1, life: 1, decay: 0.022, size: 8, vr: speed, color });
+      push({ kind: "ring", x, y, vx: 0, vy: 0, g: 0, drag: 1, life: 1, decay: 0.022, size: 8, vr: speed, color });
       start();
     },
     /** Sparks sucked into the point (x, y): the pack "charging". */
     implode(x: number, y: number, color: string, n: number, radius = 300, frames = 40) {
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, r = radius * (0.5 + Math.random() * 0.7), dx = Math.cos(a) * r, dy = Math.sin(a) * r;
-        parts.push({ kind: "spark", x: x + dx, y: y + dy, vx: -dx / frames, vy: -dy / frames, g: 0, drag: 1, life: 1, decay: 1 / frames, size: 2.5 + Math.random() * 3, color });
+        push({ kind: "spark", x: x + dx, y: y + dy, vx: -dx / frames, vy: -dy / frames, g: 0, drag: 1, life: 1, decay: 1 / frames, size: 2.5 + Math.random() * 3, color });
       }
       start();
     },
@@ -232,24 +297,55 @@ export function createParticles(canvas: HTMLCanvasElement) {
     fountain(x: number, y: number, colors: string[], n: number, power = 13) {
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + rnd(-0.55, 0.55), v = power * (0.45 + Math.random() * 0.7);
-        parts.push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.22, drag: 0.985, life: 1.3, decay: 0.008 + Math.random() * 0.008, size: 2 + Math.random() * 3.5, color: colors[i % colors.length] });
+        push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.22, drag: 0.985, life: 1.3, decay: 0.008 + Math.random() * 0.008, size: 2 + Math.random() * 3.5, color: colors[i % colors.length] });
       }
       start();
     },
     /** Embers drifting up from the bottom of the screen. */
     embers(colors: string[], n: number) {
       for (let i = 0; i < n; i++) {
-        parts.push({ kind: "spark", x: Math.random() * w, y: h + 10, vx: rnd(-0.6, 0.6), vy: rnd(-4.5, -1.5), g: -0.01, drag: 0.995, life: 1.4, decay: 0.004 + Math.random() * 0.004, size: 2 + Math.random() * 3, color: colors[i % colors.length] });
+        push({ kind: "spark", x: Math.random() * w, y: h + 10, vx: rnd(-0.6, 0.6), vy: rnd(-4.5, -1.5), g: -0.01, drag: 0.995, life: 1.4, decay: 0.004 + Math.random() * 0.004, size: 2 + Math.random() * 3, color: colors[i % colors.length] });
       }
       start();
     },
     confetti(colors: string[], n: number) {
       for (let i = 0; i < n; i++) {
-        parts.push({ kind: "conf", x: Math.random() * w, y: -20 - Math.random() * h * 0.5, vx: rnd(-2, 2), vy: rnd(2, 5), g: 0.04, drag: 0.99, life: 1.6, decay: 0.003 + Math.random() * 0.003, size: 7 + Math.random() * 6, rot: Math.random() * 6, vr: rnd(-0.2, 0.2), color: colors[i % colors.length] });
+        push({ kind: "conf", x: Math.random() * w, y: -20 - Math.random() * h * 0.5, vx: rnd(-2, 2), vy: rnd(2, 5), g: 0.04, drag: 0.99, life: 1.6, decay: 0.003 + Math.random() * 0.003, size: 7 + Math.random() * 6, rot: Math.random() * 6, vr: rnd(-0.2, 0.2), color: colors[i % colors.length] });
       }
       start();
     },
-    destroy() { cancelAnimationFrame(raf); raf = 0; parts = []; window.removeEventListener("resize", resize); },
+    /** Particles falling from the top of the screen, like rain (or petals, hearts...). */
+    rain(colors: string[], n: number, speed = 1) {
+      for (let i = 0; i < n; i++) {
+        push({ kind: "spark", x: Math.random() * w, y: -10 - Math.random() * h * 0.4, vx: rnd(-0.5, 0.5), vy: rnd(2, 5) * speed, g: 0.03 * speed, drag: 0.995, life: 1.5, decay: 0.004 + Math.random() * 0.003, size: 2 + Math.random() * 3, color: colors[i % colors.length] });
+      }
+      start();
+    },
+    /** One creator-made particle layer at (x, y): kind, count, speed, shape and colors, repeated `repeat` times. Returns the timers so they can be cancelled. */
+    emit(l: ParticleLayer, x: number, y: number, fallback: string[]) {
+      const colors = l.colors.length ? l.colors : fallback;
+      const once = () => {
+        style = { shape: l.shape, emoji: l.emoji, size: l.size };
+        try {
+          const s = l.speed;
+          if (l.kind === "burst") colors.forEach((c) => api.burst(x, y, c, Math.ceil(l.count / colors.length), 5 * s));
+          else if (l.kind === "ring") for (let i = 0; i < Math.min(l.count, 6); i++) api.ring(x, y, colors[i % colors.length], 14 * s * (1 - i * 0.12));
+          else if (l.kind === "implode") colors.forEach((c) => api.implode(x, y, c, Math.ceil(l.count / colors.length), 300 * s, 40));
+          else if (l.kind === "fountain") api.fountain(x, y, colors, l.count, 13 * s);
+          else if (l.kind === "confetti") api.confetti(colors, l.count);
+          else if (l.kind === "embers") api.embers(colors, l.count);
+          else api.rain(colors, l.count, s);
+        } finally { style = null; }
+      };
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      for (let i = 0; i < l.repeat; i++) {
+        const d = l.delayMs + i * l.gapMs;
+        if (d === 0) once(); else timers.push(setTimeout(once, d));
+      }
+      return timers;
+    },
+    destroy() { gone = true; cancelAnimationFrame(raf); raf = 0; parts = []; window.removeEventListener("resize", resize); },
   };
+  return api;
 }
 export type Particles = ReturnType<typeof createParticles>;

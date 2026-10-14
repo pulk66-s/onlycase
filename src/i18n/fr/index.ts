@@ -6,6 +6,7 @@ import legal from "./legal";
 import mail from "./mail";
 import billing from "./billing";
 import dashboard from "./dashboard";
+import fx from "./fx";
 
 /** French dictionary: English source text → French. Each area has its own file. */
-export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard };
+export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...fx };

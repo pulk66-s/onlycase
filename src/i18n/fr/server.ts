@@ -110,6 +110,7 @@ const dict: Record<string, string> = {
   "The “rare or better” guarantee must be between 2 and 1000 openings.": "La garantie « rare ou mieux » doit être comprise entre 2 et 1000 ouvertures.",
   "Invalid pity: the “rare or better” guarantee must cover at least one intermediate rarity with a rate > 0.": "Garantie invalide : la garantie « rare ou mieux » doit couvrir au moins une rareté intermédiaire dont le taux est > 0.",
   "Draw name: 2 to 60 characters.": "Nom du tirage : 2 à 60 caractères.",
+  "Invalid opening effects.": "Effets d'ouverture invalides.",
   "Send the rates and the pity together.": "Envoyez ensemble les taux et la garantie.",
   "This draw already has purchases: its rates are frozen. Create a new draw to change the probabilities.": "Ce tirage a déjà des achats : ses taux sont figés. Créez un nouveau tirage pour changer les probabilités.",
   "This draw already has purchases: deactivate it instead of deleting it.": "Ce tirage a déjà des achats : désactivez-le plutôt que de le supprimer.",

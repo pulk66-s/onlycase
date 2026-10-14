@@ -247,6 +247,8 @@ model Case {
   bundlePriceCents Int
   /// DrawConfig (src/lib/draw/config.ts) : probabilities and pity.
   drawConfig       Json
+  /// Creator-made opening effects (src/lib/opening-fx.ts), purely cosmetic. Null: platform defaults.
+  openingFx        Json?
   active           Boolean  @default(true)
   createdAt        DateTime @default(now())
 

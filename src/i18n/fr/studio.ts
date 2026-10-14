@@ -79,7 +79,7 @@ const dict: Record<string, string> = {
   "Collection deleted": "Collection supprimée",
   "Delete": "Supprimer",
   "More customization": "Plus de personnalisation",
-  "Cover and description, your own rarities, odds, guarantees and a bonus photo.": "Couverture et description, vos propres raretés, probabilités, garanties et une photo bonus.",
+  "Cover and description, your own rarities, odds, guarantees, a bonus photo and custom opening effects.": "Couverture et description, vos propres raretés, probabilités, garanties, une photo bonus et des effets d’ouverture personnalisés.",
   "← Back to the simple view": "← Retour à la vue simple",
   "Description": "Description",
   "Cover": "Couverture",

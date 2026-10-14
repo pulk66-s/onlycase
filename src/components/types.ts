@@ -2,6 +2,7 @@ import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { Locale } from "@/i18n/config";
 import { translate } from "@/i18n/translate";
 import type { MediaKind } from "@/lib/media";
+import type { OpeningFx } from "@/lib/opening-fx";
 
 /** Rarity of a collection (name and color chosen by its creator). */
 export type TierRef = { key: string; label: string; color: string };
@@ -36,7 +37,7 @@ export type Pity = { sinceLegendary: number; sinceRare: number };
 export type CaseCollection = { series: { id: string; slug: string; title: string }; owned: number; total: number; shardBalance: number; completedAt: string | null };
 
 export type CaseData = {
-  case: { slug: string; name: string; active: boolean; priceCents: number; bundlePriceCents: number };
+  case: { slug: string; name: string; active: boolean; priceCents: number; bundlePriceCents: number; openingFx: OpeningFx | null };
   series: { slug: string; title: string; description: string | null; photoCount: number; coverUrl: string | null };
   creator: { handle: string; displayName: string };
   rarities: (TierRef & { baseRate: number; consolidatedRate: number; photoCount: number })[];
@@ -58,7 +59,7 @@ export type Photo = {
   removed: boolean;
 };
 /** A case of the collection that can be crafted with shards (a free opening). */
-export type CraftCase = { slug: string; name: string; cost: number };
+export type CraftCase = { slug: string; name: string; cost: number; openingFx: OpeningFx | null };
 export type Collection = {
   series: { id: string; slug: string; title: string };
   tiers: TierRef[];
@@ -139,6 +140,7 @@ export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;
   ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
+  openingFx: OpeningFx | null;
 };
 export type StudioSeries = {
   id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "IN_REVIEW" | "LIVE" | "ARCHIVED" | "SUSPENDED"; reviewNote: string | null;

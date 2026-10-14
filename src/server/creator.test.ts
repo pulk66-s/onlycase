@@ -12,6 +12,8 @@ import {
   setRarities, updateCase, updatePhoto,
 } from "./creator";
 import { mediaKindOf } from "@/lib/media";
+import { emptyOpeningFx, FX_THEMES } from "@/lib/opening-fx";
+import { getCollection } from "./collection";
 import { prisma } from "./db";
 import { approveSeries, rejectSeries } from "./moderation";
 import { readImage, saveImage } from "./storage";
@@ -357,5 +359,44 @@ describe("review before publication", () => {
     expect((await getStudio(creatorId)).series[0]).toMatchObject({ status: "DRAFT", reviewNote: "Photo 3 shows no consent" });
     await publishSeries(creatorId, s.id, true);
     expect((await getStudio(creatorId)).series[0]).toMatchObject({ status: "IN_REVIEW", reviewNote: null });
+  });
+});
+
+describe("opening effects", () => {
+  it("are saved, validated and reset per drop, even after purchases, and reach buyers", async () => {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
+    const c = await createCase(creatorId, s.id, { name: "Standard", priceCents: 500, bundlePriceCents: 4500 });
+    expect((await getStudio(creatorId)).series[0].cases[0].openingFx).toBeNull();
+
+    const fx = FX_THEMES[0].build();
+    await updateCase(creatorId, c.id, { openingFx: fx });
+    expect((await getStudio(creatorId)).series[0].cases[0].openingFx).toEqual(fx);
+    await expect(updateCase(creatorId, c.id, { openingFx: { tempo: 9 } })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(updateCase(creatorId, c.id, { openingFx: { steps: { open: { visual: { layers: [{ kind: "burst", shape: "emoji", emoji: "visit my site" }] } } } } }))
+      .rejects.toMatchObject({ code: "INVALID_INPUT" });
+
+    // cosmetic: still editable once the drop has sold (its odds are frozen)
+    await publishLive(s.id);
+    await open(1, c.slug);
+    const royal = FX_THEMES[1].build();
+    await updateCase(creatorId, c.id, { openingFx: royal });
+    expect((await getStudio(creatorId)).series[0].cases[0].openingFx).toEqual(royal);
+    // buyers crafting from their collection get the drop's effects too
+    expect((await getCollection(buyerId, s.slug)).craftCases[0]?.openingFx).toEqual(royal);
+
+    // an all-default config is stored as "no custom effects"
+    await updateCase(creatorId, c.id, { openingFx: emptyOpeningFx() });
+    expect((await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).openingFx).toBeNull();
+    await updateCase(creatorId, c.id, { openingFx: fx });
+    await updateCase(creatorId, c.id, { openingFx: null });
+    expect((await getStudio(creatorId)).series[0].cases[0].openingFx).toBeNull();
+  });
+
+  it("cannot be changed on another creator's drop", async () => {
+    const s = await makeSeries(creatorId, ["COMMON", "LEGENDARY"]);
+    const c = await createCase(creatorId, s.id, { name: "Standard", priceCents: 500, bundlePriceCents: 4500 });
+    const other = await newUser("o@test.local", "other");
+    await enableCreator(other, { handle: "other_x", displayName: "Other", acceptTerms: true });
+    await expect(updateCase(other, c.id, { openingFx: FX_THEMES[0].build() })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
