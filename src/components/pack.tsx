@@ -26,3 +26,30 @@ export function Pack({ title, cracks, still, sub }: { title: string; cracks?: bo
     </div>
   );
 }
+
+/** The ×10 container: a case with a hinged lid. `open` swings the lid up and lets the light out. */
+export function Crate({ title, open, unlocking, colors = [] }: { title: string; open?: boolean; unlocking?: boolean; colors?: string[] }) {
+  return (
+    <div className={`crate${open ? " open" : ""}${unlocking ? " unlocking" : ""}`}>
+      <div className="crate-ray" />
+      <div className="crate-light" />
+      <div className="crate-cards">
+        {colors.map((c, i) => (
+          <i key={i} style={{ "--rc": c, "--i": i, "--dx": `${(i - (colors.length - 1) / 2) * 17}px`, "--rot": `${(i - (colors.length - 1) / 2) * 7}deg` } as React.CSSProperties}><Emblem /></i>
+        ))}
+      </div>
+      <div className="crate-body">
+        <div className="crate-band l" /><div className="crate-band r" />
+        <div className="crate-plate">
+          <div className="crate-emblem"><Emblem /></div>
+          <div className="crate-name">{title.toUpperCase()}</div>
+          <div className="crate-sub">×10</div>
+        </div>
+        <div className="crate-rivets"><i /><i /><i /><i /></div>
+      </div>
+      <div className="crate-lid">
+        <div className="crate-lid-front"><span className="crate-lock" /></div>
+      </div>
+    </div>
+  );
+}

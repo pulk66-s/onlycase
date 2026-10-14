@@ -11,6 +11,7 @@ export const vibrate = (p: number | number[]) => {
 /* ---------- Audio ---------- */
 let AC: AudioContext | null = null;
 let NB: AudioBuffer | null = null;
+let BUS: GainNode | null = null;
 let enabled = true;
 export const setSoundEnabled = (v: boolean) => { enabled = v; };
 
@@ -28,19 +29,45 @@ function ac(): AudioContext | null {
 /** Call from a user gesture (click) to unlock audio on mobile. */
 export const unlockAudio = () => { ac(); };
 
-function env(g: GainNode, t: number, vol: number, dur: number) {
+/** Master bus: gentle compressor + a short, soft reverb so every sound sits in a small warm room instead of being dry and sharp. */
+function bus(a: AudioContext): AudioNode {
+  if (BUS && BUS.context === a) return BUS;
+  const input = a.createGain(), comp = a.createDynamicsCompressor(), tone = a.createBiquadFilter();
+  tone.type = "lowpass"; tone.frequency.value = 7500; tone.Q.value = 0.4;
+  comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.25;
+  const len = Math.floor(a.sampleRate * 1.7), ir = a.createBuffer(2, len, a.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2;
+  }
+  const verb = a.createConvolver(), wet = a.createGain(), dry = a.createGain();
+  verb.buffer = ir; wet.gain.value = 0.28; dry.gain.value = 0.9;
+  input.connect(dry); input.connect(verb); verb.connect(wet);
+  dry.connect(tone); wet.connect(tone); tone.connect(comp); comp.connect(a.destination);
+  BUS = input;
+  return input;
+}
+
+/** Soft attack, long exponential tail. */
+function env(g: GainNode, t: number, vol: number, dur: number, attack = 0.012) {
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 }
-function tone(f: number, dur = 0.3, type: OscillatorType = "sine", vol = 0.15, when = 0) {
+function tone(f: number, dur = 0.3, type: OscillatorType = "sine", vol = 0.15, when = 0, attack = 0.012) {
   if (!enabled) return;
   const a = ac(); if (!a) return;
   const t = a.currentTime + when, o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); env(g, t, vol, dur);
-  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+  o.type = type; o.frequency.setValueAtTime(f, t); env(g, t, vol, dur, attack);
+  o.connect(g); g.connect(bus(a)); o.start(t); o.stop(t + dur + 0.05);
 }
-function noise(dur = 0.3, vol = 0.3, freq = 1000, type: BiquadFilterType = "lowpass", when = 0) {
+/** Glass / music-box bell: a sine plus a quiet inharmonic partial and an octave, with a long fade. */
+function bell(f: number, dur = 1.2, vol = 0.12, when = 0) {
+  tone(f, dur, "sine", vol, when, 0.006);
+  tone(f * 2.01, dur * 0.55, "sine", vol * 0.28, when, 0.006);
+  tone(f * 3.97, dur * 0.25, "sine", vol * 0.08, when, 0.004);
+}
+function noise(dur = 0.3, vol = 0.3, freq = 1000, type: BiquadFilterType = "lowpass", when = 0, attack = 0.012, q = 0.7) {
   if (!enabled) return;
   const a = ac(); if (!a) return;
   if (!NB) {
@@ -49,51 +76,86 @@ function noise(dur = 0.3, vol = 0.3, freq = 1000, type: BiquadFilterType = "lowp
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   const t = a.currentTime + when, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-  s.buffer = NB; f.type = type; f.frequency.value = freq; env(g, t, vol, dur);
-  s.connect(f); f.connect(g); g.connect(a.destination); s.start(t); s.stop(t + dur + 0.05);
+  s.buffer = NB; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; env(g, t, vol, dur, attack);
+  s.connect(f); f.connect(g); g.connect(bus(a)); s.start(t); s.stop(t + dur + 0.05);
 }
 
+/** Pentatonic scale (C major): any combination of these notes sounds consonant. */
+const N = { C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, D6: 1174.66, E6: 1318.5, G6: 1567.98, A6: 1760 };
+
 export const sfx = {
+  /** Low, soft purr that grows (the case/pack "warming up"). */
   rumble(d: number) {
     if (!enabled) return;
     const a = ac(); if (!a) return;
     const t = a.currentTime, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-    o.type = "sawtooth"; o.frequency.setValueAtTime(40, t); o.frequency.exponentialRampToValueAtTime(120, t + d);
-    f.type = "lowpass"; f.frequency.setValueAtTime(200, t); f.frequency.linearRampToValueAtTime(900, t + d);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + d * 0.85); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.08);
-    o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.1);
+    o.type = "triangle"; o.frequency.setValueAtTime(55, t); o.frequency.exponentialRampToValueAtTime(110, t + d);
+    f.type = "lowpass"; f.frequency.setValueAtTime(160, t); f.frequency.linearRampToValueAtTime(420, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + d * 0.85); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.1);
+    o.connect(f); f.connect(g); g.connect(bus(a)); o.start(t); o.stop(t + d + 0.15);
   },
+  /** One chime per rarity level reached while charging: the higher, the fuller (single bell -> shimmering chord). */
   tier(i: number) {
-    const f = [440, 554.37, 659.25, 880, 1108.73][i];
-    tone(f, 0.45, "triangle", 0.16); tone(f * 1.5, 0.35, "sine", 0.05, 0.02); tone(f * 2, 0.3, "sine", 0.04, 0.04);
+    const chords = [[N.C5], [N.C5, N.E5], [N.C5, N.E5, N.G5], [N.E5, N.G5, N.C6, N.E6], [N.C5, N.G5, N.C6, N.E6, N.G6]];
+    chords[Math.min(i, 4)].forEach((f, k) => bell(f, 1 + i * 0.25, 0.1 - i * 0.008, k * 0.07));
+    if (i >= 3) noise(0.9, 0.025, 7000, "highpass", 0.05, 0.2);
   },
-  pop(r: number) { noise(0.35 + r * 0.12, 0.45, 600 + r * 500); tone(90, 0.4, "sine", 0.35); tone(60, 0.6, "sine", 0.25, 0.02); },
+  /** Reveal "poof": a soft airy whoosh + a warm low note, scaled by rarity. */
+  pop(r: number) { noise(0.5 + r * 0.12, 0.12 + r * 0.02, 900 + r * 500, "bandpass", 0, 0.05, 0.8); tone(98, 0.55, "sine", 0.2, 0, 0.02); },
   legend() {
-    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => tone(f, 0.7, "triangle", 0.13, i * 0.08));
-    [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, 2.4, "sine", 0.06, 0.55));
-    noise(1.6, 0.08, 6000, "highpass", 0.5);
+    [N.C5, N.E5, N.G5, N.C6, N.E6, N.G6, N.A6].forEach((f, i) => bell(f, 1.6, 0.1, i * 0.09));
+    [N.C5, N.G5, N.E6].forEach((f) => tone(f, 2.6, "sine", 0.045, 0.6, 0.25));
+    noise(1.8, 0.03, 6000, "highpass", 0.4, 0.4);
   },
-  /** Riser: filtered noise + sine sweep that climbs for the whole build-up. */
+  /** Riser: smooth sine sweep with a faint airy bed. */
   charge(d: number, level: number) {
     if (!enabled) return;
     const a = ac(); if (!a) return;
     const t = a.currentTime, o = a.createOscillator(), g = a.createGain();
-    o.type = "sine"; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(900 + level * 500, t + d);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 + level * 0.02, t + d * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
-    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + d + 0.1);
-    noise(d, 0.07 + level * 0.02, 3000, "highpass", 0);
+    o.type = "sine"; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(660 + level * 220, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05 + level * 0.01, t + d * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.08);
+    o.connect(g); g.connect(bus(a)); o.start(t); o.stop(t + d + 0.15);
+    noise(d, 0.025 + level * 0.006, 1800, "bandpass", 0, d * 0.5, 0.6);
   },
-  /** Heartbeat thump, used in the dark before a legendary. */
-  thump() { tone(70, 0.22, "sine", 0.4); tone(48, 0.3, "sine", 0.3, 0.01); },
-  /** Sub drop at the moment the pack bursts. */
-  boom(r: number) { tone(130, 0.9 + r * 0.2, "sine", 0.4 + r * 0.04); tone(38, 1.2 + r * 0.2, "sine", 0.35); noise(0.5 + r * 0.15, 0.3, 300, "lowpass"); },
-  sparkle() { for (let i = 0; i < 5; i++) tone(2000 + Math.random() * 2500, 0.18, "sine", 0.04, i * 0.05); },
-  flip() { noise(0.09, 0.18, 2500, "bandpass"); },
-  tick() { tone(1900, 0.05, "square", 0.025); },
-  ding() { tone(1318.5, 0.25, "sine", 0.12); tone(1975.5, 0.35, "sine", 0.08, 0.08); },
+  /** Heartbeat, used in the dark before a legendary. */
+  thump() { tone(72, 0.26, "sine", 0.28, 0, 0.02); tone(50, 0.34, "sine", 0.2, 0.01, 0.02); },
+  /** Low swell at the moment the pack bursts. */
+  boom(r: number) { tone(110, 0.9 + r * 0.2, "sine", 0.18 + r * 0.02, 0, 0.03); tone(55, 1.1 + r * 0.2, "sine", 0.16, 0, 0.03); },
+  sparkle() {
+    const ns = [N.G6, N.E6, N.A6, N.D6, N.C6];
+    for (let i = 0; i < 4; i++) bell(ns[Math.floor(Math.random() * ns.length)] * (Math.random() < 0.3 ? 2 : 1), 0.7, 0.04, i * 0.06);
+  },
+  flip() { noise(0.14, 0.07, 2200, "lowpass", 0, 0.03); bell(N.G6, 0.35, 0.03, 0.02); },
+  tick() { tone(1250, 0.05, "sine", 0.03, 0, 0.003); },
+  ding() { bell(N.E6, 0.9, 0.09); bell(N.A6, 1.0, 0.07, 0.09); },
+  /** Two soft rising notes while the lock glows, just before the lid goes. */
+  unlock() { bell(N.G5, 0.6, 0.06); bell(N.C6, 0.9, 0.07, 0.11); },
+  latch() { tone(95, 0.3, "sine", 0.22, 0, 0.004); tone(2300, 0.05, "triangle", 0.05, 0, 0.002); noise(0.05, 0.07, 3500, "bandpass", 0, 0.002, 2); },
+  /** Lid whoosh: air that sweeps upward in pitch, like something big lifting off. */
+  whoosh(when = 0, d = 0.55, vol = 0.1) {
+    if (!enabled) return;
+    const a = ac(); if (!a) return;
+    if (!NB) noise(0.01, 0.0001);
+    if (!NB) return;
+    const t = a.currentTime + when, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = NB; s.loop = true; f.type = "bandpass"; f.Q.value = 0.9;
+    f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(4200, t + d);
+    env(g, t, vol, d + 0.15, d * 0.6);
+    s.connect(f); f.connect(g); g.connect(bus(a)); s.start(t); s.stop(t + d + 0.2);
+  },
+  /** The case opens: lock clunk, lid whoosh, a rising harp-like glissando as the cards fly out, then a warm bloom. */
+  crateOpen(r: number) {
+    sfx.latch();
+    sfx.whoosh(0.1, 0.5, 0.11);
+    const run = [N.C5, N.D5, N.E5, N.G5, N.A5, N.C6, N.D6, N.E6, N.G6, N.A6];
+    run.forEach((f, i) => bell(f, 0.9 + i * 0.05, 0.05 + i * 0.002, 0.28 + i * 0.065));
+    [N.C5, N.G5, N.E6].forEach((f) => tone(f, 2, "sine", 0.05, 0.7, 0.25));
+    tone(131, 1.4, "sine", 0.12, 0.7, 0.1);
+    if (r >= 3) { sfx.whoosh(0.7, 0.8, 0.05); [N.G5, N.C6, N.E6, N.G6].forEach((f) => tone(f, 2.4, "sine", 0.035, 0.9, 0.3)); }
+  },
   complete() {
-    [659.25, 783.99, 987.77, 1318.5].forEach((f, i) => tone(f, 0.5, "triangle", 0.14, i * 0.12));
-    [659.25, 987.77, 1318.5].forEach((f) => tone(f, 1.8, "sine", 0.05, 0.5));
+    [N.E5, N.G5, N.C6, N.E6].forEach((f, i) => bell(f, 1.5, 0.1, i * 0.12));
+    [N.C5, N.G5, N.C6].forEach((f) => tone(f, 2.2, "sine", 0.04, 0.5, 0.2));
   },
 };
 

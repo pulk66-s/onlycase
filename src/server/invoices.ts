@@ -63,3 +63,26 @@ export function listInvoices(userId: string) {
 export function getInvoice(userId: string, id: string) {
   return prisma.invoice.findFirst({ where: { id, userId } });
 }
+
+export type InvoiceQuery = { q?: string; from?: Date; to?: Date; minCents?: number; maxCents?: number; order?: "asc" | "desc"; page?: number; pageSize?: number };
+
+/** Paginated invoices, searchable by number or description, filterable by date and amount. */
+export async function searchInvoices(userId: string, query: InvoiceQuery = {}) {
+  const pageSize = Math.min(100, Math.max(5, Math.floor(query.pageSize ?? 10)));
+  const page = Math.max(1, Math.floor(query.page ?? 1));
+  const q = query.q?.trim();
+  const where: Prisma.InvoiceWhereInput = {
+    userId,
+    ...(q && { OR: [{ number: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] }),
+    ...((query.from || query.to) && { issuedAt: { ...(query.from && { gte: query.from }), ...(query.to && { lte: query.to }) } }),
+    ...((query.minCents !== undefined || query.maxCents !== undefined) && { totalCents: { ...(query.minCents !== undefined && { gte: query.minCents }), ...(query.maxCents !== undefined && { lte: query.maxCents }) } }),
+  };
+  const [total, invoices] = await Promise.all([
+    prisma.invoice.count({ where }),
+    prisma.invoice.findMany({
+      where, orderBy: { issuedAt: query.order ?? "desc" }, skip: (page - 1) * pageSize, take: pageSize,
+      select: { id: true, number: true, issuedAt: true, totalCents: true, currency: true, description: true },
+    }),
+  ]);
+  return { invoices, total, page, pageSize };
+}

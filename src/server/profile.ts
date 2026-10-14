@@ -1,3 +1,4 @@
+import { Prisma } from "@/generated/prisma/client";
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { spendAlertLevel } from "@/lib/spend-alert";
@@ -8,6 +9,7 @@ import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
 import { SHARDS_PROVIDER } from "./draw";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
+import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 
 /** Cap on the weekly limit the user can set for themselves. */
 export const MAX_WEEKLY_LIMIT_CENTS = 50_000;
@@ -88,23 +90,88 @@ export async function setWeeklyLimit(userId: string, cents: number | null) {
   return { weeklySpendLimitCents: cents, pendingLimit: null };
 }
 
-export async function getHistory(userId: string, limit = 50) {
-  const rows = await prisma.opening.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: limit,
-    include: { photo: { select: { number: true, title: true } }, purchase: { select: { quantity: true } }, case: { select: { series: { select: { rarities: true } } } } },
-  });
-  return rows.map((o) => ({
+export type Paged = { page: number; pageSize: number };
+export type HistoryQuery = Partial<Paged> & { q?: string; onlyNew?: boolean; bundle?: boolean; from?: Date; to?: Date; order?: "asc" | "desc" };
+
+const clampPage = (q: Partial<Paged>) => {
+  const pageSize = Math.min(100, Math.max(5, Math.floor(q.pageSize ?? 10)));
+  return { pageSize, page: Math.max(1, Math.floor(q.page ?? 1)) };
+};
+const dateRange = (from?: Date, to?: Date) => (from || to ? { ...(from && { gte: from }), ...(to && { lte: to }) } : undefined);
+
+/** Openings of a user, newest first by default; searchable by photo title / number / collection, filterable by novelty, bundle and dates. */
+export async function searchHistory(userId: string, query: HistoryQuery = {}) {
+  const { page, pageSize } = clampPage(query);
+  const q = query.q?.trim();
+  const number = q && /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : null;
+  const where: Prisma.OpeningWhereInput = {
+    userId,
+    ...(query.onlyNew && { isNew: true }),
+    ...(query.bundle && { purchase: { quantity: { gt: 1 } } }),
+    ...(dateRange(query.from, query.to) && { createdAt: dateRange(query.from, query.to) }),
+    ...(q && {
+      OR: [
+        { photo: { title: { contains: q, mode: "insensitive" } } },
+        ...(number !== null ? [{ photo: { number } }] : []),
+        { case: { name: { contains: q, mode: "insensitive" } } },
+        { case: { series: { title: { contains: q, mode: "insensitive" } } } },
+      ],
+    }),
+  };
+  const [total, rows] = await Promise.all([
+    prisma.opening.count({ where }),
+    prisma.opening.findMany({
+      where,
+      orderBy: { createdAt: query.order ?? "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { photo: { select: { number: true, title: true } }, purchase: { select: { quantity: true } }, case: { select: { name: true, series: { select: { rarities: true } } } } },
+    }),
+  ]);
+  const openings = rows.map((o) => ({
     id: o.id,
     at: o.createdAt,
     rarity: (() => { const t = parseTiers(o.case.series.rarities).find((x) => x.key === o.rarity); return { label: t?.label ?? o.rarity, color: t?.color ?? "#9aa5b1" }; })(),
     photo: { number: o.photo.number, title: o.photo.title },
+    caseName: o.case.name,
     isNew: o.isNew,
     shardsGained: o.shardsGained,
     nonce: o.nonce,
     bundle: o.purchase.quantity,
   }));
+  return { openings, total, page, pageSize };
+}
+
+export async function getHistory(userId: string, limit = 50) {
+  return (await searchHistory(userId, { pageSize: limit })).openings;
+}
+
+/** Username change: same format as at sign-up, unique. */
+export async function changeUsername(userId: string, username: string) {
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) throw new AppError("INVALID_INPUT", "3 to 20 characters: letters, digits or _");
+  try {
+    await prisma.user.update({ where: { id: userId }, data: { username } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("USERNAME_TAKEN", "This username is already taken.");
+    throw e;
+  }
+  return { username };
+}
+
+/**
+ * Password change. An account that already has a password must give the current one; a Google-only account can add one.
+ * All sessions are revoked (the caller opens a fresh one) so a stolen session does not survive the change.
+ */
+export async function changePassword(userId: string, input: { current?: string; password: string }) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (user.passwordHash && !(await verifyPassword(input.current ?? "", user.passwordHash))) {
+    throw new AppError("INVALID_CREDENTIALS", "Incorrect current password.");
+  }
+  assertStrongPassword(input.password, user.email);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(input.password) } }),
+    prisma.session.deleteMany({ where: { userId } }),
+  ]);
 }
 
 /** Export of personal data (right to portability). */

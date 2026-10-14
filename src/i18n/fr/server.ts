@@ -1,5 +1,6 @@
 /** French translations of API error messages (key = English template, same {placeholders}). */
 const dict: Record<string, string> = {
+  "Incorrect current password.": "Mot de passe actuel incorrect.",
   // Codes shown as-is when no message is given
   NOT_FOUND: "Introuvable.",
   CASE_UNAVAILABLE: "Ce tirage n'est pas disponible.",

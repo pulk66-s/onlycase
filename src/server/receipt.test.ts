@@ -5,7 +5,7 @@ import { createDemoSeries } from "./demo";
 import { prisma } from "./db";
 import * as mail from "./mail";
 import { invoiceHtml } from "./invoice-html";
-import { getInvoice, issueInvoice, listInvoices } from "./invoices";
+import { getInvoice, issueInvoice, listInvoices, searchInvoices } from "./invoices";
 import { confirmPayment, createPurchase, sendReceipt } from "./purchases";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -69,6 +69,13 @@ describe("invoices", () => {
     expect((await issueInvoice(a.id))!.id).toBe(ia!.id);
     expect(await prisma.invoice.count()).toBe(2);
     expect((await listInvoices(userId)).map((i) => i.number)).toEqual([ib!.number, ia!.number]);
+
+    const page = await searchInvoices(userId, { pageSize: 5, order: "asc" });
+    expect(page.total).toBe(2);
+    expect(page.invoices.map((i) => i.number)).toEqual([ia!.number, ib!.number]);
+    expect((await searchInvoices(userId, { q: ib!.number.toLowerCase() })).total).toBe(1);
+    expect((await searchInvoices(userId, { minCents: ib!.totalCents })).invoices.map((i) => i.number)).toEqual([ib!.number]);
+    expect((await searchInvoices(userId, { q: "no-such-thing" })).total).toBe(0);
   });
 
   it("is private to its customer and escapes what it prints", async () => {

@@ -7,6 +7,7 @@ import { CollectionsTab } from "./explore";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
 import { AdminView } from "./admin";
+import { DevSwitcher } from "./dev-switcher";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { Pack } from "./pack";
@@ -226,19 +227,19 @@ export function App({ onLogout }: { onLogout: () => void }) {
           ))}
         </nav>
         <div className="rail-foot">
-          <button className="nav-item sound" onClick={toggleSound}>{sound ? "🔊" : "🔇"}<span>{sound ? t("Sound on") : t("Sound off")}</span></button>
           {me && (
-            <div className="usercard">
-              <div className="avatar sm">{me.username.slice(0, 2).toUpperCase()}</div>
-              <div className="who"><b>@{me.username}</b><small>{me.email}</small></div>
-              <button className="iconbtn" onClick={onLogout} title={t("Log out")} aria-label={t("Log out")}>⎋</button>
-            </div>
+            <button type="button" className={`usercard${tab === "profile" ? " active" : ""}`} title={t("My profile")} aria-label={t("My profile")} onClick={() => { setTab("profile"); toTop(); }}>
+              <span className="avatar sm">{me.username.slice(0, 2).toUpperCase()}</span>
+              <b>@{me.username}</b>
+            </button>
           )}
+          <button type="button" className="iconbtn soundbtn" onClick={toggleSound} title={sound ? t("Sound on") : t("Sound off")} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
         </div>
       </aside>
 
       <div className="content">
         <header className="topbar">
+          <DevSwitcher onLogout={onLogout} />
           <div className="logo mobile-only">Only<b>Case</b></div>
           <div className="page-title desktop-only">
             <h1>{pageTitle}</h1>

@@ -1,4 +1,10 @@
 const dict: Record<string, string> = {
+  "Recommended for you": "Recommandé pour vous",
+  "Based on your collections and what is popular.": "D’après vos collections et ce qui est populaire.",
+  "Continue · {owned}/{total}": "À continuer · {owned}/{total}",
+  "Because you open {name}": "Car vous ouvrez {name}",
+  "Trending this month": "Tendance ce mois-ci",
+  "New drop": "Nouveauté",
   "Back to the main menu": "Retour au menu principal",
   // Navigation and page titles
   "Explore": "Explorer",

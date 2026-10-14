@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLocale, useT } from "@/i18n/provider";
-import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type HistoryItem, type Profile } from "./types";
+import { AccountSection } from "./profile-account";
+import { HistorySection, InvoicesSection } from "./profile-lists";
+import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
 
 export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void }) {
   const t = useT();
   const locale = useLocale();
   const dateFmt = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }), [locale]);
   const [p, setP] = useState<Profile | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [limit, setLimit] = useState("");
-  const [invoices, setInvoices] = useState<{ id: string; number: string; issuedAt: string; totalCents: number; description: string }[]>([]);
   const [excludeDays, setExcludeDays] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [delPassword, setDelPassword] = useState("");
@@ -20,20 +20,12 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
 
   const load = useCallback(async () => {
     try {
-      const [me, h] = await Promise.all([api<Profile>("/api/me"), api<{ openings: HistoryItem[] }>("/api/me/history")]);
-      setP(me); setHistory(h.openings);
-      api<{ invoices: typeof invoices }>("/api/me/invoices").then((r) => setInvoices(r.invoices)).catch(() => {});
+      const me = await api<Profile>("/api/me");
+      setP(me);
       setLimit(me.weeklySpendLimitCents != null ? String(me.weeklySpendLimitCents / 100) : "");
     } catch (e) { toast((e as Error).message); }
   }, [toast]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
-
-  async function toggleAlerts(enabled: boolean) {
-    try {
-      await api("/api/me/alerts", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
-      await load();
-    } catch (e) { toast((e as Error).message); }
-  }
 
   async function confirmExclusion() {
     if (excludeDays === null) return;
@@ -61,6 +53,8 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
     } catch (e) { toast((e as Error).message); }
   }
 
+  const refresh = async () => { await load(); await onChanged(); };
+
   if (!p) return <p className="section note">{t("Loading…")}</p>;
   const s = p.stats;
   const maxCount = Math.max(1, ...s.countsByLevel);
@@ -79,6 +73,8 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
           <p className="note">{t("Sign-in: {methods}", { methods: [p.hasPassword && t("email + password"), p.googleLinked && "Google"].filter(Boolean).join(" · ") })}</p>
         </div>
       </section>
+
+      <AccountSection p={p} toast={toast} onChanged={refresh} />
 
       <section className="section wide">
         <div className="kpis">
@@ -116,7 +112,6 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
           <input type="number" inputMode="decimal" min={0} max={p.maxWeeklyLimitCents / 100} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder={t("Amount in €")} aria-label={t("Weekly limit in euros")} />
           <button className="btn btn-outline btn-sm" disabled={limit === ""} onClick={() => saveLimit(Number(limit))}>{t("Set")}</button>
         </div>
-        <label className="check"><input type="checkbox" checked={p.spendAlertEmails} onChange={(e) => void toggleAlerts(e.target.checked)} /><span>{t("Email me when I get close to my limit, or spend a lot without one.")}</span></label>
         <div className="filters">
           {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>€{v}</button>)}
           <button className="fchip" onClick={() => saveLimit(0)}>{t("Pause (€0)")}</button>
@@ -124,38 +119,9 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         <p className="note">{t("Need help?")} <Link href="/legal/jeu-responsable">{t("Responsible gaming")}</Link> · Joueurs Info Service 09 74 75 13 13.</p>
       </section>
 
-      <section className="section">
-        <h2>{t("History")}</h2>
-        <p className="sub">{t("Your last 50 openings.")}</p>
-        {history.length === 0 && <p className="note">{t("No openings yet.")}</p>}
-        <ul className="history">
-          {history.map((h) => (
-            <li key={h.id} style={{ "--c": h.rarity.color } as CSSProperties}>
-              <i className="dot" />
-              <span className="t"><b>#{h.photo.number}</b> {h.photo.title} <small>· {h.rarity.label}{h.bundle === 10 ? " · ×10" : ""}</small></span>
-              <span className={`pill ${h.isNew ? "new" : "dup"}`}>{h.isNew ? t("NEW") : `+${h.shardsGained} ✦`}</span>
-              <time>{dateFmt.format(new Date(h.at))}</time>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <HistorySection toast={toast} />
 
-      <section className="section" id="invoices">
-        <h2>{t("My invoices")}</h2>
-        {invoices.length === 0 ? <p className="note">{t("No invoice yet: one is issued for each paid purchase.")}</p> : (
-          <ul className="history">
-            {invoices.map((inv) => (
-              <li key={inv.id}>
-                <span className="t"><b>{inv.number}</b> <small>· {inv.description}</small></span>
-                <span>{eur(inv.totalCents)}</span>
-                <time>{dateFmt.format(new Date(inv.issuedAt))}</time>
-                <a className="btn btn-outline btn-sm" href={`/api/me/invoices/${inv.id}`} target="_blank" rel="noreferrer">{t("View")}</a>
-                <a className="btn btn-outline btn-sm" href={`/api/me/invoices/${inv.id}?download=1`} download>{t("Download")}</a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <InvoicesSection toast={toast} />
 
       <section className="section" id="exclusion">
         <h2>{t("Self-exclusion")}</h2>

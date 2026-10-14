@@ -128,6 +128,8 @@ export type MarketCase = {
   creator: { handle: string; displayName: string };
   tiers: { label: string; color: string; count: number }[];
 };
+export type RecoReason = { kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
+export type RecoCase = MarketCase & { reason: RecoReason };
 export type CreatorPublic = { handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[] };
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };

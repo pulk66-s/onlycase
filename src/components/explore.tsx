@@ -7,10 +7,10 @@ import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
 import { prefetchCase } from "./case-cache";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
-import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type Photo } from "./types";
+import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type Photo, type RecoCase, type RecoReason } from "./types";
 
 /** Preview card of a drop: cover, price, rarities. */
-function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void }) {
+function CaseCard({ c, onOpen, onCreator, badge }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void; badge?: string }) {
   const t = useT();
   return (
     <article className="mcase" onMouseEnter={() => prefetchCase(c.slug)} onFocus={() => prefetchCase(c.slug)} onTouchStart={() => prefetchCase(c.slug)}>
@@ -18,6 +18,7 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {c.series.coverUrl ? <img src={c.series.coverUrl} alt="" /> : <Pack title={c.series.title} still />}
         <span className="mcase-price">{eur(c.priceCents)}</span>
+        {badge && <span className="mcase-badge">{badge}</span>}
       </button>
       <div className="mcase-body">
         <h3>{c.name}</h3>
@@ -36,18 +37,49 @@ function CaseCard({ c, onOpen, onCreator }: { c: MarketCase; onOpen: (slug: stri
   );
 }
 
+function useReasonLabel() {
+  const t = useT();
+  return (r: RecoReason) => {
+    switch (r.kind) {
+      case "continue": return t("Continue · {owned}/{total}", { owned: r.owned, total: r.total });
+      case "creator": return t("Because you open {name}", { name: r.displayName });
+      case "trending": return t("Trending this month");
+      case "new": return t("New drop");
+    }
+  };
+}
+
+/** "For you" shelf: drops picked from the user's collections, creators and what others are opening. */
+function Recommended({ items, onOpen, onCreator }: { items: RecoCase[]; onOpen: (slug: string) => void; onCreator: (handle: string) => void }) {
+  const t = useT();
+  const label = useReasonLabel();
+  return (
+    <section className="reco" aria-labelledby="reco-title">
+      <div className="reco-head"><h2 id="reco-title">{t("Recommended for you")}</h2><span className="note">{t("Based on your collections and what is popular.")}</span></div>
+      <div className="reco-row">
+        {items.map((c) => <CaseCard key={c.slug} c={c} badge={label(c.reason)} onOpen={onOpen} onCreator={onCreator} />)}
+      </div>
+    </section>
+  );
+}
+
 export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack }: {
   creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onMessage: (handle: string) => void; onBack: () => void;
 }) {
   const t = useT();
   const [cases, setCases] = useState<MarketCase[] | null>(null);
   const [creator, setCreator] = useState<CreatorPublic | null>(null);
+  const [reco, setReco] = useState<RecoCase[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     setError("");
     try {
       if (creatorHandle) setCreator(await api<CreatorPublic>(`/api/creators/${creatorHandle}`));
-      else setCases((await api<{ cases: MarketCase[] }>("/api/cases")).cases);
+      else {
+        setCases((await api<{ cases: MarketCase[] }>("/api/cases")).cases);
+        // The shelf is a bonus: a failure here must not break the page.
+        api<{ recommendations: RecoCase[] }>("/api/cases/recommended").then((r) => setReco(r.recommendations)).catch(() => setReco([]));
+      }
     } catch (e) { setError((e as Error).message); }
   }, [creatorHandle]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
@@ -87,6 +119,8 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
         <SearchBar onSelect={onOpenCreator} />
         {error && <p className="auth-msg error">{error}</p>}
       </section>
+      {reco.length > 0 && <Recommended items={reco} onOpen={onOpenCase} onCreator={onOpenCreator} />}
+      {reco.length > 0 && cases && cases.length > 0 && <h2 className="section reco-all">{t("All drops")}</h2>}
       <div className="mcases">
         {cases === null && !error && <p className="section note">{t("Loading…")}</p>}
         {cases?.length === 0 && <p className="section note">{t("No drops on sale right now. Creators publish from the Studio tab.")}</p>}
