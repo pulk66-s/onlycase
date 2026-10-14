@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { COMPANY, LEGAL_PAGES } from "@/lib/legal/company";
+import { Suspense, type ReactNode } from "react";
+import { COMPANY, LEGAL_PAGES, type LegalSlug } from "@/lib/legal/company";
+import type { Locale } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
 import { CONTENT } from "../content";
 import { CONTENT_FR_A } from "../content.fr-a";
 import { CONTENT_FR_B } from "../content.fr-b";
+
+/** Translated legal texts per language; a page missing from a language falls back to the English one. */
+const TRANSLATED: Partial<Record<Locale, Partial<Record<LegalSlug, ReactNode>>>> = { fr: { ...CONTENT_FR_A, ...CONTENT_FR_B } };
 
 export function generateStaticParams() {
   return LEGAL_PAGES.map((p) => ({ slug: p.slug }));
@@ -31,8 +35,7 @@ async function LegalDoc({ params }: { params: PageProps<"/legal/[slug]">["params
   const page = LEGAL_PAGES.find((p) => p.slug === slug);
   if (!page) notFound();
   const t = await getT();
-  // French texts fall back to the English ones page by page while they are being written.
-  const content = (await getLocale()) === "fr" ? { ...CONTENT, ...CONTENT_FR_A, ...CONTENT_FR_B } : CONTENT;
+  const content = { ...CONTENT, ...TRANSLATED[await getLocale()] };
   return (
     <article className="legal-doc">
       <h1>{t(page.title)}</h1>

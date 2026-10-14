@@ -3,11 +3,12 @@ import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { SellerSnapshot } from "./invoices";
+import { accessRequestedHtml, type RequestInfo } from "./access-email";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
-type Mail = { to: string; subject: string; text: string };
+type Mail = { to: string; subject: string; text: string; html?: string };
 
 let transport: Transporter | null = null;
 
@@ -42,6 +43,30 @@ export const mails = {
       to,
       subject: t("Confirm your OnlyCase email address"),
       text: t("Welcome to OnlyCase!\n\nConfirm your email address by opening this link (valid for 24 hours):\n{link}\n\nIf you didn't create an account, ignore this message.", { link }),
+    };
+  },
+  accessGranted: (to: string, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("Your OnlyCase beta access is ready"),
+      text: t("Good news: your request to join the OnlyCase beta has been approved.\n\nCreate your account with this email address here:\n{link}\n\nSee you soon!", { link }),
+    };
+  },
+  /** `approve`/`reject`: signed one-click links (see access-email.ts), null when EMAIL_ACTION_SECRET isn't set. */
+  accessRequested: (to: string, req: RequestInfo, links: { panel: string; approve: string | null; reject: string | null }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("New OnlyCase beta access request: {name}", { name: req.name }),
+      text: [
+        t("{name} ({email}) asked to join the beta.", { name: req.name, email: req.email }),
+        req.creator ? t("They would like to publish collections as a creator.") : null,
+        req.message ? `\n« ${req.message} »\n` : null,
+        links.approve && links.reject ? `${t("Accept")}: ${links.approve}\n${t("Decline")}: ${links.reject}\n` : null,
+        t("Approve or decline it in the moderation panel, \"Beta access\" tab:\n{link}", { link: links.panel }),
+      ].filter(Boolean).join("\n"),
+      html: accessRequestedHtml(req, links, locale),
     };
   },
   reset: (to: string, link: string, locale: Locale = "en"): Mail => {

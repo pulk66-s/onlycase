@@ -1,0 +1,21 @@
+import { z } from "zod";
+import { MAX_ACCESS_MESSAGE, requestAccess } from "@/server/access-requests";
+import { localeOfRequest } from "@/i18n/server";
+import { handle } from "@/server/http";
+import { clientIp, rateLimit } from "@/server/ratelimit";
+
+const body = z.object({
+  email: z.string().email().max(254),
+  name: z.string().trim().min(1).max(60),
+  creator: z.boolean(),
+  message: z.string().max(MAX_ACCESS_MESSAGE).nullish(),
+  adult: z.literal(true, "You must be 18 or older."),
+});
+
+/** Closed beta: asks for an account. The response is the same whether or not the address is already known. */
+export const POST = handle(async (req) => {
+  await rateLimit(`request-access:${clientIp(req)}`, 5, 3_600_000);
+  const b = body.parse(await req.json());
+  await requestAccess({ ...b, locale: localeOfRequest(req) });
+  return Response.json({ ok: true });
+});

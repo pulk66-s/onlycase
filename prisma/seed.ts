@@ -1,5 +1,7 @@
 import { prisma } from "../src/server/db";
 import { createDemoSeries } from "../src/server/demo";
+import { seedDemoCreators } from "../src/server/demo-creators";
+import { seedDemoMedia } from "../src/server/demo-media";
 import { hashPassword } from "../src/server/password";
 import { createUser } from "../src/server/users";
 
@@ -31,7 +33,15 @@ async function main() {
     await createDemoSeries();
     console.log("Series golden-hour created.");
   }
+  try {
+    const n = await seedDemoMedia();
+    console.log(n ? `${n} demo photo(s) now use real media.` : "Demo media already in place.");
+  } catch (e) {
+    console.warn(`Demo media skipped (${(e as Error).message}); retry with npm run db:seed-media.`);
+  }
   await ensureDevUser();
+  const creators = await seedDemoCreators(DEV_PASSWORD);
+  console.log(creators.length ? `Demo creators created: ${creators.join(", ")} (password ${DEV_PASSWORD}).` : "Demo creators already present.");
   console.log(`Dev account: ${DEV_EMAIL} / ${DEV_PASSWORD}.`);
 }
 

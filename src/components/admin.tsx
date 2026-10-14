@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
 import { useLocale, useT } from "@/i18n/provider";
 import { reasonLabel } from "./report";
 import { DayBars, Trend, type DayPoint } from "./charts";
@@ -27,20 +28,28 @@ type PendingSeries = {
   cases: { name: string; priceCents: number }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string }[];
 };
 type Overview = {
-  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number };
+  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingAccess: number; pendingBudget: number | null };
   pendingSeries: PendingSeries[];
+  /** The viewer is the super admin and TEST_BUDGET is on: they decide the budget requests. */
+  budgets: boolean;
   takedowns: { series: { id: string; title: string; creator: string }[]; photos: { id: string; label: string; series: string }[] };
 };
 type AdminUser = {
   id: string; username: string; email: string; role: string; banned: boolean; banReason: string | null; reportsMade: number;
   creator: { handle: string; series: { id: string; title: string; status: string }[] } | null;
 };
+type AccessStatus = "PENDING" | "APPROVED" | "REJECTED";
+type AccessRequestRow = { id: string; email: string; name: string; creator: boolean; message: string | null; status: AccessStatus; createdAt: string; reviewedAt: string | null; registered: boolean };
+type BudgetRequestRow = {
+  id: string; amountCents: number; justification: string; status: AccessStatus; reviewNote: string | null; createdAt: string; reviewedAt: string | null;
+  user: { username: string; email: string; balanceCents: number };
+};
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "log";
+type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "access" | "budgets" | "log";
 const MAX_NOTE_LEN = 300;
-const fmtDate = (locale: string, iso: string) =>
-  new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const fmtDate = (locale: Locale, iso: string) =>
+  new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
@@ -59,14 +68,16 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
   }, [toast]);
   useEffect(() => { queueMicrotask(loadOverview); }, [loadOverview, version]);
   /** Runs an action, then refreshes the counters and the lists. */
-  const run = useCallback(async (fn: () => Promise<unknown>, ok: string) => {
-    try { await fn(); toast(ok); setVersion((v) => v + 1); } catch (e) { toast((e as Error).message); }
+  const run = useCallback(async (fn: () => Promise<unknown>, ok: string | (() => string)) => {
+    try { await fn(); toast(typeof ok === "function" ? ok() : ok); setVersion((v) => v + 1); } catch (e) { toast((e as Error).message); }
   }, [toast]);
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
     ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
-    ["users", t("Accounts"), c?.bannedUsers], ["log", t("Journal"), undefined],
+    ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess],
+    ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
+    ["log", t("Journal"), undefined],
   ];
   return (
     <div className="admin">
@@ -84,15 +95,18 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
+      {section === "access" && <AccessRequests key={version} run={run} />}
+      {section === "budgets" && <BudgetRequests key={version} run={run} />}
       {section === "log" && <Journal key={version} />}
     </div>
   );
 }
 
-type Run = (fn: () => Promise<unknown>, ok: string) => Promise<void>;
+/** `ok` is the success toast; a function is read after the action ran. */
+type Run = (fn: () => Promise<unknown>, ok: string | (() => string)) => Promise<void>;
 
 type AdminDashboard = {
-  queues: { pendingSeries: number; pendingSeriesOldestDays: number | null; photoReports: number; urgentPhotoReports: number; photoReportsOldestDays: number | null; messageReports: number; messageReportsOldestDays: number | null };
+  queues: { pendingSeries: number; pendingSeriesOldestDays: number | null; photoReports: number; urgentPhotoReports: number; photoReportsOldestDays: number | null; messageReports: number; messageReportsOldestDays: number | null; accessRequests: number; accessRequestsOldestDays: number | null };
   moderation: { avgPhotoResolutionHours: number | null; avgMessageResolutionHours: number | null; handledLast30Days: number; actionsLast7Days: Record<string, number>; banned: number; hiddenPhotos: number; suspendedSeries: number };
   platform: { users: number; creators: number; liveSeries: number; newUsers7: number; newUsersTrend: number | null; revenue7Cents: number; revenueTrend: number | null; purchases7: number; openings7: number; openingsTrend: number | null };
   daily: { newUsers: DayPoint[]; revenueCents: DayPoint[]; openings: DayPoint[] };
@@ -120,6 +134,7 @@ function Overview({ go }: { go: (s: Section) => void }) {
           {queue("review", q.pendingSeries, t("collections to review"), q.pendingSeriesOldestDays)}
           {queue("reports", q.photoReports, t("photos reported"), q.photoReportsOldestDays, q.urgentPhotoReports)}
           {queue("messages", q.messageReports, t("messages reported"), q.messageReportsOldestDays)}
+          {queue("access", q.accessRequests, t("beta access requests"), q.accessRequestsOldestDays)}
         </div>
       </section>
       <section className="section">
@@ -375,6 +390,85 @@ function Users({ run }: { run: Run }) {
           {u.role !== "ADMIN" && (u.banned
             ? <button className="btn btn-outline btn-sm" onClick={() => unban(u)}>{t("Lift ban")}</button>
             : <button className="btn btn-outline btn-sm danger" onClick={() => ban(u)}>{t("Ban")}</button>)}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function AccessRequests({ run }: { run: Run }) {
+  const t = useT();
+  const locale = useLocale();
+  const [status, setStatus] = useState<AccessStatus>("PENDING");
+  const [rows, setRows] = useState<AccessRequestRow[] | null>(null);
+  useEffect(() => {
+    api<{ requests: AccessRequestRow[] }>(`/api/admin/access-requests?status=${status}`).then((r) => setRows(r.requests)).catch(() => setRows([]));
+  }, [status]);
+  const approve = (r: AccessRequestRow) => {
+    let mailed = false;
+    return run(async () => { ({ mailed } = await post(`/api/admin/access-requests/${r.id}`, { action: "approve" }) as { mailed: boolean }); },
+      () => (mailed ? t("Access granted, an email was sent to {email}", { email: r.email }) : t("Access granted, but the email couldn't be sent: tell {email} they can sign up.", { email: r.email })));
+  };
+  const reject = (r: AccessRequestRow) => run(() => post(`/api/admin/access-requests/${r.id}`, { action: "reject" }), t("Request declined"));
+  const filters: [AccessStatus, string][] = [["PENDING", t("Pending")], ["APPROVED", t("Approved")], ["REJECTED", t("Declined")]];
+  return (
+    <section className="section">
+      <div className="filters">
+        {filters.map(([k, label]) => <button key={k} className={`fchip${status === k ? " on" : ""}`} onClick={() => { setRows(null); setStatus(k); }}>{label}</button>)}
+      </div>
+      {!rows && <p className="note">{t("Loading…")}</p>}
+      {rows?.length === 0 && <p className="note">{t("No request here.")}</p>}
+      {rows?.map((r) => (
+        <div key={r.id} className="admin-row">
+          <div>
+            <b>{r.name}</b> {r.creator && <span className="status draft">{t("creator")}</span>} {r.registered && <span className="status ok">{t("Signed up")}</span>}
+            <small>{r.email} · {fmtDate(locale, r.createdAt)}</small>
+            {r.message && <small>« {r.message} »</small>}
+          </div>
+          {r.status !== "APPROVED" && <button className="btn btn-primary btn-sm" onClick={() => approve(r)}>{t("Approve")}</button>}
+          {r.status !== "REJECTED" && !r.registered && <button className="btn btn-outline btn-sm danger" onClick={() => reject(r)}>{t("Decline")}</button>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** TEST_BUDGET=1: play-money requests, decided by the super admin only (also enforced by the server). */
+function BudgetRequests({ run }: { run: Run }) {
+  const t = useT();
+  const locale = useLocale();
+  const [status, setStatus] = useState<AccessStatus>("PENDING");
+  const [rows, setRows] = useState<BudgetRequestRow[] | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    api<{ requests: BudgetRequestRow[] }>(`/api/admin/budget-requests?status=${status}`).then((r) => setRows(r.requests)).catch(() => setRows([]));
+  }, [status]);
+  const decide = (r: BudgetRequestRow, action: "approve" | "reject") =>
+    run(() => post(`/api/admin/budget-requests/${r.id}`, { action, note: notes[r.id] || null }),
+      action === "approve" ? t("{amount} credited to @{user}", { amount: eur(r.amountCents), user: r.user.username }) : t("Request declined"));
+  const filters: [AccessStatus, string][] = [["PENDING", t("Pending")], ["APPROVED", t("Approved")], ["REJECTED", t("Declined")]];
+  return (
+    <section className="section">
+      <p className="sub">{t("Test payments are no longer unlimited: each account spends a budget you grant. Approving credits the amount right away.")}</p>
+      <div className="filters">
+        {filters.map(([k, label]) => <button key={k} className={`fchip${status === k ? " on" : ""}`} onClick={() => { setRows(null); setStatus(k); }}>{label}</button>)}
+      </div>
+      {!rows && <p className="note">{t("Loading…")}</p>}
+      {rows?.length === 0 && <p className="note">{t("No request here.")}</p>}
+      {rows?.map((r) => (
+        <div key={r.id} className="admin-row">
+          <div>
+            <b>{eur(r.amountCents)}</b> · @{r.user.username}
+            <small>{r.user.email} · {fmtDate(locale, r.createdAt)} · {t("balance {amount}", { amount: eur(r.user.balanceCents) })}</small>
+            <small>« {r.justification} »</small>
+            {r.reviewNote && <small>{t("Note: {note}", { note: r.reviewNote })}</small>}
+            {r.status === "PENDING" && (
+              <input type="text" value={notes[r.id] ?? ""} maxLength={MAX_NOTE_LEN} placeholder={t("Note for the requester (optional)")} aria-label={t("Note for the requester (optional)")}
+                onChange={(e) => setNotes((n) => ({ ...n, [r.id]: e.target.value }))} />
+            )}
+          </div>
+          {r.status === "PENDING" && <button className="btn btn-primary btn-sm" onClick={() => decide(r, "approve")}>{t("Approve")}</button>}
+          {r.status === "PENDING" && <button className="btn btn-outline btn-sm danger" onClick={() => decide(r, "reject")}>{t("Decline")}</button>}
         </div>
       ))}
     </section>

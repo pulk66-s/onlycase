@@ -12,6 +12,7 @@ const NOTICES: Record<string, Notice> = {
   "error=google_unavailable": { kind: "error", text: "Google sign-in is not configured." },
   "error=google_denied": { kind: "error", text: "Google sign-in cancelled." },
   "error=google_failed": { kind: "error", text: "Google sign-in failed. Please try again." },
+  "error=access_not_granted": { kind: "error", text: "OnlyCase is in closed beta and this address hasn't been granted access yet. Request access first." },
   "error=google_consent": { kind: "error", text: "To create an account with Google, go through “Create an account” and tick both boxes." },
 };
 
@@ -21,6 +22,7 @@ export function Root() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [termsOutdated, setTermsOutdated] = useState(false);
   const [resetToken, setResetToken] = useState<string | null>(null);
+  const [signup, setSignup] = useState(false);
 
   const check = useCallback(async () => {
     try {
@@ -35,9 +37,11 @@ export function Root() {
       const q = new URLSearchParams(window.location.search);
       const reset = q.get("reset");
       const key = [...q.entries()].map(([k, v]) => `${k}=${v}`).find((kv) => NOTICES[kv]);
+      const wantsSignup = q.get("signup") === "1"; // link of the "beta access granted" email
       if (reset) setResetToken(reset);
+      if (wantsSignup) setSignup(true);
       if (key) setNotice(NOTICES[key]);
-      if (reset || key) window.history.replaceState(null, "", "/");
+      if (reset || key || wantsSignup) window.history.replaceState(null, "", "/");
       void check();
     });
     const onUnauth = () => setState("anon");
@@ -52,7 +56,7 @@ export function Root() {
   }
 
   if (state === "loading") return <div className="auth-loading" aria-busy="true" />;
-  if (state === "anon") return <AuthScreen notice={notice} resetToken={resetToken} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />;
+  if (state === "anon") return <AuthScreen notice={notice} resetToken={resetToken} signup={signup} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />;
   return (
     <>
       <App onLogout={logout} />

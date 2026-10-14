@@ -17,7 +17,7 @@ export function errorResponse(e: unknown, req?: Request): Response {
 }
 
 /** CSRF protection on top of SameSite=Lax: a state-changing request must come from our own site. */
-function assertSameOrigin(req: Request) {
+export function assertSameOrigin(req: Request) {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return;
   const origin = req.headers.get("origin");
   if (!origin) return;

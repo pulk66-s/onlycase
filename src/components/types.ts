@@ -1,5 +1,5 @@
 import type { SpendAlertLevel } from "@/lib/spend-alert";
-import type { Locale } from "@/i18n/config";
+import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
 import { translate } from "@/i18n/translate";
 import type { MediaKind } from "@/lib/media";
 
@@ -18,9 +18,8 @@ export const tierOf = tierLookup;
 /** Language of the interface, kept here so plain helpers (money, percentages, API errors) follow it; set by I18nProvider. */
 let uiLocale: Locale = "en";
 export const setUiLocale = (l: Locale) => { uiLocale = l; };
-const FORMAT_TAG: Record<Locale, string> = { en: "en-GB", fr: "fr-FR" };
-export const eur = (cents: number) => (cents / 100).toLocaleString(FORMAT_TAG[uiLocale], { style: "currency", currency: "EUR" });
-export const pct = (x: number, d = 1) => (x * 100).toLocaleString(FORMAT_TAG[uiLocale], { maximumFractionDigits: d }) + (uiLocale === "fr" ? " %" : "%");
+export const eur = (cents: number) => (cents / 100).toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "currency", currency: "EUR" });
+export const pct = (x: number, d = 1) => x.toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "percent", maximumFractionDigits: d });
 
 /** Random client seed, generated in the browser: the server cannot know it before the hash of its seed is published. */
 export const randomClientSeed = () => {
@@ -95,6 +94,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
     const code = body?.error?.code as string | undefined;
     const friendly: Record<string, string> = {
       SPEND_LIMIT_REACHED: "Weekly spending limit reached.",
+      TEST_BUDGET_INSUFFICIENT: "Test budget too low: request more from your profile.",
       INSUFFICIENT_SHARDS: "Not enough shards.",
       ALREADY_OWNED: "You already own this photo.",
       AGE_NOT_VERIFIED: "Your age is not verified yet: you cannot buy a case.",

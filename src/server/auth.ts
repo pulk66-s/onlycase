@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { AppError } from "./errors";
 import { createSession, deleteSession, findSessionUser, SESSION_DAYS } from "./session";
+import { isSuperAdmin, mayModerate, promoteIfSuperAdmin } from "./super-admin";
 
 export const SESSION_COOKIE = "oc_session";
 const cookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" });
@@ -23,7 +24,7 @@ export async function getCurrentUser() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const user = await findSessionUser(token);
-  return user?.emailVerifiedAt && !user.bannedAt ? user : null;
+  return user?.emailVerifiedAt && !user.bannedAt ? promoteIfSuperAdmin(user) : null;
 }
 
 export async function requireUser() {
@@ -35,6 +36,13 @@ export async function requireUser() {
 /** Moderator-only endpoints. Anyone else gets the same answer as for a route that does not exist. */
 export async function requireAdmin() {
   const user = await requireUser();
-  if (user.role !== "ADMIN") throw new AppError("NOT_FOUND");
+  if (!mayModerate(user)) throw new AppError("NOT_FOUND");
+  return user;
+}
+
+/** Reserved to the SUPER_ADMIN_EMAIL account itself (not every ADMIN, even in development). */
+export async function requireSuperAdmin() {
+  const user = await requireUser();
+  if (!isSuperAdmin(user.email)) throw new AppError("NOT_FOUND");
   return user;
 }

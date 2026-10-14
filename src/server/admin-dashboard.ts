@@ -20,7 +20,7 @@ export async function adminDashboard() {
     pendingSeries, openPhotoReports, urgentPhotoReports, oldestPhoto, openMessageReports, oldestMessage,
     resolvedPhoto, resolvedMessage, actionsByType, banned, hiddenPhotos, suspendedSeries,
     users, newUsers7, newUsers14, creators, liveSeries, rev7, rev14, openings7, openings14,
-    dailyUsers, dailyRevenue, dailyOpenings,
+    dailyUsers, dailyRevenue, dailyOpenings, accessRequests, oldestAccess,
   ] = await Promise.all([
     prisma.series.findMany({ where: { status: "IN_REVIEW" }, select: { rightsAttestedAt: true, createdAt: true } }),
     prisma.report.groupBy({ by: ["photoId"], where: { status: "OPEN" } }),
@@ -50,6 +50,8 @@ export async function adminDashboard() {
       WHERE "status" = 'FULFILLED' AND "provider" <> ${SHARDS_PROVIDER} AND "createdAt" >= ${d14} GROUP BY 1`,
     prisma.$queryRaw<{ day: Date; value: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day, COUNT(*) AS value FROM "Opening" WHERE "createdAt" >= ${d14} GROUP BY 1`,
+    prisma.accessRequest.count({ where: { status: "PENDING" } }),
+    prisma.accessRequest.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
   ]);
 
   const ageDays = (d: Date | null | undefined) => (d ? Math.floor((now.getTime() - d.getTime()) / DAY) : null);
@@ -63,6 +65,7 @@ export async function adminDashboard() {
       pendingSeries: pendingSeries.length, pendingSeriesOldestDays: ageDays(submitted[0]),
       photoReports: openPhotoReports.length, urgentPhotoReports: urgentPhotoReports.length, photoReportsOldestDays: ageDays(oldestPhoto?.createdAt),
       messageReports: openMessageReports, messageReportsOldestDays: ageDays(oldestMessage?.createdAt),
+      accessRequests, accessRequestsOldestDays: ageDays(oldestAccess?.createdAt),
     },
     moderation: {
       avgPhotoResolutionHours: hours(resolvedPhoto), avgMessageResolutionHours: hours(resolvedMessage),

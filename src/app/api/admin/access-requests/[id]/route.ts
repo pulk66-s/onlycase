@@ -1,0 +1,13 @@
+import { z } from "zod";
+import { decideAccessRequest } from "@/server/access-requests";
+import { requireAdmin } from "@/server/auth";
+import { handle } from "@/server/http";
+
+const body = z.object({ action: z.enum(["approve", "reject"]) });
+
+export const POST = handle(async (req, ctx: RouteContext<"/api/admin/access-requests/[id]">) => {
+  await requireAdmin();
+  const { action } = body.parse(await req.json());
+  const { id } = await ctx.params;
+  return Response.json(await decideAccessRequest(id, action === "approve"));
+});

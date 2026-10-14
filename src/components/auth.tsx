@@ -7,13 +7,13 @@ import { LocaleSwitcher } from "./locale-switcher";
 import { api } from "./types";
 
 export type Notice = { kind: "ok" | "error"; text: string };
-type Mode = "login" | "register" | "forgot" | "reset" | "sent";
+type Mode = "login" | "register" | "request" | "requested" | "forgot" | "reset" | "sent";
 
-export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
-  notice: Notice | null; resetToken: string | null; onLoggedIn: () => void; onResetDone: () => void;
+export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone }: {
+  notice: Notice | null; resetToken: string | null; signup?: boolean; onLoggedIn: () => void; onResetDone: () => void;
 }) {
   const t = useT();
-  const [mode, setMode] = useState<Mode>(resetToken ? "reset" : "login");
+  const [mode, setMode] = useState<Mode>(resetToken ? "reset" : signup ? "register" : "login");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -24,9 +24,13 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
   const [unverified, setUnverified] = useState(false);
   const [google, setGoogle] = useState(false);
   const [devMail, setDevMail] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState(false);
+  const [name, setName] = useState("");
+  const [creator, setCreator] = useState(false);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    fetch("/api/auth/config").then((r) => r.json()).then((c) => { setGoogle(Boolean(c.google)); setDevMail(Boolean(c.devMail)); }).catch(() => {});
+    fetch("/api/auth/config").then((r) => r.json()).then((c) => { setGoogle(Boolean(c.google)); setDevMail(Boolean(c.devMail)); setInviteOnly(Boolean(c.inviteOnly)); }).catch(() => {});
   }, []);
   useEffect(() => { queueMicrotask(() => { if (resetToken) setMode("reset"); if (notice) setMsg(notice); }); }, [resetToken, notice]);
 
@@ -46,6 +50,7 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
     e.preventDefault();
     void run(async () => {
       if (mode === "login") { await post("/api/auth/login", { email, password }); onLoggedIn(); }
+      else if (mode === "request") { await post("/api/auth/request-access", { email, name, creator, message: message.trim() || null, adult }); go("requested"); }
       else if (mode === "register") { await post("/api/auth/register", { email, username, password, acceptTerms: terms, adult }); setPassword(""); go("sent"); }
       else if (mode === "forgot") { await post("/api/auth/forgot-password", { email }); setMsg({ kind: "ok", text: "If an account exists for this address, a reset link has just been sent." }); }
       else if (mode === "reset") { await post("/api/auth/reset-password", { token: resetToken, password }); onResetDone(); setPassword(""); setMode("login"); setMsg({ kind: "ok", text: "Password changed ✓ Please log in." }); }
@@ -62,6 +67,17 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
   );
   const resend = () => run(async () => { await post("/api/auth/resend-verification", { email }); setMsg({ kind: "ok", text: "New link sent. Remember to check your spam folder." }); });
 
+  if (mode === "requested") {
+    return (
+      <Shell>
+        <div className="auth-icon">🎟️</div>
+        <h1>{t("Request received")}</h1>
+        <p className="auth-lead">{t("Thanks! OnlyCase is in closed beta. As soon as a place opens up for you, we'll write to")} <b>{email}</b> {t("with a link to create your account.")}</p>
+        <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>
+      </Shell>
+    );
+  }
+
   if (mode === "sent") {
     return (
       <Shell>
@@ -76,28 +92,39 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
     );
   }
 
-  const title = t({ login: "Log in", register: "Create an account", forgot: "Forgot password", reset: "New password" }[mode]);
+  const title = t({ login: "Log in", register: "Create an account", request: "Request beta access", forgot: "Forgot password", reset: "New password" }[mode]);
   const canGoogle = google && (mode === "login" || (mode === "register" && terms && adult));
+  // In the closed beta, the second tab asks for access; approved people reach the sign-up form from there.
+  const signupTab: Mode = inviteOnly ? "request" : "register";
+  const onSignupSide = mode === "register" || mode === "request";
 
   return (
     <Shell>
       <h1>{title}</h1>
-      {(mode === "login" || mode === "register") && (
+      {(mode === "login" || onSignupSide) && (
         <div className="auth-tabs" role="tablist">
           <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>{t("Log in")}</button>
-          <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "on" : ""} onClick={() => go("register")}>{t("Sign up")}</button>
+          <button role="tab" aria-selected={onSignupSide} className={onSignupSide ? "on" : ""} onClick={() => go(signupTab)}>{t("Sign up")}</button>
         </div>
       )}
+      {inviteOnly && mode === "request" && <p className="auth-lead">{t("OnlyCase is in closed beta. Tell us a bit about you and we'll email you a sign-up link once your access is approved.")}</p>}
+      {inviteOnly && mode === "register" && <p className="auth-lead">{t("Closed beta: sign-up works only with an address whose access request was approved.")}</p>}
       {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{t(msg.text)}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>{t("Resend the link")}</button></>}</p>}
 
       <form onSubmit={submit} className="auth-form">
         {mode !== "reset" && (
           <label>{t("Email address")}<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         )}
+        {mode === "request" && (
+          <>
+            <label>{t("Name or nickname")}<input type="text" required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <label>{t("Why do you want to join? (optional)")}<textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /><small>{t("Where you heard about us, what you'd like to collect or publish…")}</small></label>
+          </>
+        )}
         {mode === "register" && (
           <label>{t("Username")}<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>{t("3 to 20 characters: letters, numbers or _")}</small></label>
         )}
-        {mode !== "forgot" && (
+        {mode !== "forgot" && mode !== "request" && (
           <label>{mode === "reset" ? t("New password") : t("Password")}
             <input type="password" required minLength={mode === "login" ? 1 : 10} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
             {mode !== "login" && <small>{t("At least 10 characters")}</small>}
@@ -109,11 +136,19 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
             <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /><span>{t("I accept the")} <Link href="/legal/cgu" target="_blank">{t("terms of use")}</Link>{t(", the")} <Link href="/legal/cgv" target="_blank">{t("terms of sale")}</Link> {t("and the")} <Link href="/legal/confidentialite" target="_blank">{t("privacy policy")}</Link>.</span></label>
           </div>
         )}
+        {mode === "request" && (
+          <div className="auth-checks">
+            <label className="check"><input type="checkbox" checked={creator} onChange={(e) => setCreator(e.target.checked)} /><span>{t("I'm a creator and would like to publish my own collections.")}</span></label>
+            <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>{t("I certify that I am 18 or older.")}</span></label>
+          </div>
+        )}
         {mode === "forgot" && msg?.kind === "ok" && devButton}
-        <button className="btn btn-primary" type="submit" disabled={busy || (mode === "register" && !(terms && adult))}>
-          {busy ? "…" : t({ login: "Log in", register: "Create my account", forgot: "Send the link", reset: "Change password" }[mode])}
+        <button className="btn btn-primary" type="submit" disabled={busy || (mode === "register" && !(terms && adult)) || (mode === "request" && !adult)}>
+          {busy ? "…" : t({ login: "Log in", register: "Create my account", request: "Request access", forgot: "Send the link", reset: "Change password" }[mode])}
         </button>
       </form>
+      {inviteOnly && mode === "request" && <button className="auth-link" onClick={() => go("register")}>{t("Access approved? Create your account →")}</button>}
+      {inviteOnly && mode === "register" && <button className="auth-link" onClick={() => go("request")}>{t("No access yet? Request it")}</button>}
 
       {(mode === "login" || mode === "register") && (
         <>
@@ -130,7 +165,7 @@ export function AuthScreen({ notice, resetToken, onLoggedIn, onResetDone }: {
         </>
       )}
 
-      {devMail && (mode === "login" || mode === "register") && (
+      {devMail && (mode === "login" || onSignupSide) && (
         <button type="button" className="btn btn-gold btn-sm" disabled={busy} onClick={bypass}>{t("🛠 Dev mode: create an instant test account")}</button>
       )}
 

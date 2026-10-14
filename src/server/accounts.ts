@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
 import { TERMS_VERSION } from "@/lib/legal/company";
+import { assertMayRegister } from "./access-requests";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { appUrl, mails, sendMail } from "./mail";
@@ -57,6 +58,7 @@ export async function register(input: { email: string; username: string; passwor
     if (!existing.emailVerifiedAt && existing.passwordHash) await sendVerification(existing);
     return;
   }
+  await assertMayRegister(email);
   const now = new Date();
   let user;
   try {
@@ -148,6 +150,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
   }
 
   if (!consent) throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
+  await assertMayRegister(email);
   const now = new Date();
   const base = (g.name ?? email.split("@")[0]).toLowerCase().replace(/[^a-z0-9_]+/g, "").slice(0, 16) || "membre";
   for (let i = 0; i < 5; i++) {

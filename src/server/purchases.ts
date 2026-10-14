@@ -7,6 +7,7 @@ import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { fulfillInTx, lockPurchase, SHARDS_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
+import { chargeTestBudget } from "./test-budget";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
@@ -68,6 +69,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
         const spent = await weeklySpendCents(tx, userId);
         if (spent + amountCents > user.weeklySpendLimitCents) throw new AppError("SPEND_LIMIT_REACHED");
       }
+      await chargeTestBudget(tx, userId, provider, amountCents);
 
       return tx.purchase.create({
         data: { userId, caseId: kase.id, quantity, amountCents, provider, idempotencyKey },

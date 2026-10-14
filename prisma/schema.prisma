@@ -115,6 +115,8 @@ model User {
   deletedAt             DateTime?
   /// Interface language (also the language of the emails we send).
   locale                String    @default("en")
+  /// TEST_BUDGET=1: what is left of the play money the super admin granted; mock purchases are paid from it (see src/server/test-budget.ts).
+  testBudgetCents       Int       @default(0)
   createdAt             DateTime  @default(now())
 
   creator           Creator?
@@ -138,6 +140,7 @@ model User {
   blocksReceived    UserBlock[]        @relation("Blocked")
   spendAlerts       SpendAlert[]
   invoices          Invoice[]
+  budgetRequests    BudgetRequest[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -582,4 +585,51 @@ model Invoice {
 model InvoiceCounter {
   year Int @id
   last Int
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Closed beta (INVITE_ONLY=1): only an address whose access request a moderator approved can create an account.
+model AccessRequest {
+  id         String              @id @default(cuid())
+  /// Normalized (trimmed, lower-case), like User.email.
+  email      String              @unique
+  name       String
+  /// Wants to publish collections, not only open cases.
+  creator    Boolean             @default(false)
+  message    String?
+  /// Language of the request form, used for the "access granted" email.
+  locale     String              @default("en")
+  status     AccessRequestStatus @default(PENDING)
+  reviewedAt DateTime?
+  createdAt  DateTime            @default(now())
+
+  @@index([status, createdAt])
+}
+
+enum BudgetRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// TEST_BUDGET=1: a request for play money (mock payments), with its justification. Only the super admin decides.
+model BudgetRequest {
+  id            String              @id @default(cuid())
+  userId        String
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountCents   Int
+  justification String
+  status        BudgetRequestStatus @default(PENDING)
+  /// Optional word from the super admin (shown to the requester).
+  reviewNote    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime            @default(now())
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }

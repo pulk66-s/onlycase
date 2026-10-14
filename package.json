@@ -15,6 +15,7 @@
     "db:create-test": "docker exec onlycase-db psql -U onlycase -tc \"SELECT 1 FROM pg_database WHERE datname='onlycase_test'\" | grep -q 1 || docker exec onlycase-db psql -U onlycase -c 'CREATE DATABASE onlycase_test'",
     "db:migrate": "prisma migrate dev && prisma generate",
     "db:seed": "prisma db seed",
+    "db:seed-media": "tsx prisma/seed-media.ts",
     "admin:grant": "tsx prisma/grant-admin.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate"

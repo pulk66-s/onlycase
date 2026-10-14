@@ -125,5 +125,12 @@ const dict: Record<string, string> = {
   "Not enough shards.": "Pas assez d'éclats.",
   "You already own this photo.": "Vous possédez déjà cette photo.",
   "Your age is not verified yet: you cannot buy a case.": "Votre âge n'est pas encore vérifié : vous ne pouvez pas acheter de case.",
+  "OnlyCase is in closed beta and this address hasn't been granted access yet. Request access first.": "OnlyCase est en bêta fermée et cette adresse n’a pas encore reçu d’accès. Faites d’abord une demande d’accès.",
+  "You must be 18 or older.": "Vous devez avoir 18 ans ou plus.",
+  "Your test budget is too low for this purchase. Request more from your profile.": "Votre budget de test est insuffisant pour cet achat. Demandez-en plus depuis votre profil.",
+  "Ask for between 1 € and {max} €.": "Demandez entre 1 € et {max} €.",
+  "Explain why you need this budget ({min} to {max} characters).": "Expliquez pourquoi vous avez besoin de ce budget ({min} à {max} caractères).",
+  "You already have a pending budget request.": "Vous avez déjà une demande de budget en attente.",
+  "This request has already been decided.": "Cette demande a déjà été traitée.",
 };
 export default dict;

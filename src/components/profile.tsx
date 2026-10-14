@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { useLocale, useT } from "@/i18n/provider";
 import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
+import { TestBudgetSection } from "./test-budget";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
 
 export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void }) {
@@ -118,6 +119,8 @@ export function ProfileView({ toast, onChanged, onLogout }: { toast: (m: string)
         </div>
         <p className="note">{t("Need help?")} <Link href="/legal/jeu-responsable">{t("Responsible gaming")}</Link> · Joueurs Info Service 09 74 75 13 13.</p>
       </section>
+
+      <TestBudgetSection toast={toast} />
 
       <HistorySection toast={toast} />
 

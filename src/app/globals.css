@@ -557,7 +557,19 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .admin .ctx-msg { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: var(--bg-2); } .admin .ctx-msg.reported { align-self: flex-start; } .admin .ctx-msg.reporter { align-self: flex-end; background: var(--accent-soft); }
 .admin .ctx-msg.flagged { outline: 2px solid #ef4444; } .admin .ctx-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .admin .ctx-msg small { color: var(--muted); font-size: 11px; }
 .admin .review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 10px 0; } .admin .review-grid img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; }
-.locale-switch { display: flex; gap: 6px; } .auth-locale { position: absolute; top: 12px; right: 12px; z-index: 5; } .legal-top .locale-switch { margin-left: auto; margin-right: 12px; }
+select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 14px; font-size: 13px; font-weight: 700; cursor: pointer; appearance: none; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center; } .auth-locale { position: absolute; top: 12px; right: 12px; z-index: 5; } .legal-top .locale-switch { margin-left: auto; margin-right: 12px; }
+.auth-form textarea { font-size: 16px; padding: 11px 12px; resize: none; }
+/* Phones and tablets: the language switch sits above the card instead of over the logo. */
+@media (max-width: 1023px) {
+  .auth { align-content: start; place-items: start center; padding: 12px 16px 24px; }
+  .auth-locale { position: static; justify-self: end; }
+}
+/* Phones: no card chrome, the form uses the full width. */
+@media (max-width: 479px) {
+  .auth .logo { margin-bottom: 8px; }
+  .auth-body { background: none; border: 0; box-shadow: none; padding: 8px 0 0; gap: 12px; }
+  .auth-body h1 { font-size: 20px; }
+}
 .logo-home { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 800; letter-spacing: inherit; cursor: pointer; text-align: left; } .logo-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; } .rail .logo-home { padding: 4px 12px 24px; font-size: 27px; }
 .daybars { margin: 12px 0 0; } .daybars figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .daybars .muted { color: var(--muted); }
 .daybars svg { width: 100%; height: 96px; display: block; margin-top: 6px; } .daybars .bar { fill: var(--accent); } .daybars g:hover .bar, .daybars g:focus .bar { fill: var(--accent-2); } .daybars g:focus { outline: none; } .daybars .base { stroke: var(--line); stroke-width: .6; vector-effect: non-scaling-stroke; }
@@ -630,7 +642,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .set-form input { font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-width: 0; flex: 1 1 200px; background: var(--bg); } .set-form input:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .set-form.stack { flex-direction: column; align-items: stretch; } .set-form.stack input { flex: none; width: 100%; }
 .set-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .set-form-foot small { flex: 1; }
-.set-card .locale-switch { display: flex; gap: 4px; } .set-card .fchip { padding: 6px 12px; }
+.set-card .fchip { padding: 6px 12px; }
 .switch { position: relative; display: inline-block; width: 46px; height: 26px; cursor: pointer; flex: none; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
 .switch i { position: absolute; inset: 0; border-radius: 99px; background: #cfd6dd; transition: background .2s; } .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }

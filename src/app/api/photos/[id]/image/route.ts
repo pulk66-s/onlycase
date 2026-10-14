@@ -40,7 +40,8 @@ export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image"
     }
     return new Response(new Uint8Array(body), { headers: { ...headers, "Content-Length": String(body.length) } });
   }
+  // Placeholder only: never cached, so the real image shows up as soon as it replaces it (e.g. after the demo media seed).
   return new Response(placeholderSvg(photo.number, photo.rarity === "LEGENDARY" || photo.isBonus), {
-    headers: { "Content-Type": "image/svg+xml", "Cache-Control": "private, max-age=86400", Vary: "Cookie" },
+    headers: { "Content-Type": "image/svg+xml", "Cache-Control": "no-store", Vary: "Cookie" },
   });
 });
