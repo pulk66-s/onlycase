@@ -9,7 +9,7 @@ export const FLAGS = {
   craft: { default: true, label: "Crafting", description: "Spending shards to open a case for free." },
   messaging: { default: true, label: "Messaging", description: "Private messages between members and creators." },
   studio: { default: true, label: "Creator studio", description: "Becoming a creator and creating new collections." },
-  trading: { default: false, label: "Trading", description: "Members swap their spare copies with each other (photos for photos, never money)." },
+  trading: { default: true, label: "Trading", description: "Members swap their spare copies with each other (photos for photos, never money)." },
 } as const satisfies Record<string, { default: boolean; label: string; description: string }>;
 
 export type FlagKey = keyof typeof FLAGS;
