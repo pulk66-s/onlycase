@@ -39,5 +39,26 @@ const dict: Record<string, string> = {
   "completed collections": "collections complétées",
   "Best sellers": "Meilleures ventes",
   "No sale in this period yet.": "Aucune vente sur cette période.",
+
+  // Feature flags
+  "Features": "Fonctionnalités",
+  "Feature switched": "Fonctionnalité basculée",
+  "This feature is temporarily unavailable.": "Cette fonctionnalité est temporairement indisponible.",
+  "Unknown feature.": "Fonctionnalité inconnue.",
+  "{name} switched on": "{name} activé",
+  "{name} switched off": "{name} désactivé",
+  "on": "activé",
+  "off": "désactivé",
+  "Switch a feature off to stop it for everyone, instantly. Nothing is deleted; switch it back on whenever you want.": "Désactivez une fonctionnalité pour l'arrêter immédiatement pour tout le monde. Rien n'est supprimé : réactivez-la quand vous voulez.",
+  "New sign-ups": "Nouvelles inscriptions",
+  "Anyone can create an account.": "N'importe qui peut créer un compte.",
+  "Case openings": "Ouvertures de tirages",
+  "Buying and opening cases (when off, the catalogue stays browsable).": "Achat et ouverture de tirages (désactivé, le catalogue reste consultable).",
+  "Crafting": "Craft",
+  "Spending shards to open a case for free.": "Dépenser des éclats pour ouvrir un tirage gratuitement.",
+  "Messaging": "Messagerie",
+  "Private messages between members and creators.": "Messages privés entre membres et créateurs.",
+  "Creator studio": "Studio créateur",
+  "Becoming a creator and creating new collections.": "Devenir créateur et créer de nouvelles collections.",
 };
 export default dict;

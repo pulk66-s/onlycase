@@ -9,6 +9,7 @@ import { Footer } from "./footer";
 import { AdminView } from "./admin";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
+import { useFlags } from "./flags";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
@@ -209,7 +210,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const labels = useMemo(() => ({ one: t("Open again · {price}", { price: eur(price(1)) }), ten: `×10 · ${eur(price(10))}` }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data]);
-  const navItems = me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV;
+  const flags = useFlags();
+  const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
+  const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
   const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
@@ -260,8 +263,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
-          {tab === "messages" && <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} />}
-          {tab === "studio" && <StudioView toast={toast} onOpenCreator={openCreator} />}
+          {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
+          {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
@@ -317,7 +320,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       )}
-      {unread > 0 && tab !== "messages" && !job && (
+      {unread > 0 && tab !== "messages" && !job && flags.messaging && (
         <MessageBubble count={unread} lifted={showBuy} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}

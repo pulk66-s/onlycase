@@ -40,7 +40,8 @@ export type ErrorCode =
   | "PAYMENT_PROVIDER_UNAVAILABLE"
   | "FORBIDDEN"
   | "ACCOUNT_BANNED"
-  | "ALREADY_REPORTED";
+  | "ALREADY_REPORTED"
+  | "FEATURE_DISABLED";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -83,6 +84,7 @@ const STATUS: Record<ErrorCode, number> = {
   FORBIDDEN: 403,
   ACCOUNT_BANNED: 403,
   ALREADY_REPORTED: 409,
+  FEATURE_DISABLED: 503,
 };
 
 export class AppError extends Error {

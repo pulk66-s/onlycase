@@ -72,6 +72,8 @@ enum ModerationActionType {
   /// A submitted collection was approved (goes live) or sent back to its creator with a reason.
   APPROVE_SERIES
   REJECT_SERIES
+  /// A feature flag was switched on or off.
+  TOGGLE_FLAG
 }
 
 enum ShardReason {
@@ -582,4 +584,11 @@ model Invoice {
 model InvoiceCounter {
   year Int @id
   last Int
+}
+
+/// A feature flag that differs from its default in code (src/lib/flags.ts); no row = default value. Switched live from the admin panel.
+model FeatureFlag {
+  key       String   @id
+  enabled   Boolean
+  updatedAt DateTime @updatedAt
 }

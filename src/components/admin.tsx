@@ -37,14 +37,14 @@ type AdminUser = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "log";
+type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "features" | "log";
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: string, iso: string) =>
   new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
-  ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed",
+  ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -66,7 +66,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
     ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
-    ["users", t("Accounts"), c?.bannedUsers], ["log", t("Journal"), undefined],
+    ["users", t("Accounts"), c?.bannedUsers], ["features", t("Features"), undefined], ["log", t("Journal"), undefined],
   ];
   return (
     <div className="admin">
@@ -84,6 +84,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
+      {section === "features" && <Features run={run} />}
       {section === "log" && <Journal key={version} />}
     </div>
   );
@@ -375,6 +376,34 @@ function Users({ run }: { run: Run }) {
           {u.role !== "ADMIN" && (u.banned
             ? <button className="btn btn-outline btn-sm" onClick={() => unban(u)}>{t("Lift ban")}</button>
             : <button className="btn btn-outline btn-sm danger" onClick={() => ban(u)}>{t("Ban")}</button>)}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+type FlagRow = { key: string; label: string; description: string; enabled: boolean; default: boolean };
+
+/** Feature flags: each switch applies immediately, for everyone (the open apps pick it up within 30 s). */
+function Features({ run }: { run: Run }) {
+  const t = useT();
+  const [flags, setFlags] = useState<FlagRow[] | null>(null);
+  useEffect(() => { api<{ flags: FlagRow[] }>("/api/admin/flags").then((r) => setFlags(r.flags)).catch(() => setFlags([])); }, []);
+  if (!flags) return <p className="section note">{t("Loading…")}</p>;
+  const toggle = (f: FlagRow) => run(async () => {
+    const r = await api<{ flags: FlagRow[] }>("/api/admin/flags", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: f.key, enabled: !f.enabled }) });
+    setFlags(r.flags);
+  }, f.enabled ? t("{name} switched off", { name: t(f.label) }) : t("{name} switched on", { name: t(f.label) }));
+  return (
+    <section className="section">
+      <p className="note">{t("Switch a feature off to stop it for everyone, instantly. Nothing is deleted; switch it back on whenever you want.")}</p>
+      {flags.map((f) => (
+        <div key={f.key} className="admin-row">
+          <div>
+            <b>{t(f.label)}</b> <small>· {f.enabled ? t("on") : t("off")}</small>
+            <small>{t(f.description)}</small>
+          </div>
+          <button role="switch" aria-checked={f.enabled} aria-label={t(f.label)} className={`switch${f.enabled ? " on" : ""}`} onClick={() => toggle(f)}><span /></button>
         </div>
       ))}
     </section>
