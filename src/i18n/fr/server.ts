@@ -132,5 +132,19 @@ const dict: Record<string, string> = {
   "Explain why you need this budget ({min} to {max} characters).": "Expliquez pourquoi vous avez besoin de ce budget ({min} à {max} caractères).",
   "You already have a pending budget request.": "Vous avez déjà une demande de budget en attente.",
   "This request has already been decided.": "Cette demande a déjà été traitée.",
+
+  // subscriptions
+  "The subscription price must be between {min} € and {max} €.": "Le prix de l'abonnement doit être compris entre {min} € et {max} €.",
+  "The frequency must be between {min} and {max} days.": "La fréquence doit être comprise entre {min} et {max} jours.",
+  "A subscription gives between {min} and {max} cases per period.": "Un abonnement donne entre {min} et {max} cases par période.",
+  "Subscription name: 2 to 60 characters.": "Nom de l'abonnement : 2 à 60 caractères.",
+  "You can offer at most {max} subscriptions at the same time.": "Vous pouvez proposer au plus {max} abonnements en même temps.",
+  "This subscription already has subscribers: withdraw it instead of deleting it.": "Cet abonnement a déjà des abonnés : retirez-le au lieu de le supprimer.",
+  "A subscription gives openings of this draw: delete or withdraw the subscription first.": "Un abonnement donne des ouvertures de ce tirage : supprimez ou retirez d'abord l'abonnement.",
+  "This subscription is no longer offered.": "Cet abonnement n'est plus proposé.",
+  "You can't subscribe to your own drops.": "Vous ne pouvez pas vous abonner à vos propres tirages.",
+  "You are already subscribed to this plan.": "Vous êtes déjà abonné·e à cette offre.",
+  "This subscription has ended: subscribe again from the creator's page.": "Cet abonnement est terminé : réabonnez-vous depuis la page du créateur.",
+  "Not enough cases left on this subscription.": "Il ne reste pas assez de cases sur cet abonnement.",
 };
 export default dict;

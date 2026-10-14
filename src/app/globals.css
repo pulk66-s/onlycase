@@ -727,3 +727,28 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .legend.flipped .face.front { animation: legendglow 1.4s ease-in-out infinite; }
 @keyframes legendglow { 50% { box-shadow: 0 0 120px #f5b301, 0 0 220px rgba(255, 217, 102, .7); } }
 @media (prefers-reduced-motion: reduce) { .lg, .lg-sun { display: none; } }
+
+/* ---------- Subscriptions ---------- */
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+.plan { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--bg); min-width: 0; }
+.plan p { margin: 0; }
+.plan .btn { margin-top: auto; align-self: flex-start; }
+.plan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.plan-price { font-weight: 800; font-size: 18px; color: var(--accent-2); } .plan-price small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.plan-terms { font-weight: 600; }
+.plan-save { color: #15803d; }
+.sub-credits { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-weight: 600; }
+.mysubs { display: flex; flex-direction: column; margin-top: 8px; }
+.mysub { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
+.mysub:first-child { border-top: 0; }
+.mysub p { margin: 2px 0 0; }
+.mysub-main { min-width: 0; flex: 1 1 240px; }
+.mysub-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.studio-plans { display: flex; flex-direction: column; margin: 10px 0 12px; }
+.studio-plan { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.studio-plan:first-child { border-top: 0; }
+.studio-plan p { margin: 2px 0 0; }
+.studio-plan.off > div:first-child { opacity: .65; }
+.plan-form { margin: 8px 0 12px; }
+.plan-fields { align-items: flex-start; } .plan-fields label { flex: 1 1 140px; min-width: 0; }
+.plan-form input[type=number], .plan-form select { font: inherit; font-size: 16px; font-weight: 400; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; width: 100%; background: var(--bg); }

@@ -6,7 +6,7 @@ import { asLocale } from "@/i18n/config";
 import { prisma } from "./db";
 import { mails, sendMail } from "./mail";
 import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
-import { SHARDS_PROVIDER } from "./draw";
+import { FREE_PROVIDERS } from "./draw";
 import { AppError } from "./errors";
 import { weeklySpendCents } from "./purchases";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
@@ -20,7 +20,7 @@ export async function getProfile(userId: string) {
   const [spentWeek, spentTotal, purchases, byRarity, items, shards, completions] = await Promise.all([
     weeklySpendCents(prisma, userId),
     prisma.purchase.aggregate({ where: { userId, status: { in: ["PAID", "FULFILLED"] } }, _sum: { amountCents: true } }),
-    prisma.purchase.count({ where: { userId, status: "FULFILLED", provider: { not: SHARDS_PROVIDER } } }),
+    prisma.purchase.count({ where: { userId, status: "FULFILLED", provider: { notIn: FREE_PROVIDERS } } }),
     prisma.opening.groupBy({ by: ["caseId", "rarity"], where: { userId }, _count: { _all: true } }),
     prisma.inventoryItem.aggregate({ where: { userId }, _count: { _all: true }, _sum: { quantity: true } }),
     prisma.shardBalance.aggregate({ where: { userId }, _sum: { balance: true } }),

@@ -5,7 +5,7 @@ import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
-import { SHARDS_PROVIDER } from "./draw";
+import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { deleteImage, saveImage } from "./storage";
@@ -21,7 +21,7 @@ const slugify = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "serie";
 const uniqueSlug = (base: string) => `${slugify(base)}-${randomBytes(3).toString("hex")}`;
 
-async function requireCreator(userId: string) {
+export async function requireCreator(userId: string) {
   const creator = await prisma.creator.findUnique({ where: { userId } });
   if (!creator || !creator.active) throw new AppError("CREATOR_REQUIRED", "Enable your creator account to continue.");
   return creator;
@@ -76,6 +76,8 @@ export async function disableCreator(userId: string) {
   await prisma.$transaction([
     prisma.creator.update({ where: { id: creator.id }, data: { active: false } }),
     prisma.case.updateMany({ where: { series: { creatorId: creator.id } }, data: { active: false } }),
+    // Subscriptions stop renewing at the end of their period; subscribers keep the openings already credited.
+    prisma.subscriptionPlan.updateMany({ where: { creatorId: creator.id }, data: { active: false } }),
     prisma.user.updateMany({ where: { id: userId, role: "CREATOR" }, data: { role: "USER" } }),
   ]);
 }
@@ -394,6 +396,9 @@ export async function deleteCase(userId: string, caseId: string) {
   if ((await prisma.purchase.count({ where: { caseId: kase.id } })) > 0) {
     throw new AppError("SERIES_LOCKED", "This draw already has purchases: deactivate it instead of deleting it.");
   }
+  if ((await prisma.subscriptionPlan.count({ where: { caseId: kase.id } })) > 0) {
+    throw new AppError("SERIES_LOCKED", "A subscription gives openings of this draw: delete or withdraw the subscription first.");
+  }
   await prisma.case.delete({ where: { id: caseId } });
 }
 
@@ -444,7 +449,7 @@ export async function getStudio(userId: string) {
   });
   const caseIds = series.flatMap((s) => s.cases.map((c) => c.id));
   const [sales, openings] = await Promise.all([
-    prisma.purchase.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds }, status: "FULFILLED", provider: { not: SHARDS_PROVIDER } }, _sum: { amountCents: true }, _count: { _all: true } }),
+    prisma.purchase.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds }, status: "FULFILLED", provider: { notIn: FREE_PROVIDERS } }, _sum: { amountCents: true }, _count: { _all: true } }),
     prisma.opening.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds } }, _count: { _all: true } }),
   ]);
   const salesBy = new Map(sales.map((s) => [s.caseId, s]));
@@ -514,7 +519,7 @@ export async function getCreatorPublic(handle: string) {
   if (!creator || !creator.active) throw new AppError("NOT_FOUND");
   const all = await listMarketplace();
   return {
-    handle: creator.handle, displayName: creator.displayName, bio: creator.bio, verified: creator.kycVerifiedAt !== null,
+    creatorId: creator.id, handle: creator.handle, displayName: creator.displayName, bio: creator.bio, verified: creator.kycVerifiedAt !== null,
     cases: all.filter((c) => c.creator.handle === creator.handle),
   };
 }

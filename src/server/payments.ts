@@ -1,6 +1,6 @@
 import type { FulfillResult } from "./draw";
 import { AppError } from "./errors";
-import { confirmPayment } from "./purchases";
+import { confirmPayment, confirmSubscriptionPayment } from "./purchases";
 
 export type CheckoutResult =
   | { kind: "fulfilled"; result: FulfillResult }
@@ -22,5 +22,15 @@ export async function checkout(purchase: { id: string; provider: string }): Prom
   if (purchase.provider === "mock" && paymentProviderName() === "mock") {
     return { kind: "fulfilled", result: await confirmPayment(purchase.id, `mock_${purchase.id}`) };
   }
+  throw new AppError("PAYMENT_PROVIDER_UNAVAILABLE");
+}
+
+/** Same for a subscription's billing period: once paid, the subscription is active and credited with its cases. */
+export async function checkoutSubscription(purchase: { id: string; provider: string }): Promise<{ kind: "paid" } | { kind: "redirect"; url: string }> {
+  if (purchase.provider === "mock" && paymentProviderName() === "mock") {
+    await confirmSubscriptionPayment(purchase.id, `mock_${purchase.id}`);
+    return { kind: "paid" };
+  }
+  // TODO: with a real provider, renewals are billed by the provider (recurring billing) and confirmed by its webhook.
   throw new AppError("PAYMENT_PROVIDER_UNAVAILABLE");
 }

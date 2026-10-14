@@ -5,7 +5,7 @@ import { mails, sendMail } from "./mail";
 import { issueInvoice, type SellerSnapshot } from "./invoices";
 import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
-import { fulfillInTx, lockPurchase, SHARDS_PROVIDER, type FulfillResult } from "./draw";
+import { FREE_PROVIDERS, fulfillInTx, lockPurchase, type FulfillResult, type LockedPurchase } from "./draw";
 import { AppError } from "./errors";
 import { chargeTestBudget } from "./test-budget";
 
@@ -114,10 +114,52 @@ export async function confirmPayment(purchaseId: string, providerRef: string): P
   return result;
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * Called when the provider confirms a subscription's billing period. Activates the subscription, moves it to its next period
+ * and credits the period's cases. Idempotent: a replayed webhook credits nothing more.
+ */
+export async function confirmSubscriptionPayment(purchaseId: string, providerRef: string) {
+  const credited = await prisma.$transaction(async (tx) => {
+    const p = await lockPurchase(tx, purchaseId);
+    if (p.kind !== "SUBSCRIPTION" || !p.subscriptionId) throw new AppError("NOT_FOUND");
+    if (p.status === "FULFILLED") return false;
+    if (p.status === "PENDING") {
+      await tx.purchase.update({ where: { id: purchaseId }, data: { status: "PAID", paidAt: new Date(), providerRef } });
+    } else if (p.status !== "PAID") {
+      throw new AppError("PURCHASE_NOT_PAID", "Purchase is {status}", { status: p.status });
+    }
+    await creditSubscriptionInTx(tx, p);
+    return true;
+  });
+  if (credited) await Promise.race([afterPayment(purchaseId), new Promise((r) => setTimeout(r, 5000))]).catch((e) => console.error("post-payment mails failed", e));
+}
+
+/** Lock order: Purchase → Subscription. */
+async function creditSubscriptionInTx(tx: Tx, p: LockedPurchase) {
+  const [sub] = await tx.$queryRaw<{ status: string; currentPeriodEnd: Date | null; intervalDays: number }[]>`
+    SELECT "status"::text AS "status", "currentPeriodEnd", "intervalDays" FROM "Subscription" WHERE "id" = ${p.subscriptionId} FOR UPDATE`;
+  const now = new Date();
+  const interval = sub.intervalDays * DAY_MS;
+  // A renewal follows on from the previous period; the first period, or a renewal late by more than a whole period
+  // (missed periods are never billed afterwards), starts now.
+  const prevEnd = sub.status === "ACTIVE" ? sub.currentPeriodEnd : null;
+  const start = prevEnd && prevEnd.getTime() + interval > now.getTime() ? prevEnd : now;
+  await tx.subscription.update({
+    where: { id: p.subscriptionId! },
+    data: {
+      status: "ACTIVE", currentPeriodStart: start, currentPeriodEnd: new Date(start.getTime() + interval),
+      credits: { increment: p.quantity }, endedAt: null, endReason: null,
+    },
+  });
+  await tx.purchase.update({ where: { id: p.id }, data: { status: "FULFILLED", fulfilledAt: now } });
+}
+
 /** What follows a committed payment: the receipt, then the spending alert if a threshold was crossed. */
 async function afterPayment(purchaseId: string) {
   const p = await prisma.purchase.findUnique({ where: { id: purchaseId }, select: { userId: true, provider: true } });
-  if (!p || p.provider === SHARDS_PROVIDER) return;
+  if (!p || FREE_PROVIDERS.includes(p.provider)) return;
   // The invoice exists whether or not the email goes through.
   await issueInvoice(purchaseId).catch((e) => console.error("invoice failed", e));
   await sendReceipt(purchaseId).catch((e) => console.error("receipt mail failed", e));
@@ -127,7 +169,7 @@ async function afterPayment(purchaseId: string) {
 /** Emails the invoice of a paid purchase (durable medium, L.221-13), at most once. Crafts with shards have none. */
 export async function sendReceipt(purchaseId: string) {
   const claimed = await prisma.purchase.updateMany({
-    where: { id: purchaseId, receiptSentAt: null, status: "FULFILLED", provider: { not: SHARDS_PROVIDER }, amountCents: { gt: 0 } },
+    where: { id: purchaseId, receiptSentAt: null, status: "FULFILLED", provider: { notIn: FREE_PROVIDERS }, amountCents: { gt: 0 } },
     data: { receiptSentAt: new Date() },
   });
   if (claimed.count === 0) return;

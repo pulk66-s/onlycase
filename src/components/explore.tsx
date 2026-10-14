@@ -5,9 +5,10 @@ import { useT } from "@/i18n/provider";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
+import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
-import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type Photo, type RecoCase, type RecoReason } from "./types";
+import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type PlanOffer, type Photo, type RecoCase, type RecoReason } from "./types";
 
 /** Preview card of a drop: cover, price, rarities. */
 function CaseCard({ c, onOpen, onCreator, badge }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void; badge?: string }) {
@@ -63,8 +64,9 @@ function Recommended({ items, onOpen, onCreator }: { items: RecoCase[]; onOpen: 
   );
 }
 
-export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack }: {
+export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack, onSubscribe, subscribedPlans }: {
   creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onMessage: (handle: string) => void; onBack: () => void;
+  onSubscribe: (p: PlanOffer) => void; subscribedPlans: Set<string>;
 }) {
   const t = useT();
   const [cases, setCases] = useState<MarketCase[] | null>(null);
@@ -102,6 +104,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
             </div>
           )}
         </section>
+        {creator && <PlanList plans={creator.plans} mine={subscribedPlans} onSubscribe={onSubscribe} />}
         <div className="mcases">
           {creator?.cases.length === 0 && <p className="section note">{t("No drops on sale right now.")}</p>}
           {creator?.cases.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} />)}

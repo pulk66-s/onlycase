@@ -25,6 +25,19 @@ async function ensureDevUser() {
   await prisma.user.update({ where: { id: user.id }, data });
 }
 
+/** Two subscription offers on the demo drop, so the subscription flow can be tried right away. */
+async function ensureDemoPlans() {
+  const kase = await prisma.case.findUnique({ where: { slug: "golden-hour" }, include: { series: true } });
+  if (!kase || (await prisma.subscriptionPlan.count({ where: { caseId: kase.id } })) > 0) return;
+  await prisma.subscriptionPlan.createMany({
+    data: [
+      { creatorId: kase.series.creatorId, caseId: kase.id, name: "Weekly fan", description: "Two cases every week.", priceCents: 499, intervalDays: 7, casesPerInterval: 2 },
+      { creatorId: kase.series.creatorId, caseId: kase.id, name: "Monthly collector", priceCents: 1499, intervalDays: 30, casesPerInterval: 8 },
+    ],
+  });
+  console.log("Demo subscription offers created.");
+}
+
 async function main() {
   if (process.env.NODE_ENV === "production") throw new Error("The demo seed is reserved for development.");
   if (await prisma.series.findUnique({ where: { slug: "golden-hour" } })) {
@@ -39,6 +52,7 @@ async function main() {
   } catch (e) {
     console.warn(`Demo media skipped (${(e as Error).message}); retry with npm run db:seed-media.`);
   }
+  await ensureDemoPlans();
   await ensureDevUser();
   const creators = await seedDemoCreators(DEV_PASSWORD);
   console.log(creators.length ? `Demo creators created: ${creators.join(", ")} (password ${DEV_PASSWORD}).` : "Demo creators already present.");

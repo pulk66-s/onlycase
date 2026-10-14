@@ -49,6 +49,27 @@ export type CaseData = {
     pity: Pity; legendaryGuaranteedIn: number; rareGuaranteedIn: number; nextLegendaryChance: number; softPityActive: boolean;
     weeklySpentCents: number; weeklySpendLimitCents: number | null; selfExcludedUntil: string | null; spendAlert: SpendAlertLevel | null;
   } | null;
+  /** Subscriptions offered on this drop. */
+  plans: PlanOffer[];
+  /** The viewer's subscriptions with cases of this drop left to open. */
+  subscriptions: { id: string; credits: number; planName: string }[];
+};
+
+export type PlanOffer = {
+  id: string; name: string; description: string | null; priceCents: number; intervalDays: number; casesPerInterval: number;
+  case: { slug: string; name: string; priceCents: number; seriesTitle: string; coverUrl: string | null };
+};
+export type MySubscription = {
+  id: string; status: "INCOMPLETE" | "ACTIVE" | "ENDED"; cancelAtPeriodEnd: boolean; credits: number;
+  priceCents: number; intervalDays: number; casesPerInterval: number;
+  currentPeriodEnd: string | null; endedAt: string | null; endReason: string | null;
+  plan: { id: string; name: string; offered: boolean };
+  creator: { handle: string; displayName: string };
+  case: { slug: string; name: string; available: boolean; seriesTitle: string; coverUrl: string | null };
+};
+export type StudioPlan = {
+  id: string; name: string; description: string | null; active: boolean; priceCents: number; intervalDays: number; casesPerInterval: number;
+  case: { id: string; name: string; seriesTitle: string }; subscribers: number; grossCents: number; creatorShareCents: number;
 };
 export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
@@ -97,6 +118,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
       TEST_BUDGET_INSUFFICIENT: "Test budget too low: request more from your profile.",
       INSUFFICIENT_SHARDS: "Not enough shards.",
       ALREADY_OWNED: "You already own this photo.",
+      NO_CREDITS: "Not enough cases left on this subscription.",
       AGE_NOT_VERIFIED: "Your age is not verified yet: you cannot buy a case.",
     };
     const text = (code && friendly[code]) || body?.error?.message || code || `Error ${res.status}`;
@@ -130,7 +152,7 @@ export type MarketCase = {
 };
 export type RecoReason = { kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
 export type RecoCase = MarketCase & { reason: RecoReason };
-export type CreatorPublic = { handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[] };
+export type CreatorPublic = { handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[]; plans: PlanOffer[] };
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
@@ -148,6 +170,7 @@ export type StudioSeries = {
 export type Studio = {
   creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number } | null;
   series: StudioSeries[];
+  plans: StudioPlan[];
 };
 
 export type ConversationSummary = {

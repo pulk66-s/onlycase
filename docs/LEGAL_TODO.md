@@ -84,6 +84,15 @@
 ## Fait le 13 octobre 2026
 Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (avec facture numérotée et TVA, taux unique) et interface/pages légales en français (à relire par un avocat) ajoutés ensuite. Alertes de dépense (80 % / limite atteinte / dépense élevée sans limite) et facture TVA ajoutées ensuite. Reste : TVA OSS par pays de l'acheteur (taux unique 20 % configurable via VAT_RATE_BPS), avoirs en cas de remboursement, informations marketplace (qui vend ?), CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
 
+## Abonnements créateurs (14 octobre 2026)
+Les créateurs peuvent proposer des abonnements (prix, fréquence de 1 à 90 jours, 1 à 30 cases par période) à reconduction tacite.
+Déjà en place : récapitulatif explicite avant paiement, résiliation en un clic depuis le profil (effet en fin de période, cases déjà créditées conservées), facture par période, renouvellements comptés dans la limite hebdomadaire, arrêt automatique en cas d'auto-exclusion ou de dépassement de limite, conditions figées pour les abonnés en cours quand le créateur modifie son offre.
+- [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur)
+- [ ] Vérifier l'obligation de bouton de résiliation « en trois clics » (L.215-1-1 C. conso) et l'information avant reconduction
+- [ ] Facturation récurrente chez le PSP (le renouvellement est aujourd'hui déclenché par le serveur avec le paiement simulé)
+- [ ] E-mail au membre quand un abonnement s'arrête (limite, auto-exclusion, offre retirée, paiement refusé)
+- [ ] Risque jeu de hasard : un abonnement à des tirages aléatoires renforce l'argument d'incitation — à faire valider
+
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
 - La renonciation à la rétractation est-elle une vraie case à cocher ?

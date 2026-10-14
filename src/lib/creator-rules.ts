@@ -23,3 +23,36 @@ export function priceError(priceCents: number, bundlePriceCents: number, t: TFun
 
 /** Minimum rate of a rarity that contains photos (otherwise they would practically never come up). */
 export const MIN_RATE = 0.001;
+
+/* ---------- Subscription plans ---------- */
+
+export const PLAN_PRICE_MIN_CENTS = 99;
+export const PLAN_PRICE_MAX_CENTS = 19_999;
+/** How often a subscription renews (and credits its cases), in days. */
+export const PLAN_INTERVAL_MIN_DAYS = 1;
+export const PLAN_INTERVAL_MAX_DAYS = 90;
+export const PLAN_CASES_MIN = 1;
+export const PLAN_CASES_MAX = 30;
+/** Plans a creator can offer at the same time. */
+export const MAX_ACTIVE_PLANS = 5;
+
+export type PlanTerms = { priceCents: number; intervalDays: number; casesPerInterval: number };
+
+/** The first problem with a plan's terms, as an English template and its values (translatable on both sides), or null. */
+export function planIssue(p: PlanTerms): [string, Record<string, string | number>] | null {
+  if (!Number.isInteger(p.priceCents) || p.priceCents < PLAN_PRICE_MIN_CENTS || p.priceCents > PLAN_PRICE_MAX_CENTS) {
+    return ["The subscription price must be between {min} € and {max} €.", { min: (PLAN_PRICE_MIN_CENTS / 100).toFixed(2), max: (PLAN_PRICE_MAX_CENTS / 100).toFixed(2) }];
+  }
+  if (!Number.isInteger(p.intervalDays) || p.intervalDays < PLAN_INTERVAL_MIN_DAYS || p.intervalDays > PLAN_INTERVAL_MAX_DAYS) {
+    return ["The frequency must be between {min} and {max} days.", { min: PLAN_INTERVAL_MIN_DAYS, max: PLAN_INTERVAL_MAX_DAYS }];
+  }
+  if (!Number.isInteger(p.casesPerInterval) || p.casesPerInterval < PLAN_CASES_MIN || p.casesPerInterval > PLAN_CASES_MAX) {
+    return ["A subscription gives between {min} and {max} cases per period.", { min: PLAN_CASES_MIN, max: PLAN_CASES_MAX }];
+  }
+  return null;
+}
+
+export function planError(p: PlanTerms, t: TFunction = translator("en")): string | null {
+  const issue = planIssue(p);
+  return issue && t(...issue);
+}

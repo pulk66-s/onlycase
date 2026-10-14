@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "./db";
@@ -12,16 +13,36 @@ const SPECIAL: Record<number, string> = { 12: GIF, 16: `${MDN}/flower.mp4`, 17: 
 
 const cacheDir = () => path.resolve(process.env.STORAGE_DIR ?? "storage", "_demo-cache");
 
-/** Downloads once, then reads from the local cache (so re-running the seed works offline). */
-export async function download(url: string): Promise<Buffer> {
-  const file = path.join(cacheDir(), url.replace(/[^a-z0-9]+/gi, "_").slice(-120));
+/** Cache file of a URL: readable for short ones, hashed for long ones (whose tails may be identical). */
+function cacheFile(url: string) {
+  const name = url.replace(/[^a-z0-9]+/gi, "_");
+  return path.join(cacheDir(), name.length <= 120 ? name : `${name.slice(-80)}_${createHash("sha1").update(url).digest("hex").slice(0, 16)}`);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let lastFetchAt = 0;
+
+/**
+ * Downloads once, then reads from the local cache (so re-running the seed works offline). Requests are spaced out and a
+ * 429/503 is retried after the delay the server asks for, so public APIs (Wikimedia) are not hammered.
+ */
+export async function download(url: string, headers?: Record<string, string>): Promise<Buffer> {
+  const file = cacheFile(url);
   try { return await readFile(file); } catch { /* not cached yet */ }
-  const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  await mkdir(cacheDir(), { recursive: true });
-  await writeFile(file, buf);
-  return buf;
+  for (let attempt = 0; ; attempt++) {
+    await sleep(Math.max(0, lastFetchAt + 700 - Date.now()));
+    lastFetchAt = Date.now();
+    const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(30_000), headers });
+    if ((res.status === 429 || res.status === 503) && attempt < 6) {
+      await sleep((Number(res.headers.get("retry-after")) || 10) * 1000 + 500);
+      continue;
+    }
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    await mkdir(cacheDir(), { recursive: true });
+    await writeFile(file, buf);
+    return buf;
+  }
 }
 
 /**

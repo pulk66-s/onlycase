@@ -30,10 +30,13 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });
+    // No more renewals; the billing history stays for accounting.
+    await tx.subscription.updateMany({ where: { userId, status: { not: "ENDED" } }, data: { status: "ENDED", endedAt: now, endReason: "ACCOUNT_CLOSED" } });
 
     if (creatorId) {
       await tx.series.updateMany({ where: { creatorId, status: { in: ["LIVE", "DRAFT"] } }, data: { status: "ARCHIVED" } });
       await tx.case.updateMany({ where: { series: { creatorId } }, data: { active: false } });
+      await tx.subscriptionPlan.updateMany({ where: { creatorId }, data: { active: false } });
       await tx.creator.update({ where: { id: creatorId }, data: { active: false, displayName: "Deleted creator", handle: `deleted-${creatorId}`, bio: null } });
     }
 

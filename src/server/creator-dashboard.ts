@@ -1,6 +1,6 @@
 import { fillDays, trend } from "@/lib/dashboard";
 import { prisma } from "./db";
-import { SHARDS_PROVIDER } from "./draw";
+import { FREE_PROVIDERS } from "./draw";
 import { AppError } from "./errors";
 
 const DAY = 86_400_000;
@@ -15,7 +15,7 @@ export async function creatorDashboard(userId: string, days = 30) {
   const now = new Date();
   const since = new Date(now.getTime() - days * DAY);
   const before = new Date(since.getTime() - days * DAY);
-  const paid = { status: "FULFILLED" as const, provider: { not: SHARDS_PROVIDER }, case: { series: { creatorId: creator.id } } };
+  const paid = { status: "FULFILLED" as const, provider: { notIn: FREE_PROVIDERS }, case: { series: { creatorId: creator.id } } };
   const share = (cents: number) => Math.floor((cents * creator.revenueShareBps) / 10_000);
 
   const [cur, prev, daily, perCase, openingsCur, openingsPrev, buyersAll, completions] = await Promise.all([
@@ -24,7 +24,7 @@ export async function creatorDashboard(userId: string, days = 30) {
     prisma.$queryRaw<{ day: Date; revenue: bigint; purchases: bigint }[]>`
       SELECT date_trunc('day', p."createdAt" AT TIME ZONE 'UTC') AS day, COALESCE(SUM(p."amountCents"), 0) AS revenue, COUNT(*) AS purchases
       FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" JOIN "Series" s ON s."id" = c."seriesId"
-      WHERE s."creatorId" = ${creator.id} AND p."status" = 'FULFILLED' AND p."provider" <> ${SHARDS_PROVIDER} AND p."createdAt" >= ${since}
+      WHERE s."creatorId" = ${creator.id} AND p."status" = 'FULFILLED' AND p."provider" <> ALL(${FREE_PROVIDERS}) AND p."createdAt" >= ${since}
       GROUP BY 1`,
     prisma.purchase.groupBy({ by: ["caseId"], where: { ...paid, createdAt: { gte: since } }, _sum: { amountCents: true }, _count: { _all: true } }),
     prisma.opening.count({ where: { case: { series: { creatorId: creator.id } }, createdAt: { gte: since } } }),

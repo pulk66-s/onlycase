@@ -29,12 +29,18 @@ export type FulfillResult = {
 
 /** `Purchase.provider` of a case crafted with shards instead of being paid for (amount 0, shards debited at fulfilment). */
 export const SHARDS_PROVIDER = "shards";
+/** `Purchase.provider` of an opening redeemed from a subscription's credits (amount 0: the subscription period was the payment). */
+export const SUBSCRIPTION_PROVIDER = "subscription";
+/** Openings that are not a sale: excluded from purchase counts and from invoices. */
+export const FREE_PROVIDERS = [SHARDS_PROVIDER, SUBSCRIPTION_PROVIDER];
 
-type LockedPurchase = { id: string; status: string; userId: string; caseId: string; quantity: number; provider: string };
+export type LockedPurchase = {
+  id: string; status: string; kind: string; userId: string; caseId: string; quantity: number; provider: string; subscriptionId: string | null;
+};
 
 export async function lockPurchase(tx: Tx, purchaseId: string): Promise<LockedPurchase> {
   const [p] = await tx.$queryRaw<LockedPurchase[]>`
-    SELECT "id", "status"::text AS "status", "userId", "caseId", "quantity", "provider"
+    SELECT "id", "status"::text AS "status", "kind"::text AS "kind", "userId", "caseId", "quantity", "provider", "subscriptionId"
     FROM "Purchase" WHERE "id" = ${purchaseId} FOR UPDATE`;
   if (!p) throw new AppError("NOT_FOUND");
   return p;
@@ -52,6 +58,8 @@ export function fulfillPurchase(purchaseId: string): Promise<FulfillResult> {
  */
 export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillResult> {
   const purchase = await lockPurchase(tx, purchaseId);
+  // A subscription period is fulfilled by crediting the subscription (see confirmSubscriptionPayment), never by drawing.
+  if (purchase.kind !== "CASES") throw new AppError("NOT_FOUND");
   if (purchase.status === "FULFILLED") return loadFulfilled(tx, purchase);
   if (purchase.status !== "PAID") throw new AppError("PURCHASE_NOT_PAID");
 

@@ -1,6 +1,6 @@
 import { fillDays, trend } from "@/lib/dashboard";
 import { prisma } from "./db";
-import { SHARDS_PROVIDER } from "./draw";
+import { FREE_PROVIDERS } from "./draw";
 
 const DAY = 86_400_000;
 /** Reasons that hide a photo at once: they are the urgent ones in the queue. */
@@ -14,7 +14,7 @@ export async function adminDashboard() {
   const d7 = new Date(now.getTime() - 7 * DAY);
   const d14 = new Date(now.getTime() - 14 * DAY);
   const d30 = new Date(now.getTime() - 30 * DAY);
-  const paid = { status: "FULFILLED" as const, provider: { not: SHARDS_PROVIDER } };
+  const paid = { status: "FULFILLED" as const, provider: { notIn: FREE_PROVIDERS } };
 
   const [
     pendingSeries, openPhotoReports, urgentPhotoReports, oldestPhoto, openMessageReports, oldestMessage,
@@ -47,7 +47,7 @@ export async function adminDashboard() {
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day, COUNT(*) AS value FROM "User" WHERE "createdAt" >= ${d14} GROUP BY 1`,
     prisma.$queryRaw<{ day: Date; value: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day, COALESCE(SUM("amountCents"), 0) AS value FROM "Purchase"
-      WHERE "status" = 'FULFILLED' AND "provider" <> ${SHARDS_PROVIDER} AND "createdAt" >= ${d14} GROUP BY 1`,
+      WHERE "status" = 'FULFILLED' AND "provider" <> ALL(${FREE_PROVIDERS}) AND "createdAt" >= ${d14} GROUP BY 1`,
     prisma.$queryRaw<{ day: Date; value: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day, COUNT(*) AS value FROM "Opening" WHERE "createdAt" >= ${d14} GROUP BY 1`,
     prisma.accessRequest.count({ where: { status: "PENDING" } }),

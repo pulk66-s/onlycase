@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { COMPANY } from "@/lib/legal/company";
 import { splitVat, vatRateBps } from "@/lib/vat";
 import { prisma } from "./db";
-import { SHARDS_PROVIDER } from "./draw";
+import { FREE_PROVIDERS } from "./draw";
 
 export type SellerSnapshot = {
   name: string; form: string; capital: string; registration: string; vat: string; address: string; email: string;
@@ -25,9 +25,9 @@ export async function issueInvoice(purchaseId: string) {
     return await prisma.$transaction(async (tx) => {
       const p = await tx.purchase.findUniqueOrThrow({
         where: { id: purchaseId },
-        include: { case: { select: { name: true, series: { select: { title: true } } } } },
+        include: { case: { select: { name: true, series: { select: { title: true } } } }, subscription: { select: { plan: { select: { name: true } } } } },
       });
-      if (p.status !== "FULFILLED" || p.provider === SHARDS_PROVIDER || p.amountCents <= 0) return null;
+      if (p.status !== "FULFILLED" || FREE_PROVIDERS.includes(p.provider) || p.amountCents <= 0) return null;
       const issuedAt = new Date();
       const year = issuedAt.getUTCFullYear();
       const [{ last }] = await tx.$queryRaw<{ last: number }[]>`
@@ -40,7 +40,9 @@ export async function issueInvoice(purchaseId: string) {
         data: {
           number: `OC-${year}-${String(last).padStart(6, "0")}`, year, seq: last, purchaseId, userId: p.userId, issuedAt, currency: p.currency,
           vatRateBps: rate, totalCents: p.amountCents, netCents, vatCents,
-          description: `${p.case.series.title} · ${p.case.name}`, quantity: p.quantity, paymentProvider: p.provider,
+          description: p.kind === "SUBSCRIPTION" && p.subscription
+            ? `${p.subscription.plan.name} · ${p.case.series.title} · ${p.case.name}`
+            : `${p.case.series.title} · ${p.case.name}`, quantity: p.quantity, paymentProvider: p.provider,
           customerRef: p.userId.slice(-8).toUpperCase(), seller: sellerNow(),
         },
       });

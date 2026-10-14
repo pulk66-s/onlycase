@@ -5,6 +5,7 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { consolidated, getUserCaseState } from "@/server/stats";
+import { listPublicPlans, subscriptionCreditsFor } from "@/server/subscriptions";
 
 const tierRef = (tiers: ReturnType<typeof parseTiers>, key: string) => {
   const t = tiers.find((x) => x.key === key) ?? tiers[0];
@@ -29,6 +30,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
   const drawable = kase.series.photos.filter((p) => !p.isBonus);
 
   // Player state: pity/spending and a summary of their collection, in parallel. The summary saves the browser a second call.
+  const [plans, subscriptions] = await Promise.all([listPublicPlans({ caseId: kase.id }), user ? subscriptionCreditsFor(user.id, kase.id) : []]);
   const [me, collection] = user
     ? await Promise.all([
         getUserCaseState(user.id, kase),
@@ -72,5 +74,8 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     guaranteeTier: { label: tiers[Math.min(rareFromOf(cfg), tiers.length - 1)].label, color: tiers[Math.min(rareFromOf(cfg), tiers.length - 1)].color },
     me,
     collection,
+    /** Subscriptions offered on this drop, and the viewer's subscriptions with cases of it left to open. */
+    plans,
+    subscriptions,
   });
 });

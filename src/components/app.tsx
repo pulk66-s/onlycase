@@ -14,10 +14,11 @@ import { Pack } from "./pack";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import { StudioView } from "./studio";
+import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
 import { useLocale, useT } from "@/i18n/provider";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
-  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PublicStats, type ShowCard,
+  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PlanOffer, type PublicStats, type ShowCard,
 } from "./types";
 
 type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile" | "admin";
@@ -65,6 +66,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [sound, setSound] = useState(true);
   const [collVersion, setCollVersion] = useState(0);
+  /** Subscription offer waiting for the member's confirmation. */
+  const [confirmPlan, setConfirmPlan] = useState<PlanOffer | null>(null);
+  const [subsVersion, setSubsVersion] = useState(0);
+  const mySubs = useMySubscriptions(subsVersion);
+  const subscribedPlans = useMemo(() => activePlanIds(mySubs), [mySubs]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const toTop = () => { window.scrollTo({ top: 0 }); scrollRef.current?.scrollTo({ top: 0 }); };
   const [me, setMe] = useState<{ username: string; email: string; role: string; withdrawalWaived: boolean } | null>(null);
@@ -192,6 +198,36 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: 1, promise, free: true });
   }
+  /** Subscribing is a purchase: same withdrawal waiver first, then an explicit confirmation of the recurring terms. */
+  function subscribeTo(p: PlanOffer) {
+    withWaiver(() => setConfirmPlan(p));
+  }
+  async function doSubscribe(p: PlanOffer) {
+    setConfirmPlan(null);
+    try {
+      await api("/api/subscriptions", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ planId: p.id }) });
+      toast(t("Subscribed ✓ {cases} ready to open", { cases: casesLabel(t, p.casesPerInterval) }));
+      setSubsVersion((v) => v + 1);
+      await refreshAfterChange();
+    } catch (e) { toast((e as Error).message); }
+  }
+  /** Opens cases credited by a subscription, on the same stage as a purchase (nothing to pay, so no "buy again"). */
+  function openFromSubscription(subscriptionId: string, q: 1 | 10) {
+    if (!data || !coll) return;
+    unlockAudio();
+    setJobSeries({ title: data.series.title, total: coll.total, owned: coll.owned });
+    const idem = crypto.randomUUID();
+    const run = () => api<OpenResult>(`/api/subscriptions/${subscriptionId}/open`, {
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify({ quantity: q }),
+    });
+    const promise = run().catch(async (e: Error & { code?: string }) => {
+      if (e.code !== "CLIENT_SEED_REQUIRED") throw e;
+      await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
+      return run();
+    });
+    promise.then(() => { setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
+    setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise, free: true });
+  }
   function view(c: Collection, p: Photo) {
     if (!p.imageUrl) return;
     unlockAudio();
@@ -257,14 +293,16 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "explore" && (
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
-                <CasesView data={data} coll={coll} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator} />
-            ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList} />
+                <CasesView data={data} coll={coll} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator}
+                  subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} />
+            ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
+                  onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
           {tab === "messages" && <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} />}
           {tab === "studio" && <StudioView toast={toast} onOpenCreator={openCreator} />}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
-          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} />}
+          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
         <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />
@@ -318,6 +356,20 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       )}
+      {confirmPlan && (
+        <div className="modal-back" onClick={() => setConfirmPlan(null)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="plan-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="plan-title">{t("Subscribe to “{name}”?", { name: confirmPlan.name })}</h3>
+            <p className="note">{withNode(t("You pay {price} now, then the same amount {every} until you cancel.", { price: MARK, every: everyLabel(t, confirmPlan.intervalDays) }), <b>{eur(confirmPlan.priceCents)}</b>)}</p>
+            <p className="note">{t("Each period gives you {terms}, to open whenever you like. Cancel at any time from your profile: the cases already credited stay yours.", { terms: planTerms(t, confirmPlan, confirmPlan.case.name) })}</p>
+            <p className="note">{t("Renewals count towards your weekly spending limit; a renewal that would exceed it, or a self-exclusion, stops the subscription.")}</p>
+            <div className="actions">
+              <button className="btn btn-ghost" autoFocus onClick={() => setConfirmPlan(null)}>{t("Cancel")}</button>
+              <button className="btn btn-primary" onClick={() => void doSubscribe(confirmPlan)}>{t("Subscribe · {price}", { price: eur(confirmPlan.priceCents) })}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {unread > 0 && tab !== "messages" && !job && (
         <MessageBubble count={unread} lifted={showBuy} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
@@ -325,6 +377,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
     </div>
   );
 }
+
+const excludedOf = (data: CaseData) => !!data.me?.selfExcludedUntil && new Date(data.me.selfExcludedUntil) > new Date();
 
 function CaseSkeleton() {
   const t = useT();
@@ -364,9 +418,10 @@ function PityBlock({ data }: { data: CaseData }) {
   );
 }
 
-function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: {
+function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription }: {
   data: CaseData; coll: CaseCollection; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
   onBack: () => void; onCreator: (handle: string) => void;
+  subscribedPlans: Set<string>; onSubscribe: (p: PlanOffer) => void; onOpenSubscription: (subscriptionId: string, q: 1 | 10) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -395,6 +450,15 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
             ×10 · {eur(data.case.bundlePriceCents)}{save > 0 && <small> −{save}%</small>}
           </button>
         </div>
+        {data.subscriptions.map((s) => (
+          <div key={s.id} className="sub-credits">
+            <span>🎟 {t("{plan}: {cases} to open", { plan: s.planName, cases: casesLabel(t, s.credits) })}</span>
+            <div className="row">
+              <button className="btn btn-primary btn-sm" disabled={!data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 1)}>{t("Open with my subscription")}</button>
+              {s.credits >= 10 && <button className="btn btn-gold btn-sm" disabled={!data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 10)}>×10</button>}
+            </div>
+          </div>
+        ))}
         {!data.case.active && <p className="warn">{t("This drop is no longer on sale.")}</p>}
         {data.me?.spendAlert === "NEAR_LIMIT" && <p className="warn">{t("You have used {spent} of your {limit} weekly limit.", { spent: eur(data.me.weeklySpentCents), limit: eur(data.me.weeklySpendLimitCents ?? 0) })}</p>}
         {data.me?.spendAlert === "HIGH_SPEND" && <p className="warn">{t("You spent {spent} over the last 7 days without a limit. You can set one in your profile.", { spent: eur(data.me.weeklySpentCents) })}</p>}
@@ -421,6 +485,8 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator }: 
           <button className="btn btn-primary peek-cta" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Unlock yours · {price}", { price: eur(data.case.priceCents) })}</button>
         </section>
       )}
+
+      <PlanList plans={data.plans} mine={subscribedPlans} onSubscribe={onSubscribe} title={t("Subscribe to this drop")} />
 
       <section className="section">
         <h2>{t("Your odds")}</h2>

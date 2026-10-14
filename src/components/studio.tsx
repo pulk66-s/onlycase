@@ -4,6 +4,7 @@
 
 import { DayBars, Trend, type DayPoint } from "./charts";
 import { Media } from "./media";
+import { StudioPlans } from "./subscriptions";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
@@ -92,6 +93,8 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
             ))}
           </div>
         </section>
+
+        <StudioPlans plans={studio.plans} series={studio.series} run={run} />
       </aside>
 
       <div className="studio-main">

@@ -32,6 +32,21 @@ enum PurchaseStatus {
   CHARGEBACK
 }
 
+enum PurchaseKind {
+  /// Case openings (paid, crafted with shards or redeemed from a subscription): the draws are dealt at fulfilment.
+  CASES
+  /// One billing period of a subscription: fulfilment credits the subscription with cases, opened later.
+  SUBSCRIPTION
+}
+
+enum SubscriptionStatus {
+  /// Created, first payment not confirmed yet.
+  INCOMPLETE
+  ACTIVE
+  /// No longer renews (cancelled, plan withdrawn, renewal impossible…). Credits left stay usable.
+  ENDED
+}
+
 enum EmailTokenPurpose {
   VERIFY_EMAIL
   RESET_PASSWORD
@@ -81,43 +96,43 @@ enum ShardReason {
 }
 
 model User {
-  id                    String    @id @default(cuid())
-  email                 String    @unique
-  username              String    @unique
-  role                  Role      @default(USER)
-  ageVerifiedAt         DateTime?
+  id                           String    @id @default(cuid())
+  email                        String    @unique
+  username                     String    @unique
+  role                         Role      @default(USER)
+  ageVerifiedAt                DateTime?
   /// scrypt password hash; null for an account created only through Google.
-  passwordHash          String?
+  passwordHash                 String?
   /// Set once the email address is proven (link received by email, or email verified by Google).
-  emailVerifiedAt       DateTime?
+  emailVerifiedAt              DateTime?
   /// Google identifier ("sub") of the linked account.
-  googleId              String?   @unique
+  googleId                     String?   @unique
   /// Proof of acceptance of the terms of use/sale and of the age declaration at sign-up.
-  termsAcceptedAt       DateTime?
+  termsAcceptedAt              DateTime?
   /// Version (date) of the legal texts accepted; when it differs from TERMS_VERSION the user must accept again.
-  termsVersion          String?
-  adultDeclaredAt       DateTime?
+  termsVersion                 String?
+  adultDeclaredAt              DateTime?
   /// Express request for immediate delivery and waiver of the right of withdrawal (L.221-28 13°), required before the first paid opening.
-  withdrawalWaivedAt    DateTime?
+  withdrawalWaivedAt           DateTime?
   /// Self-exclusion: no purchase or craft until this date. It can be extended but never shortened.
-  selfExcludedUntil     DateTime?
+  selfExcludedUntil            DateTime?
   /// Email alerts when the weekly spending gets close to the limit (or high without any limit). On by default.
-  spendAlertEmails      Boolean   @default(true)
+  spendAlertEmails             Boolean   @default(true)
   /// Weekly spending limit set by the user (null = no personal limit).
-  weeklySpendLimitCents Int?
+  weeklySpendLimitCents        Int?
   /// Set by a moderator: the account can no longer sign in (sessions are revoked, creator mode is switched off).
   /// A raised limit only applies after a cooling-off delay (see src/server/limit.ts); lowering it is immediate.
   pendingWeeklySpendLimitCents Int?
-  pendingLimitAt        DateTime?
-  bannedAt              DateTime?
-  banReason             String?
+  pendingLimitAt               DateTime?
+  bannedAt                     DateTime?
+  banReason                    String?
   /// Account erased on the user's request: personal data is wiped, the row stays so accounting and the draw log remain consistent.
-  deletedAt             DateTime?
+  deletedAt                    DateTime?
   /// Interface language (also the language of the emails we send).
-  locale                String    @default("en")
+  locale                       String    @default("en")
   /// TEST_BUDGET=1: what is left of the play money the super admin granted; mock purchases are paid from it (see src/server/test-budget.ts).
-  testBudgetCents       Int       @default(0)
-  createdAt             DateTime  @default(now())
+  testBudgetCents              Int       @default(0)
+  createdAt                    DateTime  @default(now())
 
   creator           Creator?
   purchases         Purchase[]
@@ -141,6 +156,7 @@ model User {
   spendAlerts       SpendAlert[]
   invoices          Invoice[]
   budgetRequests    BudgetRequest[]
+  subscriptions     Subscription[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -183,8 +199,9 @@ model Creator {
   revenueShareBps Int       @default(8000)
   createdAt       DateTime  @default(now())
 
-  series        Series[]
-  conversations Conversation[]
+  series            Series[]
+  conversations     Conversation[]
+  subscriptionPlans SubscriptionPlan[]
 }
 
 model Series {
@@ -253,9 +270,10 @@ model Case {
   active           Boolean  @default(true)
   createdAt        DateTime @default(now())
 
-  purchases Purchase[]
-  openings  Opening[]
-  pity      PityState[]
+  purchases         Purchase[]
+  openings          Opening[]
+  pity              PityState[]
+  subscriptionPlans SubscriptionPlan[]
 }
 
 /// Server seed of the verifiable draw. Only one active (revealedAt null) per user,
@@ -287,8 +305,13 @@ model Purchase {
   user           User           @relation(fields: [userId], references: [id])
   caseId         String
   case           Case           @relation(fields: [caseId], references: [id])
+  /// Draws for CASES; cases credited to the subscription for SUBSCRIPTION.
   quantity       Int
   amountCents    Int
+  kind           PurchaseKind   @default(CASES)
+  /// Set on a subscription's billing periods (kind SUBSCRIPTION) and on the openings redeemed from its credits.
+  subscriptionId String?
+  subscription   Subscription?  @relation(fields: [subscriptionId], references: [id])
   currency       String         @default("EUR")
   status         PurchaseStatus @default(PENDING)
   provider       String
@@ -305,6 +328,7 @@ model Purchase {
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
+  @@index([subscriptionId])
 }
 
 /// Draw log. Append-only: never modified or deleted.
@@ -632,4 +656,55 @@ model BudgetRequest {
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
+}
+
+/// A subscription offer set by a creator: every `intervalDays` days the subscriber pays `priceCents` and is credited
+/// `casesPerInterval` openings of `case`. Editing a plan only changes it for new subscribers (subscriptions keep their terms).
+model SubscriptionPlan {
+  id               String   @id @default(cuid())
+  creatorId        String
+  creator          Creator  @relation(fields: [creatorId], references: [id])
+  caseId           String
+  case             Case     @relation(fields: [caseId], references: [id])
+  name             String
+  description      String?
+  priceCents       Int
+  intervalDays     Int
+  casesPerInterval Int
+  /// Open to new subscribers. A withdrawn plan stops renewing its subscriptions at the end of their period.
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  subscriptions Subscription[]
+
+  @@index([creatorId])
+}
+
+/// A member's subscription to a plan. One row per member and plan, reused when they subscribe again.
+model Subscription {
+  id                 String             @id @default(cuid())
+  userId             String
+  user               User               @relation(fields: [userId], references: [id])
+  planId             String
+  plan               SubscriptionPlan   @relation(fields: [planId], references: [id])
+  status             SubscriptionStatus @default(INCOMPLETE)
+  /// Terms agreed when subscribing.
+  priceCents         Int
+  intervalDays       Int
+  casesPerInterval   Int
+  /// The subscriber cancelled: it ends at `currentPeriodEnd` instead of renewing.
+  cancelAtPeriodEnd  Boolean            @default(false)
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  /// Openings credited and not used yet. They never expire, even once the subscription has ended.
+  credits            Int                @default(0)
+  endedAt            DateTime?
+  /// Why it ended: CANCELED, PLAN_WITHDRAWN, CASE_UNAVAILABLE, SELF_EXCLUDED, SPEND_LIMIT_REACHED, ACCOUNT_CLOSED, PAYMENT_FAILED.
+  endReason          String?
+  createdAt          DateTime           @default(now())
+
+  purchases Purchase[]
+
+  @@unique([userId, planId])
+  @@index([status, currentPeriodEnd])
 }
