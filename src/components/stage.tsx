@@ -7,9 +7,10 @@ import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import type { FxStep, OpeningFx } from "@/lib/opening-fx";
 import { createParticles, playSound, sfx, vibrate, type Particles } from "./fx";
+import { useFlags } from "./flags";
 import { Crate, Emblem, Pack } from "./pack";
 import {
-  LEVEL_COLORS, PITY_DISABLED, type OpenResult, type Opening, type PityCfg, type TierFx,
+  decraftCopies, LEVEL_COLORS, PITY_DISABLED, type OpenResult, type Opening, type PityCfg, type TierFx,
 } from "./types";
 
 export type Job =
@@ -27,11 +28,11 @@ export type StageCtx = {
   preview?: boolean;
 };
 
-type CardVM = { tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number };
+type CardVM = { photoId: string; tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number };
 type Badge = { key: string; text: string; cls: string };
 
 const toVM = (o: Opening): CardVM => ({
-  tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: o.shardsGained,
+  photoId: o.photo.id, tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: o.shardsGained,
 });
 const LEGEND_CONFETTI = ["#f5b301", "#ffd966", "#fff3c4", "#ff9f1c"];
 const EPIC_CONFETTI = ["#a855f7", "#d8b4fe", "#ffffff"];
@@ -102,6 +103,10 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   /** Revealed cards opened full size (tap on one), browsable. */
   const [zoom, setZoom] = useState<{ cards: ZoomCard[]; start: number } | null>(null);
   const zoomCard = (vm: CardVM, i: number): ZoomCard => ({ ...vm, key: String(i), badge: vm.isNew ? t("NEW") : undefined });
+  /** Duplicates of this opening already turned into shards (indexes in `multi`, or 0 for a single card). */
+  const [decrafted, setDecrafted] = useState<Set<number>>(new Set());
+  const [decrafting, setDecrafting] = useState(false);
+  const flags = useFlags();
 
   useEffect(() => {
     const fx = createParticles(canvasRef.current!);
@@ -552,6 +557,27 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const allFlipped = isMulti && multi.length > 0 && flipped.size === multi.length;
   const closable = phase === "done" || phase === "error";
 
+  /* ---------- Decrafting the duplicates just drawn ---------- */
+  const shownCards = isMulti ? multi : single ? [single.vm] : [];
+  const canDecraft = flags.decraft && !ctx.preview && phase === "done";
+  /** Duplicates of this opening still to decraft, by index. */
+  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (!vm.isNew && !decrafted.has(i) ? [i] : [])) : [];
+  const decraftCards = async (idxs: number[]) => {
+    if (decrafting || idxs.length === 0) return;
+    setDecrafting(true);
+    try {
+      const r = await decraftCopies(idxs.map((i) => shownCards[i].photoId));
+      setDecrafted((d) => new Set([...d, ...idxs]));
+      addBadge(t("Turned into shards · +{n} ✦", { n: r.gained }), "shard", `decraft-${idxs.join(",")}`);
+      sfx.ding();
+    } catch (e) {
+      addBadge((e as Error).message, "", "decraft-error");
+    } finally {
+      setDecrafting(false);
+    }
+  };
+  const decraftValue = toDecraft.reduce((a, i) => a + shownCards[i].shards, 0);
+
   return (
     <div className="stage" ref={stageRef} style={{ "--glow": glow } as CSSProperties} onPointerMove={onMove} role="dialog" aria-modal="true">
       <div className={`rays${rays ? " on" : ""}`} />
@@ -654,13 +680,25 @@ export function Stage({ job, ctx, onClose, onAgain }: {
               <div className="actions">
                 {job.kind === "open" && !job.free && !ctx.preview && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
                 {job.kind === "open" && !job.free && !ctx.preview && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
+                {toDecraft.length > 0 && (
+                  <button className="btn btn-outline" disabled={decrafting} onClick={() => void decraftCards(toDecraft)}>
+                    {toDecraft.length === 1
+                      ? t("Turn the duplicate into shards (+{n} ✦)", { n: decraftValue })
+                      : t("Turn the {count} duplicates into shards (+{n} ✦)", { count: toDecraft.length, n: decraftValue })}
+                  </button>
+                )}
                 <button className="btn btn-ghost" onClick={onClose}>{t("Close")}</button>
               </div>
             )}
           </div>
         )}
       </div>
-      {zoom && <CardZoom cards={zoom.cards} start={zoom.start} onClose={() => setZoom(null)} />}
+      {zoom && <CardZoom cards={zoom.cards} start={zoom.start} onClose={() => setZoom(null)}
+        actions={(c) => {
+          const i = Number(c.key);
+          if (!toDecraft.includes(i)) return decrafted.has(i) ? <span className="badge shard">{t("Turned into shards")}</span> : null;
+          return <button className="btn btn-ghost btn-sm" disabled={decrafting} onClick={() => void decraftCards([i])}>{t("Turn into shards (+{n} ✦)", { n: shownCards[i].shards })}</button>;
+        }} />}
     </div>
   );
 }

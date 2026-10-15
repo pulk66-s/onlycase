@@ -9,6 +9,7 @@ export const FLAGS = {
   feedback: { default: true, label: "Beta feedback", description: "A button in the app lets members report a problem or suggest an idea." },
   purchases: { default: true, label: "Case openings", description: "Buying and opening cases (when off, the catalogue stays browsable)." },
   craft: { default: true, label: "Crafting", description: "Spending shards to open a case for free." },
+  decraft: { default: true, label: "Decrafting", description: "Turning spare copies (duplicates) back into shards, from the collection or right after an opening." },
   messaging: { default: true, label: "Messaging", description: "Private messages between members and creators." },
   studio: { default: true, label: "Creator studio", description: "Becoming a creator and creating new collections." },
   ageVerification: { default: true, label: "Age verification", description: "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in." },

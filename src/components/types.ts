@@ -84,7 +84,8 @@ export type Photo = {
 export type CraftCase = { slug: string; name: string; cost: number; openingFx: OpeningFx | null };
 export type Collection = {
   series: { id: string; slug: string; title: string };
-  tiers: TierRef[];
+  /** `shards`: what decrafting a spare copy of this rarity gives. */
+  tiers: (TierRef & { shards: number })[];
   owned: number; total: number; shardBalance: number; completedAt: string | null; craftCases: CraftCase[]; photos: Photo[];
 };
 export type Opening = {
@@ -94,6 +95,17 @@ export type Opening = {
 export type OpenResult = {
   purchaseId: string; openings: Opening[]; pity: Pity; shardBalance: number; seriesCompleted: boolean;
 };
+/** Answer of POST /api/decraft. */
+export type DecraftResult = { gained: number; balances: Record<string, number>; quantities: Record<string, number> };
+/** Decrafts spare copies, one per entry of `photoIds` (repeats allowed): they become shards of their collection. */
+export function decraftCopies(photoIds: string[]) {
+  const counts = new Map<string, number>();
+  for (const id of photoIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return api<DecraftResult>("/api/decraft", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items: [...counts].map(([photoId, count]) => ({ photoId, count })) }),
+  });
+}
 export type Fairness = {
   activeSeedHash: string; nextNonce: number; clientSeed: string | null; clientSeedBound: boolean;
   revealedSeeds: { id: string; hash: string; seed: string; nextNonce: number }[];
