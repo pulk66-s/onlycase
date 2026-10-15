@@ -33,14 +33,16 @@ async function activeTrader(): Promise<Prisma.UserWhereInput> {
 const photoSelect = { id: true, number: true, title: true, rarity: true, storageKey: true, series: { select: { slug: true, title: true, rarities: true } } } as const;
 type PhotoRow = Prisma.PhotoGetPayload<{ select: typeof photoSelect }>;
 
-/** What a member sees of a photo: its label, and a thumbnail only if they own it themselves. */
+/** What a member sees of a photo: its label, and its media (thumbnail and full size) only if they own it themselves. */
 function photoView(p: PhotoRow, viewerOwns: boolean) {
   const tier = parseTiers(p.series.rarities).find((t) => t.key === p.rarity);
+  const kind = mediaKindOf(p.storageKey);
   return {
-    id: p.id, number: p.number, title: p.title,
+    id: p.id, number: p.number, title: p.title, kind,
     rarity: { label: tier?.label ?? p.rarity, color: tier?.color ?? "#9aa5b1" },
     series: { slug: p.series.slug, title: p.series.title },
-    thumbUrl: viewerOwns && mediaKindOf(p.storageKey) === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
+    thumbUrl: viewerOwns && kind === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
+    imageUrl: viewerOwns ? photoImageUrl(p.id) : null,
   };
 }
 export type TradePhoto = ReturnType<typeof photoView>;

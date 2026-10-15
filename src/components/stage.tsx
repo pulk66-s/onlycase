@@ -2,6 +2,7 @@
 
 import type { MediaKind } from "@/lib/media";
 import { useT } from "@/i18n/provider";
+import { CardZoom } from "./card-zoom";
 import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import type { FxStep, OpeningFx } from "@/lib/opening-fx";
@@ -558,13 +559,13 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (zoom) { if (zoomOnly) onClose(); else setZoom(null); }
-      else if (phase === "done" || phase === "error") onClose();
+      // the full-size view handles its own Escape
+      if (!zoom && (phase === "done" || phase === "error")) onClose();
     };
     window.addEventListener("keydown", h);
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", h); document.body.style.overflow = ""; };
-  }, [phase, onClose, zoom, zoomOnly]);
+  }, [phase, onClose, zoom]);
 
   const isMulti = job.kind === "open" && job.quantity === 10;
   const allFlipped = isMulti && multi.length > 0 && flipped.size === multi.length;
@@ -679,7 +680,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           </div>
         )}
       </div>
-      {zoom && <CardZoom vm={zoom} onClose={closeZoom} badge={zoomOnly ? job.card.badge : undefined}
+      {zoom && <CardZoom card={zoom} onClose={closeZoom} badge={zoomOnly ? job.card.badge : undefined}
         onReport={zoomOnly ? () => setReporting(true) : undefined} />}
       {reporting && job.kind === "show" && <ReportDialog photoId={job.card.photo.id} onClose={() => setReporting(false)} />}
     </div>
@@ -695,32 +696,6 @@ function CardFaces({ vm, blur, mini }: { vm: CardVM; blur?: boolean; mini?: bool
         <div className="holo" />
         <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : vm.tier.label}</span></div>
       </div>
-    </div>
-  );
-}
-
-/** A revealed card full size: the whole media (not cropped), its details, and videos with their sound and controls. */
-function CardZoom({ vm, onClose, badge, onReport }: { vm: CardVM; onClose: () => void; badge?: string; onReport?: () => void }) {
-  const t = useT();
-  return (
-    <div className="czoom" style={{ "--rc": vm.tier.color } as CSSProperties} onClick={onClose} role="dialog" aria-modal="true" aria-label={vm.title}>
-      <button className="btn btn-ghost btn-sm czoom-x" onClick={onClose} aria-label={t("Close")}>✕</button>
-      <figure className="czoom-card" onClick={(e) => e.stopPropagation()}>
-        {vm.kind === "video"
-          ? <video src={vm.imageUrl} aria-label={vm.title} controls autoPlay loop playsInline />
-          // eslint-disable-next-line @next/next/no-img-element
-          : <img src={vm.imageUrl} alt={vm.title} />}
-        <figcaption>
-          <span className="czoom-tier"><i className="dot" />{vm.tier.label}</span>
-          <b>#{vm.number} · {vm.title}</b>
-          {(badge || onReport) && (
-            <span className="czoom-extra">
-              {badge && <span className="badge">{badge}</span>}
-              {onReport && <button className="btn btn-ghost btn-sm" onClick={onReport}>{t("⚑ Report")}</button>}
-            </span>
-          )}
-        </figcaption>
-      </figure>
     </div>
   );
 }
