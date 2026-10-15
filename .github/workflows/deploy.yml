@@ -79,8 +79,25 @@ jobs:
       contents: read
       packages: read
     steps:
+      # Secrets can't be read in a job-level `if`, so the check happens here: without the SSH
+      # secrets the deploy is skipped (with a warning) instead of failing the whole pipeline.
+      - name: Check deploy configuration
+        id: config
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "$SSH_HOST" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Deploy skipped: SSH_HOST, SSH_USER and SSH_PRIVATE_KEY secrets are not all set."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.config.outputs.enabled == 'true'
       - name: Set up SSH
+        if: steps.config.outputs.enabled == 'true'
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
@@ -94,10 +111,12 @@ jobs:
             StrictHostKeyChecking yes
           EOF
       - name: Copy the compose file
+        if: steps.config.outputs.enabled == 'true'
         run: |
           ssh server 'mkdir -p ~/onlycase'
           scp deploy/docker-compose.yml server:onlycase/docker-compose.yml
       - name: Pull, migrate, restart
+        if: steps.config.outputs.enabled == 'true'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | ssh server 'docker login ghcr.io -u ${{ github.actor }} --password-stdin'
           ssh server 'bash -s' <<'EOF'
