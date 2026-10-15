@@ -26,8 +26,8 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U onlycase" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -60,7 +60,7 @@ jobs:
             echo "::warning::Deploy skipped: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS secrets are not all set."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.config.outputs.enabled == 'true'
       - name: Set up SSH
         if: steps.config.outputs.enabled == 'true'
