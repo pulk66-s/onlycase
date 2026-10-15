@@ -193,7 +193,7 @@ export function CollectionsTab({ version, onCraft, onExplore }: {
         </div>
       </section>
       {coll && coll.series.slug === slug
-        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} />
+        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} onChange={setColl} />
         : <CollectionSkeleton grid />}
     </>
   );

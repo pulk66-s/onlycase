@@ -158,6 +158,8 @@ const dict: Record<string, string> = {
   "One of these photos can't be traded.": "L'une de ces photos ne peut pas être échangée.",
   "One of these photos can't be traded anymore.": "L'une de ces photos ne peut plus être échangée.",
   "You can only trade your spare copies.": "Vous ne pouvez échanger que vos doubles.",
+  "You can only decraft your spare copies.": "Seuls vos doublons peuvent être transformés en éclats.",
+  "One of these photos can't be decrafted.": "Une de ces photos ne peut pas être transformée en éclats.",
   "This member no longer has a spare copy of one of these photos.": "Ce membre n'a plus de double de l'une de ces photos.",
   "You already have {max} offers waiting for an answer.": "Vous avez déjà {max} offres en attente de réponse.",
   "A spare copy in this offer is no longer available.": "Un double de cette offre n'est plus disponible.",

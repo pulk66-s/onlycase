@@ -10,6 +10,7 @@ export const FLAGS = {
   featureRequests: { default: true, label: "Feature requests", description: "Members suggest features (with images or a zip) and follow on a public board whether each one is accepted, turned down or in development. You get an email for every new request." },
   purchases: { default: true, label: "Case openings", description: "Buying and opening cases (when off, the catalogue stays browsable)." },
   craft: { default: true, label: "Crafting", description: "Spending shards to open a case for free." },
+  decraft: { default: true, label: "Decrafting", description: "Turning spare copies (duplicates) back into shards, from the collection or right after an opening." },
   messaging: { default: true, label: "Messaging", description: "Private messages between members and creators." },
   studio: { default: true, label: "Creator studio", description: "Becoming a creator and creating new collections." },
   ageVerification: { default: true, label: "Age verification", description: "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in." },

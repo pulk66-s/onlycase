@@ -102,6 +102,8 @@ enum ShardReason {
   DUPLICATE
   CRAFT
   ADMIN
+  /// Spare copies of a photo turned back into shards (photoId set), see src/server/decraft.ts.
+  DECRAFT
 }
 
 model User {
@@ -439,7 +441,7 @@ model ShardTransaction {
   reason    ShardReason
   openingId String?     @unique
   opening   Opening?    @relation(fields: [openingId], references: [id])
-  /// Legacy: photo crafted before shards crafted cases (reason = CRAFT, photoId set). Crafted cases have no photoId.
+  /// Decrafted photo (reason = DECRAFT). Legacy: photo crafted before shards crafted cases (reason = CRAFT, photoId set). Crafted cases have no photoId.
   photoId   String?
   createdAt DateTime    @default(now())
 

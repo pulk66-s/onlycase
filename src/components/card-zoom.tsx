@@ -2,7 +2,7 @@
 
 import type { MediaKind } from "@/lib/media";
 import { useT } from "@/i18n/provider";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type WheelEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type WheelEvent } from "react";
 
 export type ZoomCard = { key: string; imageUrl: string; kind: MediaKind; title: string; number: number; tier: { label: string; color: string }; badge?: string };
 
@@ -12,8 +12,10 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
  * Cards full size: the whole media (not cropped), its details, and videos with their sound and controls.
  * Browse with a horizontal swipe/scroll, the arrows on screen or the keyboard; the media can go fullscreen.
  */
-export function CardZoom({ cards, start = 0, onClose, onReport }: {
+export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
   cards: ZoomCard[]; start?: number; onClose: () => void; onReport?: (card: ZoomCard) => void;
+  /** Extra buttons under a card (e.g. decrafting a spare copy). */
+  actions?: (card: ZoomCard) => ReactNode;
 }) {
   const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -109,9 +111,10 @@ export function CardZoom({ cards, start = 0, onClose, onReport }: {
                 <figcaption>
                   <span className="czoom-tier"><i className="dot" />{c.tier.label}</span>
                   <b>#{c.number} · {c.title}</b>
-                  {(c.badge || onReport) && (
+                  {(c.badge || onReport || actions) && (
                     <span className="czoom-extra">
                       {c.badge && <span className="badge">{c.badge}</span>}
+                      {actions?.(c)}
                       {onReport && <button className="btn btn-ghost btn-sm" onClick={() => onReport(c)}>{t("⚑ Report")}</button>}
                     </span>
                   )}

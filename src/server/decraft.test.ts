@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetDb } from "../../test/db";
+import { DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
+import { getCollection } from "./collection";
+import { prisma } from "./db";
+import { decraft } from "./decraft";
+import { createDemoSeries } from "./demo";
+import { createUser } from "./users";
+
+let userId: string;
+let seriesId: string;
+let seriesSlug: string;
+let common: string;
+let legendary: string;
+let bonus: string;
+
+const give = (photoId: string, quantity: number) =>
+  prisma.inventoryItem.upsert({
+    where: { userId_photoId: { userId, photoId } },
+    create: { userId, photoId, quantity, source: "DRAW" },
+    update: { quantity },
+  });
+const qty = async (photoId: string) => (await prisma.inventoryItem.findUnique({ where: { userId_photoId: { userId, photoId } } }))?.quantity ?? 0;
+const balance = async () => (await prisma.shardBalance.findUnique({ where: { userId_seriesId: { userId, seriesId } } }))?.balance ?? 0;
+const [COMMON, , , , LEGENDARY] = DEFAULT_SHARD_CONFIG.perDuplicate;
+
+beforeEach(async () => {
+  await resetDb();
+  const demo = await createDemoSeries();
+  seriesId = demo.series.id;
+  seriesSlug = demo.series.slug;
+  const photos = await prisma.photo.findMany({ where: { seriesId }, orderBy: { number: "asc" } });
+  common = photos.find((p) => p.rarity === "COMMON" && !p.isBonus)!.id;
+  legendary = photos.find((p) => p.rarity === "LEGENDARY" && !p.isBonus)!.id;
+  bonus = photos.find((p) => p.isBonus)!.id;
+  userId = (await createUser({ email: "fan@test.local", username: "fan" })).id;
+});
+
+describe("decraft", () => {
+  it("turns spare copies into shards of their rarity, logged per photo", async () => {
+    await give(common, 4);
+    await give(legendary, 2);
+    const r = await decraft(userId, [{ photoId: common, count: 2 }, { photoId: legendary, count: 1 }]);
+    expect(r.gained).toBe(2 * COMMON + LEGENDARY);
+    expect(r.balances[seriesId]).toBe(2 * COMMON + LEGENDARY);
+    expect(r.quantities).toEqual({ [common]: 2, [legendary]: 1 });
+    expect(await balance()).toBe(2 * COMMON + LEGENDARY);
+    const log = await prisma.shardTransaction.findMany({ where: { userId, reason: "DECRAFT" }, orderBy: { delta: "asc" } });
+    expect(log.map((l) => [l.photoId, l.delta])).toEqual([[common, 2 * COMMON], [legendary, LEGENDARY]]);
+  });
+
+  it("adds repeated entries of the same photo together", async () => {
+    await give(common, 3);
+    await decraft(userId, [{ photoId: common, count: 1 }, { photoId: common, count: 1 }]);
+    expect(await qty(common)).toBe(1);
+  });
+
+  it("always leaves the last copy, and decrafts nothing when one item can't go", async () => {
+    await give(common, 2);
+    await give(legendary, 1);
+    await expect(decraft(userId, [{ photoId: common, count: 2 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    await expect(decraft(userId, [{ photoId: common, count: 1 }, { photoId: legendary, count: 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    expect(await qty(common)).toBe(2);
+    expect(await balance()).toBe(0);
+  });
+
+  it("refuses photos the member doesn't own, bonus photos and bad counts", async () => {
+    await expect(decraft(userId, [{ photoId: common, count: 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    await prisma.inventoryItem.create({ data: { userId, photoId: bonus, quantity: 2, source: "REWARD" } });
+    await expect(decraft(userId, [{ photoId: bonus, count: 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    await expect(decraft(userId, [{ photoId: "nope", count: 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    await expect(decraft(userId, [])).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
+    await expect(decraft(userId, [{ photoId: common, count: 0 }])).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
+  });
+
+  it("never decrafts more than the spares when two requests race", async () => {
+    await give(common, 3);
+    const results = await Promise.allSettled([1, 2, 3].map(() => decraft(userId, [{ photoId: common, count: 1 }])));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+    expect(await qty(common)).toBe(1);
+    expect(await balance()).toBe(2 * COMMON);
+  });
+
+  it("the collection gives each rarity's decraft value", async () => {
+    const coll = await getCollection(userId, seriesSlug);
+    expect(coll.tiers.map((t) => t.shards)).toEqual(DEFAULT_SHARD_CONFIG.perDuplicate);
+  });
+});

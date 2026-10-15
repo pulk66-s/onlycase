@@ -466,6 +466,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 
 /* ---------- Craft a case ---------- */
 .craftbox h2 { margin-bottom: 4px; }
+.decraftbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .craftrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); } .craftrow:first-of-type { margin-top: 8px; }
 .craftname { flex: 1; min-width: 0; display: flex; flex-direction: column; } .craftname small { color: #8b3dff; font-weight: 800; }
 .craftmiss { color: var(--muted); white-space: nowrap; }
