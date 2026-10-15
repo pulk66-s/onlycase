@@ -26,7 +26,9 @@ b { font-weight: 700; }
 .content .footer { flex: none; }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .logo { font-weight: 800; font-size: 22px; letter-spacing: -.6px; } .logo b { color: var(--accent); }
-.chips { display: flex; gap: 8px; }
+.chips { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* a narrow phone: the header wraps onto a second line rather than overflowing (the desktop header has a fixed height) */
+@media (max-width: 1023px) { .topbar { flex-wrap: wrap; column-gap: 10px; row-gap: 8px; } }
 .chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 700; }
 .shards { color: #8b3dff; font-weight: 800; }
 
@@ -775,6 +777,8 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 
 /* ---------- Beta: feedback and access requests ---------- */
 .beta-chip { font-size: 12px; color: var(--accent-2); border-color: var(--accent); background: var(--accent-soft); white-space: nowrap; }
+.beta-chip .beta-short { display: none; }
+@media (max-width: 430px) { .beta-chip .beta-long { display: none; } .beta-chip .beta-short { display: inline; } }
 .modal.feedback { max-width: 480px; } .modal.feedback .filters { margin-top: 0; }
 .modal.feedback textarea { font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: var(--text); }
 .modal.feedback small { align-self: flex-end; margin-top: -8px; }
