@@ -143,6 +143,13 @@ model User {
   testBudgetCents              Int       @default(0)
   /// Opted in to trading: the member's spare copies are visible to other opted-in members, who can send offers. Null = not trading.
   tradingOptInAt               DateTime?
+  /// Personal referral code (the link is /?ref=CODE), created the first time the member looks at their referral section.
+  referralCode                 String?   @unique
+  /// The member whose referral link brought this account (set at sign-up, never changed).
+  referredById                 String?
+  referredBy                   User?     @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  /// Referral credits not used yet: each one opens any case for free (see src/server/referrals.ts). They never expire.
+  referralCredits              Int       @default(0)
   createdAt                    DateTime  @default(now())
 
   creator           Creator?
@@ -177,6 +184,10 @@ model User {
   accessDecisions   AccessRequest[]    @relation("AccessDecider")
   feedback          Feedback[]
   feedbackResolved  Feedback[]         @relation("FeedbackResolver")
+  referees          User[]             @relation("Referrals")
+  referralsGiven    Referral[]         @relation("Referrer")
+  referralReceived  Referral?          @relation("Referee")
+  accessReferrals   AccessRequest[]    @relation("AccessReferrer")
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -342,6 +353,7 @@ model Purchase {
   /// Set on the openings redeemed from a streak reward's credits (provider "streak").
   streakRewardId String?
   streakReward   StreakReward?  @relation(fields: [streakRewardId], references: [id])
+  /// Openings paid with referral credits use provider "referral" (amount 0, credits taken from User.referralCredits).
   currency       String         @default("EUR")
   status         PurchaseStatus @default(PENDING)
   provider       String
@@ -717,6 +729,9 @@ model AccessRequest {
   userId          String?             @unique
   user            User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
   usedAt          DateTime?
+  /// The member whose referral link the person came through: carried over to the account created from this request.
+  referrerId      String?
+  referrer        User?               @relation("AccessReferrer", fields: [referrerId], references: [id], onDelete: SetNull)
   createdAt       DateTime            @default(now())
 
   @@index([status, createdAt])
@@ -916,4 +931,18 @@ model Broadcast {
   finishedAt     DateTime?
 
   @@index([createdAt])
+}
+
+/// A referral that paid off: the referee's account was created through the referrer's link and its email address is verified.
+/// One per referee (so a replayed verification never rewards twice); the referrer got `credits` referral credits for it.
+model Referral {
+  id         String   @id @default(cuid())
+  referrerId String
+  referrer   User     @relation("Referrer", fields: [referrerId], references: [id])
+  refereeId  String   @unique
+  referee    User     @relation("Referee", fields: [refereeId], references: [id])
+  credits    Int
+  createdAt  DateTime @default(now())
+
+  @@index([referrerId, createdAt])
 }

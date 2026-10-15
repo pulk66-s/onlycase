@@ -181,5 +181,10 @@ const dict: Record<string, string> = {
   "Members already reached this goal: withdraw it instead of deleting it.": "Des membres ont déjà atteint cet objectif : retirez-le au lieu de le supprimer.",
   "You can't keep a streak on your own page.": "Vous ne pouvez pas tenir une série sur votre propre page.",
   "Not enough cases left on this reward.": "Il ne reste pas assez de cases sur cette récompense.",
+
+  // referrals
+  "Not enough referral credits left.": "Il ne vous reste pas assez de crédits de parrainage.",
+  "You can't open your own drops with referral credits.": "Vous ne pouvez pas ouvrir vos propres drops avec des crédits de parrainage.",
+  "Couldn't create your referral link, try again.": "Impossible de créer votre lien de parrainage, réessayez.",
 };
 export default dict;

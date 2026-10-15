@@ -11,8 +11,10 @@ export type Notice = { kind: "ok" | "error"; text: string };
 /** `request`/`requested`: closed-beta access request; `invite`: account creation from an approved invitation link. */
 type Mode = "login" | "register" | "request" | "requested" | "invite" | "forgot" | "reset" | "sent";
 
-export function AuthScreen({ notice, resetToken, inviteToken, signup, onLoggedIn, onResetDone }: {
+export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, onLoggedIn, onResetDone }: {
   notice: Notice | null; resetToken: string | null; inviteToken: string | null; signup?: boolean; onLoggedIn: () => void; onResetDone: () => void;
+  /** Username of the member whose referral link brought the visitor. */
+  referrer?: string | null;
 }) {
   const t = useT();
   const flags = useFlags();
@@ -38,6 +40,11 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, onLoggedIn
   useEffect(() => {
     fetch("/api/auth/config").then((r) => r.json()).then((c) => { setGoogle(Boolean(c.google)); setDevMail(Boolean(c.devMail)); setInviteOnly(Boolean(c.inviteOnly)); }).catch(() => {});
   }, []);
+
+  // Came through a referral link: straight to the sign-up side (an access request during the closed beta).
+  useEffect(() => {
+    if (referrer) queueMicrotask(() => setMode((m) => (m === "login" || m === "register" || m === "request" ? (inviteOnly ? "request" : "register") : m)));
+  }, [referrer, inviteOnly]);
   useEffect(() => { queueMicrotask(() => { if (resetToken) setMode("reset"); if (notice) setMsg(notice); }); }, [resetToken, notice]);
   useEffect(() => {
     if (!inviteToken) return;
@@ -122,6 +129,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, onLoggedIn
           {flags.signups && <button role="tab" aria-selected={onSignupSide} className={onSignupSide ? "on" : ""} onClick={() => go(signupTab)}>{t("Sign up")}</button>}
         </div>
       )}
+      {referrer && (mode === "register" || mode === "request") && <p className="auth-lead">🎁 {t("@{username} invited you to OnlyCase.", { username: referrer })}</p>}
       {inviteOnly && mode === "request" && <p className="auth-lead">{t("OnlyCase is in closed beta. Tell us a bit about you and we'll email you a sign-up link once your access is approved.")}</p>}
       {inviteOnly && mode === "register" && <p className="auth-lead">{t("Closed beta: sign-up works only with an address whose access request was approved.")}</p>}
       {mode === "invite" && invite && <p className="auth-lead">{t("Welcome {name}! Your beta access is approved: choose a username and a password.", { name: invite.name })}</p>}

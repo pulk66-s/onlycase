@@ -35,8 +35,10 @@ export const SUBSCRIPTION_PROVIDER = "subscription";
 export const FREE_PLAN_PROVIDER = "free";
 /** `Purchase.provider` of an opening redeemed from a streak reward (amount 0: a gift from the creator). */
 export const STREAK_PROVIDER = "streak";
+/** `Purchase.provider` of an opening paid with referral credits (amount 0: offered by the platform). */
+export const REFERRAL_PROVIDER = "referral";
 /** Openings that are not a sale: excluded from purchase counts and from invoices. */
-export const FREE_PROVIDERS = [SHARDS_PROVIDER, SUBSCRIPTION_PROVIDER, FREE_PLAN_PROVIDER, STREAK_PROVIDER];
+export const FREE_PROVIDERS = [SHARDS_PROVIDER, SUBSCRIPTION_PROVIDER, FREE_PLAN_PROVIDER, STREAK_PROVIDER, REFERRAL_PROVIDER];
 
 export type LockedPurchase = {
   id: string; status: string; kind: string; userId: string; caseId: string; quantity: number; provider: string; subscriptionId: string | null;

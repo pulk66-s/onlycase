@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { register } from "@/server/accounts";
 import { startSession } from "@/server/auth";
@@ -5,6 +6,7 @@ import { localeOfRequest } from "@/i18n/server";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { clientIp, rateLimit } from "@/server/ratelimit";
+import { REFERRAL_COOKIE } from "@/server/referrals";
 
 const body = z.object({
   // With an invitation, the invited address is used and this field is ignored.
@@ -23,7 +25,8 @@ const body = z.object({
 export const POST = handle(async (req) => {
   await requireFlag("signups");
   await rateLimit(`register:${clientIp(req)}`, 10, 3_600_000);
-  const userId = await register({ ...body.parse(await req.json()), locale: localeOfRequest(req) });
+  const referralCode = (await cookies()).get(REFERRAL_COOKIE)?.value ?? null;
+  const userId = await register({ ...body.parse(await req.json()), locale: localeOfRequest(req), referralCode });
   if (userId) await startSession(userId);
   return Response.json({ ok: true, signedIn: userId !== null });
 });

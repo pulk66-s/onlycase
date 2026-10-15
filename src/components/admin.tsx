@@ -44,7 +44,7 @@ type AdminUser = {
   creator: { handle: string; series: { id: string; title: string; status: string }[] } | null;
 };
 type AccessStatus = "PENDING" | "APPROVED" | "REJECTED";
-type AccessRequestRow = { id: string; email: string; name: string; creator: boolean; message: string | null; status: AccessStatus; createdAt: string; reviewedAt: string | null; registered: boolean; decidedBy: string | null; inviteExpired: boolean };
+type AccessRequestRow = { id: string; email: string; name: string; creator: boolean; message: string | null; status: AccessStatus; createdAt: string; reviewedAt: string | null; registered: boolean; decidedBy: string | null; inviteExpired: boolean; referredBy: string | null };
 type BudgetRequestRow = {
   id: string; amountCents: number; justification: string; status: AccessStatus; reviewNote: string | null; createdAt: string; reviewedAt: string | null;
   user: { username: string; email: string; balanceCents: number };
@@ -465,6 +465,7 @@ function AccessRequests({ run }: { run: Run }) {
             <b>{r.name}</b> {r.creator && <span className="status draft">{t("creator")}</span>} {r.registered && <span className="status ok">{t("Signed up")}</span>}
             <small>{r.email} · {fmtDate(locale, r.createdAt)}{r.reviewedAt && ` · ${t("decided {date} by {who}", { date: fmtDate(locale, r.reviewedAt), who: r.decidedBy ?? "—" })}`}</small>
             {r.status === "APPROVED" && !r.registered && <small>{r.inviteExpired ? t("invitation expired") : t("invitation sent, no account yet")}</small>}
+            {r.referredBy && <small>🎁 {t("referred by @{username}", { username: r.referredBy })}</small>}
             {r.message && <small>« {r.message} »</small>}
           </div>
           {r.status !== "APPROVED" && <button className="btn btn-primary btn-sm" onClick={() => approve(r)}>{t("Approve")}</button>}

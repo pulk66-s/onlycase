@@ -112,6 +112,13 @@ Déjà en place : la série compte des visites, jamais des dépenses ; vérifica
 - [ ] Mécanique de rétention quotidienne sur des tirages aléatoires : à faire valider (incitation, public vulnérable), comme les abonnements
 - [ ] CGU : clause sur les cases offertes (pas de valeur monétaire, retrait d'un objectif par le créateur, cases gagnées conservées)
 
+## Parrainage (15 octobre 2026)
+Chaque membre a un lien de parrainage (/?ref=CODE). Un compte créé avec ce lien (ou dont la demande d'accès bêta est passée par lui) rapporte au parrain 1 crédit dès que son email est vérifié, dans la limite de 50 filleuls récompensés. Un crédit ouvre n'importe quelle case gratuitement (achat à 0 €, fournisseur « referral »), offert par la plateforme.
+Déjà en place : vérification d'âge exigée et ouverture refusée pendant une auto-exclusion ; pas de crédit sur ses propres drops ; parrain banni ou supprimé non récompensé ; un seul parrainage par filleul ; interrupteur « Referrals » dans les fonctionnalités.
+- [ ] Rémunération du créateur sur les ouvertures payées en crédits : aujourd'hui 0 € (bêta fermée en argent fictif), à décider avant les vrais paiements
+- [ ] CGU : clause parrainage (crédits sans valeur monétaire, non cessibles, plafond, retrait en cas d'abus ou de faux comptes)
+- [ ] Incitation à recruter sur une plateforme de tirages aléatoires pour adultes : à faire valider (public vulnérable, publicité)
+
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
 - La renonciation à la rétractation est-elle une vraie case à cocher ?

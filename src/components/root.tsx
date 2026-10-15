@@ -25,6 +25,8 @@ export function Root() {
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [signup, setSignup] = useState(false);
   const [inviteToken, setInviteToken] = useState<string | null>(null);
+  /** Username of the member whose referral link the visitor came through. */
+  const [referrer, setReferrer] = useState<string | null>(null);
 
   const check = useCallback(async () => {
     try {
@@ -41,11 +43,18 @@ export function Root() {
       const invite = q.get("invite");
       const key = [...q.entries()].map(([k, v]) => `${k}=${v}`).find((kv) => NOTICES[kv]);
       const wantsSignup = q.get("signup") === "1"; // link of the "beta access granted" email
+      const ref = q.get("ref");
+      // Referral link: the server keeps the code in a cookie until the account is created, whichever way.
+      if (ref) {
+        fetch("/api/referrals/visit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ref }) })
+          .then(async (r) => { if (r.ok) setReferrer((await r.json()).username); })
+          .catch(() => {});
+      }
       if (reset) setResetToken(reset);
       if (wantsSignup) setSignup(true);
       if (invite) setInviteToken(invite);
       if (key) setNotice(NOTICES[key]);
-      if (reset || invite || key || wantsSignup) window.history.replaceState(null, "", "/");
+      if (reset || invite || key || wantsSignup || ref) window.history.replaceState(null, "", "/");
       void check();
     });
     const onUnauth = () => setState("anon");
@@ -60,7 +69,7 @@ export function Root() {
   }
 
   if (state === "loading") return <div className="auth-loading" aria-busy="true" />;
-  if (state === "anon") return <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />;
+  if (state === "anon") return <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />;
   return (
     <>
       <App onLogout={logout} />

@@ -56,6 +56,7 @@ export async function deleteAccount(userId: string, password: string | undefined
         ageVerifiedAt: null,
         weeklySpendLimitCents: null,
         tradingOptInAt: null,
+        referralCode: null,
         deletedAt: now,
       },
     });

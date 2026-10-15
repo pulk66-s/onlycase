@@ -7,6 +7,7 @@ import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
 import { useFlags } from "./flags";
 import { TestBudgetSection } from "./test-budget";
+import { ReferralSection } from "./referrals";
 import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
@@ -110,6 +111,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
 
       <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} />
       <MyStreaksSection onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} />
+      <ReferralSection toast={toast} />
 
       <section className="section" id="limite">
         <h2>{t("My spending limit")}</h2>

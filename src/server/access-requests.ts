@@ -6,6 +6,7 @@ import { signAccessAction, type RequestInfo } from "./access-email";
 import { isEnabled } from "./flags";
 import { appUrl, mails, sendMail } from "./mail";
 import { log } from "./moderation";
+import { referrerByCode } from "./referrals";
 import { newToken, sha256 } from "./session";
 import { isSuperAdmin, superAdminEmail } from "./super-admin";
 
@@ -28,10 +29,15 @@ const normalize = (e: string) => e.trim().toLowerCase();
  * Records a request for beta access. Always succeeds silently (an existing account, a pending, approved or refused request
  * gives the same answer) so the form doesn't reveal which addresses are known.
  */
-export async function requestAccess(input: { email: string; name: string; creator: boolean; message?: string | null; locale?: Locale }) {
+export async function requestAccess(input: {
+  email: string; name: string; creator: boolean; message?: string | null; locale?: Locale;
+  /** Code of the referral link the person came through: kept with the request, then given to the account created from it. */
+  referralCode?: string | null;
+}) {
   const email = normalize(input.email);
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return;
-  const data = { name: input.name.trim(), creator: input.creator, message: input.message?.trim() || null, locale: input.locale ?? "en" };
+  const referrerId = (await referrerByCode(input.referralCode))?.id ?? null;
+  const data = { name: input.name.trim(), creator: input.creator, message: input.message?.trim() || null, locale: input.locale ?? "en", ...(referrerId && { referrerId }) };
   const existing = await prisma.accessRequest.findUnique({ where: { email }, select: { status: true } });
   // A pending request is refreshed; a decided one stays as it is.
   if (existing) {
@@ -79,7 +85,7 @@ export async function listAccessRequests(status: AccessRequestStatus) {
     where: { status },
     orderBy: { createdAt: status === "PENDING" ? "asc" : "desc" },
     take: 200,
-    include: { decidedBy: { select: { username: true } } },
+    include: { decidedBy: { select: { username: true } }, referrer: { select: { username: true } } },
   });
   const now = new Date();
   const registered = new Set(
@@ -88,7 +94,7 @@ export async function listAccessRequests(status: AccessRequestStatus) {
   return rows.map((r) => ({
     id: r.id, email: r.email, name: r.name, creator: r.creator, message: r.message, status: r.status,
     createdAt: r.createdAt.toISOString(), reviewedAt: r.reviewedAt?.toISOString() ?? null, registered: registered.has(r.email),
-    decidedBy: r.decidedBy?.username ?? null,
+    decidedBy: r.decidedBy?.username ?? null, referredBy: r.referrer?.username ?? null,
     // Approved, not signed up yet, and the invitation link is no longer valid: the moderator can send a fresh one.
     inviteExpired: r.status === "APPROVED" && !r.usedAt && !registered.has(r.email) && (!r.inviteExpiresAt || r.inviteExpiresAt <= now),
   }));

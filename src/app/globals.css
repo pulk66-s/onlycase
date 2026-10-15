@@ -754,6 +754,11 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .streak-goals li.done .streak-bar span { background: #15803d; }
 .sub-credits { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-weight: 600; }
 .mysubs { display: flex; flex-direction: column; margin-top: 8px; }
+.referral-link { display: flex; gap: 8px; margin: 12px 0 6px; }
+.referral-link input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); color: var(--text); font: inherit; font-size: 14px; }
+.referees { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.referees li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.referees li .status { margin-left: auto; }
 .mysub { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
 .mysub:first-child { border-top: 0; }
 .mysub p { margin: 2px 0 0; }

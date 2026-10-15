@@ -236,13 +236,17 @@ export function App({ onLogout }: { onLogout: () => void }) {
   function openFromStreak(rewardId: string, q: 1 | 10) {
     openCredits(`/api/streak-rewards/${rewardId}/open`, q);
   }
-  function openCredits(url: string, q: 1 | 10) {
+  /** Referral credits open any drop: this one. */
+  function openWithReferral(q: 1 | 10) {
+    if (data) openCredits("/api/referrals/open", q, { caseSlug: data.case.slug });
+  }
+  function openCredits(url: string, q: 1 | 10, extra?: Record<string, string>) {
     if (!data || !coll) return;
     unlockAudio();
     setJobSeries({ title: data.series.title, total: coll.total, owned: coll.owned });
     const idem = crypto.randomUUID();
     const run = () => api<OpenResult>(url, {
-      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify({ quantity: q }),
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify({ ...extra, quantity: q }),
     });
     const promise = run().catch(async (e: Error & { code?: string }) => {
       if (e.code !== "CLIENT_SEED_REQUIRED") throw e;
@@ -321,7 +325,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
                 <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator}
-                  subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak} />
+                  subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak}
+                  onOpenReferral={flags.referrals ? openWithReferral : null} />
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
@@ -451,11 +456,13 @@ function PityBlock({ data }: { data: CaseData }) {
   );
 }
 
-function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription, onOpenStreak }: {
+function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription, onOpenStreak, onOpenReferral }: {
   data: CaseData; coll: CaseCollection; buyable: boolean; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
   onBack: () => void; onCreator: (handle: string) => void;
   subscribedPlans: Set<string>; onSubscribe: (p: PlanOffer) => void; onOpenSubscription: (subscriptionId: string, q: 1 | 10) => void;
   onOpenStreak: (rewardId: string, q: 1 | 10) => void;
+  /** Null while referrals are switched off. */
+  onOpenReferral: ((q: 1 | 10) => void) | null;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -506,6 +513,15 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
             </div>
           </div>
         ))}
+        {onOpenReferral && data.referralCredits > 0 && (
+          <div className="sub-credits">
+            <span>🎁 {t(data.referralCredits === 1 ? "Referral credits: {n} free case, for any drop" : "Referral credits: {n} free cases, for any drop", { n: data.referralCredits })}</span>
+            <div className="row">
+              <button className="btn btn-primary btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenReferral(1)}>{t("Open with a referral credit")}</button>
+              {data.referralCredits >= 10 && <button className="btn btn-gold btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenReferral(10)}>×10</button>}
+            </div>
+          </div>
+        )}
         {!data.case.active && <p className="warn">{t("This drop is no longer on sale.")}</p>}
         {data.me?.spendAlert === "NEAR_LIMIT" && <p className="warn">{t("You have used {spent} of your {limit} weekly limit.", { spent: eur(data.me.weeklySpentCents), limit: eur(data.me.weeklySpendLimitCents ?? 0) })}</p>}
         {data.me?.spendAlert === "HIGH_SPEND" && <p className="warn">{t("You spent {spent} over the last 7 days without a limit. You can set one in your profile.", { spent: eur(data.me.weeklySpentCents) })}</p>}

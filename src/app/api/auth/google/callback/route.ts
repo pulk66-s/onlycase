@@ -5,6 +5,7 @@ import { AppError } from "@/server/errors";
 import { fetchGoogleProfile, googleConfigured } from "@/server/google";
 import { appUrl } from "@/server/mail";
 import { clientIp, rateLimit } from "@/server/ratelimit";
+import { REFERRAL_COOKIE } from "@/server/referrals";
 
 const back = (error?: string) =>
   new Response(null, { status: 303, headers: { Location: `${appUrl()}/${error ? `?error=${error}` : ""}` } });
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   try {
     await rateLimit(`google-ip:${clientIp(req)}`, 30, 900_000);
     const profile = await fetchGoogleProfile(code, saved.verifier);
-    const user = await loginWithGoogle(profile, saved.consent);
+    const user = await loginWithGoogle(profile, saved.consent, jar.get(REFERRAL_COOKIE)?.value ?? null);
     await startSession(user.id);
     return back();
   } catch (e) {

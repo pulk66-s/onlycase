@@ -56,6 +56,8 @@ export type CaseData = {
   subscriptions: { id: string; credits: number; planName: string }[];
   /** The viewer's streak rewards with cases of this drop left to open. */
   streakRewards: { id: string; credits: number; days: number }[];
+  /** The viewer's referral credits (0 on their own drops): each one opens any drop for free. */
+  referralCredits: number;
 };
 
 export type PlanOffer = {
@@ -174,6 +176,11 @@ export type MyStreaks = {
 export type StudioStreakGoal = {
   id: string; days: number; rewardCases: number; repeat: boolean; active: boolean;
   case: { id: string; name: string; seriesTitle: string }; rewarded: number;
+};
+export type MyReferrals = {
+  code: string; link: string; credits: number; creditsPerReferral: number; rewarded: number; maxRewarded: number;
+  /** Accounts created through the link, latest first; `credits` is null until the account's address is verified. */
+  referees: { username: string; joinedAt: string; credits: number | null }[];
 };
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };

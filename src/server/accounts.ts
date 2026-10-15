@@ -7,6 +7,7 @@ import { AppError } from "./errors";
 import { requireFlag } from "./flags";
 import { appUrl, mails, sendMail } from "./mail";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
+import { referrerForSignup, rewardReferral } from "./referrals";
 import { newToken, sha256 } from "./session";
 import { createUser } from "./users";
 
@@ -21,6 +22,9 @@ export const normalizeEmail = (e: string) => e.trim().toLowerCase();
  * TODO: replace with an Arcom-compliant provider.
  */
 const ageMock = () => process.env.AGE_VERIFICATION === "mock" && process.env.NODE_ENV !== "production";
+
+/** An address was just verified: its referrer earns their credits. A failure there never blocks the sign-up or the sign-in. */
+const rewardReferrer = (userId: string) => rewardReferral(userId).catch((e) => { console.error("referral reward failed", e); });
 
 async function issueToken(userId: string, purpose: "VERIFY_EMAIL" | "RESET_PASSWORD", ttlMs: number) {
   const token = newToken();
@@ -46,7 +50,11 @@ async function sendVerification(user: { id: string; email: string; locale: strin
   await sendMail(mails.verify(user.email, `${appUrl()}/api/auth/verify-email?token=${token}`, asLocale(user.locale)));
 }
 
-type SignUp = { email: string; username: string; password: string; acceptTerms: boolean; adult: boolean; locale?: Locale; inviteToken?: string | null };
+type SignUp = {
+  email: string; username: string; password: string; acceptTerms: boolean; adult: boolean; locale?: Locale; inviteToken?: string | null;
+  /** Code of the referral link the person came through (cookie), if any. */
+  referralCode?: string | null;
+};
 
 /**
  * Creates an account. Returns the new user's id when it is ready to use right away (created from a beta invitation: the
@@ -68,6 +76,7 @@ export async function register(input: SignUp): Promise<string | null> {
     return null;
   }
   await assertMayRegister(email);
+  const referredById = await referrerForSignup(email, input.referralCode);
   const now = new Date();
   let user;
   try {
@@ -80,7 +89,7 @@ export async function register(input: SignUp): Promise<string | null> {
   }
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
+    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, referredById },
   });
   await markAccessUsed(email, user.id);
   await sendVerification({ ...user, locale: input.locale ?? "en" });
@@ -95,16 +104,19 @@ async function registerInvited(input: SignUp, token: string) {
   const passwordHash = await hashPassword(input.password);
   const now = new Date();
   try {
-    return await prisma.$transaction(async (tx) => {
+    const userId = await prisma.$transaction(async (tx) => {
       const { id: requestId, email } = await claimInvitation(tx, token);
+      const referredById = await referrerForSignup(email, input.referralCode, tx);
       const user = await createUser({ email, username: input.username, ageVerifiedAt: ageMock() ? now : null }, tx);
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
+        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, referredById },
       });
       await tx.accessRequest.update({ where: { id: requestId }, data: { userId: user.id } });
       return user.id;
     });
+    await rewardReferrer(userId);
+    return userId;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       if (JSON.stringify(e.meta ?? {}).includes("email")) throw new AppError("INVALID_TOKEN", "This invitation is invalid, already used or expired.");
@@ -124,6 +136,7 @@ export async function verifyEmail(token: string) {
       ageVerifiedAt: user.ageVerifiedAt ?? (ageMock() && user.adultDeclaredAt ? new Date() : null),
     },
   });
+  await rewardReferrer(userId);
 }
 
 export async function resendVerification(emailRaw: string) {
@@ -159,12 +172,13 @@ export async function resetPassword(token: string, password: string) {
     prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password), emailVerifiedAt: user.emailVerifiedAt ?? new Date() } }),
     prisma.session.deleteMany({ where: { userId } }), // signs out all devices
   ]);
+  if (!user.emailVerifiedAt) await rewardReferrer(userId);
 }
 
 export type GoogleProfile = { sub: string; email: string; emailVerified: boolean; name?: string };
 
 /** Signs in (or creates / links) the account matching a Google identity. `consent` = "18 years old + Terms" box ticked. */
-export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
+export async function loginWithGoogle(g: GoogleProfile, consent: boolean, referralCode?: string | null) {
   if (!g.emailVerified) throw new AppError("EMAIL_NOT_VERIFIED", "Your Google address is not verified.");
   const email = normalizeEmail(g.email);
 
@@ -175,7 +189,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
   if (byEmail) {
     assertNotBanned(byEmail);
     if (byEmail.googleId && byEmail.googleId !== g.sub) throw new AppError("INVALID_CREDENTIALS", "This account is linked to another Google identity.");
-    return prisma.user.update({
+    const linked = await prisma.user.update({
       where: { id: byEmail.id },
       data: {
         googleId: g.sub,
@@ -185,11 +199,14 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
         ageVerifiedAt: byEmail.ageVerifiedAt ?? (ageMock() && byEmail.adultDeclaredAt ? new Date() : null),
       },
     });
+    if (!byEmail.emailVerifiedAt) await rewardReferrer(linked.id);
+    return linked;
   }
 
   await requireFlag("signups");
   if (!consent) throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
   await assertMayRegister(email);
+  const referredById = await referrerForSignup(email, referralCode);
   const now = new Date();
   const base = (g.name ?? email.split("@")[0]).toLowerCase().replace(/[^a-z0-9_]+/g, "").slice(0, 16) || "membre";
   for (let i = 0; i < 5; i++) {
@@ -198,10 +215,12 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
       const user = await createUser({ email, username });
       // The invitation is used up by this account (User.email is unique, so it can't serve twice).
       await markAccessUsed(email, user.id);
-      return await prisma.user.update({
+      const created = await prisma.user.update({
         where: { id: user.id },
-        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null },
+        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null, referredById },
       });
+      await rewardReferrer(created.id);
+      return created;
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
     }

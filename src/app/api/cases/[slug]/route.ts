@@ -86,5 +86,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     subscriptions,
     /** The viewer's streak rewards with cases of this drop left to open. */
     streakRewards,
+    /** The viewer's referral credits, usable on any drop but their own. */
+    referralCredits: user && kase.series.creator.userId !== user.id ? user.referralCredits : 0,
   });
 });
