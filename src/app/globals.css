@@ -790,3 +790,10 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .trades details > summary { cursor: pointer; list-style: none; } .trades details > summary::-webkit-details-marker { display: none; }
 .trades details > summary h2::after { content: " ▾"; color: var(--muted); } .trades details[open] > summary h2::after { content: " ▴"; }
 @media (max-width: 420px) { .offer-sides { grid-template-columns: 1fr; } .offer-arrow { justify-self: center; transform: rotate(90deg); } }
+
+/* Admin: emails to members */
+.bc-field { margin: 12px 0 0; font-size: 13px; } .bc-field input { width: 100%; }
+.bc-picker { margin: 10px 0 0; } .bc-picker .row input { flex: 1; }
+.bc-selected { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.bc-results { max-height: 320px; overflow-y: auto; margin: 8px 0 0; }
+.bc-member { cursor: pointer; } .bc-member input { width: 18px; height: 18px; flex: none; }

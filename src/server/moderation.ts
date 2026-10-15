@@ -17,7 +17,7 @@ const note = (raw?: string | null) => {
   return n || null;
 };
 
-export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access", targetId: string, targetLabel: string, n?: string | null) {
+export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access" | "broadcast", targetId: string, targetLabel: string, n?: string | null) {
   await tx.moderationLog.create({ data: { adminId, action, targetType, targetId, targetLabel, note: note(n) } });
 }
 

@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetDb } from "../../test/db";
+import { richText } from "./broadcast-email";
+import { audienceCounts, createBroadcast, deliverBroadcast, listBroadcasts, searchRecipients, sendBroadcastTest } from "./broadcasts";
+import { prisma } from "./db";
+
+const sent = vi.hoisted(() => [] as { to: string; subject: string; text: string; html?: string }[]);
+vi.mock("./mail", async (orig) => ({
+  ...(await orig<typeof import("./mail")>()),
+  sendMail: vi.fn(async (m: { to: string; subject: string; text: string; html?: string }) => {
+    if (m.to === "broken@x.fr") throw new Error("mailbox unavailable");
+    sent.push(m);
+  }),
+}));
+
+beforeEach(async () => {
+  await resetDb();
+  sent.length = 0;
+});
+
+const verified = new Date();
+async function member(username: string, extra: Record<string, unknown> = {}) {
+  return prisma.user.create({ data: { email: `${username}@x.fr`, username, emailVerifiedAt: verified, ...extra } });
+}
+
+async function population() {
+  const admin = await member("boss", { role: "ADMIN" });
+  const alice = await member("alice", { locale: "fr" });
+  const bob = await member("bob");
+  const maker = await member("maker", { role: "CREATOR" });
+  await prisma.creator.create({ data: { userId: maker.id, handle: "maker", displayName: "Maker" } });
+  await member("banned", { bannedAt: new Date() });
+  await member("gone", { deletedAt: new Date() });
+  await member("unverified", { emailVerifiedAt: null });
+  await prisma.user.create({ data: { email: "luna1@onlycase.local", username: "luna1", emailVerifiedAt: verified } });
+  return { admin, alice, bob, maker };
+}
+
+describe("broadcast emails", () => {
+  it("reaches only verified, active, real accounts", async () => {
+    await population();
+    expect(await audienceCounts()).toEqual({ all: 4, creators: 1 });
+    expect((await searchRecipients("")).map((u) => u.username).sort()).toEqual(["alice", "bob", "boss", "maker"]);
+  });
+
+  it("sends a personalized copy to every member and keeps the counters", async () => {
+    const { admin } = await population();
+    const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "Hi {username}", body: "Hello {username}, see https://onlycase.fr/news.", audience: "ALL" });
+    expect(recipients).toHaveLength(4);
+    expect(await deliverBroadcast(broadcast.id, broadcast, recipients)).toEqual({ sent: 4, failed: 0 });
+    const alice = sent.find((m) => m.to === "alice@x.fr")!;
+    expect(alice.subject).toBe("Hi alice");
+    expect(alice.text).toContain("Hello alice, see https://onlycase.fr/news.");
+    expect(alice.text).toContain("Vous recevez cet e-mail"); // footer in the member's language
+    expect(alice.html).toContain('<a href="https://onlycase.fr/news"');
+    const [row] = await listBroadcasts();
+    expect(row).toMatchObject({ status: "SENT", recipientCount: 4, sentCount: 4, failedCount: 0, by: "boss" });
+    expect(await prisma.moderationLog.count({ where: { action: "SEND_BROADCAST" } })).toBe(1);
+  });
+
+  it("sends to the creators, or to the hand-picked members only (skipping the unreachable ones)", async () => {
+    const { admin, bob } = await population();
+    const creators = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "CREATORS" });
+    expect(creators.recipients.map((r) => r.username)).toEqual(["maker"]);
+    await deliverBroadcast(creators.broadcast.id, creators.broadcast, creators.recipients);
+    const banned = await prisma.user.findUniqueOrThrow({ where: { username: "banned" } });
+    const picked = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "SELECTED", userIds: [bob.id, banned.id, bob.id] });
+    expect(picked.recipients.map((r) => r.username)).toEqual(["bob"]);
+  });
+
+  it("counts the failures without stopping", async () => {
+    const admin = await member("boss", { role: "ADMIN" });
+    await member("broken");
+    await member("ok");
+    const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
+    expect(await deliverBroadcast(broadcast.id, broadcast, recipients)).toEqual({ sent: 2, failed: 1 });
+    expect((await listBroadcasts())[0]).toMatchObject({ sentCount: 2, failedCount: 1 });
+  });
+
+  it("refuses an empty message, an empty selection, and a second broadcast while one is sending", async () => {
+    const { admin } = await population();
+    await expect(createBroadcast(admin.id, { subject: " ", body: "B", audience: "ALL" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(createBroadcast(admin.id, { subject: "S", body: "B", audience: "SELECTED", userIds: [] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
+    await expect(createBroadcast(admin.id, { subject: "S2", body: "B", audience: "ALL" })).rejects.toMatchObject({ code: "BROADCAST_IN_PROGRESS" });
+  });
+
+  it("sends a test to the admin only, without recording anything", async () => {
+    const { admin } = await population();
+    await sendBroadcastTest(admin, { subject: "Hi {username}", body: "B", audience: "SELECTED" });
+    expect(sent.map((m) => [m.to, m.subject])).toEqual([["boss@x.fr", "Hi boss"]]);
+    expect(await prisma.broadcast.count()).toBe(0);
+  });
+
+  it("escapes the text and only links real URLs", () => {
+    expect(richText('<b>"Hi"</b> https://a.fr/x?y=1&z=2.\nbye')).toBe(
+      '&lt;b&gt;&quot;Hi&quot;&lt;/b&gt; <a href="https://a.fr/x?y=1&amp;z=2" style="color:#0a84c6">https://a.fr/x?y=1&amp;z=2</a>.<br>bye',
+    );
+  });
+});

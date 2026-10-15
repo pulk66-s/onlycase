@@ -4,6 +4,7 @@ import { translator } from "@/i18n/translate";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { SellerSnapshot } from "./invoices";
 import { accessRequestedHtml, type RequestInfo } from "./access-email";
+import { broadcastFooter, broadcastHtml, personalize } from "./broadcast-email";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -37,6 +38,12 @@ export async function sendMail(mail: Mail) {
 }
 
 export const mails = {
+  /** A message written by the super admin; `{username}` in the subject or body is replaced for each recipient. */
+  broadcast: (to: { email: string; username: string }, msg: { subject: string; body: string }, locale: Locale = "en"): Mail => {
+    const subject = personalize(msg.subject, to);
+    const body = personalize(msg.body, to);
+    return { to: to.email, subject, text: `${body}\n\n--\n${broadcastFooter(locale, appUrl())}`, html: broadcastHtml(subject, body, locale, appUrl()) };
+  },
   verify: (to: string, link: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
