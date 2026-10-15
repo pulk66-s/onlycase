@@ -208,9 +208,13 @@ export async function exportUserData(userId: string) {
       },
     }),
   ]);
-  const [accessRequest, feedback] = await Promise.all([
+  const [accessRequest, feedback, featureRequests] = await Promise.all([
     prisma.accessRequest.findFirst({ where: { userId }, select: { name: true, email: true, creator: true, message: true, status: true, createdAt: true, reviewedAt: true, usedAt: true } }),
     prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { kind: true, message: true, page: true, status: true, createdAt: true } }),
+    prisma.featureRequest.findMany({
+      where: { userId }, orderBy: { createdAt: "asc" },
+      select: { title: true, description: true, status: true, response: true, createdAt: true, attachments: { select: { name: true, size: true } } },
+    }),
   ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
@@ -240,6 +244,7 @@ export async function exportUserData(userId: string) {
     creator,
     betaAccessRequest: accessRequest,
     feedback,
+    featureRequests,
     trades: trades.map((t) => {
       const sent = t.senderId === userId;
       const photo = (i: (typeof t.items)[number]) => ({ series: i.photo.series.slug, number: i.photo.number, title: i.photo.title });

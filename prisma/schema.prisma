@@ -177,6 +177,7 @@ model User {
   accessDecisions   AccessRequest[]    @relation("AccessDecider")
   feedback          Feedback[]
   feedbackResolved  Feedback[]         @relation("FeedbackResolver")
+  featureRequests   FeatureRequest[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -916,4 +917,45 @@ model Broadcast {
   finishedAt     DateTime?
 
   @@index([createdAt])
+}
+
+/// Where a feature request stands on the public board. REJECTED and SHIPPED are final; the others follow the development steps in order.
+enum FeatureRequestStatus {
+  SUBMITTED
+  ACCEPTED
+  IN_PROGRESS
+  TESTING
+  SHIPPED
+  REJECTED
+}
+
+/// A feature a member asks for (beta). Every member sees the board: the status and the admin's answer are public.
+model FeatureRequest {
+  id              String                     @id @default(cuid())
+  userId          String
+  user            User                       @relation(fields: [userId], references: [id])
+  title           String
+  description     String
+  status          FeatureRequestStatus       @default(SUBMITTED)
+  /// The admin's answer shown on the board: why it was turned down, or where the work stands.
+  response        String?
+  createdAt       DateTime                   @default(now())
+  statusChangedAt DateTime?
+  attachments     FeatureRequestAttachment[]
+
+  @@index([status, createdAt])
+}
+
+/// A file sent with a feature request: an image (re-encoded as WebP, shown to every member) or a zip (author and admins only).
+model FeatureRequestAttachment {
+  id         String         @id @default(cuid())
+  requestId  String
+  request    FeatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  /// Original file name, for display and download only (never used as a path).
+  name       String
+  storageKey String
+  size       Int
+  createdAt  DateTime       @default(now())
+
+  @@index([requestId])
 }

@@ -181,5 +181,12 @@ const dict: Record<string, string> = {
   "Members already reached this goal: withdraw it instead of deleting it.": "Des membres ont déjà atteint cet objectif : retirez-le au lieu de le supprimer.",
   "You can't keep a streak on your own page.": "Vous ne pouvez pas tenir une série sur votre propre page.",
   "Not enough cases left on this reward.": "Il ne reste pas assez de cases sur cette récompense.",
+  "Give your request a title.": "Donnez un titre à votre demande.",
+  "Describe the feature you would like.": "Décrivez la fonctionnalité que vous aimeriez.",
+  "At most {max} files.": "{max} fichiers au maximum.",
+  "Attachments are too large (50 MB in total).": "Les pièces jointes sont trop lourdes (50 Mo au total).",
+  "Zip file too large (50 MB maximum).": "Fichier zip trop lourd (50 Mo maximum).",
+  "Unsupported file: attach JPEG, PNG, WebP or GIF images, or a zip archive.": "Fichier non pris en charge : joignez des images JPEG, PNG, WebP ou GIF, ou une archive zip.",
+  "Say why the request is turned down.": "Indiquez pourquoi la demande est refusée.",
 };
 export default dict;

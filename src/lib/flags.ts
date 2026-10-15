@@ -7,6 +7,7 @@ export const FLAGS = {
   signups: { default: true, label: "New sign-ups", description: "Anyone can create an account." },
   beta: { default: true, label: "Private beta", description: "Sign-up becomes an access request: you approve each one, and the person gets an email link to create their account." },
   feedback: { default: true, label: "Beta feedback", description: "A button in the app lets members report a problem or suggest an idea." },
+  featureRequests: { default: true, label: "Feature requests", description: "Members suggest features (with images or a zip) and follow on a public board whether each one is accepted, turned down or in development. You get an email for every new request." },
   purchases: { default: true, label: "Case openings", description: "Buying and opening cases (when off, the catalogue stays browsable)." },
   craft: { default: true, label: "Crafting", description: "Spending shards to open a case for free." },
   messaging: { default: true, label: "Messaging", description: "Private messages between members and creators." },

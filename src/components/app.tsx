@@ -11,6 +11,7 @@ import { DevSwitcher } from "./dev-switcher";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { FeedbackDialog } from "./feedback";
+import { FeatureBoard } from "./feature-requests";
 import { useFlags } from "./flags";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
@@ -26,7 +27,7 @@ import {
   type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PlanOffer, type PublicStats, type ShowCard,
 } from "./types";
 
-type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin";
+type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "features";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
@@ -90,6 +91,12 @@ export function App({ onLogout }: { onLogout: () => void }) {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
   }, []);
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
+  // Link from the feature request emails: opens the board.
+  useEffect(() => {
+    if (window.location.hash !== "#features") return;
+    queueMicrotask(() => setTab("features"));
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, []);
   const toggleSound = () => {
     setSound((s) => { try { localStorage.setItem("oc-sound", s ? "0" : "1"); } catch { /* ignored */ } return !s; });
   };
@@ -274,7 +281,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
   const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), features: t("Feature requests") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -311,6 +318,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
             {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
             {flags.feedback && <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")}>{t("Beta · Feedback")}</button>}
+            {(flags.featureRequests || me?.role === "ADMIN") && <button className={`chip beta-chip${tab === "features" ? " on" : ""}`} onClick={() => { setTab("features"); toTop(); }} title={t("Suggest a feature and follow its progress")}>{t("Beta · Features")}</button>}
             <button className="chip mobile-only" onClick={toggleSound} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
           </div>
         </header>
@@ -330,6 +338,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
+          {tab === "features" && (flags.featureRequests || me?.role === "ADMIN" ? <FeatureBoard toast={toast} admin={me?.role === "ADMIN"} /> : unavailable)}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>

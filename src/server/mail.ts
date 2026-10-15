@@ -76,6 +76,20 @@ export const mails = {
       html: accessRequestedHtml(req, links, locale),
     };
   },
+  /** A member suggested a feature (beta board). Attachments are listed, not attached: they stay behind the access checks. */
+  featureRequested: (to: string, req: { title: string; description: string; author: string; files: string[] }, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      subject: t("New feature request: {title}", { title: req.title }),
+      text: [
+        t("@{author} suggested a feature:", { author: req.author }),
+        `\n${req.title}\n\n${req.description}\n`,
+        req.files.length ? `${t("Attachments:")}\n${req.files.map((f) => `- ${f}`).join("\n")}\n` : null,
+        t("Accept it, turn it down or update its progress on the board:\n{link}", { link }),
+      ].filter(Boolean).join("\n"),
+    };
+  },
   reset: (to: string, link: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
