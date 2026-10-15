@@ -120,6 +120,7 @@ const dict: Record<string, string> = {
   "Opening ×10": "Ouverture ×10",
   "Best pull: {label}": "Meilleur tirage : {label}",
   "Tap a card to flip it": "Touchez une carte pour la retourner",
+  "View full size": "Voir en grand",
   "Recap": "Récapitulatif",
   "{n} new!": "{n} nouvelle(s) !",
   "+{n} ✦ shards": "+{n} ✦ éclats",

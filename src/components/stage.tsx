@@ -101,6 +101,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [canSkip, setCanSkip] = useState(false);
   const [revealAll, setRevealAll] = useState(false);
   const [recapList, setRecapList] = useState<CardVM[]>([]);
+  /** A revealed card opened full size (tap on it). */
+  const [zoom, setZoom] = useState<CardVM | null>(null);
 
   useEffect(() => {
     const fx = createParticles(canvasRef.current!);
@@ -553,11 +555,15 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     return () => window.removeEventListener("deviceorientation", h);
   }, []);
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape" && (phase === "done" || phase === "error")) onClose(); };
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (zoom) setZoom(null);
+      else if (phase === "done" || phase === "error") onClose();
+    };
     window.addEventListener("keydown", h);
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", h); document.body.style.overflow = ""; };
-  }, [phase, onClose]);
+  }, [phase, onClose, zoom]);
 
   const isMulti = job.kind === "open" && job.quantity === 10;
   const allFlipped = isMulti && multi.length > 0 && flipped.size === multi.length;
@@ -614,7 +620,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}${single.vm.tier.level >= 3 ? " aura-on" : ""}${single.vm.tier.level === 4 ? " legend" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
             <div className="aura" />
             {single.vm.tier.level === 4 && <div className="lg-sun" />}
-            <div className="tilt" ref={tiltRef}>
+            <div className="tilt" ref={tiltRef} onClick={single.flipped && !single.blur ? () => setZoom(single.vm) : undefined}
+              role={single.flipped && !single.blur ? "button" : undefined} aria-label={single.flipped && !single.blur ? t("View full size") : undefined}>
               <CardFaces vm={single.vm} blur={single.blur} />
             </div>
           </div>
@@ -624,7 +631,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           <div className="multi">
             {multi.map((vm, i) => (
               <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": vm.tier.color, animationDelay: `${i * 60}ms` } as CSSProperties}
-                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => flipMini(i)}>
+                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => (flipped.has(i) ? setZoom(vm) : flipMini(i))}>
                 {flipped.has(i) && (vm.isNew ? <span className="tag">{t("NEW")}</span> : <span className="tag shard">+{vm.shards}✦</span>)}
                 <CardFaces vm={vm} mini />
               </div>
@@ -671,6 +678,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           </div>
         )}
       </div>
+      {zoom && <CardZoom vm={zoom} onClose={() => setZoom(null)} />}
       {reporting && job.kind === "show" && <ReportDialog photoId={job.card.photo.id} onClose={() => setReporting(false)} />}
     </div>
   );
@@ -685,6 +693,26 @@ function CardFaces({ vm, blur, mini }: { vm: CardVM; blur?: boolean; mini?: bool
         <div className="holo" />
         <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : vm.tier.label}</span></div>
       </div>
+    </div>
+  );
+}
+
+/** A revealed card full size: the whole media (not cropped), its details, and videos with their sound and controls. */
+function CardZoom({ vm, onClose }: { vm: CardVM; onClose: () => void }) {
+  const t = useT();
+  return (
+    <div className="czoom" style={{ "--rc": vm.tier.color } as CSSProperties} onClick={onClose} role="dialog" aria-modal="true" aria-label={vm.title}>
+      <button className="btn btn-ghost btn-sm czoom-x" onClick={onClose} aria-label={t("Close")}>✕</button>
+      <figure className="czoom-card" onClick={(e) => e.stopPropagation()}>
+        {vm.kind === "video"
+          ? <video src={vm.imageUrl} aria-label={vm.title} controls autoPlay loop playsInline />
+          // eslint-disable-next-line @next/next/no-img-element
+          : <img src={vm.imageUrl} alt={vm.title} />}
+        <figcaption>
+          <span className="czoom-tier"><i className="dot" />{vm.tier.label}</span>
+          <b>#{vm.number} · {vm.title}</b>
+        </figcaption>
+      </figure>
     </div>
   );
 }
