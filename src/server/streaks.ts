@@ -4,6 +4,7 @@ import { requireCreator } from "./creator";
 import { prisma } from "./db";
 import { fulfillInTx, STREAK_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
+import { assertAgeVerified } from "./flags";
 import { assertNotSelfExcluded } from "./limit";
 import { IDEMPOTENCY_KEY_RE } from "./purchases";
 
@@ -136,7 +137,7 @@ export async function checkInStreak(userId: string, handle: string): Promise<Che
   if (creator.userId === userId) throw new AppError("OWN_CASE", "You can't keep a streak on your own page.");
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
   if (!user) throw new AppError("UNAUTHENTICATED");
-  if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+  await assertAgeVerified(user.ageVerifiedAt);
   assertNotSelfExcluded(user.selfExcludedUntil);
 
   const today = streakDay();
@@ -235,7 +236,7 @@ export async function openFromStreakReward(userId: string, rewardId: string, qua
       if (!reward) throw new AppError("NOT_FOUND");
       const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
       if (!user) throw new AppError("UNAUTHENTICATED");
-      if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+      await assertAgeVerified(user.ageVerifiedAt);
       assertNotSelfExcluded(user.selfExcludedUntil);
       if (reward.credits < quantity) throw new AppError("NO_CREDITS", "Not enough cases left on this reward.");
 
