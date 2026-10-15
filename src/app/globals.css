@@ -698,7 +698,8 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 
 /* ---------- Legendary cinematic (stage) ---------- */
 .lg { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; --g: #f5b301; --g2: #ffd966; }
-.lg > * { position: absolute; left: 0; top: 0; }
+/* Point effects (flare, pillar, shocks) burst from --x/--y; vignette and banner span the whole stage. */
+.lg > * { position: absolute; left: var(--x, 50%); top: var(--y, 50%); }
 .lg-vignette { inset: 0; left: 0; top: 0; width: 100%; height: 100%; box-shadow: inset 0 0 160px 40px color-mix(in srgb, var(--g) 70%, transparent); opacity: 0; animation: lgvig 2.6s ease-out; }
 @keyframes lgvig { 0% { opacity: 0; } 12% { opacity: 1; } 35% { opacity: .45; } 55% { opacity: .9; } 100% { opacity: 0; } }
 .lg-flare { width: 160vmax; height: 160vmax; transform: translate(-50%, -50%) scale(0); opacity: 0; border-radius: 50%;
