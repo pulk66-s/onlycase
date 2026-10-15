@@ -4,6 +4,7 @@
 
 import { DayBars, Trend, type DayPoint } from "./charts";
 import { Media } from "./media";
+import { StudioStreaks } from "./streaks";
 import { StudioPlans } from "./subscriptions";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -97,6 +98,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
         </section>
 
         <StudioPlans plans={studio.plans} series={studio.series} run={run} />
+        <StudioStreaks streaks={studio.streaks} series={studio.series} run={run} />
       </aside>
 
       <div className="studio-main">

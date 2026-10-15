@@ -16,6 +16,7 @@ import { Pack } from "./pack";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import type { OpeningFx } from "@/lib/opening-fx";
+import { isFreePlan } from "@/lib/creator-rules";
 import { StudioView } from "./studio";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
 import { TradesView } from "./trades";
@@ -215,9 +216,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: 1, promise, free: true });
   }
-  /** Subscribing is a purchase: same withdrawal waiver first, then an explicit confirmation of the recurring terms. */
+  /** Subscribing is a purchase: same withdrawal waiver first, then an explicit confirmation of the recurring terms. A free plan sells nothing: no waiver. */
   function subscribeTo(p: PlanOffer) {
-    withWaiver(() => setConfirmPlan(p));
+    if (isFreePlan(p)) setConfirmPlan(p); else withWaiver(() => setConfirmPlan(p));
   }
   async function doSubscribe(p: PlanOffer) {
     setConfirmPlan(null);
@@ -228,13 +229,19 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await refreshAfterChange();
     } catch (e) { toast((e as Error).message); }
   }
-  /** Opens cases credited by a subscription, on the same stage as a purchase (nothing to pay, so no "buy again"). */
+  /** Opens cases credited by a subscription or a streak reward, on the same stage as a purchase (nothing to pay, so no "buy again"). */
   function openFromSubscription(subscriptionId: string, q: 1 | 10) {
+    openCredits(`/api/subscriptions/${subscriptionId}/open`, q);
+  }
+  function openFromStreak(rewardId: string, q: 1 | 10) {
+    openCredits(`/api/streak-rewards/${rewardId}/open`, q);
+  }
+  function openCredits(url: string, q: 1 | 10) {
     if (!data || !coll) return;
     unlockAudio();
     setJobSeries({ title: data.series.title, total: coll.total, owned: coll.owned });
     const idem = crypto.randomUUID();
-    const run = () => api<OpenResult>(`/api/subscriptions/${subscriptionId}/open`, {
+    const run = () => api<OpenResult>(url, {
       method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": idem }, body: JSON.stringify({ quantity: q }),
     });
     const promise = run().catch(async (e: Error & { code?: string }) => {
@@ -314,16 +321,16 @@ export function App({ onLogout }: { onLogout: () => void }) {
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
                 <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator}
-                  subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} />
+                  subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak} />
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
-                  onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} />
+                  onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
-          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} />}
+          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
         <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />
@@ -384,12 +391,14 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <div className="modal-back" onClick={() => setConfirmPlan(null)}>
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="plan-title" onClick={(e) => e.stopPropagation()}>
             <h3 id="plan-title">{t("Subscribe to “{name}”?", { name: confirmPlan.name })}</h3>
-            <p className="note">{withNode(t("You pay {price} now, then the same amount {every} until you cancel.", { price: MARK, every: everyLabel(t, confirmPlan.intervalDays) }), <b>{eur(confirmPlan.priceCents)}</b>)}</p>
+            {isFreePlan(confirmPlan)
+              ? <p className="note">{t("This subscription is free: you never pay anything. A self-exclusion stops it.")}</p>
+              : <p className="note">{withNode(t("You pay {price} now, then the same amount {every} until you cancel.", { price: MARK, every: everyLabel(t, confirmPlan.intervalDays) }), <b>{eur(confirmPlan.priceCents)}</b>)}</p>}
             <p className="note">{t("Each period gives you {terms}, to open whenever you like. Cancel at any time from your profile: the cases already credited stay yours.", { terms: planTerms(t, confirmPlan, confirmPlan.case.name) })}</p>
-            <p className="note">{t("Renewals count towards your weekly spending limit; a renewal that would exceed it, or a self-exclusion, stops the subscription.")}</p>
+            {!isFreePlan(confirmPlan) && <p className="note">{t("Renewals count towards your weekly spending limit; a renewal that would exceed it, or a self-exclusion, stops the subscription.")}</p>}
             <div className="actions">
               <button className="btn btn-ghost" autoFocus onClick={() => setConfirmPlan(null)}>{t("Cancel")}</button>
-              <button className="btn btn-primary" onClick={() => void doSubscribe(confirmPlan)}>{t("Subscribe · {price}", { price: eur(confirmPlan.priceCents) })}</button>
+              <button className="btn btn-primary" onClick={() => void doSubscribe(confirmPlan)}>{isFreePlan(confirmPlan) ? t("Subscribe for free") : t("Subscribe · {price}", { price: eur(confirmPlan.priceCents) })}</button>
             </div>
           </div>
         </div>
@@ -442,10 +451,11 @@ function PityBlock({ data }: { data: CaseData }) {
   );
 }
 
-function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription }: {
+function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription, onOpenStreak }: {
   data: CaseData; coll: CaseCollection; buyable: boolean; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
   onBack: () => void; onCreator: (handle: string) => void;
   subscribedPlans: Set<string>; onSubscribe: (p: PlanOffer) => void; onOpenSubscription: (subscriptionId: string, q: 1 | 10) => void;
+  onOpenStreak: (rewardId: string, q: 1 | 10) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -484,6 +494,15 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
             <div className="row">
               <button className="btn btn-primary btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 1)}>{t("Open with my subscription")}</button>
               {s.credits >= 10 && <button className="btn btn-gold btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 10)}>×10</button>}
+            </div>
+          </div>
+        ))}
+        {data.streakRewards.map((r) => (
+          <div key={r.id} className="sub-credits">
+            <span>🔥 {t("Streak reward · {days}: {cases} to open", { days: t(r.days === 1 ? "{n} day" : "{n} days", { n: r.days }), cases: casesLabel(t, r.credits) })}</span>
+            <div className="row">
+              <button className="btn btn-primary btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenStreak(r.id, 1)}>{t("Open my reward")}</button>
+              {r.credits >= 10 && <button className="btn btn-gold btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenStreak(r.id, 10)}>×10</button>}
             </div>
           </div>
         ))}

@@ -289,3 +289,45 @@ describe("renewals", () => {
     }
   });
 });
+
+describe("free plans", () => {
+  it("can be offered at 0 €, but not at a price below the paid minimum", async () => {
+    expect(await plan({ priceCents: 0 })).toMatchObject({ priceCents: 0 });
+    await expect(plan({ name: "Cheap", priceCents: 50 })).rejects.toMatchObject({ code: "INVALID_PRICE" });
+  });
+
+  it("credit their cases without any payment, invoice, spending or waiver, and renew for free", async () => {
+    process.env.TEST_BUDGET = "1"; // even with no play budget at all
+    try {
+      const p = await plan({ priceCents: 0, intervalDays: 7, casesPerInterval: 1 });
+      const fresh = await createUser({ email: "f@test.local", username: "fresh", ageVerifiedAt: new Date() }); // no withdrawal waiver
+      await setClientSeed(fresh.id, "graine-fresh");
+      const sub = await subscribeAndPay(p.id, fresh.id);
+      expect(sub).toMatchObject({ status: "ACTIVE", credits: 1 });
+      const period = await prisma.purchase.findFirstOrThrow({ where: { subscriptionId: sub.id, kind: "SUBSCRIPTION" } });
+      expect(period).toMatchObject({ status: "FULFILLED", amountCents: 0, provider: "free" });
+      expect(await prisma.invoice.count()).toBe(0);
+
+      await expire(sub.id);
+      expect(await renewDueSubscriptions()).toEqual({ renewed: 1, ended: 0 });
+      expect((await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).credits).toBe(2);
+
+      const r = await openFromSubscription(fresh.id, sub.id, 2, randomUUID());
+      expect(r.credits).toBe(0);
+      expect(await prisma.invoice.count()).toBe(0);
+    } finally {
+      delete process.env.TEST_BUDGET;
+    }
+  });
+
+  it("still stop on self-exclusion and require age verification", async () => {
+    const p = await plan({ priceCents: 0 });
+    const minor = await createUser({ email: "m@test.local", username: "minor" });
+    await expect(subscribe({ userId: minor.id, planId: p.id, idempotencyKey: randomUUID(), provider: "mock" })).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
+    const sub = await subscribeAndPay(p.id);
+    await prisma.user.update({ where: { id: buyerId }, data: { selfExcludedUntil: new Date(Date.now() + 86_400_000) } });
+    await expire(sub.id);
+    await renewDueSubscriptions();
+    expect(await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: "ENDED", endReason: "SELF_EXCLUDED" });
+  });
+});

@@ -135,7 +135,7 @@ const dict: Record<string, string> = {
   "This request has already been decided.": "Cette demande a déjà été traitée.",
 
   // subscriptions
-  "The subscription price must be between {min} € and {max} €.": "Le prix de l'abonnement doit être compris entre {min} € et {max} €.",
+  "The subscription price must be 0 € (free) or between {min} € and {max} €.": "Le prix de l'abonnement doit être de 0 € (gratuit) ou compris entre {min} € et {max} €.",
   "The frequency must be between {min} and {max} days.": "La fréquence doit être comprise entre {min} et {max} jours.",
   "A subscription gives between {min} and {max} cases per period.": "Un abonnement donne entre {min} et {max} cases par période.",
   "Subscription name: 2 to 60 characters.": "Nom de l'abonnement : 2 à 60 caractères.",
@@ -172,5 +172,14 @@ const dict: Record<string, string> = {
   "This person has already created their account.": "Cette personne a déjà créé son compte.",
   "Describe the problem or the idea.": "Décrivez le problème ou l'idée.",
   "At most {max} characters.": "{max} caractères au maximum.",
+
+  // streaks
+  "A streak goal lasts between {min} and {max} days.": "Un objectif de série dure entre {min} et {max} jours.",
+  "A streak goal gives between {min} and {max} cases.": "Un objectif de série donne entre {min} et {max} cases.",
+  "You can offer at most {max} streak goals at the same time.": "Vous pouvez proposer au plus {max} objectifs de série en même temps.",
+  "You already have a streak goal of {n} days.": "Vous avez déjà un objectif de série de {n} jours.",
+  "Members already reached this goal: withdraw it instead of deleting it.": "Des membres ont déjà atteint cet objectif : retirez-le au lieu de le supprimer.",
+  "You can't keep a streak on your own page.": "Vous ne pouvez pas tenir une série sur votre propre page.",
+  "Not enough cases left on this reward.": "Il ne reste pas assez de cases sur cette récompense.",
 };
 export default dict;

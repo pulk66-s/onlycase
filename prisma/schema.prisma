@@ -169,6 +169,8 @@ model User {
   invoices          Invoice[]
   budgetRequests    BudgetRequest[]
   subscriptions     Subscription[]
+  streaks           CreatorStreak[]
+  streakRewards     StreakReward[]
   tradesSent        TradeOffer[]       @relation("TradeSender")
   tradesReceived    TradeOffer[]       @relation("TradeRecipient")
   accessRequest     AccessRequest?
@@ -220,6 +222,8 @@ model Creator {
   series            Series[]
   conversations     Conversation[]
   subscriptionPlans SubscriptionPlan[]
+  streakGoals       StreakGoal[]
+  streaks           CreatorStreak[]
 }
 
 model Series {
@@ -295,6 +299,8 @@ model Case {
   openings          Opening[]
   pity              PityState[]
   subscriptionPlans SubscriptionPlan[]
+  streakGoals       StreakGoal[]
+  streakRewards     StreakReward[]
 }
 
 /// Server seed of the verifiable draw. Only one active (revealedAt null) per user,
@@ -333,6 +339,9 @@ model Purchase {
   /// Set on a subscription's billing periods (kind SUBSCRIPTION) and on the openings redeemed from its credits.
   subscriptionId String?
   subscription   Subscription?  @relation(fields: [subscriptionId], references: [id])
+  /// Set on the openings redeemed from a streak reward's credits (provider "streak").
+  streakRewardId String?
+  streakReward   StreakReward?  @relation(fields: [streakRewardId], references: [id])
   currency       String         @default("EUR")
   status         PurchaseStatus @default(PENDING)
   provider       String
@@ -785,6 +794,68 @@ model Subscription {
 
   @@unique([userId, planId])
   @@index([status, currentPeriodEnd])
+}
+
+/// A creator's streak goal: a member who checks in on the creator's page `days` days in a row gets `rewardCases` free openings
+/// of one of the creator's drops. A repeating goal rewards again at every multiple of `days` within the same streak.
+model StreakGoal {
+  id          String   @id @default(cuid())
+  creatorId   String
+  creator     Creator  @relation(fields: [creatorId], references: [id])
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id])
+  days        Int
+  rewardCases Int
+  repeat      Boolean  @default(false)
+  /// Withdrawn goals are no longer shown nor rewarded; rewards already earned stay usable.
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  rewards StreakReward[]
+
+  @@index([creatorId])
+}
+
+/// A member's streak with a creator: consecutive days (Europe/Paris calendar days) with a check-in on the creator's page.
+model CreatorStreak {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  creatorId   String
+  creator     Creator  @relation(fields: [creatorId], references: [id])
+  /// Length of the current run as of `lastDay` (it is broken once a whole day passes without a check-in).
+  current     Int      @default(0)
+  best        Int      @default(0)
+  /// Days since 1970-01-01 (Paris calendar): last check-in, and first day of the current run.
+  lastDay     Int
+  runStartDay Int
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, creatorId])
+  @@index([creatorId, lastDay])
+}
+
+/// A goal reached by a member: free openings of the goal's drop, opened whenever they like. They never expire.
+/// One per goal, run and milestone (`milestone` = the streak length that earned it), so a check-in replay never rewards twice.
+model StreakReward {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  goalId      String
+  goal        StreakGoal @relation(fields: [goalId], references: [id])
+  caseId      String
+  case        Case       @relation(fields: [caseId], references: [id])
+  runStartDay Int
+  milestone   Int
+  /// Openings earned, and not used yet.
+  cases       Int
+  credits     Int
+  createdAt   DateTime   @default(now())
+
+  purchases Purchase[]
+
+  @@unique([userId, goalId, runStartDay, milestone])
+  @@index([userId, caseId])
 }
 
 enum FeedbackKind {

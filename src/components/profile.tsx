@@ -6,10 +6,13 @@ import { useLocale, useT } from "@/i18n/provider";
 import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
 import { TestBudgetSection } from "./test-budget";
+import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
 
-export function ProfileView({ toast, onChanged, onLogout, onOpenCase }: { toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void }) {
+export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator }: {
+  toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
+}) {
   const t = useT();
   const locale = useLocale();
   const dateFmt = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }), [locale]);
@@ -104,6 +107,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase }: { toast:
       </section>
 
       <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} />
+      <MyStreaksSection onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} />
 
       <section className="section" id="limite">
         <h2>{t("My spending limit")}</h2>

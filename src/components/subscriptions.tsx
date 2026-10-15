@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { MAX_ACTIVE_PLANS, PLAN_CASES_MAX, PLAN_CASES_MIN, PLAN_INTERVAL_MAX_DAYS, PLAN_INTERVAL_MIN_DAYS, planError } from "@/lib/creator-rules";
+import { isFreePlan, MAX_ACTIVE_PLANS, PLAN_CASES_MAX, PLAN_CASES_MIN, PLAN_INTERVAL_MAX_DAYS, PLAN_INTERVAL_MIN_DAYS, planError } from "@/lib/creator-rules";
 import { useLocale, useT } from "@/i18n/provider";
 import type { TFunction } from "@/i18n/translate";
 import { api, eur, type MySubscription, type PlanOffer, type StudioPlan, type StudioSeries } from "./types";
@@ -23,25 +23,31 @@ export function planTerms(t: TFunction, p: { casesPerInterval: number; intervalD
   return t("{cases} of “{case}” {every}", { cases: casesLabel(t, p.casesPerInterval), case: caseName, every: everyLabel(t, p.intervalDays) });
 }
 
+/** "4,99 €", or "Free" for a free plan. */
+export const planPrice = (t: TFunction, p: { priceCents: number }) => (isFreePlan(p) ? t("Free") : eur(p.priceCents));
+
 /** A subscription offer on a creator's page or a drop's page. */
 export function PlanCard({ p, subscribed, onSubscribe }: { p: PlanOffer; subscribed: boolean; onSubscribe: (p: PlanOffer) => void }) {
   const t = useT();
+  const free = isFreePlan(p);
   const perCase = Math.round(p.priceCents / p.casesPerInterval);
   const save = Math.round((1 - perCase / p.case.priceCents) * 100);
   return (
-    <article className="plan">
+    <article className={`plan${free ? " plan-free" : ""}`}>
       <div className="plan-head">
         <b>{p.name}</b>
-        <span className="plan-price">{eur(p.priceCents)}<small> {everyLabel(t, p.intervalDays)}</small></span>
+        <span className="plan-price">{planPrice(t, p)}<small> {everyLabel(t, p.intervalDays)}</small></span>
       </div>
       <p className="plan-terms">{planTerms(t, p, p.case.name)}</p>
       {p.description && <p className="note">{p.description}</p>}
       <p className="note">
-        {t("{price} per case", { price: eur(perCase) })}
-        {save > 0 && <> · <b className="plan-save">{t("−{pct}% vs. single openings", { pct: save })}</b></>}
+        {free ? <b className="plan-save">{t("Offered by the creator: nothing to pay, ever.")}</b> : <>
+          {t("{price} per case", { price: eur(perCase) })}
+          {save > 0 && <> · <b className="plan-save">{t("−{pct}% vs. single openings", { pct: save })}</b></>}
+        </>}
       </p>
       <button className="btn btn-primary btn-sm" disabled={subscribed} onClick={() => onSubscribe(p)}>
-        {subscribed ? t("Subscribed ✓") : t("Subscribe · {price}", { price: eur(p.priceCents) })}
+        {subscribed ? t("Subscribed ✓") : free ? t("Subscribe for free") : t("Subscribe · {price}", { price: eur(p.priceCents) })}
       </button>
     </article>
   );
@@ -100,9 +106,9 @@ export function MySubscriptionsSection({ toast, onOpenCase }: { toast: (m: strin
           <div key={s.id} className="mysub">
             <div className="mysub-main">
               <b>{s.plan.name}</b> <span className="note">· {s.creator.displayName}</span>
-              <p className="note">{eur(s.priceCents)} {everyLabel(t, s.intervalDays)} · {planTerms(t, s, s.case.name)}</p>
+              <p className="note">{planPrice(t, s)} {everyLabel(t, s.intervalDays)} · {planTerms(t, s, s.case.name)}</p>
               <p className="note">
-                {s.status === "ACTIVE" && !s.cancelAtPeriodEnd && t("Renews on {date}", { date: date(s.currentPeriodEnd) })}
+                {s.status === "ACTIVE" && !s.cancelAtPeriodEnd && t(isFreePlan(s) ? "Next free cases on {date}" : "Renews on {date}", { date: date(s.currentPeriodEnd) })}
                 {s.status === "ACTIVE" && s.cancelAtPeriodEnd && <span className="warn">{t("Cancelled: ends on {date}", { date: date(s.currentPeriodEnd) })}</span>}
                 {s.status === "ENDED" && t(END_REASONS[s.endReason ?? ""] ?? "Ended")}
                 {s.status === "INCOMPLETE" && t("Payment pending")}
@@ -145,6 +151,7 @@ function PlanForm({ initial, drops, editing, onSubmit, onCancel }: {
   const [d, setD] = useState(initial);
   const [custom, setCustom] = useState(!FREQUENCIES.includes(initial.intervalDays));
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
+  const free = toCents(d.price) === 0;
   const err = planError({ priceCents: toCents(d.price), intervalDays: d.intervalDays, casesPerInterval: d.cases }, t);
   return (
     <form className="auth-form plan-form" onSubmit={(e) => { e.preventDefault(); if (!err) onSubmit(d); }}>
@@ -157,8 +164,12 @@ function PlanForm({ initial, drops, editing, onSubmit, onCancel }: {
           </select>
         </label>
       )}
+      <label className="check">
+        <input type="checkbox" checked={free} onChange={(e) => set({ price: e.target.checked ? "0" : "4.99" })} />
+        <span>{t("Free subscription: you give these cases away, subscribers never pay")}</span>
+      </label>
       <div className="row plan-fields">
-        <label>{t("Price per period (€)")}<input type="text" inputMode="decimal" required value={d.price} onChange={(e) => set({ price: e.target.value })} /></label>
+        {!free && <label>{t("Price per period (€)")}<input type="text" inputMode="decimal" required value={d.price} onChange={(e) => set({ price: e.target.value })} /></label>}
         <label>{t("Cases per period")}<input type="number" min={PLAN_CASES_MIN} max={PLAN_CASES_MAX} required value={d.cases} onChange={(e) => set({ cases: parseInt(e.target.value, 10) || 0 })} /></label>
       </div>
       <label>{t("Frequency")}
@@ -173,7 +184,9 @@ function PlanForm({ initial, drops, editing, onSubmit, onCancel }: {
         <label>{t("Every how many days?")}<input type="number" min={PLAN_INTERVAL_MIN_DAYS} max={PLAN_INTERVAL_MAX_DAYS} required value={d.intervalDays} onChange={(e) => set({ intervalDays: parseInt(e.target.value, 10) || 0 })} /></label>
       )}
       <label>{t("Description (optional)")}<textarea maxLength={300} rows={2} value={d.description} onChange={(e) => set({ description: e.target.value })} /></label>
-      {err ? <p className="auth-msg error">{err}</p> : <p className="note">{t("Subscribers pay {price} {every} and get {cases} each time.", { price: eur(toCents(d.price)), every: everyLabel(t, d.intervalDays), cases: casesLabel(t, d.cases) })}</p>}
+      {err ? <p className="auth-msg error">{err}</p> : free
+        ? <p className="note">{t("Subscribers get {cases} {every}, for free.", { every: everyLabel(t, d.intervalDays), cases: casesLabel(t, d.cases) })}</p>
+        : <p className="note">{t("Subscribers pay {price} {every} and get {cases} each time.", { price: eur(toCents(d.price)), every: everyLabel(t, d.intervalDays), cases: casesLabel(t, d.cases) })}</p>}
       {editing && <p className="note">{t("Changes apply to new subscribers only: current subscribers keep the terms they agreed to.")}</p>}
       <div className="row">
         <button className="btn btn-primary btn-sm" type="submit" disabled={!!err || !d.name || !d.caseId}>{editing ? t("Save") : t("Create the subscription")}</button>
@@ -205,7 +218,7 @@ export function StudioPlans({ plans, series, run }: { plans: StudioPlan[]; serie
           <div key={p.id} className={`studio-plan${p.active ? "" : " off"}`}>
             <div>
               <b>{p.name}</b> <span className={`status ${p.active ? "ok" : "draft"}`}>{p.active ? t("Offered") : t("Withdrawn")}</span>
-              <p className="note">{eur(p.priceCents)} {everyLabel(t, p.intervalDays)} · {planTerms(t, p, `${p.case.seriesTitle} · ${p.case.name}`)}</p>
+              <p className="note">{planPrice(t, p)} {everyLabel(t, p.intervalDays)} · {planTerms(t, p, `${p.case.seriesTitle} · ${p.case.name}`)}</p>
               <p className="note">{t(p.subscribers === 1 ? "{n} subscriber" : "{n} subscribers", { n: p.subscribers })} · {t("{amount} earned (your share {share})", { amount: eur(p.grossCents), share: eur(p.creatorShareCents) })}</p>
             </div>
             <div className="row">
