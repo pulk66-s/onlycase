@@ -35,14 +35,13 @@ const CANCEL = Symbol("cancel");
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function preload(items: { imageUrl: string; kind: MediaKind }[]) {
-  return Promise.race([
-    Promise.all(items.map((m) => new Promise<void>((res) => {
-      if (m.kind === "video") { const v = document.createElement("video"); v.onloadeddata = v.onerror = () => res(); v.preload = "auto"; v.src = m.imageUrl; return; }
-      const i = new Image(); i.onload = i.onerror = () => res(); i.src = m.imageUrl;
-    }))),
-    new Promise((res) => setTimeout(res, 1800)),
-  ]);
+  return Promise.all(items.map((m) => new Promise<void>((res) => {
+    if (m.kind === "video") { const v = document.createElement("video"); v.onloadeddata = v.onerror = () => res(); v.preload = "auto"; v.src = m.imageUrl; return; }
+    const i = new Image(); i.onload = i.onerror = () => res(); i.src = m.imageUrl;
+  })));
 }
+/** Waits for `p`, but never more than `ms`: a slow network delays the reveal a little, never blocks it. */
+const atMost = (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise((res) => setTimeout(res, ms))]);
 
 export function Stage({ job, ctx, onClose, onAgain }: {
   job: Job; ctx: StageCtx; onClose: () => void; onAgain: (q: 1 | 10) => void;
@@ -345,7 +344,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       try {
         if (job.kind === "show") {
           const c = job.card, vm: CardVM = { tier: c.tier, number: c.photo.number, title: c.photo.title, imageUrl: c.photo.imageUrl, kind: c.photo.kind, isNew: false, shards: 0 };
-          await preload([vm]);
+          await atMost(preload([vm]), 1800);
           setPackGone(true); setCanSkip(false);
           const r = vm.tier.level;
           if (r >= 3) setRays(true);
@@ -367,7 +366,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         let result: OpenResult;
         try { result = await job.promise; } catch (e) { setError((e as Error).message); setPhase("error"); return; }
         const ops = result.openings;
-        await preload(ops.map((o) => o.photo));
+        // The media download while the pack charges up (several seconds): waiting for them here kept the player on "Opening…".
+        const loaded = preload(ops.map((o) => o.photo));
         setPhase("pack"); setCanSkip(true);
         const bestOp = ops.reduce((a, o) => (o.tier.level > a.tier.level || (o.tier.level === a.tier.level && o.tier.index > a.tier.index) ? o : a), ops[0]);
         const best = bestOp.tier.level;
@@ -386,6 +386,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           await new Promise<void>((resolve) => { tapResolve.current = resolve; });
           setReady(false); setCanSkip(true); skipRef.current = false;
           await tierSteps(best, 1100, 430, bestOp.tier.color);
+          await atMost(loaded, 1800);
           await tear(best, bestOp.tier.color);
           await revealSingle(toVM(o), undefined, true);
           if (o.isNew) { addBadge(t("NEW!"), "new"); sfx.ding(); }
@@ -397,6 +398,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         }
 
         await tierSteps(best, 900, 320, bestOp.tier.color);
+        await atMost(loaded, 1800);
         await openCrate(best, bestOp.tier.color, [...ops].sort((a, b) => a.tier.level - b.tier.level).map((o) => o.tier.color));
         protectedRef.current = false; setCanSkip(false);
         const sorted = ops.map(toVM).sort((a, b) => a.tier.level - b.tier.level || a.tier.index - b.tier.index);
