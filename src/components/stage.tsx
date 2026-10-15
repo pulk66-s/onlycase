@@ -567,7 +567,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     <div className="stage" ref={stageRef} style={{ "--glow": glow } as CSSProperties} onPointerMove={onMove} role="dialog" aria-modal="true">
       <div className={`rays${rays ? " on" : ""}`} />
       {lg && (
-        <div key={lg.key} className={`lg lg-${lg.kind}`} style={{ left: lg.x, top: lg.y } as CSSProperties} aria-hidden="true">
+        <div key={lg.key} className={`lg lg-${lg.kind}`} style={{ "--x": `${lg.x}px`, "--y": `${lg.y}px` } as CSSProperties} aria-hidden="true">
           <div className="lg-vignette" />
           <div className="lg-flare" />
           <div className="lg-pillar" />
