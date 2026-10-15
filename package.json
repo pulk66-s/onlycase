@@ -18,6 +18,7 @@
     "db:seed-media": "tsx prisma/seed-media.ts",
     "db:seed-creators": "tsx prisma/seed-creators.ts",
     "db:seed-perks": "tsx prisma/seed-perks.ts",
+    "db:seed-fans": "tsx prisma/seed-fans.ts",
     "admin:grant": "tsx prisma/grant-admin.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate"

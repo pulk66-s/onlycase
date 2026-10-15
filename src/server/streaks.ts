@@ -130,8 +130,9 @@ export type CheckInResult = {
 /**
  * Today's check-in on a creator's page: extends the member's streak (or starts a new one) and grants the goals it reaches.
  * Idempotent within a day. Lock order: CreatorStreak → StreakReward.
+ * `today` is only for the demo members (src/server/demo-fans.ts), which replay past days in order; members always check in today.
  */
-export async function checkInStreak(userId: string, handle: string): Promise<CheckInResult> {
+export async function checkInStreak(userId: string, handle: string, today = streakDay()): Promise<CheckInResult> {
   const creator = await prisma.creator.findUnique({ where: { handle: handle.toLowerCase() } });
   if (!creator || !creator.active) throw new AppError("NOT_FOUND");
   if (creator.userId === userId) throw new AppError("OWN_CASE", "You can't keep a streak on your own page.");
@@ -140,7 +141,6 @@ export async function checkInStreak(userId: string, handle: string): Promise<Che
   await assertAgeVerified(user.ageVerifiedAt);
   assertNotSelfExcluded(user.selfExcludedUntil);
 
-  const today = streakDay();
   return prisma.$transaction(async (tx) => {
     // A new streak starts from "a long time ago", so the first check-in is day 1.
     await tx.$executeRaw`
