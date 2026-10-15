@@ -819,3 +819,4 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .czoom-card figcaption { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: #fff; font-size: 15px; }
 .czoom-tier { display: inline-flex; align-items: center; gap: 6px; color: var(--rc); font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
 .czoom-tier .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); box-shadow: 0 0 8px var(--rc); }
+.czoom-extra { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
