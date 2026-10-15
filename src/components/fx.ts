@@ -5,6 +5,9 @@ export const RARITY_COLORS = {
   COMMON: "#9aa5b1", UNCOMMON: "#22c55e", RARE: "#3b82f6", EPIC: "#a855f7", LEGENDARY: "#f5b301",
 } as const;
 
+/** Touch devices (phones, tablets): fewer particles, a lower-resolution canvas, no per-frame filter animations. */
+export const isLite = () => typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches;
+
 export const vibrate = (p: number | number[]) => {
   try { navigator.vibrate?.(p); } catch { /* not supported */ }
 };
@@ -220,7 +223,10 @@ export function createParticles(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d")!;
   let parts: Part[] = [];
   let raf = 0;
-  let w = 0, h = 0;
+  let w = 0, h = 0, dpr = 1;
+  const lite = isLite();
+  /** Particle budget: phones get under half the particles, which is where most of the frame time goes. */
+  const cnt = (n: number) => (lite ? Math.max(1, Math.round(n * 0.45)) : n);
   /** Shape/size applied by `emit` to the particles pushed while it runs. */
   let style: { shape: ParticleShape; emoji?: string; size: number } | null = null;
   const push = (p: Part) => {
@@ -229,12 +235,21 @@ export function createParticles(canvas: HTMLCanvasElement) {
   };
 
   function resize() {
-    const d = window.devicePixelRatio || 1;
+    // a 3x canvas is 9x the pixels to clear and fill every frame: soft glowing dots don't need it
+    dpr = Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2);
     w = window.innerWidth; h = window.innerHeight;
-    canvas.width = w * d; canvas.height = h * d;
-    ctx.setTransform(d, 0, 0, d, 0, 0);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+  /** Places the origin at (x, y) rotated by `r`, without the cost of save()/restore(). */
+  const place = (x: number, y: number, r: number) => {
+    const c = Math.cos(r) * dpr, sn = Math.sin(r) * dpr;
+    ctx.setTransform(c, sn, -sn, c, x * dpr, y * dpr);
+  };
+  let op: GlobalCompositeOperation = "source-over";
+  const blend = (o: GlobalCompositeOperation) => { if (o !== op) { ctx.globalCompositeOperation = o; op = o; } };
   function loop() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     parts = parts.filter((p) => p.life > 0 && p.y < h + 60);
     for (const p of parts) {
@@ -242,28 +257,27 @@ export function createParticles(canvas: HTMLCanvasElement) {
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
       if (p.kind === "ring") {
         p.size += p.vr ?? 0; p.vr = (p.vr ?? 0) * 0.965;
-        ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = p.color; ctx.lineWidth = 2 + 10 * Math.max(0, p.life);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        blend("lighter"); ctx.strokeStyle = p.color; ctx.lineWidth = 2 + 10 * Math.max(0, p.life);
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.stroke();
-        ctx.globalCompositeOperation = "source-over";
       } else if (p.kind === "conf") {
         p.rot = (p.rot ?? 0) + (p.vr ?? 0);
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        blend("source-over"); place(p.x, p.y, p.rot);
         ctx.fillStyle = p.color;
         if (p.shape && p.shape !== "dot") shapeAt(ctx, p, p.size / 2);
         else ctx.fillRect(-p.size / 2, -p.size / 4, p.size, (p.size / 2) * Math.abs(Math.cos(p.rot * 2)) + 1);
-        ctx.restore();
       } else if (p.shape && p.shape !== "dot") {
         // shaped sparks keep their silhouette (no additive blending, which would wash emoji out)
         p.rot = (p.rot ?? 0) + (p.vr ?? 0) * 0.3;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot ?? 0);
+        blend("source-over"); place(p.x, p.y, p.rot ?? 0);
         ctx.fillStyle = p.color; shapeAt(ctx, p, p.size * (0.5 + p.life * 0.5) * 1.4);
-        ctx.restore();
       } else {
-        ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = p.color;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        blend("lighter"); ctx.fillStyle = p.color;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + p.life * 0.6), 0, 7); ctx.fill();
-        ctx.globalCompositeOperation = "source-over";
       }
     }
+    blend("source-over");
     ctx.globalAlpha = 1;
     raf = parts.length ? requestAnimationFrame(loop) : 0;
   }
@@ -274,6 +288,7 @@ export function createParticles(canvas: HTMLCanvasElement) {
 
   const api = {
     burst(x: number, y: number, color: string, n: number, speed = 5) {
+      n = cnt(n);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
         push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.06, drag: 0.965, life: 1, decay: 0.012 + Math.random() * 0.02, size: 2 + Math.random() * 3, color });
@@ -287,6 +302,7 @@ export function createParticles(canvas: HTMLCanvasElement) {
     },
     /** Sparks sucked into the point (x, y): the pack "charging". */
     implode(x: number, y: number, color: string, n: number, radius = 300, frames = 40) {
+      n = cnt(n);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, r = radius * (0.5 + Math.random() * 0.7), dx = Math.cos(a) * r, dy = Math.sin(a) * r;
         push({ kind: "spark", x: x + dx, y: y + dy, vx: -dx / frames, vy: -dy / frames, g: 0, drag: 1, life: 1, decay: 1 / frames, size: 2.5 + Math.random() * 3, color });
@@ -295,6 +311,7 @@ export function createParticles(canvas: HTMLCanvasElement) {
     },
     /** Upward jet of sparks (falls back down with gravity). */
     fountain(x: number, y: number, colors: string[], n: number, power = 13) {
+      n = cnt(n);
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + rnd(-0.55, 0.55), v = power * (0.45 + Math.random() * 0.7);
         push({ kind: "spark", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.22, drag: 0.985, life: 1.3, decay: 0.008 + Math.random() * 0.008, size: 2 + Math.random() * 3.5, color: colors[i % colors.length] });
@@ -303,12 +320,14 @@ export function createParticles(canvas: HTMLCanvasElement) {
     },
     /** Embers drifting up from the bottom of the screen. */
     embers(colors: string[], n: number) {
+      n = cnt(n);
       for (let i = 0; i < n; i++) {
         push({ kind: "spark", x: Math.random() * w, y: h + 10, vx: rnd(-0.6, 0.6), vy: rnd(-4.5, -1.5), g: -0.01, drag: 0.995, life: 1.4, decay: 0.004 + Math.random() * 0.004, size: 2 + Math.random() * 3, color: colors[i % colors.length] });
       }
       start();
     },
     confetti(colors: string[], n: number) {
+      n = cnt(n);
       for (let i = 0; i < n; i++) {
         push({ kind: "conf", x: Math.random() * w, y: -20 - Math.random() * h * 0.5, vx: rnd(-2, 2), vy: rnd(2, 5), g: 0.04, drag: 0.99, life: 1.6, decay: 0.003 + Math.random() * 0.003, size: 7 + Math.random() * 6, rot: Math.random() * 6, vr: rnd(-0.2, 0.2), color: colors[i % colors.length] });
       }
@@ -316,6 +335,7 @@ export function createParticles(canvas: HTMLCanvasElement) {
     },
     /** Particles falling from the top of the screen, like rain (or petals, hearts...). */
     rain(colors: string[], n: number, speed = 1) {
+      n = cnt(n);
       for (let i = 0; i < n; i++) {
         push({ kind: "spark", x: Math.random() * w, y: -10 - Math.random() * h * 0.4, vx: rnd(-0.5, 0.5), vy: rnd(2, 5) * speed, g: 0.03 * speed, drag: 0.995, life: 1.5, decay: 0.004 + Math.random() * 0.003, size: 2 + Math.random() * 3, color: colors[i % colors.length] });
       }

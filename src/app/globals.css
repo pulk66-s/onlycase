@@ -333,7 +333,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
 @media (min-width: 640px) { .mcases { grid-template-columns: 1fr 1fr; } }
 .mcase { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; }
 .mcase-cover { position: relative; aspect-ratio: 16/10; border: 0; padding: 0; background: radial-gradient(circle at 50% 40%, #1e3c55, #09131d 75%); display: grid; place-items: center; overflow: hidden; cursor: pointer; }
-.mcase-cover img { width: 100%; height: 100%; object-fit: cover; display: block; } .mcase-cover .pack { transform: scale(.55); animation: none; }
+.mcase-cover img { width: 100%; height: 100%; object-fit: cover; display: block; } .mcase-cover .pack { transform: scale(.55); animation: none; } .mcase-cover .pack-shine { display: none; }
 .mcase-price { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.7); color: #fff; font-weight: 800; border-radius: 99px; padding: 5px 11px; font-size: 14px; }
 .mcase-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; } .mcase-body h3 { margin: 0; font-size: 17px; } .mcase-body .note { margin: 0; }
 .dots { display: flex; gap: 6px; flex-wrap: wrap; } .dots .rate { padding: 3px 9px; font-size: 12px; }
@@ -879,3 +879,46 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .czoom-tier { display: inline-flex; align-items: center; gap: 6px; color: var(--rc); font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
 .czoom-tier .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); box-shadow: 0 0 8px var(--rc); }
 .czoom-extra { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+
+/* ---------- Touch devices: lighter effects ---------- */
+/* Phones drop frames on anything repainted every frame: animated box-/text-shadows and filters, large blurs, blend modes,
+   backdrop blur under scrolling content. Same moments here, but glows pulse through opacity (composited) and the costliest layers go. */
+@media (hover: none) and (pointer: coarse) {
+  .topbar, .buybar { backdrop-filter: none; background: var(--bg); }
+  .czoom { backdrop-filter: none; background: rgba(2, 5, 9, .97); }
+  .lt-skel i { animation: skpulse 1.2s ease-in-out infinite; }
+  .cracks path { filter: drop-shadow(0 0 4px var(--glow, #fff)); }
+
+  /* Giant rotating conic gradients behind a mask: fade in, but stay still. */
+  .rays, .aura, .lg-sun { animation: none; }
+
+  .stage-pack.charged .pack, .stage-pack.charged .crate-body { animation: none; filter: brightness(1.35) saturate(1.25); }
+  .stage-pack.ready .pack, .stage-pack.ready .crate { animation: idle-lite 2.4s ease-in-out infinite; }
+  @keyframes idle-lite { 50% { transform: translateY(-8px) scale(1.03); } }
+
+  /* Pulsing glows: a pre-drawn shadow whose opacity pulses, instead of a shadow re-rendered every frame. */
+  .card3d.flipped .face.front, .mcard.r3:not(.flipped) .face.back, .mcard.r4:not(.flipped) .face.back { animation: none; }
+  .aura-on.flipped::before, .mcard.r3:not(.flipped)::before, .mcard.r4:not(.flipped)::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 16px; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 70px var(--rc); animation: glowfade 1.8s ease-in-out infinite; }
+  .mcard.r3:not(.flipped)::before, .mcard.r4:not(.flipped)::before { border-radius: 10px; box-shadow: 0 0 30px var(--rc); animation-duration: 1.1s; }
+  .legend.flipped::before { box-shadow: 0 0 110px #f5b301; animation-duration: 1.4s; }
+  @keyframes glowfade { 50% { opacity: 1; } }
+
+  .rlabel { animation-name: slam-lite; }
+  .rlabel.big { animation: slam-lite .9s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes slam-lite { 0% { opacity: 0; transform: scale(3); } 55% { opacity: 1; transform: scale(.92); } 100% { transform: none; } }
+  .badge.new { animation: pop .45s cubic-bezier(.2,.9,.3,1.6), newpulse-lite 1.4s .5s ease-in-out 3; }
+  @keyframes newpulse-lite { 50% { transform: scale(1.1); } }
+  /* Animating letter-spacing re-lays out the text every frame. */
+  .lg-banner span { letter-spacing: .24em; animation-name: lgtext-lite; }
+  @keyframes lgtext-lite { 0% { opacity: 0; transform: scale(1.5); } 14% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+
+  /* Blurred light layers: their gradients are already soft. */
+  .beam, .crate-light, .crate-ray { filter: none; }
+  .lg-pillar { filter: none; mix-blend-mode: normal; }
+  .seam { filter: none; box-shadow: none; background: radial-gradient(ellipse, #fff 20%, color-mix(in srgb, var(--glow) 60%, transparent) 50%, transparent 72%); }
+  .holo { mix-blend-mode: normal; } .holo-on .holo { opacity: .3; }
+  .face.front img, .face.front video { transition-duration: .5s; }
+}
+@media (prefers-reduced-motion: reduce) { .aura-on.flipped::before, .mcard::before { animation: none; } }

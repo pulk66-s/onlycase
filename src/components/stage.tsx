@@ -6,7 +6,7 @@ import { CardZoom, type ZoomCard } from "./card-zoom";
 import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import type { FxStep, OpeningFx } from "@/lib/opening-fx";
-import { createParticles, playSound, sfx, vibrate, type Particles } from "./fx";
+import { createParticles, isLite, playSound, sfx, vibrate, type Particles } from "./fx";
 import { useFlags } from "./flags";
 import { Crate, Emblem, Pack } from "./pack";
 import {
@@ -354,10 +354,12 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     // the card spirals in from the burst, overshoots, then settles
     if (emerge) {
       // overexposed to pure light, then "develops" while rising out of the pack
+      // phones repaint the whole card for every frame of a filter animation: opacity and transform only there
+      const lite = isLite();
       cardRef.current?.animate([
-        { opacity: 0, filter: "brightness(7) saturate(0)", transform: "translateY(46px) scale(.8)" },
-        { opacity: 1, filter: "brightness(2.4) saturate(.5)", transform: "translateY(-10px) scale(1.05)", offset: 0.5 },
-        { opacity: 1, filter: "none", transform: "none" },
+        { opacity: 0, transform: "translateY(46px) scale(.8)", ...(lite ? {} : { filter: "brightness(7) saturate(0)" }) },
+        { opacity: 1, transform: "translateY(-10px) scale(1.05)", offset: 0.5, ...(lite ? {} : { filter: "brightness(2.4) saturate(.5)" }) },
+        { opacity: 1, transform: "none", ...(lite ? {} : { filter: "none" }) },
       ], { duration: 1200, easing: "cubic-bezier(.2,.8,.2,1)" });
       await sleep(1000);
     } else {
