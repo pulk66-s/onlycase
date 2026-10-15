@@ -10,7 +10,7 @@ import { StreakPanel } from "./streaks";
 import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
-import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type PlanOffer, type Photo, type RecoCase, type RecoReason } from "./types";
+import { api, eur, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type PlanOffer, type RecoCase, type RecoReason } from "./types";
 
 /** Preview card of a drop: cover, price, rarities. */
 function CaseCard({ c, onOpen, onCreator, badge }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void; badge?: string }) {
@@ -138,10 +138,9 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
 }
 
 /** Collection tab: pick a collection (one per creator/series), then the photo grid. */
-export function CollectionsTab({ version, onCraft, onView, onExplore }: {
+export function CollectionsTab({ version, onCraft, onExplore }: {
   version: number;
   onCraft: (c: Collection, k: CraftCase) => void;
-  onView: (c: Collection, p: Photo) => void;
   onExplore: () => void;
 }) {
   const t = useT();
@@ -194,7 +193,7 @@ export function CollectionsTab({ version, onCraft, onView, onExplore }: {
         </div>
       </section>
       {coll && coll.series.slug === slug
-        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} onView={(p) => onView(coll, p)} />
+        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} onChange={setColl} />
         : <CollectionSkeleton grid />}
     </>
   );

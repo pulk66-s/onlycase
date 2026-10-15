@@ -11,6 +11,7 @@ import { DevSwitcher } from "./dev-switcher";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { FeedbackDialog } from "./feedback";
+import { FeatureBoard } from "./feature-requests";
 import { useFlags } from "./flags";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
@@ -23,10 +24,10 @@ import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
-  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PlanOffer, type PublicStats, type ShowCard,
+  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type PlanOffer, type PublicStats,
 } from "./types";
 
-type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin";
+type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "features";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
@@ -90,6 +91,12 @@ export function App({ onLogout }: { onLogout: () => void }) {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
   }, []);
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
+  // Link from the feature request emails: opens the board.
+  useEffect(() => {
+    if (window.location.hash !== "#features") return;
+    queueMicrotask(() => setTab("features"));
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, []);
   const toggleSound = () => {
     setSound((s) => { try { localStorage.setItem("oc-sound", s ? "0" : "1"); } catch { /* ignored */ } return !s; });
   };
@@ -256,16 +263,6 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => { setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise, free: true });
   }
-  function view(c: Collection, p: Photo) {
-    if (!p.imageUrl) return;
-    unlockAudio();
-    const ti = c.tiers.findIndex((x) => x.key === p.rarity);
-    const ref = c.tiers[Math.max(0, ti)];
-    const level = c.tiers.length <= 1 ? 0 : Math.round((Math.max(0, ti) * 4) / (c.tiers.length - 1));
-    const card: ShowCard = { tier: { ...ref, level, index: Math.max(0, ti) }, photo: { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl, kind: p.kind }, badge: t("Owned ×{n}", { n: p.quantity }) };
-    setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
-    setJob({ kind: "show", id: crypto.randomUUID(), card });
-  }
 
   const openCase = (slug: string) => { setCaseSlug(slug); setCreatorHandle(null); setTab("explore"); toTop(); };
   const openCreator = (handle: string) => { setCreatorHandle(handle); setCaseSlug(null); setTab("explore"); toTop(); };
@@ -278,7 +275,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
   const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), features: t("Feature requests") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -314,7 +311,16 @@ export function App({ onLogout }: { onLogout: () => void }) {
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
             {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
-            {flags.feedback && <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")}>{t("Beta · Feedback")}</button>}
+            {flags.feedback && (
+              <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")} aria-label={t("Beta · Feedback")}>
+                <span className="beta-long">{t("Beta · Feedback")}</span><span className="beta-short" aria-hidden>{t("Beta")}</span>
+              </button>
+            )}
+            {(flags.featureRequests || me?.role === "ADMIN") && (
+              <button className={`chip beta-chip${tab === "features" ? " on" : ""}`} onClick={() => { setTab("features"); toTop(); }} title={t("Suggest a feature and follow its progress")} aria-label={t("Beta · Features")}>
+                <span className="beta-long">{t("Beta · Features")}</span><span className="beta-short" aria-hidden>{t("Ideas")}</span>
+              </button>
+            )}
             <button className="chip mobile-only" onClick={toggleSound} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
           </div>
         </header>
@@ -330,11 +336,12 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
-          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
+          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onExplore={() => { setTab("explore"); backToList(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
+          {tab === "features" && (flags.featureRequests || me?.role === "ADMIN" ? <FeatureBoard toast={toast} admin={me?.role === "ADMIN"} /> : unavailable)}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>

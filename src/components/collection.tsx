@@ -1,16 +1,58 @@
 "use client";
 
 import { useT } from "@/i18n/provider";
+import { CardZoom, type ZoomCard } from "./card-zoom";
 import { useFlags } from "./flags";
 import { Media } from "./media";
+import { ReportDialog } from "./report";
 import { useState, type CSSProperties } from "react";
-import { tierOf, type Collection, type CraftCase, type Photo } from "./types";
+import { decraftCopies, tierOf, type Collection, type CraftCase, type Photo } from "./types";
 
-export function CollectionView({ coll, onCraft, onView }: { coll: Collection; onCraft: (c: CraftCase) => void; onView: (p: Photo) => void }) {
+export function CollectionView({ coll, onCraft, onChange }: {
+  coll: Collection; onCraft: (c: CraftCase) => void;
+  /** The collection after a decraft (fewer copies, more shards). */
+  onChange: (c: Collection) => void;
+}) {
   const t = useT();
   const flags = useFlags();
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
+  /** Full-size view: browses the owned photos shown in the grid, from `zoom`. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
+  const [decrafting, setDecrafting] = useState(false);
+  const [decraftMsg, setDecraftMsg] = useState<string | null>(null);
+  /** Shards a spare copy of `p` gives when decrafted. */
+  const decraftValue = (p: Photo) => coll.tiers.find((x) => x.key === p.rarity)?.shards ?? 0;
+  const spares = coll.photos.filter((p) => !p.isBonus && p.quantity > 1);
+  const sparesValue = spares.reduce((a, p) => a + (p.quantity - 1) * decraftValue(p), 0);
+  /** Every spare copy, one entry each. */
+  const spareIds = spares.flatMap((p) => Array<string>(p.quantity - 1).fill(p.id));
+  /** Turns spare copies into shards: one copy per entry of `photoIds`. */
+  async function decraft(photoIds: string[]) {
+    setDecrafting(true);
+    try {
+      const r = await decraftCopies(photoIds);
+      onChange({
+        ...coll,
+        shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
+        photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
+      });
+      setDecraftMsg(t("+{n} ✦ shards", { n: r.gained }));
+    } catch (e) {
+      setDecraftMsg((e as Error).message);
+    } finally {
+      setDecrafting(false);
+    }
+  }
+  const decraftAll = () => {
+    if (window.confirm(t("Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.", { n: spareIds.length, shards: sparesValue }))) {
+      void decraft(spareIds);
+    }
+  };
   const photos = coll.photos.filter((p) => filter === "all" || (filter === "owned" ? p.quantity > 0 : p.quantity === 0));
+  const viewable: ZoomCard[] = photos.flatMap((p) => p.quantity > 0 && p.imageUrl
+    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.isBonus ? { label: t("Bonus"), color: tierOf(coll.tiers, p.rarity).color } : tierOf(coll.tiers, p.rarity), badge: t("Owned ×{n}", { n: p.quantity }) }]
+    : []);
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
   return (
     <>
@@ -21,6 +63,12 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           {coll.completedAt ? t("Series complete — bonus photo unlocked 🎉") : t("{n} to go to unlock the bonus photo.", { n: coll.total - coll.owned })}
           {dupes > 0 && ` · ${dupes === 1 ? t("{n} duplicate", { n: dupes }) : t("{n} duplicates", { n: dupes })}`}
         </p>
+        {flags.decraft && sparesValue > 0 && (
+          <div className="decraftbar">
+            <button className="btn btn-outline btn-sm" disabled={decrafting} onClick={decraftAll}>{t("Turn duplicates into shards (+{n} ✦)", { n: sparesValue })}</button>
+          </div>
+        )}
+        {decraftMsg && <p className="note" role="status">{decraftMsg}</p>}
         <div className="filters">
           {([["all", t("All")], ["owned", t("Owned")], ["missing", t("Missing")]] as const).map(([k, l]) => (
             <button key={k} className={`fchip${filter === k ? " on" : ""}`} onClick={() => setFilter(k)}>{l}</button>
@@ -50,7 +98,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           const tier = tierOf(coll.tiers, p.rarity);
           return (
             <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}
-              onClick={() => owned && onView(p)} role={owned ? "button" : undefined}>
+              onClick={() => { const i = viewable.findIndex((v) => v.key === p.id); if (i >= 0) setZoom(i); }} role={owned && p.imageUrl ? "button" : undefined}>
               {owned && p.imageUrl && <Media src={p.thumbUrl ?? p.imageUrl} kind={p.kind} alt={p.title} thumb />}
               <span className="rtag">{p.isBonus ? t("Bonus") : tier.label}</span>
               {p.quantity > 1 && <span className="count">×{p.quantity}</span>}
@@ -65,6 +113,13 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           );
         })}
       </div>
+      {zoom !== null && viewable.length > 0 && <CardZoom cards={viewable} start={zoom} onClose={() => setZoom(null)} onReport={(c) => setReporting(c.key)}
+        actions={(c) => {
+          const p = coll.photos.find((x) => x.id === c.key);
+          if (!flags.decraft || !p || p.isBonus || p.quantity < 2) return null;
+          return <button className="btn btn-ghost btn-sm" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
+        }} />}
+      {reporting && <ReportDialog photoId={reporting} onClose={() => setReporting(null)} />}
     </>
   );
 }

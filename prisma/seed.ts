@@ -1,6 +1,7 @@
 import { prisma } from "../src/server/db";
 import { createDemoSeries } from "../src/server/demo";
 import { seedDemoCreators } from "../src/server/demo-creators";
+import { runDemoFans } from "../src/server/demo-fans";
 import { seedDemoMedia } from "../src/server/demo-media";
 import { hashPassword } from "../src/server/password";
 import { createUser } from "../src/server/users";
@@ -56,6 +57,8 @@ async function main() {
   await ensureDevUser();
   const creators = await seedDemoCreators(DEV_PASSWORD, { log: (m) => console.log(m) });
   console.log(creators.length ? `Demo creators created: ${creators.join(", ")} (password ${DEV_PASSWORD}).` : "Demo creators already present.");
+  const fans = await runDemoFans({ create: true });
+  console.log(`Demo fans: ${fans.fans} on a streak (${fans.checkIns} check-in(s) replayed).`);
   console.log(`Dev account: ${DEV_EMAIL} / ${DEV_PASSWORD}.`);
 }
 

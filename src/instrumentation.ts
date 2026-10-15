@@ -10,4 +10,11 @@ export async function register() {
   const sweep = () => renewDueSubscriptions().catch((e) => console.error("subscription renewals failed", e));
   setInterval(sweep, 5 * 60_000).unref();
   void sweep();
+
+  // Demo members ("bot_…", closed beta): every hour, check them in on the demo creators' pages so their streaks stay live.
+  // Does nothing in a database without demo fans; idempotent within a day.
+  const { runDemoFans } = await import("./server/demo-fans");
+  const fans = () => runDemoFans().catch((e) => console.error("demo fans check-in failed", e));
+  setInterval(fans, 60 * 60_000).unref();
+  void fans();
 }

@@ -120,6 +120,11 @@ const dict: Record<string, string> = {
   "Opening ×10": "Ouverture ×10",
   "Best pull: {label}": "Meilleur tirage : {label}",
   "Tap a card to flip it": "Touchez une carte pour la retourner",
+  "View full size": "Voir en grand",
+  "Full screen": "Plein écran",
+  "Exit full screen": "Quitter le plein écran",
+  "Previous": "Précédente",
+  "Next": "Suivante",
   "Recap": "Récapitulatif",
   "{n} new!": "{n} nouvelle(s) !",
   "+{n} ✦ shards": "+{n} ✦ éclats",
@@ -182,5 +187,14 @@ const dict: Record<string, string> = {
   "Search failed. Please try again.": "La recherche a échoué. Veuillez réessayer.",
   "No creator matches “{q}”.": "Aucun créateur ne correspond à « {q} ».",
   "{n} series": "{n} série(s)",
+  // Decrafting
+  "Turn duplicates into shards (+{n} ✦)": "Transformer les doublons en éclats (+{n} ✦)",
+  "Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.": "Transformer vos {n} doublons en {shards} ✦ éclats ? Vous gardez un exemplaire de chaque photo.",
+  "Turn a copy into shards (+{n} ✦)": "Transformer un doublon en éclats (+{n} ✦)",
+  "Turn the duplicate into shards (+{n} ✦)": "Transformer le doublon en éclats (+{n} ✦)",
+  "Turn the {count} duplicates into shards (+{n} ✦)": "Transformer les {count} doublons en éclats (+{n} ✦)",
+  "Turn into shards (+{n} ✦)": "Transformer en éclats (+{n} ✦)",
+  "Turned into shards": "Transformé en éclats",
+  "Turned into shards · +{n} ✦": "Transformé en éclats · +{n} ✦",
 };
 export default dict;

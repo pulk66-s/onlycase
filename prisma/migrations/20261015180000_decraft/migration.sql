@@ -1,0 +1,1 @@
+ALTER TYPE "ShardReason" ADD VALUE 'DECRAFT';

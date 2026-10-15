@@ -1,6 +1,8 @@
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { featureRequestFilesOf } from "./feature-requests";
 import { verifyPassword } from "./password";
+import { deleteAttachment } from "./storage";
 import { closeOpenTrades } from "./trades";
 
 /**
@@ -17,6 +19,7 @@ export async function deleteAccount(userId: string, password: string | undefined
     throw new AppError("INVALID_CREDENTIALS", "Wrong password.");
   }
 
+  const requestFiles = await featureRequestFilesOf(userId);
   await prisma.$transaction(async (tx) => {
     const now = new Date();
     const creatorId = user.creator?.id;
@@ -32,6 +35,7 @@ export async function deleteAccount(userId: string, password: string | undefined
     // Beta: the access request (name, address) and the feedback sent are personal data too.
     await tx.accessRequest.deleteMany({ where: { OR: [{ userId }, { email: user.email }] } });
     await tx.feedback.deleteMany({ where: { userId } });
+    await tx.featureRequest.deleteMany({ where: { userId } }); // attachments go with them (cascade), files right after
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });
@@ -61,4 +65,5 @@ export async function deleteAccount(userId: string, password: string | undefined
       },
     });
   });
+  await Promise.all(requestFiles.map(deleteAttachment));
 }

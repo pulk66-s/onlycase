@@ -158,6 +158,8 @@ const dict: Record<string, string> = {
   "One of these photos can't be traded.": "L'une de ces photos ne peut pas être échangée.",
   "One of these photos can't be traded anymore.": "L'une de ces photos ne peut plus être échangée.",
   "You can only trade your spare copies.": "Vous ne pouvez échanger que vos doubles.",
+  "You can only decraft your spare copies.": "Seuls vos doublons peuvent être transformés en éclats.",
+  "One of these photos can't be decrafted.": "Une de ces photos ne peut pas être transformée en éclats.",
   "This member no longer has a spare copy of one of these photos.": "Ce membre n'a plus de double de l'une de ces photos.",
   "You already have {max} offers waiting for an answer.": "Vous avez déjà {max} offres en attente de réponse.",
   "A spare copy in this offer is no longer available.": "Un double de cette offre n'est plus disponible.",
@@ -181,6 +183,13 @@ const dict: Record<string, string> = {
   "Members already reached this goal: withdraw it instead of deleting it.": "Des membres ont déjà atteint cet objectif : retirez-le au lieu de le supprimer.",
   "You can't keep a streak on your own page.": "Vous ne pouvez pas tenir une série sur votre propre page.",
   "Not enough cases left on this reward.": "Il ne reste pas assez de cases sur cette récompense.",
+  "Give your request a title.": "Donnez un titre à votre demande.",
+  "Describe the feature you would like.": "Décrivez la fonctionnalité que vous aimeriez.",
+  "At most {max} files.": "{max} fichiers au maximum.",
+  "Attachments are too large (50 MB in total).": "Les pièces jointes sont trop lourdes (50 Mo au total).",
+  "Zip file too large (50 MB maximum).": "Fichier zip trop lourd (50 Mo maximum).",
+  "Unsupported file: attach JPEG, PNG, WebP or GIF images, or a zip archive.": "Fichier non pris en charge : joignez des images JPEG, PNG, WebP ou GIF, ou une archive zip.",
+  "Say why the request is turned down.": "Indiquez pourquoi la demande est refusée.",
 
   // referrals
   "Not enough referral credits left.": "Il ne vous reste pas assez de crédits de parrainage.",

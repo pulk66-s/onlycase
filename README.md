@@ -75,6 +75,8 @@ npm run lint
 - Anti-duplicate: within the drawn rarity, missing photos are prioritized.
 - Completing a series grants the bonus photo.
 - Shards (earned from duplicates) craft cases: a free opening of a case of the same collection, costing ten times the average shards a duplicate of that case yields (`caseCraftCost`).
+- Decrafting turns spare copies back into shards (a duplicate's value per copy), from the collection or right after an
+  opening. The last copy of a photo always stays, so progress never goes backwards (`src/server/decraft.ts`, flag `decraft`).
 
 The probabilities (`Case.drawConfig`) and the shard economy (`Series.shardConfig`) are stored
 as JSON and validated by zod (`src/lib/draw/config.ts`). **Never modify the `drawConfig` of a case

@@ -46,5 +46,9 @@ const dict: Record<string, string> = {
   "The email couldn't be sent: tell {email} they can sign up.": "L’e-mail n’a pas pu partir : prévenez {email} qu’il ou elle peut s’inscrire.",
   "Something went wrong. Use the moderation panel instead.": "Une erreur est survenue. Utilisez plutôt le panneau de modération.",
   "Access granted": "Accès accordé",
+  "New feature request: {title}": "Nouvelle demande de fonctionnalité : {title}",
+  "@{author} suggested a feature:": "@{author} a proposé une fonctionnalité :",
+  "Attachments:": "Pièces jointes :",
+  "Accept it, turn it down or update its progress on the board:\n{link}": "Acceptez-la, refusez-la ou mettez à jour son avancement sur le tableau :\n{link}",
 };
 export default dict;

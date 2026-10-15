@@ -1,7 +1,7 @@
 import { mediaKindOf } from "@/lib/media";
 import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
-import { craftCostOf } from "@/lib/draw/config";
+import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
@@ -52,6 +52,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
   const tiers = parseTiers(series.rarities);
+  const { perDuplicate } = parseShardConfig(series.shardConfig);
 
   const photos = series.photos.map((p) => {
     const quantity = qty.get(p.id) ?? 0;
@@ -75,7 +76,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },
-    tiers: tiers.map(({ key, label, color }) => ({ key, label, color })),
+    // `shards`: what a spare copy of this rarity gives when decrafted (= a duplicate's shards).
+    tiers: tiers.map(({ key, label, color }, i) => ({ key, label, color, shards: perDuplicate[i] ?? 0 })),
     owned: drawable.filter((p) => p.quantity > 0).length,
     total: drawable.length,
     shardBalance: balance?.balance ?? 0,

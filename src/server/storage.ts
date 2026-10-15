@@ -114,6 +114,60 @@ export async function readImage(key: string, size: "full" | "thumb" | "preview" 
   }
 }
 
+/* ---------- Feature request attachments ---------- */
+
+/** Their own key space, so a photo route can never be pointed at one (and the reverse). */
+const ATTACHMENT_RE = /^attachments\/[0-9a-f]{32}\.(webp|zip)$/;
+export const MAX_ZIP_BYTES = 50 * 1024 * 1024;
+export const isAttachmentKey = (key: string) => ATTACHMENT_RE.test(key);
+export const attachmentIsImage = (key: string) => key.endsWith(".webp");
+
+/** PK\x03\x04 (local file header) or PK\x05\x06 (empty archive): the only zips accepted. */
+const isZip = (b: Buffer) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && ((b[2] === 3 && b[3] === 4) || (b[2] === 5 && b[3] === 6));
+
+/**
+ * Stores a file sent with a feature request: a zip is kept as is (never opened by the server), anything else must be a
+ * JPEG/PNG/WebP/GIF image and is re-encoded as WebP, which strips its metadata and anything hidden in it.
+ */
+export async function saveAttachment(input: Buffer): Promise<{ key: string; size: number }> {
+  let out: Buffer;
+  let ext: "zip" | "webp";
+  if (isZip(input)) {
+    if (input.length > MAX_ZIP_BYTES) throw new AppError("INVALID_IMAGE", "Zip file too large (50 MB maximum).");
+    out = input;
+    ext = "zip";
+  } else {
+    if (input.length === 0 || input.length > MAX_UPLOAD_BYTES) throw new AppError("INVALID_IMAGE", "Image is empty or too large (12 MB maximum).");
+    try {
+      const meta = await sharp(input, LIMIT).metadata();
+      if (!meta.format || !["jpeg", "png", "webp", "gif"].includes(meta.format)) throw new Error("format");
+      const animated = (meta.pages ?? 1) > 1;
+      const img = sharp(input, { ...LIMIT, animated });
+      out = await (animated ? img : img.rotate()).resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+    } catch {
+      throw new AppError("INVALID_IMAGE", "Unsupported file: attach JPEG, PNG, WebP or GIF images, or a zip archive.");
+    }
+    ext = "webp";
+  }
+  const key = `attachments/${randomBytes(16).toString("hex")}.${ext}`;
+  await mkdir(path.join(root(), "attachments"), { recursive: true });
+  await writeFile(path.join(root(), key), out, { mode: 0o600 });
+  return { key, size: out.length };
+}
+
+export async function readAttachment(key: string): Promise<Buffer> {
+  if (!ATTACHMENT_RE.test(key)) throw new AppError("NOT_FOUND");
+  try {
+    return await readFile(path.join(root(), key));
+  } catch {
+    throw new AppError("NOT_FOUND");
+  }
+}
+
+export async function deleteAttachment(key: string) {
+  if (ATTACHMENT_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+}
+
 export async function deleteImage(key: string | null | undefined) {
   if (key && KEY_RE.test(key)) {
     await unlink(path.join(root(), key)).catch(() => {});
