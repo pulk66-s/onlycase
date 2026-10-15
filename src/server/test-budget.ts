@@ -8,9 +8,12 @@ import { AppError } from "./errors";
  */
 export const testBudgetEnabled = () => process.env.TEST_BUDGET === "1";
 
+/** TEST_BUDGET=unlimited: closed beta play money with no budget at all, every mock purchase goes through. */
+export const unlimitedPlayMoney = () => process.env.TEST_BUDGET === "unlimited";
+
 /**
- * In production, "mock" is only allowed with TEST_BUDGET=1 (closed beta): its purchases are play money capped by the granted
- * budget, so they get no invoice, receipt or spending alert.
+ * In production, "mock" is only allowed with TEST_BUDGET=1 or "unlimited" (closed beta): its purchases are play money, so they
+ * get no invoice, receipt or spending alert.
  */
 export const isPlayMoney = (provider: string) => provider === "mock" && process.env.NODE_ENV === "production";
 

@@ -89,6 +89,14 @@ describe("play money in production (closed beta)", () => {
     expect(() => paymentProviderName()).toThrow(expect.objectContaining({ code: "PAYMENT_PROVIDER_UNAVAILABLE" }));
   });
 
+  it("accepts the mock provider with TEST_BUDGET=unlimited, without charging any budget", async () => {
+    process.env.TEST_BUDGET = "unlimited";
+    expect(paymentProviderName()).toBe("mock");
+    const result = await checkout(await buy(paymentProviderName()));
+    expect(result.kind).toBe("fulfilled");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).testBudgetCents).toBe(0);
+  });
+
   it("opens the case without an invoice, receipt or spending alert", async () => {
     await prisma.user.update({ where: { id: userId }, data: { testBudgetCents: 5000 } });
     vi.mocked(mail.sendMail).mockClear();

@@ -1,7 +1,7 @@
 import type { FulfillResult } from "./draw";
 import { AppError } from "./errors";
 import { confirmPayment, confirmSubscriptionPayment } from "./purchases";
-import { testBudgetEnabled } from "./test-budget";
+import { testBudgetEnabled, unlimitedPlayMoney } from "./test-budget";
 
 export type CheckoutResult =
   | { kind: "fulfilled"; result: FulfillResult }
@@ -10,8 +10,8 @@ export type CheckoutResult =
 
 export function paymentProviderName(): string {
   const name = process.env.PAYMENT_PROVIDER;
-  // Production accepts "mock" only as play money paid from the test budget (closed beta).
-  if (name === "mock" && (process.env.NODE_ENV !== "production" || testBudgetEnabled())) return "mock";
+  // Production accepts "mock" only as play money (closed beta), capped by the test budget or unlimited.
+  if (name === "mock" && (process.env.NODE_ENV !== "production" || testBudgetEnabled() || unlimitedPlayMoney())) return "mock";
   throw new AppError("PAYMENT_PROVIDER_UNAVAILABLE", "No payment provider configured");
 }
 
