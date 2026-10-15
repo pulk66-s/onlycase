@@ -1,10 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import type { MediaKind } from "@/lib/media";
 import { useLocale, useT } from "@/i18n/provider";
+import { CardZoom, type ZoomCard } from "./card-zoom";
+import { Media } from "./media";
 import { api, type MyCollection } from "./types";
 
-type TradePhoto = { id: string; number: number; title: string; rarity: { label: string; color: string }; series: { slug: string; title: string }; thumbUrl: string | null };
+/** `imageUrl`/`thumbUrl`: only for photos the viewer owns. */
+type TradePhoto = {
+  id: string; number: number; title: string; kind: MediaKind; rarity: { label: string; color: string }; series: { slug: string; title: string };
+  thumbUrl: string | null; imageUrl: string | null;
+};
 type Offer = {
   id: string; sent: boolean; with: string; status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "UNAVAILABLE" | "EXPIRED";
   createdAt: string; expiresAt: string; give: TradePhoto[]; get: (TradePhoto & { isNew: boolean })[]; available: boolean;
@@ -122,6 +129,12 @@ function OfferCard({ offer: o, children }: { offer: Offer; children?: ReactNode 
 
 function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew?: boolean })[]; picked?: Set<string>; onPick?: (id: string) => void; flag?: (p: TradePhoto) => boolean }) {
   const t = useT();
+  /** Full-size view: browses the photos of this group the viewer owns, from `zoom`. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const viewable: ZoomCard[] = photos.flatMap((p) => p.imageUrl
+    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.rarity, badge: p.series.title }]
+    : []);
+  const view = (id: string) => { const i = viewable.findIndex((v) => v.key === id); if (i >= 0) setZoom(i); };
   return (
     <div className="ptiles">
       {photos.map((p) => {
@@ -129,8 +142,10 @@ function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew
         const body = (
           <>
             <span className="ptile-img">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {p.thumbUrl ? <img src={p.thumbUrl} alt="" loading="lazy" draggable={false} /> : <span aria-hidden>#{p.number}</span>}
+              {p.thumbUrl
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={p.thumbUrl} alt="" loading="lazy" draggable={false} />
+                : p.imageUrl && p.kind === "video" ? <Media src={p.imageUrl} kind="video" alt="" thumb /> : <span aria-hidden>#{p.number}</span>}
               {(p.isNew || flag?.(p)) && <span className="ptile-new">{t("New")}</span>}
             </span>
             <span className="ptile-name">#{p.number} {p.title}</span>
@@ -138,10 +153,20 @@ function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew
           </>
         );
         const style = { "--c": p.rarity.color } as CSSProperties;
-        return onPick
-          ? <button key={p.id} type="button" className={`ptile pick${on ? " on" : ""}`} style={style} aria-pressed={on} onClick={() => onPick(p.id)}>{body}</button>
-          : <span key={p.id} className="ptile" style={style}>{body}</span>;
+        const zoomable = p.imageUrl !== null;
+        if (!onPick) {
+          return zoomable
+            ? <button key={p.id} type="button" className="ptile zoomable" style={style} aria-label={t("View full size")} onClick={() => view(p.id)}>{body}</button>
+            : <span key={p.id} className="ptile" style={style}>{body}</span>;
+        }
+        return (
+          <span key={p.id} className="ptile-wrap">
+            <button type="button" className={`ptile pick${on ? " on" : ""}`} style={style} aria-pressed={on} onClick={() => onPick(p.id)}>{body}</button>
+            {zoomable && <button type="button" className="ptile-zoom" aria-label={t("View full size")} title={t("View full size")} onClick={() => view(p.id)}>⤢</button>}
+          </span>
+        );
       })}
+      {zoom !== null && viewable.length > 0 && <CardZoom cards={viewable} start={zoom} onClose={() => setZoom(null)} />}
     </div>
   );
 }

@@ -37,7 +37,7 @@ describe("trading", () => {
     const { id } = await createOffer(alice, { to: "BOB", give: [p[0]], take: [p[1]] });
     expect(await pendingTradeCount(bob)).toBe(1);
     const asBob = await listTrades(bob);
-    expect(asBob.received[0]).toMatchObject({ with: "alice", available: true, give: [{ id: p[1] }], get: [{ id: p[0], isNew: true, thumbUrl: null }] });
+    expect(asBob.received[0]).toMatchObject({ with: "alice", available: true, give: [{ id: p[1] }], get: [{ id: p[0], isNew: true, thumbUrl: null, imageUrl: null }] });
 
     await acceptOffer(bob, id);
     expect([await qty(alice, p[0]), await qty(alice, p[1]), await qty(bob, p[0]), await qty(bob, p[1])]).toEqual([2, 1, 1, 1]);

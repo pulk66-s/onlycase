@@ -2,20 +2,19 @@
 
 import type { MediaKind } from "@/lib/media";
 import { useT } from "@/i18n/provider";
+import { CardZoom, type ZoomCard } from "./card-zoom";
 import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import type { FxStep, OpeningFx } from "@/lib/opening-fx";
 import { createParticles, playSound, sfx, vibrate, type Particles } from "./fx";
 import { Crate, Emblem, Pack } from "./pack";
-import { ReportDialog } from "./report";
 import {
-  LEVEL_COLORS, PITY_DISABLED, type OpenResult, type Opening, type PityCfg, type ShowCard, type TierFx,
+  LEVEL_COLORS, PITY_DISABLED, type OpenResult, type Opening, type PityCfg, type TierFx,
 } from "./types";
 
 export type Job =
   /** `free`: opened with shards (crafted), so there is no "buy again" at the end. */
-  | { kind: "open"; id: string; quantity: 1 | 10; promise: Promise<OpenResult>; free?: boolean }
-  | { kind: "show"; id: string; card: ShowCard };
+  | { kind: "open"; id: string; quantity: 1 | 10; promise: Promise<OpenResult>; free?: boolean };
 
 export type StageCtx = {
   seriesTitle: string; total: number; ownedBefore: number; pityCfg: PityCfg;
@@ -63,7 +62,6 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const miniRefs = useRef<(HTMLDivElement | null)[]>([]);
   const fxRef = useRef<Particles | null>(null);
   const skipRef = useRef(false);
-  const [reporting, setReporting] = useState(false);
   const protectedRef = useRef(false);
   const waiters = useRef(new Set<() => void>());
   const flipResolve = useRef<(() => void) | null>(null);
@@ -101,11 +99,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [canSkip, setCanSkip] = useState(false);
   const [revealAll, setRevealAll] = useState(false);
   const [recapList, setRecapList] = useState<CardVM[]>([]);
-  /** A revealed card opened full size (tap on it). */
-  const [zoom, setZoom] = useState<CardVM | null>(null);
-  /** A card viewed from the collection opens straight full size: closing it closes the stage. */
-  const zoomOnly = job.kind === "show" && job.card.badge !== "Crafted";
-  const closeZoom = () => (zoomOnly ? onClose() : setZoom(null));
+  /** Revealed cards opened full size (tap on one), browsable. */
+  const [zoom, setZoom] = useState<{ cards: ZoomCard[]; start: number } | null>(null);
+  const zoomCard = (vm: CardVM, i: number): ZoomCard => ({ ...vm, key: String(i), badge: vm.isNew ? t("NEW") : undefined });
 
   useEffect(() => {
     const fx = createParticles(canvasRef.current!);
@@ -417,25 +413,6 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   useEffect(() => {
     async function run() {
       try {
-        if (job.kind === "show") {
-          const c = job.card, vm: CardVM = { tier: c.tier, number: c.photo.number, title: c.photo.title, imageUrl: c.photo.imageUrl, kind: c.photo.kind, isNew: false, shards: 0 };
-          await atMost(preload([vm]), 1800);
-          setPackGone(true); setCanSkip(false);
-          const r = vm.tier.level;
-          sfx.tier(r);
-          if (c.badge === "Crafted") {
-            if (r >= 3) setRays(true);
-            await revealSingle(vm);
-            addBadge(t("Crafted with ✦"), "shard"); sfx.ding();
-            await showProgress(1);
-            if (c.completed) await celebrate();
-          } else {
-            setPhase("cards"); setGlow(vm.tier.color);
-            setZoom(vm);
-          }
-          return finish();
-        }
-
         let result: OpenResult;
         try { result = await job.promise; } catch (e) { setError((e as Error).message); setPhase("error"); return; }
         const ops = result.openings;
@@ -558,15 +535,20 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (zoom) { if (zoomOnly) onClose(); else setZoom(null); }
-      else if (phase === "done" || phase === "error") onClose();
+      // the full-size view handles its own Escape
+      if (!zoom && (phase === "done" || phase === "error")) onClose();
     };
     window.addEventListener("keydown", h);
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", h); document.body.style.overflow = ""; };
-  }, [phase, onClose, zoom, zoomOnly]);
+  }, [phase, onClose, zoom]);
 
   const isMulti = job.kind === "open" && job.quantity === 10;
+  /** Full size from the ×10 grid: browse the cards flipped so far. */
+  const openMulti = (i: number) => {
+    const shown = multi.map((vm, k) => ({ vm, k })).filter(({ k }) => flipped.has(k));
+    setZoom({ cards: shown.map(({ vm, k }) => zoomCard(vm, k)), start: shown.findIndex(({ k }) => k === i) });
+  };
   const allFlipped = isMulti && multi.length > 0 && flipped.size === multi.length;
   const closable = phase === "done" || phase === "error";
 
@@ -621,7 +603,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}${single.vm.tier.level >= 3 ? " aura-on" : ""}${single.vm.tier.level === 4 ? " legend" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
             <div className="aura" />
             {single.vm.tier.level === 4 && <div className="lg-sun" />}
-            <div className="tilt" ref={tiltRef} onClick={single.flipped && !single.blur ? () => setZoom(single.vm) : undefined}
+            <div className="tilt" ref={tiltRef} onClick={single.flipped && !single.blur ? () => setZoom({ cards: [zoomCard(single.vm, 0)], start: 0 }) : undefined}
               role={single.flipped && !single.blur ? "button" : undefined} aria-label={single.flipped && !single.blur ? t("View full size") : undefined}>
               <CardFaces vm={single.vm} blur={single.blur} />
             </div>
@@ -632,7 +614,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           <div className="multi">
             {multi.map((vm, i) => (
               <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": vm.tier.color, animationDelay: `${i * 60}ms` } as CSSProperties}
-                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => (flipped.has(i) ? setZoom(vm) : flipMini(i))}>
+                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => (flipped.has(i) ? openMulti(i) : flipMini(i))}>
                 {flipped.has(i) && (vm.isNew ? <span className="tag">{t("NEW")}</span> : <span className="tag shard">+{vm.shards}✦</span>)}
                 <CardFaces vm={vm} mini />
               </div>
@@ -672,16 +654,13 @@ export function Stage({ job, ctx, onClose, onAgain }: {
               <div className="actions">
                 {job.kind === "open" && !job.free && !ctx.preview && <button className="btn btn-primary" disabled={!ctx.canBuy(1)} onClick={() => onAgain(1)}>{ctx.labels.one}</button>}
                 {job.kind === "open" && !job.free && !ctx.preview && <button className="btn btn-ghost" disabled={!ctx.canBuy(10)} onClick={() => onAgain(10)}>{ctx.labels.ten}</button>}
-                {job.kind === "show" && <button className="btn btn-ghost" onClick={() => setReporting(true)}>{t("⚑ Report")}</button>}
                 <button className="btn btn-ghost" onClick={onClose}>{t("Close")}</button>
               </div>
             )}
           </div>
         )}
       </div>
-      {zoom && <CardZoom vm={zoom} onClose={closeZoom} badge={zoomOnly ? job.card.badge : undefined}
-        onReport={zoomOnly ? () => setReporting(true) : undefined} />}
-      {reporting && job.kind === "show" && <ReportDialog photoId={job.card.photo.id} onClose={() => setReporting(false)} />}
+      {zoom && <CardZoom cards={zoom.cards} start={zoom.start} onClose={() => setZoom(null)} />}
     </div>
   );
 }
@@ -695,32 +674,6 @@ function CardFaces({ vm, blur, mini }: { vm: CardVM; blur?: boolean; mini?: bool
         <div className="holo" />
         <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : vm.tier.label}</span></div>
       </div>
-    </div>
-  );
-}
-
-/** A revealed card full size: the whole media (not cropped), its details, and videos with their sound and controls. */
-function CardZoom({ vm, onClose, badge, onReport }: { vm: CardVM; onClose: () => void; badge?: string; onReport?: () => void }) {
-  const t = useT();
-  return (
-    <div className="czoom" style={{ "--rc": vm.tier.color } as CSSProperties} onClick={onClose} role="dialog" aria-modal="true" aria-label={vm.title}>
-      <button className="btn btn-ghost btn-sm czoom-x" onClick={onClose} aria-label={t("Close")}>✕</button>
-      <figure className="czoom-card" onClick={(e) => e.stopPropagation()}>
-        {vm.kind === "video"
-          ? <video src={vm.imageUrl} aria-label={vm.title} controls autoPlay loop playsInline />
-          // eslint-disable-next-line @next/next/no-img-element
-          : <img src={vm.imageUrl} alt={vm.title} />}
-        <figcaption>
-          <span className="czoom-tier"><i className="dot" />{vm.tier.label}</span>
-          <b>#{vm.number} · {vm.title}</b>
-          {(badge || onReport) && (
-            <span className="czoom-extra">
-              {badge && <span className="badge">{badge}</span>}
-              {onReport && <button className="btn btn-ghost btn-sm" onClick={onReport}>{t("⚑ Report")}</button>}
-            </span>
-          )}
-        </figcaption>
-      </figure>
     </div>
   );
 }

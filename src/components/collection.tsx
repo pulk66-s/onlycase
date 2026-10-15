@@ -1,16 +1,24 @@
 "use client";
 
 import { useT } from "@/i18n/provider";
+import { CardZoom, type ZoomCard } from "./card-zoom";
 import { useFlags } from "./flags";
 import { Media } from "./media";
+import { ReportDialog } from "./report";
 import { useState, type CSSProperties } from "react";
-import { tierOf, type Collection, type CraftCase, type Photo } from "./types";
+import { tierOf, type Collection, type CraftCase } from "./types";
 
-export function CollectionView({ coll, onCraft, onView }: { coll: Collection; onCraft: (c: CraftCase) => void; onView: (p: Photo) => void }) {
+export function CollectionView({ coll, onCraft }: { coll: Collection; onCraft: (c: CraftCase) => void }) {
   const t = useT();
   const flags = useFlags();
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
+  /** Full-size view: browses the owned photos shown in the grid, from `zoom`. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
   const photos = coll.photos.filter((p) => filter === "all" || (filter === "owned" ? p.quantity > 0 : p.quantity === 0));
+  const viewable: ZoomCard[] = photos.flatMap((p) => p.quantity > 0 && p.imageUrl
+    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.isBonus ? { label: t("Bonus"), color: tierOf(coll.tiers, p.rarity).color } : tierOf(coll.tiers, p.rarity), badge: t("Owned ×{n}", { n: p.quantity }) }]
+    : []);
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
   return (
     <>
@@ -50,7 +58,7 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           const tier = tierOf(coll.tiers, p.rarity);
           return (
             <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}
-              onClick={() => owned && onView(p)} role={owned ? "button" : undefined}>
+              onClick={() => { const i = viewable.findIndex((v) => v.key === p.id); if (i >= 0) setZoom(i); }} role={owned && p.imageUrl ? "button" : undefined}>
               {owned && p.imageUrl && <Media src={p.thumbUrl ?? p.imageUrl} kind={p.kind} alt={p.title} thumb />}
               <span className="rtag">{p.isBonus ? t("Bonus") : tier.label}</span>
               {p.quantity > 1 && <span className="count">×{p.quantity}</span>}
@@ -65,6 +73,8 @@ export function CollectionView({ coll, onCraft, onView }: { coll: Collection; on
           );
         })}
       </div>
+      {zoom !== null && viewable.length > 0 && <CardZoom cards={viewable} start={zoom} onClose={() => setZoom(null)} onReport={(c) => setReporting(c.key)} />}
+      {reporting && <ReportDialog photoId={reporting} onClose={() => setReporting(null)} />}
     </>
   );
 }

@@ -24,7 +24,7 @@ import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
-  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PlanOffer, type PublicStats, type ShowCard,
+  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type PlanOffer, type PublicStats,
 } from "./types";
 
 type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "features";
@@ -259,16 +259,6 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => { setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise, free: true });
   }
-  function view(c: Collection, p: Photo) {
-    if (!p.imageUrl) return;
-    unlockAudio();
-    const ti = c.tiers.findIndex((x) => x.key === p.rarity);
-    const ref = c.tiers[Math.max(0, ti)];
-    const level = c.tiers.length <= 1 ? 0 : Math.round((Math.max(0, ti) * 4) / (c.tiers.length - 1));
-    const card: ShowCard = { tier: { ...ref, level, index: Math.max(0, ti) }, photo: { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl, kind: p.kind }, badge: t("Owned ×{n}", { n: p.quantity }) };
-    setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
-    setJob({ kind: "show", id: crypto.randomUUID(), card });
-  }
 
   const openCase = (slug: string) => { setCaseSlug(slug); setCreatorHandle(null); setTab("explore"); toTop(); };
   const openCreator = (handle: string) => { setCreatorHandle(handle); setCaseSlug(null); setTab("explore"); toTop(); };
@@ -333,7 +323,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
-          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
+          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onExplore={() => { setTab("explore"); backToList(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
