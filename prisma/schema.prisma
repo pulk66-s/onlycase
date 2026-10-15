@@ -94,6 +94,8 @@ enum ModerationActionType {
   /// A beta access request was approved (an invitation link is emailed) or turned down.
   APPROVE_ACCESS
   REJECT_ACCESS
+  /// The super admin emailed members (everyone, the creators or a hand-picked list), see Broadcast.
+  SEND_BROADCAST
 }
 
 enum ShardReason {
@@ -158,6 +160,7 @@ model User {
   messages          Message[]
   reports           Report[]           @relation("Reporter")
   moderationLog     ModerationLog[]
+  broadcasts        Broadcast[]
   messageReports    MessageReport[]    @relation("MessageReporter")
   messageReported   MessageReport[]    @relation("MessageReported")
   blocksGiven       UserBlock[]        @relation("Blocker")
@@ -810,4 +813,34 @@ model Feedback {
   resolvedBy   User?          @relation("FeedbackResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+}
+
+enum BroadcastAudience {
+  ALL
+  CREATORS
+  SELECTED
+}
+
+enum BroadcastStatus {
+  SENDING
+  SENT
+}
+
+/// An email written by the super admin and sent to members. Recipients are resolved when it is sent; the counters move
+/// as the messages leave (they are sent one by one after the response, see src/server/broadcasts.ts).
+model Broadcast {
+  id             String            @id @default(cuid())
+  adminId        String?
+  admin          User?             @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  subject        String
+  body           String
+  audience       BroadcastAudience
+  status         BroadcastStatus   @default(SENDING)
+  recipientCount Int
+  sentCount      Int               @default(0)
+  failedCount    Int               @default(0)
+  createdAt      DateTime          @default(now())
+  finishedAt     DateTime?
+
+  @@index([createdAt])
 }

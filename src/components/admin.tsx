@@ -7,6 +7,7 @@ import { reasonLabel } from "./report";
 import { DayBars, Trend, type DayPoint } from "./charts";
 import type { FlagState } from "@/lib/flags";
 import { setFlagsLocally } from "./flags";
+import { Broadcasts } from "./broadcasts";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -34,6 +35,8 @@ type Overview = {
   pendingSeries: PendingSeries[];
   /** The viewer is the super admin and TEST_BUDGET is on: they decide the budget requests. */
   budgets: boolean;
+  /** The viewer is the super admin: they can email the members. */
+  superAdmin: boolean;
   takedowns: { series: { id: string; title: string; creator: string }[]; photos: { id: string; label: string; series: string }[] };
 };
 type AdminUser = {
@@ -48,7 +51,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "access" | "feedback" | "budgets" | "log";
+type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "access" | "feedback" | "budgets" | "mail" | "log";
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
   new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -56,6 +59,7 @@ const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
+  SEND_BROADCAST: "Email sent to members",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -79,6 +83,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
     ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
+    ...(overview?.superAdmin ? [["mail", t("Emails"), undefined] as [Section, string, number | undefined]] : []),
     ["log", t("Journal"), undefined],
   ];
   return (
@@ -100,6 +105,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
+      {section === "mail" && <Broadcasts toast={toast} />}
       {section === "log" && <Journal key={version} />}
     </div>
   );
