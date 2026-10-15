@@ -307,8 +307,16 @@ export function App({ onLogout }: { onLogout: () => void }) {
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
             {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
-            {flags.feedback && <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")}>{t("Beta · Feedback")}</button>}
-            {(flags.featureRequests || me?.role === "ADMIN") && <button className={`chip beta-chip${tab === "features" ? " on" : ""}`} onClick={() => { setTab("features"); toTop(); }} title={t("Suggest a feature and follow its progress")}>{t("Beta · Features")}</button>}
+            {flags.feedback && (
+              <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")} aria-label={t("Beta · Feedback")}>
+                <span className="beta-long">{t("Beta · Feedback")}</span><span className="beta-short" aria-hidden>{t("Beta")}</span>
+              </button>
+            )}
+            {(flags.featureRequests || me?.role === "ADMIN") && (
+              <button className={`chip beta-chip${tab === "features" ? " on" : ""}`} onClick={() => { setTab("features"); toTop(); }} title={t("Suggest a feature and follow its progress")} aria-label={t("Beta · Features")}>
+                <span className="beta-long">{t("Beta · Features")}</span><span className="beta-short" aria-hidden>{t("Ideas")}</span>
+              </button>
+            )}
             <button className="chip mobile-only" onClick={toggleSound} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
           </div>
         </header>

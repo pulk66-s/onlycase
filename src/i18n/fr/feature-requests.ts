@@ -7,6 +7,7 @@ const dict: Record<string, string> = {
 
   // Top bar
   "Beta · Features": "Bêta · Idées",
+  "Ideas": "Idées",
   "Suggest a feature and follow its progress": "Proposer une fonctionnalité et suivre son avancement",
 
   // Board

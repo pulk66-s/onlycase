@@ -25,6 +25,7 @@ const dict: Record<string, string> = {
 
   // Feedback
   "Beta · Feedback": "Bêta · Feedback",
+  "Beta": "Bêta",
   "Report a problem or suggest an idea": "Signaler un problème ou proposer une idée",
   "Something broken, confusing or missing? Tell us: every message is read.": "Quelque chose ne marche pas, n'est pas clair ou manque ? Dites-le-nous : chaque message est lu.",
   "Type": "Type",
