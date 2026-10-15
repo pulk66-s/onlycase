@@ -4,6 +4,7 @@ import { parseTiers } from "@/lib/rarity";
 import { completeSeriesIfDone, photoImageUrl } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { assertAgeVerified, isEnabled } from "./flags";
 import { rateLimit } from "./ratelimit";
 
 /**
@@ -23,8 +24,11 @@ export const MAX_PENDING_SENT = 10;
 const TRADABLE_SERIES = ["LIVE", "ARCHIVED"] as const;
 
 const tradablePhoto = { isBonus: false, hiddenAt: null, series: { status: { in: [...TRADABLE_SERIES] } } } satisfies Prisma.PhotoWhereInput;
-/** Members who can take part in a trade right now. */
-const activeTrader = { tradingOptInAt: { not: null }, bannedAt: null, deletedAt: null, ageVerifiedAt: { not: null } } satisfies Prisma.UserWhereInput;
+/** Members who can take part in a trade right now (verified age only while the `ageVerification` flag is on). */
+async function activeTrader(): Promise<Prisma.UserWhereInput> {
+  const base = { tradingOptInAt: { not: null }, bannedAt: null, deletedAt: null } satisfies Prisma.UserWhereInput;
+  return (await isEnabled("ageVerification")) ? { ...base, ageVerifiedAt: { not: null } } : base;
+}
 
 const photoSelect = { id: true, number: true, title: true, rarity: true, storageKey: true, series: { select: { slug: true, title: true, rarities: true } } } as const;
 type PhotoRow = Prisma.PhotoGetPayload<{ select: typeof photoSelect }>;
@@ -52,7 +56,8 @@ async function blockedBetween(a: string, b: string) {
 
 async function requireTrader(userId: string) {
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { tradingOptInAt: true, ageVerifiedAt: true } });
-  if (!u?.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+  if (!u) throw new AppError("UNAUTHENTICATED");
+  await assertAgeVerified(u.ageVerifiedAt);
   if (!u.tradingOptInAt) throw new AppError("TRADING_OPT_IN_REQUIRED", "Turn trading on first.");
 }
 
@@ -62,7 +67,7 @@ async function requireTrader(userId: string) {
 export async function setTradingOptIn(userId: string, on: boolean) {
   await prisma.$transaction(async (tx) => {
     const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { tradingOptInAt: true, ageVerifiedAt: true } });
-    if (on && !u.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+    if (on) await assertAgeVerified(u.ageVerifiedAt);
     if (on === (u.tradingOptInAt !== null)) return;
     await tx.user.update({ where: { id: userId }, data: { tradingOptInAt: on ? new Date() : null } });
     if (!on) await closeOpenTrades(tx, userId);
@@ -99,7 +104,7 @@ export async function findPartners(userId: string, seriesSlug: string) {
   const excluded = [userId, ...blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId))];
   // Everything other traders own in this collection (their spares, and what they lack).
   const rows = await prisma.inventoryItem.findMany({
-    where: { photoId: { in: photoIds }, userId: { notIn: excluded }, user: activeTrader },
+    where: { photoId: { in: photoIds }, userId: { notIn: excluded }, user: await activeTrader() },
     select: { userId: true, photoId: true, quantity: true, user: { select: { username: true } } },
   });
   const byUser = new Map<string, { username: string; qty: Map<string, number> }>();
@@ -142,7 +147,7 @@ export async function createOffer(senderId: string, input: { to: string; give: s
   if (give.length > MAX_PER_SIDE || take.length > MAX_PER_SIDE) throw new AppError("INVALID_INPUT", "At most {max} photos on each side.", { max: MAX_PER_SIDE });
   if (give.some((id) => take.includes(id))) throw new AppError("INVALID_INPUT", "The same photo can't be on both sides.");
 
-  const recipient = await prisma.user.findFirst({ where: { username: { equals: input.to.trim(), mode: "insensitive" }, ...activeTrader }, select: { id: true } });
+  const recipient = await prisma.user.findFirst({ where: { username: { equals: input.to.trim(), mode: "insensitive" }, ...(await activeTrader()) }, select: { id: true } });
   // Same answer for an unknown member, one who doesn't trade and one who blocked me.
   if (!recipient || recipient.id === senderId || (await blockedBetween(senderId, recipient.id))) throw new AppError("NOT_FOUND", "This member isn't trading.");
 
@@ -193,7 +198,7 @@ export async function acceptOffer(userId: string, tradeId: string) {
         where: { id: tradeId },
         include: { items: { include: { photo: { select: { seriesId: true, isBonus: true, hiddenAt: true, series: { select: { status: true } } } } } } },
       });
-      const sender = await tx.user.findFirst({ where: { id: offer.senderId, ...activeTrader }, select: { id: true } });
+      const sender = await tx.user.findFirst({ where: { id: offer.senderId, ...(await activeTrader()) }, select: { id: true } });
       if (!sender || (await blockedBetween(offer.senderId, userId))) throw new AppError("TRADE_UNAVAILABLE", "This member isn't trading anymore.");
       for (const it of offer.items) {
         const p = it.photo;
@@ -274,7 +279,7 @@ export async function listTrades(userId: string) {
   const pendingViews = open.map(view);
   return {
     optedIn: me.tradingOptInAt !== null,
-    canTrade: me.ageVerifiedAt !== null,
+    canTrade: me.ageVerifiedAt !== null || !(await isEnabled("ageVerification")),
     received: pendingViews.filter((o) => !o.sent),
     sent: pendingViews.filter((o) => o.sent),
     history: closed.map(view),

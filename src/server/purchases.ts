@@ -7,6 +7,7 @@ import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { FREE_PROVIDERS, fulfillInTx, lockPurchase, type FulfillResult, type LockedPurchase } from "./draw";
 import { AppError } from "./errors";
+import { assertAgeVerified } from "./flags";
 import { chargeTestBudget, isPlayMoney } from "./test-budget";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -55,7 +56,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
       const [user] = await tx.$queryRaw<{ ageVerifiedAt: Date | null; withdrawalWaivedAt: Date | null; selfExcludedUntil: Date | null; weeklySpendLimitCents: number | null }[]>`
         SELECT "ageVerifiedAt", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       if (!user) throw new AppError("UNAUTHENTICATED");
-      if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+      await assertAgeVerified(user.ageVerifiedAt);
       assertNotSelfExcluded(user.selfExcludedUntil);
       if (!user.withdrawalWaivedAt) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
 
