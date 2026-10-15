@@ -55,6 +55,8 @@ const dict: Record<string, string> = {
   "Case openings": "Ouvertures de tirages",
   "Buying and opening cases (when off, the catalogue stays browsable).": "Achat et ouverture de tirages (désactivé, le catalogue reste consultable).",
   "Crafting": "Craft",
+  "Age verification": "Vérification d'âge",
+  "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in.": "Acheter, crafter, s'abonner, échanger et devenir créateur exigent un âge vérifié. À couper tant qu'aucun prestataire de vérification n'est branché.",
   "Spending shards to open a case for free.": "Dépenser des éclats pour ouvrir un tirage gratuitement.",
   "Messaging": "Messagerie",
   "Private messages between members and creators.": "Messages privés entre membres et créateurs.",

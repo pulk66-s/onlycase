@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { loginWithGoogle } from "./accounts";
 import { prisma } from "./db";
+import { createDemoSeries } from "./demo";
 import { getFlags, isEnabled, requireFlag, setFlag } from "./flags";
+import { createPurchase } from "./purchases";
+import { setClientSeed } from "./seeds";
+import { createUser } from "./users";
 
 beforeEach(resetDb);
 
@@ -32,6 +37,17 @@ describe("feature flags", () => {
     await expect(loginWithGoogle(profile, true)).rejects.toMatchObject({ code: "FEATURE_DISABLED" });
     await prisma.user.update({ where: { id: a.id }, data: { googleId: "g-admin" } });
     await expect(loginWithGoogle({ ...profile, sub: "g-admin" }, true)).resolves.toMatchObject({ id: a.id });
+  });
+
+  it("lets a member without a verified age buy once age verification is switched off", async () => {
+    const a = await admin();
+    await createDemoSeries();
+    const { id: userId } = await createUser({ email: "b@x.fr", username: "b", withdrawalWaivedAt: new Date() });
+    await setClientSeed(userId, "age-seed");
+    const buy = () => createPurchase({ userId, caseSlug: "golden-hour", quantity: 1, idempotencyKey: randomUUID(), provider: "mock" });
+    await expect(buy()).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
+    await setFlag(a.id, "ageVerification", false);
+    await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
   it("journals only real changes", async () => {

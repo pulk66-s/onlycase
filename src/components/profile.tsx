@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { useLocale, useT } from "@/i18n/provider";
 import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
+import { useFlags } from "./flags";
 import { TestBudgetSection } from "./test-budget";
 import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
@@ -14,6 +15,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
   toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
 }) {
   const t = useT();
+  const flags = useFlags();
   const locale = useLocale();
   const dateFmt = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }), [locale]);
   const [p, setP] = useState<Profile | null>(null);
@@ -74,7 +76,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
           <h1>@{p.username}</h1>
           <p className="note">{p.email} · {t("member since {date}", { date: new Date(p.memberSince).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) })}</p>
           <span className={`status ${p.emailVerifiedAt ? "ok" : "ko"}`}>{p.emailVerifiedAt ? t("✓ Email verified") : t("Email not verified")}</span>{" "}
-          <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? t("✓ Age verified") : t("Age not verified")}</span>
+          {flags.ageVerification && <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? t("✓ Age verified") : t("Age not verified")}</span>}
           <p className="note">{t("Sign-in: {methods}", { methods: [p.hasPassword && t("email + password"), p.googleLinked && "Google"].filter(Boolean).join(" · ") })}</p>
         </div>
       </section>

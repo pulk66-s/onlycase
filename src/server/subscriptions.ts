@@ -4,6 +4,7 @@ import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
 import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
+import { assertAgeVerified } from "./flags";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { checkoutSubscription, paymentProviderName } from "./payments";
 import { IDEMPOTENCY_KEY_RE, weeklySpendCents } from "./purchases";
@@ -161,7 +162,7 @@ async function lockChargeableUser(tx: Tx, userId: string, amountCents: number) {
     SELECT "ageVerifiedAt", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents", "bannedAt", "deletedAt"
     FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
   if (!user || user.bannedAt || user.deletedAt) throw new AppError("UNAUTHENTICATED");
-  if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+  await assertAgeVerified(user.ageVerifiedAt);
   assertNotSelfExcluded(user.selfExcludedUntil);
   if (amountCents === 0) return;
   if (!user.withdrawalWaivedAt) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
@@ -274,7 +275,7 @@ export async function openFromSubscription(userId: string, subscriptionId: strin
       if (!sub) throw new AppError("NOT_FOUND");
       const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
       if (!user) throw new AppError("UNAUTHENTICATED");
-      if (!user.ageVerifiedAt) throw new AppError("AGE_NOT_VERIFIED");
+      await assertAgeVerified(user.ageVerifiedAt);
       assertNotSelfExcluded(user.selfExcludedUntil);
       if (sub.credits < quantity) throw new AppError("NO_CREDITS", "Not enough cases left on this subscription.");
 
