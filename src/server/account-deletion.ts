@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { verifyPassword } from "./password";
+import { closeOpenTrades } from "./trades";
 
 /**
  * Erases an account (GDPR art. 17). The `User` row is kept but pseudonymised, because the draw log (`Opening`, append-only),
@@ -27,6 +28,10 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.message.deleteMany({ where: { senderId: userId, reports: { none: {} } } });
     await tx.conversation.deleteMany({ where: { ...mine, reports: { none: {} }, messages: { none: { reports: { some: {} } } } } });
 
+    await closeOpenTrades(tx, userId);
+    // Beta: the access request (name, address) and the feedback sent are personal data too.
+    await tx.accessRequest.deleteMany({ where: { OR: [{ userId }, { email: user.email }] } });
+    await tx.feedback.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });
@@ -50,6 +55,7 @@ export async function deleteAccount(userId: string, password: string | undefined
         emailVerifiedAt: null,
         ageVerifiedAt: null,
         weeklySpendLimitCents: null,
+        tradingOptInAt: null,
         deletedAt: now,
       },
     });

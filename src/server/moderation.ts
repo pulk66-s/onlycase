@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { rateLimit } from "./ratelimit";
+import { closeOpenTrades } from "./trades";
 
 export const REPORT_REASONS = ["MINOR", "NON_CONSENSUAL", "COPYRIGHT", "ILLEGAL", "OTHER"] as const satisfies readonly ReportReason[];
 export const MAX_REPORT_DETAILS = 500;
@@ -16,7 +17,7 @@ const note = (raw?: string | null) => {
   return n || null;
 };
 
-export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation", targetId: string, targetLabel: string, n?: string | null) {
+export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access", targetId: string, targetLabel: string, n?: string | null) {
   await tx.moderationLog.create({ data: { adminId, action, targetType, targetId, targetLabel, note: note(n) } });
 }
 
@@ -222,6 +223,7 @@ export async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote
   if (user.bannedAt) return;
   await tx.user.update({ where: { id: userId }, data: { bannedAt: new Date(), banReason: note(rawNote) } });
   await tx.session.deleteMany({ where: { userId } });
+  await closeOpenTrades(tx, userId);
   if (user.creator) {
     await tx.creator.update({ where: { id: user.creator.id }, data: { active: false } });
     await tx.case.updateMany({ where: { series: { creatorId: user.creator.id } }, data: { active: false } });

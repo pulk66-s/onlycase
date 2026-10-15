@@ -146,5 +146,30 @@ const dict: Record<string, string> = {
   "You are already subscribed to this plan.": "Vous êtes déjà abonné·e à cette offre.",
   "This subscription has ended: subscribe again from the creator's page.": "Cet abonnement est terminé : réabonnez-vous depuis la page du créateur.",
   "Not enough cases left on this subscription.": "Il ne reste pas assez de cases sur cet abonnement.",
+
+  // Échanges
+  "Turn trading on first.": "Activez d'abord les échanges.",
+  "A trade needs at least one photo on each side.": "Un échange demande au moins une photo de chaque côté.",
+  "At most {max} photos on each side.": "{max} photos au maximum de chaque côté.",
+  "The same photo can't be on both sides.": "La même photo ne peut pas être des deux côtés.",
+  "This member isn't trading.": "Ce membre ne fait pas d'échanges.",
+  "This member isn't trading anymore.": "Ce membre ne fait plus d'échanges.",
+  "One of these photos can't be traded.": "L'une de ces photos ne peut pas être échangée.",
+  "One of these photos can't be traded anymore.": "L'une de ces photos ne peut plus être échangée.",
+  "You can only trade your spare copies.": "Vous ne pouvez échanger que vos doubles.",
+  "This member no longer has a spare copy of one of these photos.": "Ce membre n'a plus de double de l'une de ces photos.",
+  "You already have {max} offers waiting for an answer.": "Vous avez déjà {max} offres en attente de réponse.",
+  "A spare copy in this offer is no longer available.": "Un double de cette offre n'est plus disponible.",
+  "This offer is no longer open.": "Cette offre n'est plus ouverte.",
+  "Choose a collection.": "Choisissez une collection.",
+
+  // Bêta privée et retours
+  INVITE_REQUIRED: "OnlyCase est en bêta privée : demandez d'abord un accès.",
+  "OnlyCase is in private beta: ask for access first.": "OnlyCase est en bêta privée : demandez d'abord un accès.",
+  "This invitation is invalid, already used or expired.": "Cette invitation est invalide, déjà utilisée ou expirée.",
+  "Enter your first and last name.": "Indiquez votre prénom et votre nom.",
+  "This person has already created their account.": "Cette personne a déjà créé son compte.",
+  "Describe the problem or the idea.": "Décrivez le problème ou l'idée.",
+  "At most {max} characters.": "{max} caractères au maximum.",
 };
 export default dict;

@@ -1,0 +1,51 @@
+import type { FeedbackKind, FeedbackStatus } from "@/generated/prisma/client";
+import { prisma } from "./db";
+import { AppError } from "./errors";
+
+/* Beta feedback. The closed-beta access requests and invitations live in src/server/access-requests.ts. */
+
+/* ---------- Feedback ---------- */
+
+export const MAX_FEEDBACK = 2000;
+export const FEEDBACK_KINDS = ["BUG", "IDEA", "OTHER"] as const satisfies readonly FeedbackKind[];
+
+export async function sendFeedback(userId: string, input: { kind: FeedbackKind; message: string; page?: string | null; userAgent?: string | null }) {
+  const message = input.message.trim();
+  if (!message) throw new AppError("INVALID_INPUT", "Describe the problem or the idea.");
+  if (message.length > MAX_FEEDBACK) throw new AppError("INVALID_INPUT", "At most {max} characters.", { max: MAX_FEEDBACK });
+  await prisma.feedback.create({
+    data: { userId, kind: input.kind, message, page: input.page?.slice(0, 200) || null, userAgent: input.userAgent?.slice(0, 300) || null },
+  });
+}
+
+export async function listFeedback(status: FeedbackStatus) {
+  const rows = await prisma.feedback.findMany({
+    where: { status },
+    orderBy: { createdAt: status === "OPEN" ? "asc" : "desc" },
+    take: 100,
+    include: { user: { select: { username: true, email: true } }, resolvedBy: { select: { username: true } } },
+  });
+  return rows.map((f) => ({
+    id: f.id, kind: f.kind, message: f.message, page: f.page, userAgent: f.userAgent, status: f.status,
+    from: f.user.username, email: f.user.email, createdAt: f.createdAt.toISOString(),
+    resolvedAt: f.resolvedAt?.toISOString() ?? null, resolvedBy: f.resolvedBy?.username ?? null,
+  }));
+}
+
+/** Marks feedback as handled, or reopens it. */
+export async function setFeedbackStatus(adminId: string, id: string, status: FeedbackStatus) {
+  const done = await prisma.feedback.updateMany({
+    where: { id },
+    data: status === "RESOLVED" ? { status, resolvedAt: new Date(), resolvedById: adminId } : { status, resolvedAt: null, resolvedById: null },
+  });
+  if (done.count !== 1) throw new AppError("NOT_FOUND");
+}
+
+/** Badges of the admin panel. */
+export async function betaCounts() {
+  const [accessRequests, feedback] = await Promise.all([
+    prisma.accessRequest.count({ where: { status: "PENDING" } }),
+    prisma.feedback.count({ where: { status: "OPEN" } }),
+  ]);
+  return { accessRequests, feedback };
+}

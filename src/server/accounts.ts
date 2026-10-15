@@ -1,9 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
 import { TERMS_VERSION } from "@/lib/legal/company";
-import { assertMayRegister } from "./access-requests";
+import { assertMayRegister, claimInvitation, invitation, markAccessUsed } from "./access-requests";
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { requireFlag } from "./flags";
 import { appUrl, mails, sendMail } from "./mail";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 import { newToken, sha256 } from "./session";
@@ -45,18 +46,26 @@ async function sendVerification(user: { id: string; email: string; locale: strin
   await sendMail(mails.verify(user.email, `${appUrl()}/api/auth/verify-email?token=${token}`, asLocale(user.locale)));
 }
 
-export async function register(input: { email: string; username: string; password: string; acceptTerms: boolean; adult: boolean; locale?: Locale }) {
-  const email = normalizeEmail(input.email);
+type SignUp = { email: string; username: string; password: string; acceptTerms: boolean; adult: boolean; locale?: Locale; inviteToken?: string | null };
+
+/**
+ * Creates an account. Returns the new user's id when it is ready to use right away (created from a beta invitation: the
+ * invitation link already proved the address), or null when a confirmation email was sent.
+ * During the closed beta (INVITE_ONLY=1 or the `beta` flag), the address must have been approved (see access-requests.ts).
+ */
+export async function register(input: SignUp): Promise<string | null> {
   if (!input.acceptTerms || !input.adult) {
     throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
   }
+  if (input.inviteToken) return registerInvited(input, input.inviteToken);
+  const email = normalizeEmail(input.email);
   assertStrongPassword(input.password, email);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     // Same response in every case so as not to reveal which addresses have an account.
     if (!existing.emailVerifiedAt && existing.passwordHash) await sendVerification(existing);
-    return;
+    return null;
   }
   await assertMayRegister(email);
   const now = new Date();
@@ -73,7 +82,36 @@ export async function register(input: { email: string; username: string; passwor
     where: { id: user.id },
     data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
   });
+  await markAccessUsed(email, user.id);
   await sendVerification({ ...user, locale: input.locale ?? "en" });
+  return null;
+}
+
+/** Account created from a beta invitation: the invited address is used (whatever was typed), already verified. */
+async function registerInvited(input: SignUp, token: string) {
+  const invite = await invitation(token);
+  if (!invite) throw new AppError("INVALID_TOKEN", "This invitation is invalid, already used or expired.");
+  assertStrongPassword(input.password, invite.email);
+  const passwordHash = await hashPassword(input.password);
+  const now = new Date();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const { id: requestId, email } = await claimInvitation(tx, token);
+      const user = await createUser({ email, username: input.username, ageVerifiedAt: ageMock() ? now : null }, tx);
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
+      });
+      await tx.accessRequest.update({ where: { id: requestId }, data: { userId: user.id } });
+      return user.id;
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      if (JSON.stringify(e.meta ?? {}).includes("email")) throw new AppError("INVALID_TOKEN", "This invitation is invalid, already used or expired.");
+      throw new AppError("USERNAME_TAKEN", "This username is already taken.");
+    }
+    throw e;
+  }
 }
 
 export async function verifyEmail(token: string) {
@@ -149,6 +187,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
     });
   }
 
+  await requireFlag("signups");
   if (!consent) throw new AppError("CONSENT_REQUIRED", "You must be 18 and accept the terms to create an account.");
   await assertMayRegister(email);
   const now = new Date();
@@ -157,6 +196,8 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean) {
     const username = i === 0 && !(await prisma.user.findUnique({ where: { username: base } })) ? base : `${base}${Math.floor(1000 + Math.random() * 9000)}`;
     try {
       const user = await createUser({ email, username });
+      // The invitation is used up by this account (User.email is unique, so it can't serve twice).
+      await markAccessUsed(email, user.id);
       return await prisma.user.update({
         where: { id: user.id },
         data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null },

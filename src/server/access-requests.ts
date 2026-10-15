@@ -1,13 +1,25 @@
 import { Prisma, type AccessRequestStatus } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
-import { prisma } from "./db";
+import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { signAccessAction, type RequestInfo } from "./access-email";
+import { isEnabled } from "./flags";
 import { appUrl, mails, sendMail } from "./mail";
+import { log } from "./moderation";
+import { newToken, sha256 } from "./session";
 import { isSuperAdmin, superAdminEmail } from "./super-admin";
 
-/** Closed beta: sign-up (password or Google) is limited to addresses whose access request was approved. */
-export const inviteOnly = () => process.env.INVITE_ONLY === "1";
+/**
+ * Closed beta (INVITE_ONLY=1, or the `beta` flag switched on from the admin panel): sign-up (password or Google) is limited to
+ * addresses whose access request was approved. An approved person gets a one-time invitation link that creates the account
+ * already verified and signed in; they can also sign up the usual way with the approved address.
+ */
+export async function inviteOnly() {
+  return process.env.INVITE_ONLY === "1" || (await isEnabled("beta"));
+}
+
+/** Validity of an invitation link. */
+export const INVITE_DAYS = 14;
 
 export const MAX_ACCESS_MESSAGE = 500;
 const normalize = (e: string) => e.trim().toLowerCase();
@@ -55,7 +67,7 @@ export async function notifySuperAdmin(req: RequestInfo & { id: string }) {
 
 /** Throws unless the address may create an account (always allowed outside the closed beta). */
 export async function assertMayRegister(emailRaw: string) {
-  if (!inviteOnly() || isSuperAdmin(emailRaw)) return;
+  if (isSuperAdmin(emailRaw) || !(await inviteOnly())) return;
   const req = await prisma.accessRequest.findUnique({ where: { email: normalize(emailRaw) }, select: { status: true } });
   if (req?.status !== "APPROVED") {
     throw new AppError("ACCESS_NOT_GRANTED", "OnlyCase is in closed beta and this address hasn't been granted access yet. Request access first.");
@@ -67,34 +79,75 @@ export async function listAccessRequests(status: AccessRequestStatus) {
     where: { status },
     orderBy: { createdAt: status === "PENDING" ? "asc" : "desc" },
     take: 200,
+    include: { decidedBy: { select: { username: true } } },
   });
+  const now = new Date();
   const registered = new Set(
     (await prisma.user.findMany({ where: { email: { in: rows.map((r) => r.email) } }, select: { email: true } })).map((u) => u.email),
   );
   return rows.map((r) => ({
     id: r.id, email: r.email, name: r.name, creator: r.creator, message: r.message, status: r.status,
     createdAt: r.createdAt.toISOString(), reviewedAt: r.reviewedAt?.toISOString() ?? null, registered: registered.has(r.email),
+    decidedBy: r.decidedBy?.username ?? null,
+    // Approved, not signed up yet, and the invitation link is no longer valid: the moderator can send a fresh one.
+    inviteExpired: r.status === "APPROVED" && !r.usedAt && !registered.has(r.email) && (!r.inviteExpiresAt || r.inviteExpiresAt <= now),
   }));
 }
 
 export const pendingAccessCount = () => prisma.accessRequest.count({ where: { status: "PENDING" } });
 
 /**
- * Approves or refuses a request (a decision can be reversed). On approval the person is emailed a sign-up link;
- * `mailed: false` means the email couldn't be sent and the moderator should tell them another way.
+ * Approves or refuses a request (a decision can be reversed; approving again sends a fresh invitation). On approval the person is
+ * emailed a one-time link to create their account; on refusal, a polite email. `mailed: false` means the email couldn't be sent
+ * and the moderator should tell them another way. `adminId` is null when decided from the super admin's email links.
  */
-export async function decideAccessRequest(id: string, approve: boolean) {
+export async function decideAccessRequest(id: string, approve: boolean, adminId: string | null = null) {
   const req = await prisma.accessRequest.findUnique({ where: { id } });
   if (!req) throw new AppError("NOT_FOUND");
   const status = approve ? "APPROVED" : "REJECTED";
-  if (req.status === status) return { mailed: false };
-  await prisma.accessRequest.update({ where: { id }, data: { status, reviewedAt: new Date() } });
-  if (!approve) return { mailed: false };
+  if (!approve && req.status === status) return { mailed: false };
+  if (req.usedAt) throw new AppError("INVALID_INPUT", "This person has already created their account.");
+  const token = approve ? newToken() : null;
+  await prisma.$transaction(async (tx) => {
+    await tx.accessRequest.update({
+      where: { id },
+      data: {
+        status, reviewedAt: new Date(), decidedById: adminId,
+        inviteTokenHash: token ? sha256(token) : null, inviteExpiresAt: token ? new Date(Date.now() + INVITE_DAYS * 86_400_000) : null,
+      },
+    });
+    await log(tx, adminId, approve ? "APPROVE_ACCESS" : "REJECT_ACCESS", "access", id, `${req.name} <${req.email}>`);
+  });
   try {
-    await sendMail(mails.accessGranted(req.email, `${appUrl()}/?signup=1`, asLocale(req.locale)));
+    await sendMail(token
+      ? mails.accessApproved(req.email, req.name, `${appUrl()}/?invite=${token}`, asLocale(req.locale))
+      : mails.accessRejected(req.email, req.name, asLocale(req.locale)));
     return { mailed: true };
   } catch (e) {
-    console.error("access granted email failed", e);
+    console.error("access decision email failed", e);
     return { mailed: false };
   }
+}
+
+/* ---------- Invitations ---------- */
+
+const validInvite = (token: string) => ({ inviteTokenHash: sha256(token), status: "APPROVED" as const, usedAt: null, inviteExpiresAt: { gt: new Date() } });
+
+/** What the sign-up form shows for an invitation link: who it is for. Null when the link is invalid, used or expired. */
+export async function invitation(token: string) {
+  return prisma.accessRequest.findFirst({ where: validInvite(token), select: { email: true, name: true } });
+}
+
+/** Uses up an invitation for the account being created (in the same transaction). Returns the invited address. */
+export async function claimInvitation(tx: Tx, token: string) {
+  const r = await tx.accessRequest.findFirst({ where: validInvite(token) });
+  if (!r) throw new AppError("INVALID_TOKEN", "This invitation is invalid, already used or expired.");
+  const claimed = await tx.accessRequest.updateMany({ where: { id: r.id, usedAt: null }, data: { usedAt: new Date() } });
+  if (claimed.count !== 1) throw new AppError("INVALID_TOKEN", "This invitation is invalid, already used or expired.");
+  return { id: r.id, email: r.email };
+}
+
+/** An approved address signed up without the link (password or Google): its request is used up by that account. */
+export async function markAccessUsed(email: string, userId: string) {
+  await prisma.accessRequest.updateMany({ where: { email: normalize(email), status: "APPROVED", usedAt: null }, data: { usedAt: new Date(), userId } });
 }

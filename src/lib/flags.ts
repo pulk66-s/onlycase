@@ -1,0 +1,20 @@
+/**
+ * Feature flags: switches an admin flips live (Moderation → Features), no deploy needed.
+ * To add one: declare it here, then guard the code with `requireFlag("key")` on the server and/or `useFlag("key")` in the UI.
+ * A flag with no row in the database keeps its `default`.
+ */
+export const FLAGS = {
+  signups: { default: true, label: "New sign-ups", description: "Anyone can create an account." },
+  beta: { default: true, label: "Private beta", description: "Sign-up becomes an access request: you approve each one, and the person gets an email link to create their account." },
+  feedback: { default: true, label: "Beta feedback", description: "A button in the app lets members report a problem or suggest an idea." },
+  purchases: { default: true, label: "Case openings", description: "Buying and opening cases (when off, the catalogue stays browsable)." },
+  craft: { default: true, label: "Crafting", description: "Spending shards to open a case for free." },
+  messaging: { default: true, label: "Messaging", description: "Private messages between members and creators." },
+  studio: { default: true, label: "Creator studio", description: "Becoming a creator and creating new collections." },
+  trading: { default: true, label: "Trading", description: "Members swap their spare copies with each other (photos for photos, never money)." },
+} as const satisfies Record<string, { default: boolean; label: string; description: string }>;
+
+export type FlagKey = keyof typeof FLAGS;
+export type FlagState = Record<FlagKey, boolean>;
+export const FLAG_KEYS = Object.keys(FLAGS) as FlagKey[];
+export const isFlagKey = (k: string): k is FlagKey => Object.hasOwn(FLAGS, k);

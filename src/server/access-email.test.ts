@@ -7,7 +7,7 @@ import { prisma } from "./db";
 const sent: { to: string }[] = [];
 vi.mock("./mail", () => ({
   appUrl: () => "http://app.test",
-  mails: { accessGranted: (to: string) => ({ to, subject: "a", text: "" }) },
+  mails: { accessApproved: (to: string) => ({ to, subject: "a", text: "" }), accessRejected: (to: string) => ({ to, subject: "r", text: "" }) },
   sendMail: async (m: { to: string }) => { sent.push(m); },
 }));
 

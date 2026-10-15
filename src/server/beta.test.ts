@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetDb } from "../../test/db";
+import { deleteAccount } from "./account-deletion";
+import { login, loginWithGoogle, register } from "./accounts";
+import { decideAccessRequest, invitation, listAccessRequests, requestAccess } from "./access-requests";
+import { betaCounts, listFeedback, sendFeedback, setFeedbackStatus } from "./beta";
+import { prisma } from "./db";
+import { setFlag } from "./flags";
+import { exportUserData } from "./profile";
+import { createUser } from "./users";
+
+const sent: { to: string; subject: string; text: string }[] = [];
+vi.mock("./mail", () => ({
+  appUrl: () => "http://app.test",
+  mails: {
+    verify: (to: string, link: string) => ({ to, subject: "verify", text: link }),
+    accessApproved: (to: string, name: string, link: string) => ({ to, subject: "approved", text: `${name} ${link}` }),
+    accessRejected: (to: string, name: string) => ({ to, subject: "rejected", text: name }),
+  },
+  sendMail: async (m: { to: string; subject: string; text: string }) => { sent.push(m); },
+}));
+
+const inviteOf = (to: string) => new URL(sent.filter((m) => m.to === to && m.subject === "approved").at(-1)!.text.split(" ").at(-1)!).searchParams.get("invite")!;
+const ask = { name: "Jeanne Martin", creator: false, message: null, email: "Jeanne@Test.local" };
+const account = { email: "", username: "jeanne", password: "a-strong-password", acceptTerms: true, adult: true };
+let adminId: string;
+const requestId = async (email = "jeanne@test.local") => (await prisma.accessRequest.findUniqueOrThrow({ where: { email } })).id;
+
+beforeEach(async () => {
+  await resetDb();
+  sent.length = 0;
+  adminId = (await createUser({ email: "admin@test.local", username: "admin" })).id;
+  await prisma.user.update({ where: { id: adminId }, data: { role: "ADMIN" } });
+});
+
+const approveAccess = (admin: string, id: string) => decideAccessRequest(id, true, admin);
+const rejectAccess = (admin: string, id: string) => decideAccessRequest(id, false, admin);
+
+describe("private beta: access requests", () => {
+  it("queues a request, then an approval emails a one-time link that creates a verified account", async () => {
+    await requestAccess(ask);
+    expect(await listAccessRequests("PENDING")).toMatchObject([{ name: "Jeanne Martin", email: "jeanne@test.local" }]);
+    expect(await betaCounts()).toEqual({ accessRequests: 1, feedback: 0 });
+
+    // Not approved yet: sign-up is closed.
+    await expect(register({ ...account, email: "jeanne@test.local" })).rejects.toMatchObject({ code: "ACCESS_NOT_GRANTED" });
+
+    await approveAccess(adminId, await requestId());
+    const token = inviteOf("jeanne@test.local");
+    expect(await invitation(token)).toEqual({ email: "jeanne@test.local", name: "Jeanne Martin" });
+
+    const userId = await register({ ...account, email: "someone-else@test.local", inviteToken: token });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId! } });
+    expect(user.email).toBe("jeanne@test.local"); // the invited address, whatever was typed
+    expect(user.emailVerifiedAt).not.toBeNull();
+    await expect(login("jeanne@test.local", account.password)).resolves.toMatchObject({ id: userId });
+
+    // Used up: the link can't create a second account.
+    expect(await invitation(token)).toBeNull();
+    await expect(register({ ...account, username: "jeanne2", inviteToken: token })).rejects.toMatchObject({ code: "INVALID_TOKEN" });
+    expect(await listAccessRequests("APPROVED")).toMatchObject([{ registered: true, decidedBy: "admin" }]);
+    expect((await prisma.moderationLog.findFirstOrThrow({ where: { action: "APPROVE_ACCESS" } })).targetLabel).toContain("jeanne@test.local");
+  });
+
+  it("keeps the invitation when the username is taken, and refuses an expired one", async () => {
+    await createUser({ email: "x@test.local", username: "jeanne" });
+    await requestAccess(ask);
+    await approveAccess(adminId, await requestId());
+    const token = inviteOf("jeanne@test.local");
+    await expect(register({ ...account, inviteToken: token })).rejects.toMatchObject({ code: "USERNAME_TAKEN" });
+    expect(await invitation(token)).not.toBeNull();
+
+    await prisma.accessRequest.update({ where: { id: await requestId() }, data: { inviteExpiresAt: new Date(Date.now() - 1000) } });
+    await expect(register({ ...account, username: "jeanne_m", inviteToken: token })).rejects.toMatchObject({ code: "INVALID_TOKEN" });
+    expect(await listAccessRequests("APPROVED")).toMatchObject([{ inviteExpired: true }]);
+    // Sending it again issues a new link; the old one stays dead.
+    await approveAccess(adminId, await requestId());
+    const fresh = inviteOf("jeanne@test.local");
+    expect(fresh).not.toBe(token);
+    await expect(register({ ...account, username: "jeanne_m", inviteToken: fresh })).resolves.toBeTruthy();
+  });
+
+  it("answers the same way for members and repeat requests, and emails a polite refusal", async () => {
+    await createUser({ email: "member@test.local", username: "member" });
+    await requestAccess({ ...ask, email: "member@test.local" });
+    await requestAccess(ask);
+    await requestAccess({ ...ask, name: "Other" });
+    expect(await listAccessRequests("PENDING")).toMatchObject([{ email: "jeanne@test.local", name: "Other" }]);
+
+    await rejectAccess(adminId, await requestId());
+    expect(sent.at(-1)).toMatchObject({ to: "jeanne@test.local", subject: "rejected" });
+    expect(await listAccessRequests("PENDING")).toEqual([]);
+    expect((await prisma.moderationLog.findFirstOrThrow({ where: { action: "REJECT_ACCESS" } })).adminId).toBe(adminId);
+  });
+
+  it("lets an approved address (and only it) sign up with Google", async () => {
+    const google = (email: string, sub: string) => ({ sub, email, emailVerified: true, name: "Jeanne" });
+    await expect(loginWithGoogle(google("jeanne@test.local", "g1"), true)).rejects.toMatchObject({ code: "ACCESS_NOT_GRANTED" });
+    await requestAccess(ask);
+    await approveAccess(adminId, await requestId());
+    const user = await loginWithGoogle(google("jeanne@test.local", "g1"), true);
+    expect(await listAccessRequests("APPROVED")).toMatchObject([{ registered: true }]);
+    expect((await prisma.accessRequest.findUniqueOrThrow({ where: { email: "jeanne@test.local" } })).userId).toBe(user.id);
+    await expect(loginWithGoogle(google("stranger@test.local", "g2"), true)).rejects.toMatchObject({ code: "ACCESS_NOT_GRANTED" });
+  });
+
+  it("opens sign-up to everyone again when the beta is switched off", async () => {
+    await setFlag(adminId, "beta", false);
+    await expect(register({ ...account, email: "free@test.local" })).resolves.toBeNull();
+    expect(sent.at(-1)).toMatchObject({ to: "free@test.local", subject: "verify" });
+  });
+
+  it("erases the request on account deletion and includes it in the data export", async () => {
+    await requestAccess(ask);
+    await approveAccess(adminId, await requestId());
+    const userId = (await register({ ...account, inviteToken: inviteOf("jeanne@test.local") }))!;
+    await sendFeedback(userId, { kind: "IDEA", message: "More collections" });
+    const data = await exportUserData(userId);
+    expect(data.betaAccessRequest).toMatchObject({ name: "Jeanne Martin" });
+    expect(data.feedback).toMatchObject([{ kind: "IDEA", message: "More collections" }]);
+    await deleteAccount(userId, account.password);
+    expect(await prisma.accessRequest.count()).toBe(0);
+    expect(await prisma.feedback.count()).toBe(0);
+  });
+});
+
+describe("beta feedback", () => {
+  it("records feedback with its context, and moderators handle or reopen it", async () => {
+    const member = (await createUser({ email: "m@test.local", username: "member" })).id;
+    await expect(sendFeedback(member, { kind: "BUG", message: "   " })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(sendFeedback(member, { kind: "BUG", message: "x".repeat(2001) })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await sendFeedback(member, { kind: "BUG", message: " The ×10 button does nothing ", page: "explore · case:golden", userAgent: "Firefox" });
+    const [f] = await listFeedback("OPEN");
+    expect(f).toMatchObject({ kind: "BUG", message: "The ×10 button does nothing", page: "explore · case:golden", userAgent: "Firefox", from: "member" });
+    expect((await betaCounts()).feedback).toBe(1);
+
+    await setFeedbackStatus(adminId, f.id, "RESOLVED");
+    expect(await listFeedback("OPEN")).toEqual([]);
+    expect(await listFeedback("RESOLVED")).toMatchObject([{ resolvedBy: "admin" }]);
+    await setFeedbackStatus(adminId, f.id, "OPEN");
+    expect(await listFeedback("OPEN")).toMatchObject([{ resolvedAt: null }]);
+    await expect(setFeedbackStatus(adminId, "nope", "OPEN")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});

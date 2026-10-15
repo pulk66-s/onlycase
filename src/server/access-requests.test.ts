@@ -4,6 +4,7 @@ import { decideAccessRequest, listAccessRequests, requestAccess } from "./access
 import { loginWithGoogle, register } from "./accounts";
 import { getCurrentUser, requireAdmin } from "./auth";
 import { prisma } from "./db";
+import { resetFlagCache } from "./flags";
 import { createSession } from "./session";
 import { demoteOtherAdmins } from "./super-admin";
 
@@ -13,7 +14,8 @@ vi.mock("./mail", () => ({
   appUrl: () => "http://app.test",
   mails: {
     verify: (to: string, link: string) => ({ to, subject: "v", text: link }),
-    accessGranted: (to: string, link: string) => ({ to, subject: "a", text: link }),
+    accessApproved: (to: string, _name: string, link: string) => ({ to, subject: "a", text: link }),
+    accessRejected: (to: string) => ({ to, subject: "r", text: "" }),
     accessRequested: (to: string, req: { email: string }) => ({ to, subject: "n", text: req.email }),
   },
   sendMail: async (m: { to: string; subject?: string; text: string }) => { if (mailFails) throw new Error("no smtp"); sent.push(m); },
@@ -29,7 +31,14 @@ beforeEach(async () => {
   mailFails = false;
   process.env.INVITE_ONLY = "1";
 });
-afterEach(() => { delete process.env.INVITE_ONLY; delete process.env.SUPER_ADMIN_EMAIL; });
+afterEach(() => { delete process.env.INVITE_ONLY; delete process.env.SUPER_ADMIN_EMAIL; resetFlagCache(); });
+
+/** Outside the closed beta: no INVITE_ONLY, and the `beta` flag (on by default) switched off. */
+async function openSignUp() {
+  delete process.env.INVITE_ONLY;
+  await prisma.featureFlag.upsert({ where: { key: "beta" }, create: { key: "beta", enabled: false }, update: { enabled: false } });
+  resetFlagCache();
+}
 
 let sessionToken: string | undefined;
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (sessionToken ? { value: sessionToken } : undefined) }) }));
@@ -43,7 +52,7 @@ describe("closed beta", () => {
 
     const { id } = await requestOf();
     expect(await decideAccessRequest(id, true)).toEqual({ mailed: true });
-    expect(sent.at(-1)).toMatchObject({ to: "fan@test.local", text: "http://app.test/?signup=1" });
+    expect(sent.at(-1)).toMatchObject({ to: "fan@test.local", text: expect.stringMatching(/^http:\/\/app\.test\/\?invite=[\w-]+$/) });
     await register(signup);
     expect(await prisma.user.count({ where: { email: "fan@test.local" } })).toBe(1);
   });
@@ -67,7 +76,7 @@ describe("closed beta", () => {
   });
 
   it("ignores requests from existing accounts and lists who signed up", async () => {
-    delete process.env.INVITE_ONLY;
+    await openSignUp();
     await register(signup);
     await ask();
     expect(await prisma.accessRequest.count()).toBe(0);
@@ -81,7 +90,7 @@ describe("closed beta", () => {
   });
 
   it("is open to everyone outside the closed beta", async () => {
-    delete process.env.INVITE_ONLY;
+    await openSignUp();
     await register(signup);
     expect(await prisma.user.count()).toBe(1);
   });
@@ -104,7 +113,7 @@ describe("super admin", () => {
   it("signs up without a request, becomes the only moderator, and other admins are demoted", async () => {
     await register({ ...signup, email: boss, username: "boss" });
     await prisma.user.update({ where: { email: "boss@test.local" }, data: { emailVerifiedAt: new Date() } });
-    delete process.env.INVITE_ONLY;
+    await openSignUp();
     await register(signup);
     await prisma.user.update({ where: { email: "fan@test.local" }, data: { emailVerifiedAt: new Date(), role: "ADMIN" } });
 

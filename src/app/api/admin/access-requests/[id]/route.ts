@@ -6,8 +6,8 @@ import { handle } from "@/server/http";
 const body = z.object({ action: z.enum(["approve", "reject"]) });
 
 export const POST = handle(async (req, ctx: RouteContext<"/api/admin/access-requests/[id]">) => {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { action } = body.parse(await req.json());
   const { id } = await ctx.params;
-  return Response.json(await decideAccessRequest(id, action === "approve"));
+  return Response.json(await decideAccessRequest(id, action === "approve", admin.id));
 });

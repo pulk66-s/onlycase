@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     await startSession(user.id);
     return back();
   } catch (e) {
-    if (e instanceof AppError) return back(e.code === "CONSENT_REQUIRED" ? "google_consent" : e.code === "ACCESS_NOT_GRANTED" ? "access_not_granted" : "google_failed");
+    if (e instanceof AppError) return back(e.code === "CONSENT_REQUIRED" ? "google_consent" : (e.code === "ACCESS_NOT_GRANTED" || e.code === "INVITE_REQUIRED") ? "access_not_granted" : "google_failed");
     console.error(e);
     return back("google_failed");
   }

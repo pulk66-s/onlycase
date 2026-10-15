@@ -3,17 +3,23 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/provider";
+import { useFlags } from "./flags";
 import { LocaleSwitcher } from "./locale-switcher";
 import { api } from "./types";
 
 export type Notice = { kind: "ok" | "error"; text: string };
-type Mode = "login" | "register" | "request" | "requested" | "forgot" | "reset" | "sent";
+/** `request`/`requested`: closed-beta access request; `invite`: account creation from an approved invitation link. */
+type Mode = "login" | "register" | "request" | "requested" | "invite" | "forgot" | "reset" | "sent";
 
-export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone }: {
-  notice: Notice | null; resetToken: string | null; signup?: boolean; onLoggedIn: () => void; onResetDone: () => void;
+export function AuthScreen({ notice, resetToken, inviteToken, signup, onLoggedIn, onResetDone }: {
+  notice: Notice | null; resetToken: string | null; inviteToken: string | null; signup?: boolean; onLoggedIn: () => void; onResetDone: () => void;
 }) {
   const t = useT();
-  const [mode, setMode] = useState<Mode>(resetToken ? "reset" : signup ? "register" : "login");
+  const flags = useFlags();
+  const [chosenMode, setMode] = useState<Mode>(resetToken ? "reset" : inviteToken ? "invite" : signup ? "register" : "login");
+  /** With sign-ups switched off, no sign-up form is ever shown (even if it was already open). */
+  const mode: Mode = !flags.signups && ["register", "request", "invite"].includes(chosenMode) ? "login" : chosenMode;
+  const [invite, setInvite] = useState<{ email: string; name: string } | null>(null);
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -33,6 +39,12 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
     fetch("/api/auth/config").then((r) => r.json()).then((c) => { setGoogle(Boolean(c.google)); setDevMail(Boolean(c.devMail)); setInviteOnly(Boolean(c.inviteOnly)); }).catch(() => {});
   }, []);
   useEffect(() => { queueMicrotask(() => { if (resetToken) setMode("reset"); if (notice) setMsg(notice); }); }, [resetToken, notice]);
+  useEffect(() => {
+    if (!inviteToken) return;
+    api<{ email: string; name: string }>(`/api/beta/invite?token=${encodeURIComponent(inviteToken)}`)
+      .then((i) => { setInvite(i); setEmail(i.email); setMode("invite"); })
+      .catch((e) => { setMode("login"); setMsg({ kind: "error", text: (e as Error).message }); });
+  }, [inviteToken]);
 
   const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const go = (m: Mode) => { setMode(m); setMsg(null); setUnverified(false); };
@@ -52,6 +64,7 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
       if (mode === "login") { await post("/api/auth/login", { email, password }); onLoggedIn(); }
       else if (mode === "request") { await post("/api/auth/request-access", { email, name, creator, message: message.trim() || null, adult }); go("requested"); }
       else if (mode === "register") { await post("/api/auth/register", { email, username, password, acceptTerms: terms, adult }); setPassword(""); go("sent"); }
+      else if (mode === "invite") { await post("/api/auth/register", { email: "", username, password, acceptTerms: terms, adult, inviteToken }); setPassword(""); onLoggedIn(); }
       else if (mode === "forgot") { await post("/api/auth/forgot-password", { email }); setMsg({ kind: "ok", text: "If an account exists for this address, a reset link has just been sent." }); }
       else if (mode === "reset") { await post("/api/auth/reset-password", { token: resetToken, password }); onResetDone(); setPassword(""); setMode("login"); setMsg({ kind: "ok", text: "Password changed ✓ Please log in." }); }
     });
@@ -92,8 +105,10 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
     );
   }
 
-  const title = t({ login: "Log in", register: "Create an account", request: "Request beta access", forgot: "Forgot password", reset: "New password" }[mode]);
-  const canGoogle = google && (mode === "login" || (mode === "register" && terms && adult));
+  const title = t({ login: "Log in", register: "Create an account", request: "Request beta access", invite: "Create your account", forgot: "Forgot password", reset: "New password" }[mode]);
+  /** Creating an account (freely, or from an invitation): username, password and the two consents. */
+  const creating = mode === "register" || mode === "invite";
+  const canGoogle = google && (mode === "login" || (creating && terms && adult));
   // In the closed beta, the second tab asks for access; approved people reach the sign-up form from there.
   const signupTab: Mode = inviteOnly ? "request" : "register";
   const onSignupSide = mode === "register" || mode === "request";
@@ -104,24 +119,25 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
       {(mode === "login" || onSignupSide) && (
         <div className="auth-tabs" role="tablist">
           <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>{t("Log in")}</button>
-          <button role="tab" aria-selected={onSignupSide} className={onSignupSide ? "on" : ""} onClick={() => go(signupTab)}>{t("Sign up")}</button>
+          {flags.signups && <button role="tab" aria-selected={onSignupSide} className={onSignupSide ? "on" : ""} onClick={() => go(signupTab)}>{t("Sign up")}</button>}
         </div>
       )}
       {inviteOnly && mode === "request" && <p className="auth-lead">{t("OnlyCase is in closed beta. Tell us a bit about you and we'll email you a sign-up link once your access is approved.")}</p>}
       {inviteOnly && mode === "register" && <p className="auth-lead">{t("Closed beta: sign-up works only with an address whose access request was approved.")}</p>}
+      {mode === "invite" && invite && <p className="auth-lead">{t("Welcome {name}! Your beta access is approved: choose a username and a password.", { name: invite.name })}</p>}
       {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{t(msg.text)}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>{t("Resend the link")}</button></>}</p>}
 
       <form onSubmit={submit} className="auth-form">
+        {mode === "request" && (
+          <label>{t("Name or nickname")}<input type="text" required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        )}
         {mode !== "reset" && (
-          <label>{t("Email address")}<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label>{t("Email address")}<input type="email" required autoComplete="email" value={email} readOnly={mode === "invite"} onChange={(e) => setEmail(e.target.value)} /></label>
         )}
         {mode === "request" && (
-          <>
-            <label>{t("Name or nickname")}<input type="text" required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <label>{t("Why do you want to join? (optional)")}<textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /><small>{t("Where you heard about us, what you'd like to collect or publish…")}</small></label>
-          </>
+          <label>{t("Why do you want to join? (optional)")}<textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /><small>{t("Where you heard about us, what you'd like to collect or publish…")}</small></label>
         )}
-        {mode === "register" && (
+        {creating && (
           <label>{t("Username")}<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>{t("3 to 20 characters: letters, numbers or _")}</small></label>
         )}
         {mode !== "forgot" && mode !== "request" && (
@@ -130,7 +146,7 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
             {mode !== "login" && <small>{t("At least 10 characters")}</small>}
           </label>
         )}
-        {mode === "register" && (
+        {creating && (
           <div className="auth-checks">
             <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /><span>{t("I certify that I am 18 or older.")}</span></label>
             <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} /><span>{t("I accept the")} <Link href="/legal/cgu" target="_blank">{t("terms of use")}</Link>{t(", the")} <Link href="/legal/cgv" target="_blank">{t("terms of sale")}</Link> {t("and the")} <Link href="/legal/confidentialite" target="_blank">{t("privacy policy")}</Link>.</span></label>
@@ -143,25 +159,26 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
           </div>
         )}
         {mode === "forgot" && msg?.kind === "ok" && devButton}
-        <button className="btn btn-primary" type="submit" disabled={busy || (mode === "register" && !(terms && adult)) || (mode === "request" && !adult)}>
-          {busy ? "…" : t({ login: "Log in", register: "Create my account", request: "Request access", forgot: "Send the link", reset: "Change password" }[mode])}
+        <button className="btn btn-primary" type="submit" disabled={busy || (creating && !(terms && adult)) || (mode === "request" && !adult) || (mode === "invite" && !invite)}>
+          {busy ? "…" : t({ login: "Log in", register: "Create my account", request: "Request access", invite: "Create my account", forgot: "Send the link", reset: "Change password" }[mode])}
         </button>
       </form>
       {inviteOnly && mode === "request" && <button className="auth-link" onClick={() => go("register")}>{t("Access approved? Create your account →")}</button>}
       {inviteOnly && mode === "register" && <button className="auth-link" onClick={() => go("request")}>{t("No access yet? Request it")}</button>}
 
-      {(mode === "login" || mode === "register") && (
+      {(mode === "login" || creating) && (
         <>
           <div className="auth-or"><span>{t("or")}</span></div>
           {google ? (
             <a className={`btn btn-google${canGoogle ? "" : " disabled"}`} aria-disabled={!canGoogle}
-              href={canGoogle ? `/api/auth/google${mode === "register" ? "?consent=1" : ""}` : undefined}>
-              <GoogleLogo /> {mode === "register" ? t("Sign up with Google") : t("Continue with Google")}
+              href={canGoogle ? `/api/auth/google${creating ? "?consent=1" : ""}` : undefined}>
+              <GoogleLogo /> {creating ? t("Sign up with Google") : t("Continue with Google")}
             </a>
           ) : (
             <p className="note center">{t("Google sign-in unavailable (not configured).")}</p>
           )}
-          {mode === "register" && google && !(terms && adult) && <p className="note center">{t("Tick both boxes to use Google.")}</p>}
+          {creating && google && !(terms && adult) && <p className="note center">{t("Tick both boxes to use Google.")}</p>}
+          {mode === "invite" && google && invite && <p className="note center">{t("With Google, use the invited address ({email}).", { email: invite.email })}</p>}
         </>
       )}
 
@@ -171,7 +188,7 @@ export function AuthScreen({ notice, resetToken, signup, onLoggedIn, onResetDone
 
       <div className="auth-foot">
         {mode === "login" && <button className="auth-link" onClick={() => go("forgot")}>{t("Forgot your password?")}</button>}
-        {(mode === "forgot" || mode === "reset") && <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>}
+        {(mode === "forgot" || mode === "reset" || mode === "invite") && <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>}
       </div>
     </Shell>
   );

@@ -1,6 +1,7 @@
 import { requireUser } from "@/server/auth";
 import { craftCase } from "@/server/craft";
 import { AppError } from "@/server/errors";
+import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 
 /**
@@ -9,6 +10,7 @@ import { handle } from "@/server/http";
  */
 export const POST = handle(async (req, ctx: RouteContext<"/api/cases/[slug]/craft">) => {
   const { slug } = await ctx.params;
+  await requireFlag("craft");
   const user = await requireUser();
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");

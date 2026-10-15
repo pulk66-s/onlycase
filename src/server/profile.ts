@@ -179,7 +179,7 @@ export async function exportUserData(userId: string) {
   const [user, purchases, openings, inventory, shards, shardTx, seeds, conversations, blocks, photoReports, messageReports, invoices, creator] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, weeklySpendLimitCents: true },
+      select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, weeklySpendLimitCents: true, tradingOptInAt: true },
     }),
     prisma.purchase.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { id: true, quantity: true, amountCents: true, currency: true, status: true, provider: true, createdAt: true, paidAt: true } }),
     prisma.opening.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { purchaseId: true, index: true, nonce: true, rarity: true, isNew: true, shardsGained: true, createdAt: true, photo: { select: { number: true, title: true } } } }),
@@ -208,6 +208,18 @@ export async function exportUserData(userId: string) {
       },
     }),
   ]);
+  const [accessRequest, feedback] = await Promise.all([
+    prisma.accessRequest.findFirst({ where: { userId }, select: { name: true, email: true, creator: true, message: true, status: true, createdAt: true, reviewedAt: true, usedAt: true } }),
+    prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { kind: true, message: true, page: true, status: true, createdAt: true } }),
+  ]);
+  const trades = await prisma.tradeOffer.findMany({
+    where: { OR: [{ senderId: userId }, { recipientId: userId }] },
+    orderBy: { createdAt: "asc" },
+    select: {
+      senderId: true, status: true, createdAt: true, closedAt: true, sender: { select: { username: true } }, recipient: { select: { username: true } },
+      items: { select: { fromSender: true, photo: { select: { number: true, title: true, series: { select: { slug: true } } } } } },
+    },
+  });
   return {
     exportedAt: new Date().toISOString(),
     user,
@@ -226,6 +238,16 @@ export async function exportUserData(userId: string) {
     reportsFiled: { photos: photoReports, messages: messageReports },
     invoices,
     creator,
+    betaAccessRequest: accessRequest,
+    feedback,
+    trades: trades.map((t) => {
+      const sent = t.senderId === userId;
+      const photo = (i: (typeof t.items)[number]) => ({ series: i.photo.series.slug, number: i.photo.number, title: i.photo.title });
+      return {
+        with: sent ? t.recipient.username : t.sender.username, sentByMe: sent, status: t.status, createdAt: t.createdAt, closedAt: t.closedAt,
+        gave: t.items.filter((i) => i.fromSender === sent).map(photo), got: t.items.filter((i) => i.fromSender !== sent).map(photo),
+      };
+    }),
   };
 }
 

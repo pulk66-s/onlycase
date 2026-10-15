@@ -5,6 +5,7 @@ import { useT } from "@/i18n/provider";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
+import { useFlags } from "./flags";
 import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
@@ -69,6 +70,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
   onSubscribe: (p: PlanOffer) => void; subscribedPlans: Set<string>;
 }) {
   const t = useT();
+  const flags = useFlags();
   const [cases, setCases] = useState<MarketCase[] | null>(null);
   const [creator, setCreator] = useState<CreatorPublic | null>(null);
   const [reco, setReco] = useState<RecoCase[]>([]);
@@ -104,7 +106,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
             </div>
           )}
         </section>
-        {creator && <PlanList plans={creator.plans} mine={subscribedPlans} onSubscribe={onSubscribe} />}
+        {creator && flags.purchases && <PlanList plans={creator.plans} mine={subscribedPlans} onSubscribe={onSubscribe} />}
         <div className="mcases">
           {creator?.cases.length === 0 && <p className="section note">{t("No drops on sale right now.")}</p>}
           {creator?.cases.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} />)}

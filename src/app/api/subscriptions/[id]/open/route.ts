@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import { AppError } from "@/server/errors";
+import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { openFromSubscription } from "@/server/subscriptions";
 
@@ -11,6 +12,7 @@ const body = z.object({ quantity: z.number().int().min(1).max(10) });
  * a replay returns the same draws without using more credits.
  */
 export const POST = handle(async (req, ctx: RouteContext<"/api/subscriptions/[id]/open">) => {
+  await requireFlag("purchases");
   const user = await requireUser();
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");

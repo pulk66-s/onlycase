@@ -381,12 +381,21 @@ export async function renewDueSubscriptions(opts: { userId?: string } = {}) {
   return { renewed, ended };
 }
 
+const isWriteConflict = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034";
+
+/** Two renewals of the same subscription at once can collide in the database (write conflict): run it again, it is idempotent. */
+async function retryOnWriteConflict<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (e) { if (i >= attempts || !isWriteConflict(e)) throw e; }
+  }
+}
+
 /** True when the subscription was renewed, false when it ended (or someone else already handled it). */
 async function renewOne(subscriptionId: string): Promise<boolean> {
   const { userId } = await prisma.subscription.findUniqueOrThrow({ where: { id: subscriptionId }, select: { userId: true } });
   let purchase;
   try {
-    purchase = await prisma.$transaction(async (tx) => {
+    purchase = await retryOnWriteConflict(() => prisma.$transaction(async (tx) => {
       // Lock order: User → Subscription (the user lock is taken by lockChargeableUser for the spending limit).
       const sub = await tx.subscription.findUniqueOrThrow({ where: { id: subscriptionId }, include: { plan: { include: { case: { include: { series: { include: { creator: true } } } } } } } });
       if (sub.status !== "ACTIVE" || !sub.currentPeriodEnd || sub.currentPeriodEnd > new Date()) return null;
@@ -394,6 +403,10 @@ async function renewOne(subscriptionId: string): Promise<boolean> {
       if (!sub.plan.active) throw new AppError("PLAN_UNAVAILABLE");
       if (!caseAvailable(sub.plan.case)) throw new AppError("CASE_UNAVAILABLE");
       await lockChargeableUser(tx, userId, sub.priceCents);
+      // One key per period. Once we hold the user lock, a renewal of this period that started first has committed its billing
+      // period: stop here instead of locking the subscription it is crediting (that order would deadlock with its confirmation).
+      const idempotencyKey = `renew-${sub.id}-${sub.currentPeriodEnd.getTime()}`;
+      if (await tx.purchase.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } }, select: { id: true } })) return null;
       await tx.$queryRaw`SELECT 1 FROM "Subscription" WHERE "id" = ${sub.id} FOR UPDATE`;
       const provider = paymentProviderName();
       // TEST_BUDGET=1: a renewal the play budget can't cover ends the subscription (PAYMENT_FAILED).
@@ -402,19 +415,20 @@ async function renewOne(subscriptionId: string): Promise<boolean> {
         data: {
           userId, caseId: sub.plan.caseId, kind: "SUBSCRIPTION", subscriptionId: sub.id, quantity: sub.casesPerInterval,
           amountCents: sub.priceCents, provider,
-          // One key per period: two renewals running at the same time cannot both charge it.
-          idempotencyKey: `renew-${sub.id}-${sub.currentPeriodEnd.getTime()}`,
+          idempotencyKey,
         },
       });
-    });
+    }));
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return false;
+    // Another renewal of the same period got there first (duplicate key), or kept colliding (write conflict): leave it to that one,
+    // or to the next sweep. Neither is a reason to end the subscription.
+    if (isWriteConflict(e) || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) return false;
     await endSubscription(prisma, subscriptionId, endReasonOf(e));
     return false;
   }
   if (!purchase) return false;
   try {
-    await checkoutSubscription(purchase);
+    await retryOnWriteConflict(() => checkoutSubscription(purchase));
     return true;
   } catch (e) {
     console.error("subscription renewal payment failed", subscriptionId, e);

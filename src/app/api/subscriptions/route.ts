@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import { AppError } from "@/server/errors";
+import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { checkoutSubscription, paymentProviderName } from "@/server/payments";
 import { subscribe } from "@/server/subscriptions";
@@ -12,6 +13,7 @@ const body = z.object({ planId: z.string().max(64) });
  * replaying the same request never charges twice.
  */
 export const POST = handle(async (req) => {
+  await requireFlag("purchases");
   const user = await requireUser();
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");

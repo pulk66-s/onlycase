@@ -10,21 +10,25 @@ import { AdminView } from "./admin";
 import { DevSwitcher } from "./dev-switcher";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
+import { FeedbackDialog } from "./feedback";
+import { useFlags } from "./flags";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import { StudioView } from "./studio";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
+import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
   type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type Photo, type PlanOffer, type PublicStats, type ShowCard,
 } from "./types";
 
-type Tab = "explore" | "collection" | "messages" | "studio" | "fairness" | "profile" | "admin";
+type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
+  { key: "trades", label: "Trades", icon: "M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" },
   { key: "messages", label: "Messages", icon: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5" },
   { key: "studio", label: "Studio", icon: "M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 16.7 6.7 19.6l1.1-6L3.4 9.4l6-.8z" },
   { key: "fairness", label: "Fairness", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4" },
@@ -64,6 +68,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [confirmTen, setConfirmTen] = useState<(() => void) | null>(null);
   const [jobSeries, setJobSeries] = useState<JobSeries>({ title: "", total: 0, owned: 0 });
   const [msg, setMsg] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sound, setSound] = useState(true);
   const [collVersion, setCollVersion] = useState(0);
   /** Subscription offer waiting for the member's confirmation. */
@@ -94,6 +99,16 @@ export function App({ onLogout }: { onLogout: () => void }) {
     const iv = setInterval(refreshUnread, 15000);
     return () => clearInterval(iv);
   }, [refreshUnread]);
+  /** Trade offers waiting for my answer (navigation badge), refreshed with the message count. */
+  const [tradeOffers, setTradeOffers] = useState(0);
+  const refreshTrades = useCallback(() => {
+    fetch("/api/trades/pending").then((r) => (r.ok ? r.json() : null)).then((r) => r && setTradeOffers(r.pending)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    queueMicrotask(refreshTrades);
+    const iv = setInterval(refreshTrades, 30000);
+    return () => clearInterval(iv);
+  }, [refreshTrades]);
   const toast = useCallback((m: string) => { setMsg(m); setTimeout(() => setMsg(null), 3200); }, []);
   async function openChat(handle: string) {
     try {
@@ -246,9 +261,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const labels = useMemo(() => ({ one: t("Open again · {price}", { price: eur(price(1)) }), ten: `×10 · ${eur(price(10))}` }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data]);
-  const navItems = me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV;
+  const flags = useFlags();
+  const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
+  const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -258,7 +275,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav>
           {navItems.map((n) => (
             <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}
             </button>
           ))}
         </nav>
@@ -283,7 +300,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
-            {showBuy && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
+            {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
+            {flags.feedback && <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")}>{t("Beta · Feedback")}</button>}
             <button className="chip mobile-only" onClick={toggleSound} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
           </div>
         </header>
@@ -293,14 +311,15 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "explore" && (
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
-                <CasesView data={data} coll={coll} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator}
+                <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator}
                   subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} />
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onView={view} onExplore={() => { setTab("explore"); backToList(); }} />}
-          {tab === "messages" && <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} />}
-          {tab === "studio" && <StudioView toast={toast} onOpenCreator={openCreator} />}
+          {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
+          {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
+          {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
@@ -308,7 +327,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />
         </div>
 
-        {showBuy && data && (
+        {showBuy && flags.purchases && data && (
           <div className="buybar">
             <button className="btn btn-primary" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("Open · {price}", { price: eur(price(1)) })}</button>
             <button className="btn btn-gold" disabled={!canBuy(10)} onClick={() => buy(10)}>×10 · {eur(price(10))}</button>
@@ -317,7 +336,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav className="tabbar">
           {navItems.map((n) => (
             <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}
             </button>
           ))}
         </nav>
@@ -341,6 +360,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
             </div>
           </div>
         </div>
+      )}
+      {feedbackOpen && flags.feedback && (
+        <FeedbackDialog page={[tab, caseSlug && `case:${caseSlug}`, creatorHandle && `creator:${creatorHandle}`].filter(Boolean).join(" · ")} toast={toast} onClose={() => setFeedbackOpen(false)} />
       )}
       {confirmTen && (
         <div className="modal-back" onClick={() => setConfirmTen(null)}>
@@ -370,7 +392,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       )}
-      {unread > 0 && tab !== "messages" && !job && (
+      {unread > 0 && tab !== "messages" && !job && flags.messaging && (
         <MessageBubble count={unread} lifted={showBuy} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
@@ -418,8 +440,8 @@ function PityBlock({ data }: { data: CaseData }) {
   );
 }
 
-function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription }: {
-  data: CaseData; coll: CaseCollection; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
+function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCreator, subscribedPlans, onSubscribe, onOpenSubscription }: {
+  data: CaseData; coll: CaseCollection; buyable: boolean; canBuy: (q: 1 | 10) => boolean; onBuy: (q: 1 | 10) => void; remaining: number;
   onBack: () => void; onCreator: (handle: string) => void;
   subscribedPlans: Set<string>; onSubscribe: (p: PlanOffer) => void; onOpenSubscription: (subscriptionId: string, q: 1 | 10) => void;
 }) {
@@ -439,23 +461,27 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator, su
           {data.series.photoCount === 1 ? t("{n} photo to collect", { n: data.series.photoCount }) : t("{n} photos to collect", { n: data.series.photoCount })} · {missing > 0 ? <b>{t("{n} missing", { n: missing })}</b> : <b>{t("series complete 🎉")}</b>}.{" "}
           {t("Every duplicate gives you shards ✦ to craft free case openings.")}
         </p>
-        <div className="case-hero" onClick={() => canBuy(1) && onBuy(1)} role="button" tabIndex={0}
-          onKeyDown={(e) => e.key === "Enter" && canBuy(1) && onBuy(1)} aria-label={t("Open a case")}>
-          <Pack title={data.series.title} />
-          <span className="tap">{t("Tap to open")}</span>
-        </div>
-        <div className="buy-row">
+        {buyable ? (
+          <div className="case-hero" onClick={() => canBuy(1) && onBuy(1)} role="button" tabIndex={0}
+            onKeyDown={(e) => e.key === "Enter" && canBuy(1) && onBuy(1)} aria-label={t("Open a case")}>
+            <Pack title={data.series.title} />
+            <span className="tap">{t("Tap to open")}</span>
+          </div>
+        ) : (
+          <div className="case-hero"><Pack title={data.series.title} /></div>
+        )}
+        {buyable && <div className="buy-row">
           <button className="btn btn-primary" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Open · {price}", { price: eur(data.case.priceCents) })}</button>
           <button className="btn btn-gold" disabled={!canBuy(10)} onClick={() => onBuy(10)}>
             ×10 · {eur(data.case.bundlePriceCents)}{save > 0 && <small> −{save}%</small>}
           </button>
-        </div>
+        </div>}
         {data.subscriptions.map((s) => (
           <div key={s.id} className="sub-credits">
             <span>🎟 {t("{plan}: {cases} to open", { plan: s.planName, cases: casesLabel(t, s.credits) })}</span>
             <div className="row">
-              <button className="btn btn-primary btn-sm" disabled={!data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 1)}>{t("Open with my subscription")}</button>
-              {s.credits >= 10 && <button className="btn btn-gold btn-sm" disabled={!data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 10)}>×10</button>}
+              <button className="btn btn-primary btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 1)}>{t("Open with my subscription")}</button>
+              {s.credits >= 10 && <button className="btn btn-gold btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenSubscription(s.id, 10)}>×10</button>}
             </div>
           </div>
         ))}
@@ -463,8 +489,8 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator, su
         {data.me?.spendAlert === "NEAR_LIMIT" && <p className="warn">{t("You have used {spent} of your {limit} weekly limit.", { spent: eur(data.me.weeklySpentCents), limit: eur(data.me.weeklySpendLimitCents ?? 0) })}</p>}
         {data.me?.spendAlert === "HIGH_SPEND" && <p className="warn">{t("You spent {spent} over the last 7 days without a limit. You can set one in your profile.", { spent: eur(data.me.weeklySpentCents) })}</p>}
         {data.me?.selfExcludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(data.me.selfExcludedUntil).toLocaleDateString(locale) })}</p>}
-        {data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
-        <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>
+        {buyable && data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
+        {buyable && <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>}
       </section>
 
       <div className="case-col">
@@ -482,11 +508,11 @@ function CasesView({ data, coll, canBuy, onBuy, remaining, onBack, onCreator, su
               </figure>
             ))}
           </div>
-          <button className="btn btn-primary peek-cta" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Unlock yours · {price}", { price: eur(data.case.priceCents) })}</button>
+          {buyable && <button className="btn btn-primary peek-cta" disabled={!canBuy(1)} onClick={() => onBuy(1)}>{t("Unlock yours · {price}", { price: eur(data.case.priceCents) })}</button>}
         </section>
       )}
 
-      <PlanList plans={data.plans} mine={subscribedPlans} onSubscribe={onSubscribe} title={t("Subscribe to this drop")} />
+      {buyable && <PlanList plans={data.plans} mine={subscribedPlans} onSubscribe={onSubscribe} title={t("Subscribe to this drop")} />}
 
       <section className="section">
         <h2>{t("Your odds")}</h2>
