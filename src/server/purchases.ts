@@ -7,7 +7,7 @@ import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { FREE_PROVIDERS, fulfillInTx, lockPurchase, type FulfillResult, type LockedPurchase } from "./draw";
 import { AppError } from "./errors";
-import { chargeTestBudget } from "./test-budget";
+import { chargeTestBudget, isPlayMoney } from "./test-budget";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
@@ -159,7 +159,7 @@ async function creditSubscriptionInTx(tx: Tx, p: LockedPurchase) {
 /** What follows a committed payment: the receipt, then the spending alert if a threshold was crossed. */
 async function afterPayment(purchaseId: string) {
   const p = await prisma.purchase.findUnique({ where: { id: purchaseId }, select: { userId: true, provider: true } });
-  if (!p || FREE_PROVIDERS.includes(p.provider)) return;
+  if (!p || FREE_PROVIDERS.includes(p.provider) || isPlayMoney(p.provider)) return;
   // The invoice exists whether or not the email goes through.
   await issueInvoice(purchaseId).catch((e) => console.error("invoice failed", e));
   await sendReceipt(purchaseId).catch((e) => console.error("receipt mail failed", e));

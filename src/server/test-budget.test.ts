@@ -5,6 +5,7 @@ import { requireSuperAdmin } from "./auth";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import * as mail from "./mail";
+import { checkout, paymentProviderName } from "./payments";
 import { createPurchase } from "./purchases";
 import { setClientSeed } from "./seeds";
 import { createSession } from "./session";
@@ -71,5 +72,29 @@ describe("test budget (TEST_BUDGET=1)", () => {
     const boss = await verified("boss@test.local", "boss");
     sessionToken = (await createSession(boss.id)).token;
     await expect(requireSuperAdmin()).resolves.toMatchObject({ id: boss.id });
+  });
+});
+
+describe("play money in production (closed beta)", () => {
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PAYMENT_PROVIDER", "mock");
+    vi.stubEnv("SEED_MASTER_KEY", "1".repeat(64));
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("only accepts the mock provider with TEST_BUDGET=1", () => {
+    expect(paymentProviderName()).toBe("mock");
+    delete process.env.TEST_BUDGET;
+    expect(() => paymentProviderName()).toThrow(expect.objectContaining({ code: "PAYMENT_PROVIDER_UNAVAILABLE" }));
+  });
+
+  it("opens the case without an invoice, receipt or spending alert", async () => {
+    await prisma.user.update({ where: { id: userId }, data: { testBudgetCents: 5000 } });
+    vi.mocked(mail.sendMail).mockClear();
+    const result = await checkout(await buy(paymentProviderName()));
+    expect(result.kind).toBe("fulfilled");
+    expect(await prisma.invoice.count()).toBe(0);
+    expect(mail.sendMail).not.toHaveBeenCalled();
   });
 });
