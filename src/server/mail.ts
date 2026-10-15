@@ -4,6 +4,7 @@ import { translator } from "@/i18n/translate";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { SellerSnapshot } from "./invoices";
 import { accessRequestedHtml, type RequestInfo } from "./access-email";
+import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "./beta-welcome-email";
 import { broadcastFooter, broadcastHtml, personalize } from "./broadcast-email";
 import { AppError } from "./errors";
 
@@ -106,6 +107,8 @@ export const mails = {
       text: t("Hello {name},\n\nYour request to join the OnlyCase beta has been approved. Create your account with this link (valid for 14 days):\n{link}\n\nDuring the beta, use the Feedback button in the app to tell us about any problem.", { name: firstName, link }),
     };
   },
+  /** Sent once to every account created during the closed beta. */
+  betaWelcome: (to: string): Mail => ({ to, subject: BETA_WELCOME_SUBJECT, text: betaWelcomeText(appUrl()), html: betaWelcomeHtml(appUrl()) }),
   accessRejected: (to: string, firstName: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
