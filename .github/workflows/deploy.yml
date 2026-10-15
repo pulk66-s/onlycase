@@ -1,5 +1,5 @@
-# Every push to main: checks → Docker images on GHCR → deploy to the VPS over SSH.
-# Repository secrets: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS (optional: SSH_PORT).
+# Every push to main: checks → deploy to the systemd server (see deploy/systemd/).
+# Repository secrets: SSH_HOST, SSH_USER (deploy), SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS (optional: SSH_PORT).
 name: Deploy
 
 on:
@@ -11,10 +11,6 @@ on:
 concurrency:
   group: deploy-production
   cancel-in-progress: false
-
-env:
-  IMAGE: ghcr.io/pulk66-s/onlycase
-  MIGRATE_IMAGE: ghcr.io/pulk66-s/onlycase-migrate
 
 jobs:
   check:
@@ -41,43 +37,12 @@ jobs:
       # Uses .env.test (database onlycase_test on localhost:5432).
       - run: npm test
 
-  build:
-    needs: check
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: runner
-          push: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }},${{ env.IMAGE }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: migrate
-          push: true
-          tags: ${{ env.MIGRATE_IMAGE }}:${{ github.sha }},${{ env.MIGRATE_IMAGE }}:latest
-          cache-from: type=gha
-
   deploy:
-    needs: build
+    needs: check
     runs-on: ubuntu-latest
     environment: production
     permissions:
       contents: read
-      packages: read
     steps:
       # Secrets can't be read in a job-level `if`, so the check happens here: without the SSH
       # secrets the deploy is skipped (with a warning) instead of failing the whole pipeline.
@@ -87,11 +52,12 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
-          if [ -n "$SSH_HOST" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_PRIVATE_KEY" ]; then
+          if [ -n "$SSH_HOST" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_PRIVATE_KEY" ] && [ -n "$SSH_KNOWN_HOSTS" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Deploy skipped: SSH_HOST, SSH_USER and SSH_PRIVATE_KEY secrets are not all set."
+            echo "::warning::Deploy skipped: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS secrets are not all set."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v4
@@ -109,25 +75,10 @@ jobs:
             Port ${{ secrets.SSH_PORT || 22 }}
             IdentityFile ~/.ssh/id_deploy
             StrictHostKeyChecking yes
+            ServerAliveInterval 30
           EOF
-      - name: Copy the compose file
+      # The deploy user's key is bound to /usr/local/sbin/onlycase-deploy: it gets the commit as its only
+      # argument and the source tree on stdin, then builds, migrates, restarts and rolls back on failure.
+      - name: Build, migrate, restart
         if: steps.config.outputs.enabled == 'true'
-        run: |
-          ssh server 'mkdir -p ~/onlycase'
-          scp deploy/docker-compose.yml server:onlycase/docker-compose.yml
-      - name: Pull, migrate, restart
-        if: steps.config.outputs.enabled == 'true'
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | ssh server 'docker login ghcr.io -u ${{ github.actor }} --password-stdin'
-          ssh server 'bash -s' <<'EOF'
-          set -euo pipefail
-          cd ~/onlycase
-          test -f .env || { echo "~/onlycase/.env is missing (see deploy/.env.example)"; exit 1; }
-          export IMAGE_TAG=${{ github.sha }}
-          docker compose --profile migrate pull
-          docker compose up -d db
-          docker compose run --rm migrate
-          docker compose up -d --remove-orphans app
-          docker logout ghcr.io
-          docker image prune -f
-          EOF
+        run: git archive --format=tar.gz "$GITHUB_SHA" | ssh server "$GITHUB_SHA"

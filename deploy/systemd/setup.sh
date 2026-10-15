@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# One-time (and after any change to onlycase-deploy.sh) server setup for the GitHub Actions deploy. Run as root:
+#   sudo bash deploy/systemd/setup.sh "ssh-ed25519 AAAA... github-actions"
+# Creates a `deploy` user whose only possible ssh command is `sudo onlycase-deploy <sha>`.
+set -euo pipefail
+
+PUBKEY=${1:?usage: setup.sh "<deploy public key>"}
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+install -m 0755 -o root -g root "$HERE/onlycase-deploy.sh" /usr/local/sbin/onlycase-deploy
+
+id deploy &>/dev/null || useradd --system --create-home --shell /bin/sh deploy
+install -d -m 0700 -o deploy -g deploy ~deploy/.ssh
+echo "restrict,command=\"sudo /usr/local/sbin/onlycase-deploy \\\"\$SSH_ORIGINAL_COMMAND\\\"\" $PUBKEY" > ~deploy/.ssh/authorized_keys
+chown deploy:deploy ~deploy/.ssh/authorized_keys
+chmod 0600 ~deploy/.ssh/authorized_keys
+
+echo 'deploy ALL=(root) NOPASSWD: /usr/local/sbin/onlycase-deploy' > /etc/sudoers.d/onlycase-deploy
+chmod 0440 /etc/sudoers.d/onlycase-deploy
+visudo -cf /etc/sudoers.d/onlycase-deploy
+
+echo "deploy user ready; SSH_USER=deploy"
