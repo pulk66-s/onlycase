@@ -8,6 +8,12 @@ import { AppError } from "./errors";
  */
 export const testBudgetEnabled = () => process.env.TEST_BUDGET === "1";
 
+/**
+ * In production, "mock" is only allowed with TEST_BUDGET=1 (closed beta): its purchases are play money capped by the granted
+ * budget, so they get no invoice, receipt or spending alert.
+ */
+export const isPlayMoney = (provider: string) => provider === "mock" && process.env.NODE_ENV === "production";
+
 export const MAX_BUDGET_REQUEST_CENTS = 100_000;
 export const MIN_JUSTIFICATION = 10;
 export const MAX_JUSTIFICATION = 500;
