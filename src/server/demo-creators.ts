@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { drawConfigSchema, type DrawConfig } from "@/lib/draw/config";
-import { priceError } from "@/lib/creator-rules";
+import { planIssue, priceError } from "@/lib/creator-rules";
+import { goalIssue } from "@/lib/streak";
 import { TERMS_VERSION } from "@/lib/legal/company";
 import { SHARD_LADDER, TIER_PALETTE, shardConfigFromTiers, tierKey, type Tier } from "@/lib/rarity";
 import { caseIssues } from "./creator";
@@ -303,6 +304,57 @@ export const DEMO_CREATORS: CreatorSpec[] = [
   },
 ];
 
+/** A subscription plan of a demo creator, on the case `caseName` of their collection `series`. `price` 0 = free plan. */
+type PlanSpec = { series: string; caseName: string; name: string; description?: string; price: number; every: number; cases: number };
+/** A streak goal of a demo creator: `days` in a row → `cases` free openings of the case `caseName`. */
+type GoalSpec = { series: string; caseName: string; days: number; cases: number; repeat?: boolean };
+
+/** Free and paid subscriptions and streak goals of the demo creators, so those screens have something to show. */
+export const DEMO_PERKS: Record<string, { plans: PlanSpec[]; goals: GoalSpec[] }> = {
+  gerard_mobilier: {
+    plans: [
+      { series: "chaises-de-caractere", caseName: "Fond de tiroir", name: "Chaise du dimanche", description: "Une chaise offerte chaque semaine. Asseyez-vous, c'est gratuit.", price: 0, every: 7, cases: 1 },
+      { series: "chaises-de-caractere", caseName: "Premium", name: "Club des assis", price: 999, every: 30, cases: 3 },
+    ],
+    goals: [
+      { series: "chaises-de-caractere", caseName: "Standard", days: 3, cases: 1 },
+      { series: "tables-qui-ont-vecu", caseName: "Grand banquet", days: 7, cases: 2, repeat: true },
+    ],
+  },
+  rando_max: {
+    plans: [{ series: "chaussettes-de-rando", caseName: "Fond de tiroir", name: "Chaussette du jour", description: "Une chaussette par jour. La paire n'est pas garantie.", price: 0, every: 1, cases: 1 }],
+    goals: [{ series: "sommets-moyens", caseName: "Premium", days: 5, cases: 1, repeat: true }],
+  },
+  bassin_olympique: {
+    plans: [
+      { series: "frites-de-piscine", caseName: "Fond de tiroir", name: "Bain de minuit", description: "Une frite offerte toutes les deux semaines.", price: 0, every: 14, cases: 1 },
+      { series: "frites-de-piscine", caseName: "Grand bain", name: "Abonnement nageur", price: 1499, every: 30, cases: 3 },
+    ],
+    goals: [{ series: "bonnets-de-bain", caseName: "Standard", days: 4, cases: 2 }],
+  },
+  corporate_vibes: {
+    plans: [{ series: "cimetiere-google", caseName: "Version bêta", name: "Accès anticipé", description: "Une case gratuite par semaine, jusqu'à ce qu'on arrête le service.", price: 0, every: 7, cases: 1 }],
+    goals: [
+      { series: "ecrans-bleus", caseName: "Standard", days: 2, cases: 1, repeat: true },
+      { series: "ecrans-bleus", caseName: "Premium", days: 14, cases: 3 },
+    ],
+  },
+  nuagiste_agree: {
+    plans: [
+      { series: "meteo-du-lundi", caseName: "Fond de tiroir", name: "Bulletin gratuit", description: "La météo du lundi, offerte chaque lundi (ou presque).", price: 0, every: 7, cases: 1 },
+      { series: "nuages-en-forme-de", caseName: "Premium", name: "Ciel dégagé", price: 799, every: 14, cases: 2 },
+    ],
+    goals: [{ series: "nuages-en-forme-de", caseName: "Standard", days: 7, cases: 2 }],
+  },
+  pigeon_corp: {
+    plans: [{ series: "pigeons-de-paris", caseName: "Fond de tiroir", name: "Miettes quotidiennes", description: "Un pigeon par jour, il revient toujours.", price: 0, every: 1, cases: 1 }],
+    goals: [
+      { series: "pigeons-de-paris", caseName: "Standard", days: 3, cases: 1, repeat: true },
+      { series: "goelands-agressifs", caseName: "Sandwich offert", days: 10, cases: 3 },
+    ],
+  },
+};
+
 /** Odds for n rarities: each tier ~2.5x rarer than the previous one (times `boost`), in per-mille so every tier gets ≥ 0.1% and the sum is exactly 1. */
 function ratesFor(n: number, boost: number): number[] {
   const w = Array.from({ length: n }, (_, i) => (0.4 * boost) ** i);
@@ -438,6 +490,40 @@ async function seriesArt(handle: string, spec: SeriesSpec, tiers: Tier[]) {
   return { photos, cover };
 }
 
+export const caseSlug = (seriesSlug: string, caseName: string) => `${seriesSlug}-${tierKey(caseName, []).toLowerCase().replace(/_/g, "-")}`;
+
+/**
+ * Gives a demo creator their DEMO_PERKS: each plan (by name) and goal (by length) is created once, so running the seed again
+ * adds only what is missing and never touches what members subscribed to or earned. Returns how many were created.
+ */
+export async function seedPerks(creatorId: string, handle: string) {
+  const perks = DEMO_PERKS[handle];
+  if (!perks) return 0;
+  const caseId = async (series: string, caseName: string) => {
+    const kase = await prisma.case.findFirst({ where: { slug: caseSlug(series, caseName), series: { creatorId } }, select: { id: true } });
+    if (!kase) throw new Error(`${handle}: no case ${caseName} in ${series}`);
+    return kase.id;
+  };
+  let created = 0;
+  for (const p of perks.plans) {
+    const terms = { priceCents: p.price, intervalDays: p.every, casesPerInterval: p.cases };
+    const issue = planIssue(terms);
+    if (issue) throw new Error(`${handle} / ${p.name}: ${issue[0]}`);
+    if (await prisma.subscriptionPlan.findFirst({ where: { creatorId, name: p.name }, select: { id: true } })) continue;
+    await prisma.subscriptionPlan.create({ data: { creatorId, caseId: await caseId(p.series, p.caseName), name: p.name, description: p.description ?? null, ...terms } });
+    created++;
+  }
+  for (const g of perks.goals) {
+    const terms = { days: g.days, rewardCases: g.cases, repeat: g.repeat ?? false };
+    const issue = goalIssue(terms);
+    if (issue) throw new Error(`${handle} / ${g.days} days: ${issue[0]}`);
+    if (await prisma.streakGoal.findFirst({ where: { creatorId, days: g.days }, select: { id: true } })) continue;
+    await prisma.streakGoal.create({ data: { creatorId, caseId: await caseId(g.series, g.caseName), ...terms } });
+    created++;
+  }
+  return created;
+}
+
 async function createSeries(creatorId: string, handle: string, spec: SeriesSpec) {
   const tiers = tiersOf(spec);
   const photos = spec.photos.flatMap((list, tier) => list.map(([title]) => ({ title, tier })));
@@ -447,7 +533,7 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
     const cfg = drawConfigFor(tiers.length, c);
     const problem = priceError(c.price, bundle) ?? caseIssues(tiers, counts, cfg)[0];
     if (problem) throw new Error(`${spec.slug} / ${c.name}: ${problem}`);
-    return { slug: `${spec.slug}-${tierKey(c.name, []).toLowerCase().replace(/_/g, "-")}`, name: `${spec.title} — ${c.name}`, priceCents: c.price, bundlePriceCents: bundle, drawConfig: cfg };
+    return { slug: caseSlug(spec.slug, c.name), name: `${spec.title} — ${c.name}`, priceCents: c.price, bundlePriceCents: bundle, drawConfig: cfg };
   });
   const art = await seriesArt(handle, spec, tiers);
 
@@ -504,6 +590,7 @@ export async function seedDemoCreators(password: string, opts: { refreshArt?: bo
         await prisma.creator.update({ where: { id: existing.id }, data: { displayName: BOT_PREFIX + spec.displayName } });
         touched.push(spec.handle);
       }
+      if ((await seedPerks(existing.id, spec.handle)) > 0 && !touched.includes(spec.handle)) touched.push(spec.handle);
       if (!opts.refreshArt) continue;
       for (const s of spec.series) {
         opts.log?.(`${spec.handle} / ${s.title}…`);
@@ -525,6 +612,7 @@ export async function seedDemoCreators(password: string, opts: { refreshArt?: bo
       opts.log?.(`${spec.handle} / ${s.title}…`);
       await createSeries(creator.id, spec.handle, s);
     }
+    await seedPerks(creator.id, spec.handle);
     touched.push(spec.handle);
   }
   return touched;
