@@ -1,4 +1,5 @@
 import { mediaKindOf } from "@/lib/media";
+import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
 import { craftCostOf } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
@@ -70,7 +71,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
   const drawable = photos.filter((p) => !p.isBonus);
   // Cases the user can craft with this collection's shards (a creator can't open their own).
   const craftable = series.status === "LIVE" && series.creator.active && series.creator.userId !== userId;
-  const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }) })) : [];
+  const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }), openingFx: readOpeningFx(c.openingFx) })) : [];
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },

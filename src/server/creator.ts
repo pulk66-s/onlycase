@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/lib/draw/config";
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
+import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
 import { FREE_PROVIDERS } from "./draw";
@@ -363,7 +364,7 @@ async function ownedCase(userId: string, caseId: string) {
  * Price and name can change at any time (past purchases keep their amount). Rates and pity
  * can only change while the draw has had no purchases: after that they are frozen so draw verification stays valid.
  */
-export async function updateCase(userId: string, caseId: string, input: { name?: string; priceCents?: number; bundlePriceCents?: number; active?: boolean; rates?: number[]; pity?: PityInput }) {
+export async function updateCase(userId: string, caseId: string, input: { name?: string; priceCents?: number; bundlePriceCents?: number; active?: boolean; rates?: number[]; pity?: PityInput; openingFx?: unknown }) {
   const kase = await ownedCase(userId, caseId);
   const priceCents = input.priceCents ?? kase.priceCents;
   const bundlePriceCents = input.bundlePriceCents ?? kase.bundlePriceCents;
@@ -375,6 +376,12 @@ export async function updateCase(userId: string, caseId: string, input: { name?:
     data.name = n;
   }
   if (input.active !== undefined) data.active = input.active;
+  // Opening effects are cosmetic: they can change at any time, even after purchases. null resets to the platform defaults.
+  if (input.openingFx !== undefined) {
+    const fx = input.openingFx === null ? null : openingFxSchema.safeParse(input.openingFx);
+    if (fx && !fx.success) throw new AppError("INVALID_INPUT", "Invalid opening effects.");
+    data.openingFx = fx === null || isDefaultFx(fx.data) ? Prisma.DbNull : fx.data;
+  }
   if (input.rates !== undefined || input.pity !== undefined) {
     if (!input.rates || !input.pity) throw new AppError("INVALID_INPUT", "Send the rates and the pity together.");
     if ((await prisma.purchase.count({ where: { caseId } })) > 0) {
@@ -489,6 +496,7 @@ export async function getStudio(userId: string) {
             guaranteeEvery: cfg.pity.rareEvery >= PITY_DISABLED ? null : cfg.pity.rareEvery,
             guaranteeFrom: rareFromOf(cfg),
           },
+          openingFx: readOpeningFx(c.openingFx),
           locked: (sale?._count._all ?? 0) > 0,
           issues: caseIssues(tiers, counts, cfg),
           purchases: sale?._count._all ?? 0, openings: openingsBy.get(c.id) ?? 0, grossCents: gross,

@@ -15,6 +15,7 @@ import { useFlags } from "./flags";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
+import type { OpeningFx } from "@/lib/opening-fx";
 import { StudioView } from "./studio";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
 import { TradesView } from "./trades";
@@ -48,7 +49,8 @@ function boldMarked(s: string) {
   return s.split(MARK).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
 }
 
-type JobSeries = { title: string; total: number; owned: number };
+/** `fx`: the creator's opening effects of the drop being opened. */
+type JobSeries = { title: string; total: number; owned: number; fx?: OpeningFx | null };
 /** A crafted opening can belong to a case other than the page being viewed: no pity hint is shown for it. */
 const NO_PITY = { softStart: PITY_DISABLED - 2, softStep: 0, hard: PITY_DISABLED, rareEvery: PITY_DISABLED };
 
@@ -185,7 +187,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   function doBuy(q: 1 | 10) {
     if (!data || !coll) return;
     if (!canBuy(q)) { toast(excluded ? t("You are self-excluded: purchases are unavailable.") : data.case.active ? t("Weekly spending limit reached.") : t("This drop is no longer on sale.")); return; }
-    start(q, { title: data.series.title, total: coll.total, owned: coll.owned });
+    start(q, { title: data.series.title, total: coll.total, owned: coll.owned, fx: data.case.openingFx });
   }
   async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refreshAfterChange(); }
   function again(q: 1 | 10) {
@@ -196,13 +198,13 @@ export function App({ onLogout }: { onLogout: () => void }) {
     if (!data) return;
     const d = await loadCase(data.case.slug, true).catch(() => data);
     const c = d.collection ?? coll;
-    if (c) start(q, { title: data.series.title, total: c.total, owned: c.owned });
+    if (c) start(q, { title: data.series.title, total: c.total, owned: c.owned, fx: data.case.openingFx });
   }
 
   /** Crafts a case: spends the collection's shards on a free opening, shown on the same stage as a purchased one. */
   function craft(c: Collection, k: CraftCase) {
     unlockAudio();
-    setJobSeries({ title: c.series.title, total: c.total, owned: c.owned });
+    setJobSeries({ title: c.series.title, total: c.total, owned: c.owned, fx: k.openingFx });
     const idem = crypto.randomUUID();
     const run = () => api<OpenResult>(`/api/cases/${k.slug}/craft`, { method: "POST", headers: { "Idempotency-Key": idem } });
     const promise = run().catch(async (e: Error & { code?: string }) => {
@@ -345,7 +347,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       {job && (
         <Stage
           key={job.id} job={job} onClose={closeStage} onAgain={again}
-          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label }}
+          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label, fx: jobSeries.fx }}
         />
       )}
       {waiverGate && (

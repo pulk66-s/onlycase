@@ -9,7 +9,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
+import { customizedSteps } from "@/lib/opening-fx";
 import { useT } from "@/i18n/provider";
+import { OpeningFxEditor } from "./fx-studio";
 import type { TFunction } from "@/i18n/translate";
 import { api, eur, pct, tierOf, type PityCfgInput, type Studio, type StudioCase, type StudioPhoto, type StudioSeries, type TierDef } from "./types";
 
@@ -283,7 +285,7 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
 
         <section className="section">
           <button className="btn btn-outline wide" onClick={onMore}>{t("More customization")}</button>
-          <p className="note">{t("Cover and description, your own rarities, odds, guarantees and a bonus photo.")}</p>
+          <p className="note">{t("Cover and description, your own rarities, odds, guarantees, a bonus photo and custom opening effects.")}</p>
         </section>
       </div>
     </div>
@@ -375,7 +377,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
       <section className="section">
         <h2>{t("Drops on sale")}</h2>
         <p className="sub">{t("Each drop has its own price")} <b>{t("and its own odds")}</b>{t(": for example, offer a standard drop and a more generous premium one. Members buy whichever they like. Prices can be changed at any time; odds are locked after the first purchase.")}</p>
-        {s.cases.map((c) => <CaseEditor key={c.id} tiers={s.tiers} counts={counts} suggested={s.suggested} c={c} run={run} />)}
+        {s.cases.map((c) => <CaseEditor key={c.id} tiers={s.tiers} counts={counts} suggested={s.suggested} c={c} series={s} run={run} />)}
         <CaseEditor key={`new-${s.tiers.map((tr) => tr.key).join()}`} tiers={s.tiers} counts={counts} suggested={s.suggested} seriesId={s.id} run={run} />
       </section>
 
@@ -471,10 +473,11 @@ function TiersEditor({ s, counts, draft, run }: { s: StudioSeries; counts: Recor
 }
 
 /** Drop editor: name, price, odds per rarity and pity. Without `c`, creates a new drop. */
-function CaseEditor({ tiers, counts, suggested, c, seriesId, run }: {
-  tiers: TierDef[]; counts: Record<string, number>; suggested: StudioSeries["suggested"]; c?: StudioCase; seriesId?: string; run: Run;
+function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
+  tiers: TierDef[]; counts: Record<string, number>; suggested: StudioSeries["suggested"]; c?: StudioCase; series?: StudioSeries; seriesId?: string; run: Run;
 }) {
   const t = useT();
+  const [fxOpen, setFxOpen] = useState(false);
   const init = c ?? { name: "", priceCents: 299, bundlePriceCents: 2690, ratesPercent: suggested.ratesPercent, pity: suggested.pity, locked: false, issues: [] as string[] };
   const [name, setName] = useState(init.name);
   const [price, setPrice] = useState(fromCents(init.priceCents));
@@ -554,6 +557,20 @@ function CaseEditor({ tiers, counts, suggested, c, seriesId, run }: {
         ) : <p className="note">{t("No intermediate guarantee possible with {n} rarities.", { n: tiers.length })}</p>}
       </div>
 
+      {c && series && (
+        <div className="ratebox fxs-entry">
+          <div className="row between">
+            <b>{t("Opening effects")}</b>
+            <span className={`status ${c.openingFx ? "ok" : "draft"}`}>{c.openingFx ? t(customizedSteps(c.openingFx) === 1 ? "{n} custom step" : "{n} custom steps", { n: customizedSteps(c.openingFx) }) : t("Platform effects")}</span>
+          </div>
+          <p className="note">{t("Design your own visuals and sounds for each step of the opening: charge, rarity steps, suspense, opening, reveal… Cosmetic only: it can change at any time, even on sale.")}</p>
+          <button className="btn btn-outline btn-sm" onClick={() => setFxOpen(true)}>✨ {t("Customize the opening (advanced)")}</button>
+          {fxOpen && (
+            <OpeningFxEditor c={c} series={series} onClose={() => setFxOpen(false)}
+              onSave={(openingFx) => run(() => api(`/api/creator/cases/${c.id}`, json("PATCH", { openingFx })), t("Opening effects saved ✓"))} />
+          )}
+        </div>
+      )}
       {[...warnings, ...(c?.issues ?? [])].filter((m, i, a) => a.indexOf(m) === i).map((m) => <p key={m} className="auth-msg error">{m}</p>)}
       <div className="row">
         <button className="btn btn-primary btn-sm" disabled={!valid} onClick={save}>{c ? t("Save") : t("+ Add this drop")}</button>

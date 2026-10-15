@@ -1,4 +1,5 @@
 import { parseDrawConfig, rareFromOf } from "@/lib/draw/config";
+import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
 import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
@@ -53,6 +54,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
       priceCents: kase.priceCents,
       bundlePriceCents: kase.bundlePriceCents,
       currency: "EUR",
+      openingFx: readOpeningFx(kase.openingFx),
     },
     series: {
       slug: kase.series.slug, title: kase.series.title, description: kase.series.description, photoCount: drawable.length,

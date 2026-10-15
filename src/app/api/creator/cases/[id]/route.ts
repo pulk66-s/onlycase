@@ -11,6 +11,8 @@ const body = z.object({
   priceCents: z.number().int().optional(),
   bundlePriceCents: z.number().int().optional(),
   active: z.boolean().optional(),
+  /** Validated by openingFxSchema in updateCase; null resets to the platform defaults. */
+  openingFx: z.unknown().optional(),
 });
 
 export const PATCH = handle(async (req, ctx: RouteContext<"/api/creator/cases/[id]">) => {
