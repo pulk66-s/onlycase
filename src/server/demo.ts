@@ -21,7 +21,7 @@ export async function createDemoSeries(opts: { suffix?: string; drawConfig?: Dra
     ageVerifiedAt: new Date(),
   });
   const creator = await prisma.creator.create({
-    data: { userId: creatorUser.id, handle: `lunarivera${s}`, displayName: "Luna Rivera", kycVerifiedAt: new Date() },
+    data: { userId: creatorUser.id, handle: `lunarivera${s}`, displayName: "[Bot] Luna Rivera", kycVerifiedAt: new Date() },
   });
   const series = await prisma.series.create({
     data: {

@@ -34,6 +34,9 @@ const STANDARD: CaseSpec = { name: "Standard", price: 199 };
 const PREMIUM: CaseSpec = { name: "Premium", price: 499, boost: 1.6, softStart: 40, hard: 55, rareEvery: 5 };
 const BUDGET: CaseSpec = { name: "Fond de tiroir", price: 99, bundle: 790, boost: 0.7, softStart: 90, hard: 120, rareEvery: 15 };
 
+/** Shown before every demo creator's name, so nobody mistakes them for real people. */
+export const BOT_PREFIX = "[Bot] ";
+
 /** Development only: absurd creators whose collections exercise every screen (several collections, several cases, custom rarities). */
 export const DEMO_CREATORS: CreatorSpec[] = [
   {
@@ -497,12 +500,16 @@ export async function seedDemoCreators(password: string, opts: { refreshArt?: bo
   for (const spec of DEMO_CREATORS) {
     const existing = await prisma.creator.findUnique({ where: { handle: spec.handle } });
     if (existing) {
+      if (existing.displayName !== BOT_PREFIX + spec.displayName) {
+        await prisma.creator.update({ where: { id: existing.id }, data: { displayName: BOT_PREFIX + spec.displayName } });
+        touched.push(spec.handle);
+      }
       if (!opts.refreshArt) continue;
       for (const s of spec.series) {
         opts.log?.(`${spec.handle} / ${s.title}…`);
         await refreshSeriesArt(spec.handle, s);
       }
-      touched.push(spec.handle);
+      if (!touched.includes(spec.handle)) touched.push(spec.handle);
       continue;
     }
     const now = new Date();
@@ -512,7 +519,7 @@ export async function seedDemoCreators(password: string, opts: { refreshArt?: bo
       data: { passwordHash, role: "CREATOR", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
     });
     const creator = await prisma.creator.create({
-      data: { userId: user.id, handle: spec.handle, displayName: spec.displayName, bio: spec.bio, kycVerifiedAt: now },
+      data: { userId: user.id, handle: spec.handle, displayName: BOT_PREFIX + spec.displayName, bio: spec.bio, kycVerifiedAt: now },
     });
     for (const s of spec.series) {
       opts.log?.(`${spec.handle} / ${s.title}…`);
