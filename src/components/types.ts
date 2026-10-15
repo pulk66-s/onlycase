@@ -102,11 +102,6 @@ export type PublicStats = {
   totalOpenings: number;
   rarities: (TierRef & { baseRate: number; consolidatedRate: number; observedCount: number; observedRate: number })[];
 };
-/** Card shown on its own (crafting or viewing). */
-export type ShowCard = {
-  tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
-  badge: string; completed?: boolean;
-};
 
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);

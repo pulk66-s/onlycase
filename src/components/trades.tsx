@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { MediaKind } from "@/lib/media";
 import { useLocale, useT } from "@/i18n/provider";
-import { CardZoom } from "./card-zoom";
+import { CardZoom, type ZoomCard } from "./card-zoom";
 import { Media } from "./media";
 import { api, type MyCollection } from "./types";
 
@@ -129,7 +129,12 @@ function OfferCard({ offer: o, children }: { offer: Offer; children?: ReactNode 
 
 function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew?: boolean })[]; picked?: Set<string>; onPick?: (id: string) => void; flag?: (p: TradePhoto) => boolean }) {
   const t = useT();
-  const [zoom, setZoom] = useState<TradePhoto | null>(null);
+  /** Full-size view: browses the photos of this group the viewer owns, from `zoom`. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const viewable: ZoomCard[] = photos.flatMap((p) => p.imageUrl
+    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.rarity, badge: p.series.title }]
+    : []);
+  const view = (id: string) => { const i = viewable.findIndex((v) => v.key === id); if (i >= 0) setZoom(i); };
   return (
     <div className="ptiles">
       {photos.map((p) => {
@@ -151,20 +156,17 @@ function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew
         const zoomable = p.imageUrl !== null;
         if (!onPick) {
           return zoomable
-            ? <button key={p.id} type="button" className="ptile zoomable" style={style} aria-label={t("View full size")} onClick={() => setZoom(p)}>{body}</button>
+            ? <button key={p.id} type="button" className="ptile zoomable" style={style} aria-label={t("View full size")} onClick={() => view(p.id)}>{body}</button>
             : <span key={p.id} className="ptile" style={style}>{body}</span>;
         }
         return (
           <span key={p.id} className="ptile-wrap">
             <button type="button" className={`ptile pick${on ? " on" : ""}`} style={style} aria-pressed={on} onClick={() => onPick(p.id)}>{body}</button>
-            {zoomable && <button type="button" className="ptile-zoom" aria-label={t("View full size")} title={t("View full size")} onClick={() => setZoom(p)}>⤢</button>}
+            {zoomable && <button type="button" className="ptile-zoom" aria-label={t("View full size")} title={t("View full size")} onClick={() => view(p.id)}>⤢</button>}
           </span>
         );
       })}
-      {zoom?.imageUrl && (
-        <CardZoom card={{ imageUrl: zoom.imageUrl, kind: zoom.kind, title: zoom.title, number: zoom.number, tier: zoom.rarity }}
-          badge={zoom.series.title} onClose={() => setZoom(null)} />
-      )}
+      {zoom !== null && viewable.length > 0 && <CardZoom cards={viewable} start={zoom} onClose={() => setZoom(null)} />}
     </div>
   );
 }
