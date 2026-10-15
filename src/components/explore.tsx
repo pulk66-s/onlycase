@@ -6,6 +6,7 @@ import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
 import { useFlags } from "./flags";
+import { StreakPanel } from "./streaks";
 import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
@@ -65,9 +66,9 @@ function Recommended({ items, onOpen, onCreator }: { items: RecoCase[]; onOpen: 
   );
 }
 
-export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack, onSubscribe, subscribedPlans }: {
+export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack, onSubscribe, subscribedPlans, toast }: {
   creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onMessage: (handle: string) => void; onBack: () => void;
-  onSubscribe: (p: PlanOffer) => void; subscribedPlans: Set<string>;
+  onSubscribe: (p: PlanOffer) => void; subscribedPlans: Set<string>; toast: (m: string) => void;
 }) {
   const t = useT();
   const flags = useFlags();
@@ -106,6 +107,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
             </div>
           )}
         </section>
+        {creator?.streak && flags.streaks && <StreakPanel handle={creator.handle} streak={creator.streak} toast={toast} onChanged={() => void load()} />}
         {creator && flags.purchases && <PlanList plans={creator.plans} mine={subscribedPlans} onSubscribe={onSubscribe} />}
         <div className="mcases">
           {creator?.cases.length === 0 && <p className="section note">{t("No drops on sale right now.")}</p>}

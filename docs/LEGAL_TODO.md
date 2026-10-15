@@ -106,6 +106,12 @@ Déjà en place : récapitulatif explicite avant paiement, résiliation en un cl
 - [ ] E-mail au membre quand un abonnement s'arrête (limite, auto-exclusion, offre retirée, paiement refusé)
 - [ ] Risque jeu de hasard : un abonnement à des tirages aléatoires renforce l'argument d'incitation — à faire valider
 
+## Abonnements gratuits et séries (15 octobre 2026)
+Un créateur peut proposer un abonnement à 0 € (cases offertes à intervalle régulier : ni paiement, ni facture, ni renonciation à la rétractation) et des objectifs de série : un membre qui pointe sur sa page N jours d'affilée (jours calendaires de Paris) reçoit des cases offertes, une fois par série ou à chaque multiple de N.
+Déjà en place : la série compte des visites, jamais des dépenses ; vérification d'âge exigée ; pointage, abonnement gratuit et ouverture refusés pendant une auto-exclusion ; pas de série sur sa propre page ; interrupteur « Streaks » dans les fonctionnalités.
+- [ ] Mécanique de rétention quotidienne sur des tirages aléatoires : à faire valider (incitation, public vulnérable), comme les abonnements
+- [ ] CGU : clause sur les cases offertes (pas de valeur monétaire, retrait d'un objectif par le créateur, cases gagnées conservées)
+
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
 - La renonciation à la rétractation est-elle une vraie case à cocher ?

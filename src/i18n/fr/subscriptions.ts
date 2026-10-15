@@ -76,5 +76,14 @@ const dict: Record<string, string> = {
   "Subscribers pay {price} {every} and get {cases} each time.": "Les abonnés paient {price} {every} et reçoivent {cases} à chaque fois.",
   "Changes apply to new subscribers only: current subscribers keep the terms they agreed to.": "Les modifications ne s'appliquent qu'aux nouveaux abonnés : les abonnés actuels gardent les conditions qu'ils ont acceptées.",
   "Create the subscription": "Créer l'abonnement",
+
+  // free plans
+  "Free": "Gratuit",
+  "Offered by the creator: nothing to pay, ever.": "Offert par le créateur : rien à payer, jamais.",
+  "Subscribe for free": "S'abonner gratuitement",
+  "Next free cases on {date}": "Prochaines cases offertes le {date}",
+  "Free subscription: you give these cases away, subscribers never pay": "Abonnement gratuit : vous offrez ces cases, les abonnés ne paient jamais",
+  "Subscribers get {cases} {every}, for free.": "Les abonnés reçoivent {cases} {every}, gratuitement.",
+  "This subscription is free: you never pay anything. A self-exclusion stops it.": "Cet abonnement est gratuit : vous ne payez jamais rien. Une auto-exclusion l'arrête.",
 };
 export default dict;

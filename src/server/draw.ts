@@ -31,8 +31,12 @@ export type FulfillResult = {
 export const SHARDS_PROVIDER = "shards";
 /** `Purchase.provider` of an opening redeemed from a subscription's credits (amount 0: the subscription period was the payment). */
 export const SUBSCRIPTION_PROVIDER = "subscription";
+/** `Purchase.provider` of a free subscription's period (amount 0, nothing to pay): confirmed at once, without a payment provider. */
+export const FREE_PLAN_PROVIDER = "free";
+/** `Purchase.provider` of an opening redeemed from a streak reward (amount 0: a gift from the creator). */
+export const STREAK_PROVIDER = "streak";
 /** Openings that are not a sale: excluded from purchase counts and from invoices. */
-export const FREE_PROVIDERS = [SHARDS_PROVIDER, SUBSCRIPTION_PROVIDER];
+export const FREE_PROVIDERS = [SHARDS_PROVIDER, SUBSCRIPTION_PROVIDER, FREE_PLAN_PROVIDER, STREAK_PROVIDER];
 
 export type LockedPurchase = {
   id: string; status: string; kind: string; userId: string; caseId: string; quantity: number; provider: string; subscriptionId: string | null;

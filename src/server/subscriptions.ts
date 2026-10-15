@@ -1,8 +1,8 @@
 import { Prisma } from "@/generated/prisma/client";
-import { MAX_ACTIVE_PLANS, planIssue, type PlanTerms } from "@/lib/creator-rules";
+import { isFreePlan, MAX_ACTIVE_PLANS, planIssue, type PlanTerms } from "@/lib/creator-rules";
 import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
-import { fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
+import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
 import { assertAgeVerified } from "./flags";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
@@ -15,6 +15,7 @@ import { chargeTestBudget } from "./test-budget";
  * `Purchase` of kind SUBSCRIPTION — so it goes through the spending limit, the invoice, the receipt and the sales dashboards like
  * any sale — whose fulfilment credits the subscription with its cases. The subscriber opens them whenever they like: each opening
  * is a normal fair draw recorded as a free purchase (provider "subscription"), exactly like a case crafted with shards.
+ * A free plan (0 €) works the same way, its periods recorded with the "free" provider: confirmed at once, no payment, no invoice.
  */
 
 const DAY_MS = 86_400_000;
@@ -151,7 +152,10 @@ type ChargeableUser = {
   bannedAt: Date | null; deletedAt: Date | null;
 };
 
-/** Locks the user (two simultaneous charges cannot exceed the limit together) and checks they may be charged `amountCents`. */
+/**
+ * Locks the user (two simultaneous charges cannot exceed the limit together) and checks they may be charged `amountCents`.
+ * Nothing to charge (free plan): no withdrawal waiver or spending limit, but age verification and self-exclusion still apply.
+ */
 async function lockChargeableUser(tx: Tx, userId: string, amountCents: number) {
   await applyDueLimit(tx, userId);
   const [user] = await tx.$queryRaw<ChargeableUser[]>`
@@ -160,6 +164,7 @@ async function lockChargeableUser(tx: Tx, userId: string, amountCents: number) {
   if (!user || user.bannedAt || user.deletedAt) throw new AppError("UNAUTHENTICATED");
   await assertAgeVerified(user.ageVerifiedAt);
   assertNotSelfExcluded(user.selfExcludedUntil);
+  if (amountCents === 0) return;
   if (!user.withdrawalWaivedAt) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
   if (user.weeklySpendLimitCents !== null && (await weeklySpendCents(tx, userId)) + amountCents > user.weeklySpendLimitCents) {
     throw new AppError("SPEND_LIMIT_REACHED");
@@ -171,7 +176,7 @@ async function lockChargeableUser(tx: Tx, userId: string, amountCents: number) {
  * Idempotent per `idempotencyKey`, like a purchase. Subscribing again after a subscription ended reuses it (credits left included).
  */
 export async function subscribe(input: { userId: string; planId: string; idempotencyKey: string; provider: string }) {
-  const { userId, planId, idempotencyKey, provider } = input;
+  const { userId, planId, idempotencyKey } = input;
   checkKey(idempotencyKey);
   const replay = () => findPeriodByKey(userId, idempotencyKey, planId);
   const previous = await replay();
@@ -188,6 +193,7 @@ export async function subscribe(input: { userId: string; planId: string; idempot
       const existing = await tx.subscription.findUnique({ where: { userId_planId: { userId, planId } } });
       if (existing?.status === "ACTIVE") throw new AppError("ALREADY_SUBSCRIBED", "You are already subscribed to this plan.");
       const terms = { priceCents: plan.priceCents, intervalDays: plan.intervalDays, casesPerInterval: plan.casesPerInterval };
+      const provider = isFreePlan(terms) ? FREE_PLAN_PROVIDER : input.provider;
       await chargeTestBudget(tx, userId, provider, terms.priceCents);
       const sub = await tx.subscription.upsert({
         where: { userId_planId: { userId, planId } },
@@ -409,7 +415,7 @@ async function renewOne(subscriptionId: string): Promise<boolean> {
       const idempotencyKey = `renew-${sub.id}-${sub.currentPeriodEnd.getTime()}`;
       if (await tx.purchase.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } }, select: { id: true } })) return null;
       await tx.$queryRaw`SELECT 1 FROM "Subscription" WHERE "id" = ${sub.id} FOR UPDATE`;
-      const provider = paymentProviderName();
+      const provider = isFreePlan(sub) ? FREE_PLAN_PROVIDER : paymentProviderName();
       // TEST_BUDGET=1: a renewal the play budget can't cover ends the subscription (PAYMENT_FAILED).
       await chargeTestBudget(tx, userId, provider, sub.priceCents);
       return tx.purchase.create({

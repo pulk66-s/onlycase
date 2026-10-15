@@ -54,6 +54,8 @@ export type CaseData = {
   plans: PlanOffer[];
   /** The viewer's subscriptions with cases of this drop left to open. */
   subscriptions: { id: string; credits: number; planName: string }[];
+  /** The viewer's streak rewards with cases of this drop left to open. */
+  streakRewards: { id: string; credits: number; days: number }[];
 };
 
 export type PlanOffer = {
@@ -153,7 +155,26 @@ export type MarketCase = {
 };
 export type RecoReason = { kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
 export type RecoCase = MarketCase & { reason: RecoReason };
-export type CreatorPublic = { handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[]; plans: PlanOffer[] };
+export type CreatorPublic = {
+  handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[]; plans: PlanOffer[];
+  /** Null while streaks are switched off. */
+  streak: CreatorStreak | null;
+};
+export type StreakGoalOffer = {
+  id: string; days: number; rewardCases: number; repeat: boolean; case: { slug: string; name: string };
+  /** Check-ins still needed for the next reward; null when the viewer already earned it in this streak. */
+  daysLeft: number | null;
+};
+export type CreatorStreak = { goals: StreakGoalOffer[]; me: { current: number; best: number; checkedInToday: boolean } | null };
+export type CheckInResult = { current: number; best: number; alreadyCheckedIn: boolean; rewards: { id: string; days: number; cases: number; case: { slug: string; name: string } }[] };
+export type MyStreaks = {
+  streaks: { creator: { handle: string; displayName: string }; current: number; best: number; checkedInToday: boolean }[];
+  rewards: { id: string; days: number; credits: number; creator: { handle: string; displayName: string }; case: { slug: string; name: string; available: boolean } }[];
+};
+export type StudioStreakGoal = {
+  id: string; days: number; rewardCases: number; repeat: boolean; active: boolean;
+  case: { id: string; name: string; seriesTitle: string }; rewarded: number;
+};
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
@@ -173,6 +194,7 @@ export type Studio = {
   creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number } | null;
   series: StudioSeries[];
   plans: StudioPlan[];
+  streaks: { onStreak: number; goals: StudioStreakGoal[] };
 };
 
 export type ConversationSummary = {

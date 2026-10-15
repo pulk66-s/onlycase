@@ -740,6 +740,17 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .plan-price { font-weight: 800; font-size: 18px; color: var(--accent-2); } .plan-price small { font-size: 12px; font-weight: 600; color: var(--muted); }
 .plan-terms { font-weight: 600; }
 .plan-save { color: #15803d; }
+.plan-free { border-color: #15803d55; } .plan-free .plan-price { color: #15803d; }
+
+/* Creator streaks */
+.streak-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.streak-head h2 { margin-bottom: 4px; } .streak-head p { margin: 0 0 4px; }
+.streak-flame { display: inline-block; }
+.streak-goals { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.streak-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.streak-bar { height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.streak-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), #ff6a00); transition: width .3s ease; }
+.streak-goals li.done .streak-bar span { background: #15803d; }
 .sub-credits { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); font-weight: 600; }
 .mysubs { display: flex; flex-direction: column; margin-top: 8px; }
 .mysub { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }

@@ -1,4 +1,4 @@
-import type { FulfillResult } from "./draw";
+import { FREE_PLAN_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
 import { confirmPayment, confirmSubscriptionPayment } from "./purchases";
 import { testBudgetEnabled, unlimitedPlayMoney } from "./test-budget";
@@ -29,6 +29,11 @@ export async function checkout(purchase: { id: string; provider: string }): Prom
 
 /** Same for a subscription's billing period: once paid, the subscription is active and credited with its cases. */
 export async function checkoutSubscription(purchase: { id: string; provider: string }): Promise<{ kind: "paid" } | { kind: "redirect"; url: string }> {
+  // A free plan's period has nothing to pay: confirmed at once, whatever payment provider is configured.
+  if (purchase.provider === FREE_PLAN_PROVIDER) {
+    await confirmSubscriptionPayment(purchase.id, `free_${purchase.id}`);
+    return { kind: "paid" };
+  }
   if (purchase.provider === "mock" && paymentProviderName() === "mock") {
     await confirmSubscriptionPayment(purchase.id, `mock_${purchase.id}`);
     return { kind: "paid" };

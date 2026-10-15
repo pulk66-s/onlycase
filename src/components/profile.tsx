@@ -7,10 +7,13 @@ import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
 import { useFlags } from "./flags";
 import { TestBudgetSection } from "./test-budget";
+import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
 
-export function ProfileView({ toast, onChanged, onLogout, onOpenCase }: { toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void }) {
+export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator }: {
+  toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
+}) {
   const t = useT();
   const flags = useFlags();
   const locale = useLocale();
@@ -106,6 +109,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase }: { toast:
       </section>
 
       <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} />
+      <MyStreaksSection onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} />
 
       <section className="section" id="limite">
         <h2>{t("My spending limit")}</h2>

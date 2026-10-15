@@ -13,6 +13,7 @@ export const FLAGS = {
   studio: { default: true, label: "Creator studio", description: "Becoming a creator and creating new collections." },
   ageVerification: { default: true, label: "Age verification", description: "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in." },
   trading: { default: true, label: "Trading", description: "Members swap their spare copies with each other (photos for photos, never money)." },
+  streaks: { default: true, label: "Streaks", description: "Members check in on a creator's page every day; creators reward streaks with free cases." },
 } as const satisfies Record<string, { default: boolean; label: string; description: string }>;
 
 export type FlagKey = keyof typeof FLAGS;

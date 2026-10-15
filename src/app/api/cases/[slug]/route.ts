@@ -6,6 +6,7 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { consolidated, getUserCaseState } from "@/server/stats";
+import { streakCreditsFor } from "@/server/streaks";
 import { listPublicPlans, subscriptionCreditsFor } from "@/server/subscriptions";
 
 const tierRef = (tiers: ReturnType<typeof parseTiers>, key: string) => {
@@ -31,7 +32,11 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
   const drawable = kase.series.photos.filter((p) => !p.isBonus);
 
   // Player state: pity/spending and a summary of their collection, in parallel. The summary saves the browser a second call.
-  const [plans, subscriptions] = await Promise.all([listPublicPlans({ caseId: kase.id }), user ? subscriptionCreditsFor(user.id, kase.id) : []]);
+  const [plans, subscriptions, streakRewards] = await Promise.all([
+    listPublicPlans({ caseId: kase.id }),
+    user ? subscriptionCreditsFor(user.id, kase.id) : [],
+    user ? streakCreditsFor(user.id, kase.id) : [],
+  ]);
   const [me, collection] = user
     ? await Promise.all([
         getUserCaseState(user.id, kase),
@@ -79,5 +84,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     /** Subscriptions offered on this drop, and the viewer's subscriptions with cases of it left to open. */
     plans,
     subscriptions,
+    /** The viewer's streak rewards with cases of this drop left to open. */
+    streakRewards,
   });
 });

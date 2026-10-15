@@ -26,6 +26,7 @@ export const MIN_RATE = 0.001;
 
 /* ---------- Subscription plans ---------- */
 
+/** A paid plan costs between these. A free plan (0 €) is allowed too: the creator gives cases away on a schedule. */
 export const PLAN_PRICE_MIN_CENTS = 99;
 export const PLAN_PRICE_MAX_CENTS = 19_999;
 /** How often a subscription renews (and credits its cases), in days. */
@@ -38,10 +39,12 @@ export const MAX_ACTIVE_PLANS = 5;
 
 export type PlanTerms = { priceCents: number; intervalDays: number; casesPerInterval: number };
 
+export const isFreePlan = (p: { priceCents: number }) => p.priceCents === 0;
+
 /** The first problem with a plan's terms, as an English template and its values (translatable on both sides), or null. */
 export function planIssue(p: PlanTerms): [string, Record<string, string | number>] | null {
-  if (!Number.isInteger(p.priceCents) || p.priceCents < PLAN_PRICE_MIN_CENTS || p.priceCents > PLAN_PRICE_MAX_CENTS) {
-    return ["The subscription price must be between {min} € and {max} €.", { min: (PLAN_PRICE_MIN_CENTS / 100).toFixed(2), max: (PLAN_PRICE_MAX_CENTS / 100).toFixed(2) }];
+  if (!Number.isInteger(p.priceCents) || (!isFreePlan(p) && (p.priceCents < PLAN_PRICE_MIN_CENTS || p.priceCents > PLAN_PRICE_MAX_CENTS))) {
+    return ["The subscription price must be 0 € (free) or between {min} € and {max} €.", { min: (PLAN_PRICE_MIN_CENTS / 100).toFixed(2), max: (PLAN_PRICE_MAX_CENTS / 100).toFixed(2) }];
   }
   if (!Number.isInteger(p.intervalDays) || p.intervalDays < PLAN_INTERVAL_MIN_DAYS || p.intervalDays > PLAN_INTERVAL_MAX_DAYS) {
     return ["The frequency must be between {min} and {max} days.", { min: PLAN_INTERVAL_MIN_DAYS, max: PLAN_INTERVAL_MAX_DAYS }];
