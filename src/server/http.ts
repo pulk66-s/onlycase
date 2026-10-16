@@ -1,4 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
 import { ZodError } from "zod";
 import { localeOfRequest } from "@/i18n/server";
 import { translate } from "@/i18n/translate";
@@ -31,6 +32,9 @@ export function assertSameOrigin(req: Request) {
 /** Wraps a route handler: errors become clean JSON responses. */
 export function handle<C>(fn: (req: Request, ctx: C) => Promise<Response>) {
   return async (req: Request, ctx: C) => {
+    // Every API response depends on the request (session, database): never prerendered at build time, where a handler that
+    // fails before touching cookies() (e.g. a feature flag turned off) would otherwise break the build.
+    await connection();
     try {
       assertSameOrigin(req);
       return await fn(req, ctx);
