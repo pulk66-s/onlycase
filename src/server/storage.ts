@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { AppError } from "./errors";
@@ -111,6 +111,32 @@ export async function readImage(key: string, size: "full" | "thumb" | "preview" 
     return await readFile(path.join(root(), key));
   } catch {
     throw new AppError("NOT_FOUND");
+  }
+}
+
+/** Size in bytes of a stored original (photo or video). */
+export async function storedSize(key: string): Promise<number> {
+  if (!KEY_RE.test(key)) throw new AppError("NOT_FOUND");
+  try {
+    return (await stat(path.join(root(), key))).size;
+  } catch {
+    throw new AppError("NOT_FOUND");
+  }
+}
+
+/** Bytes `start`..`end` (inclusive) of a stored original: a video seek reads only that slice, never the whole file. */
+export async function readImageRange(key: string, start: number, end: number): Promise<Buffer> {
+  if (!KEY_RE.test(key)) throw new AppError("NOT_FOUND");
+  let fh;
+  try {
+    fh = await open(path.join(root(), key), "r");
+    const buf = Buffer.alloc(end - start + 1);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, start);
+    return buf.subarray(0, bytesRead);
+  } catch {
+    throw new AppError("NOT_FOUND");
+  } finally {
+    await fh?.close();
   }
 }
 

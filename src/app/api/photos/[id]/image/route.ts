@@ -3,7 +3,10 @@ import { requireUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
-import { contentTypeOf, isStoredKey, readImage } from "@/server/storage";
+import { contentTypeOf, isStoredKey, readImage, readImageRange, storedSize } from "@/server/storage";
+
+/** Most bytes sent for an open-ended range request. */
+const RANGE_CHUNK = 1024 * 1024;
 
 /**
  * Serves a photo only to its owner. A photo that hasn't been obtained is never sent.
@@ -25,19 +28,22 @@ export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image"
   if (isStoredKey(photo.storageKey)) {
     const size = new URL(req.url).searchParams.get("size") === "thumb" ? "thumb" : "full";
     // L'image d'une photo ne change jamais : cache navigateur privé (jamais partagé), il évite de tout retélécharger à chaque visite.
-    const body = await readImage(photo.storageKey, size);
     const headers: Record<string, string> = {
       "Content-Type": contentTypeOf(photo.storageKey), "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff", Vary: "Cookie", "Accept-Ranges": "bytes",
     };
     // Videos need byte ranges (seeking, Safari playback).
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
-    if (range && (range[1] || range[2])) {
-      const total = body.length;
+    // Only the requested slice is read from disk (a video can weigh 50 MB, and players send many small range requests).
+    if (size === "full" && range && (range[1] || range[2])) {
+      const total = await storedSize(photo.storageKey);
       const start = range[1] ? Number(range[1]) : Math.max(0, total - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
+      // An open-ended range ("bytes=0-") gets one chunk: the player asks for the rest as it needs it.
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), total - 1) : range[1] ? Math.min(start + RANGE_CHUNK - 1, total - 1) : total - 1;
       if (start > end || start >= total) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${total}` } });
-      return new Response(new Uint8Array(body.subarray(start, end + 1)), { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${total}`, "Content-Length": String(end - start + 1) } });
+      const slice = await readImageRange(photo.storageKey, start, end);
+      return new Response(new Uint8Array(slice), { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${start + slice.length - 1}/${total}`, "Content-Length": String(slice.length) } });
     }
+    const body = await readImage(photo.storageKey, size);
     return new Response(new Uint8Array(body), { headers: { ...headers, "Content-Length": String(body.length) } });
   }
   // Placeholder only: never cached, so the real image shows up as soon as it replaces it (e.g. after the demo media seed).
