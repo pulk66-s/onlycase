@@ -1,5 +1,6 @@
 import type { BetaPointReason, FeatureRequestStatus } from "@/generated/prisma/client";
 import { FEATURE_ACCEPTED_POINTS, FEATURE_SHIPPED_POINTS, FEEDBACK_POINTS, LEADERBOARD_SIZE } from "@/lib/beta-score";
+import { parseQuestSource } from "@/lib/quests";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
@@ -51,10 +52,10 @@ export async function feedbackPoints(ids: string[]) {
 }
 
 /**
- * The leaderboard and where the viewer stands. Admins and suspended or deleted accounts don't compete. Ties share a rank;
+ * Every competing member's score, best first. Admins and suspended or deleted accounts don't compete. Ties share a rank;
  * among them, whoever got there first is listed first.
  */
-export async function betaScoreboard(viewerId: string) {
+export async function betaRanking() {
   const sums = await prisma.betaPoint.groupBy({
     by: ["userId"],
     where: { user: { deletedAt: null, bannedAt: null, role: { not: "ADMIN" } } },
@@ -65,18 +66,27 @@ export async function betaScoreboard(viewerId: string) {
     .map((s) => ({ userId: s.userId, points: s._sum.points ?? 0, reachedAt: s._max.createdAt?.getTime() ?? 0 }))
     .filter((s) => s.points > 0)
     .sort((a, b) => b.points - a.points || a.reachedAt - b.reachedAt);
-  const rankOf = (i: number) => ranked.findIndex((s) => s.points === ranked[i].points) + 1;
+  const rankAt = (i: number) => ranked.findIndex((s) => s.points === ranked[i].points) + 1;
+  return {
+    ranked,
+    rankAt,
+    participants: ranked.length,
+    rankOf: (userId: string) => { const at = ranked.findIndex((s) => s.userId === userId); return at >= 0 ? rankAt(at) : null; },
+  };
+}
 
+/** The leaderboard and where the viewer stands. */
+export async function betaScoreboard(viewerId: string) {
+  const { ranked, rankAt, participants, rankOf } = await betaRanking();
   const top = ranked.slice(0, LEADERBOARD_SIZE);
   const users = await prisma.user.findMany({ where: { id: { in: top.map((s) => s.userId) } }, select: { id: true, username: true } });
   const names = new Map(users.map((u) => [u.id, u.username]));
-  const at = ranked.findIndex((s) => s.userId === viewerId);
   const mine = await prisma.betaPoint.aggregate({ where: { userId: viewerId }, _sum: { points: true } });
 
   return {
-    me: { points: mine._sum.points ?? 0, rank: at >= 0 ? rankOf(at) : null },
-    participants: ranked.length,
-    leaderboard: top.map((s, i) => ({ rank: rankOf(i), username: names.get(s.userId) ?? "—", points: s.points, me: s.userId === viewerId })),
+    me: { points: mine._sum.points ?? 0, rank: rankOf(viewerId) },
+    participants,
+    leaderboard: top.map((s, i) => ({ rank: rankAt(i), username: names.get(s.userId) ?? "—", points: s.points, me: s.userId === viewerId })),
     history: await myPointHistory(viewerId),
   };
 }
@@ -85,7 +95,7 @@ export async function betaScoreboard(viewerId: string) {
 async function myPointHistory(userId: string) {
   const rows = await prisma.betaPoint.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 100 });
   const feedbackIds = rows.filter((r) => r.reason === "FEEDBACK").map((r) => r.sourceId);
-  const requestIds = rows.filter((r) => r.reason !== "FEEDBACK").map((r) => r.sourceId);
+  const requestIds = rows.filter((r) => r.reason === "FEATURE_ACCEPTED" || r.reason === "FEATURE_SHIPPED").map((r) => r.sourceId);
   const [feedback, requests] = await Promise.all([
     prisma.feedback.findMany({ where: { id: { in: feedbackIds } }, select: { id: true, kind: true, message: true } }),
     prisma.featureRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, title: true } }),
@@ -94,5 +104,10 @@ async function myPointHistory(userId: string) {
     ...feedback.map((f) => [f.id, { kind: f.kind, text: f.message.length > 90 ? `${f.message.slice(0, 90)}…` : f.message }] as const),
     ...requests.map((r) => [r.id, { kind: "FEATURE", text: r.title }] as const),
   ]);
-  return rows.map((r) => ({ id: r.id, reason: r.reason, points: r.points, at: r.createdAt.toISOString(), ...(about.get(r.sourceId) ?? { kind: "OTHER", text: "" }) }));
+  // A quest claim names its quest by key (the page shows its title).
+  const quest = (sourceId: string) => { const q = parseQuestSource(sourceId); return q && { kind: "QUEST", text: `${q.period}:${q.key}` }; };
+  return rows.map((r) => ({
+    id: r.id, reason: r.reason, points: r.points, at: r.createdAt.toISOString(),
+    ...((r.reason === "QUEST" ? quest(r.sourceId) : about.get(r.sourceId)) ?? { kind: "OTHER", text: "" }),
+  }));
 }

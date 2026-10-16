@@ -12,6 +12,7 @@ import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { FeedbackDialog } from "./feedback";
 import { BetaHub, type BetaSection } from "./beta";
+import { PointsMenu, refreshQuests, useQuestBoard } from "./quests";
 import { useFlags } from "./flags";
 import { Pack } from "./pack";
 import { ProfileView } from "./profile";
@@ -75,7 +76,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [jobSeries, setJobSeries] = useState<JobSeries>({ title: "", total: 0, owned: 0 });
   const [msg, setMsg] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [betaSection, setBetaSection] = useState<BetaSection>("report");
+  const [betaSection, setBetaSection] = useState<BetaSection>("quests");
   const [sound, setSound] = useState(true);
   const [collVersion, setCollVersion] = useState(0);
   /** Subscription offer waiting for the member's confirmation. */
@@ -285,6 +286,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const flags = useFlags();
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
   const betaOpen = flags.feedback || flags.featureRequests || flags.betaScore || me?.role === "ADMIN";
+  const questsOn = (flags.betaScore && flags.quests) || me?.role === "ADMIN";
+  const quests = useQuestBoard(questsOn);
+  const claimable = quests?.claimable ?? 0;
+  // Quest progress follows what the member does: re-read after an opening, a trade and on every tab change.
+  useEffect(() => { void refreshQuests(); }, [collVersion, tradeOffers, tab]);
   const navItems = [...NAV, ...(betaOpen ? [BETA_NAV] : []), ...(me?.role === "ADMIN" ? [ADMIN_NAV] : [])].filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
   const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space") }[tab];
@@ -297,7 +303,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav>
           {navItems.map((n) => (
             <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
             </button>
           ))}
         </nav>
@@ -328,7 +334,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
                 <span className="beta-long">{t("Beta · Feedback")}</span><span className="beta-short" aria-hidden>🐞</span>
               </button>
             )}
-            {betaOpen && (
+            {questsOn ? (
+              <PointsMenu board={quests} active={tab === "beta"} onGo={(to) => { setBetaSection(to); setTab("beta"); toTop(); }} />
+            ) : betaOpen && (
               <button className={`chip beta-chip${tab === "beta" ? " on" : ""}`} onClick={() => { setTab("beta"); toTop(); }} title={t("Report bugs, suggest features and follow your beta score")} aria-label={t("Beta space")}>
                 <span className="beta-long">🏆 {t("Beta space")}</span><span className="beta-short" aria-hidden>🏆</span>
               </button>
@@ -369,7 +377,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav className="tabbar">
           {navItems.map((n) => (
             <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
             </button>
           ))}
         </nav>
