@@ -16,6 +16,7 @@ export const FLAGS = {
   messaging: { default: true, label: "Messaging", description: "Private messages between members and creators." },
   studio: { default: true, label: "Creator studio", description: "Becoming a creator and creating new collections." },
   ageVerification: { default: true, label: "Age verification", description: "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in." },
+  kycVerification: { default: true, label: "Identity verification", description: "Creators must have a verified identity (KYC) to submit a collection for review. Turn off while no identity provider is plugged in." },
   trading: { default: true, label: "Trading", description: "Members swap their spare copies with each other (photos for photos, never money)." },
   referrals: { default: true, label: "Referrals", description: "Members share a referral link; each account created through it and verified earns them a credit that opens any case for free." },
   streaks: { default: true, label: "Streaks", description: "Members check in on a creator's page every day; creators reward streaks with free cases." },
