@@ -466,7 +466,7 @@ export async function getStudio(userId: string) {
   return {
     creator: {
       handle: creator.handle, displayName: creator.displayName, bio: creator.bio, active: creator.active,
-      kycVerified: creator.kycVerifiedAt !== null, revenueShareBps: creator.revenueShareBps,
+      kycVerified: creator.kycVerifiedAt !== null, revenueShareBps: creator.revenueShareBps, publicPage: creator.publicPage,
     },
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,

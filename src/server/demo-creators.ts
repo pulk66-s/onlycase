@@ -8,9 +8,12 @@ import { SHARD_LADDER, TIER_PALETTE, shardConfigFromTiers, tierKey, type Tier } 
 import { caseIssues } from "./creator";
 import { prisma } from "./db";
 import { download } from "./demo-media";
+import { BOT_PREFIX } from "@/lib/demo";
 import { hashPassword } from "./password";
 import { deleteImage, saveImage } from "./storage";
 import { createUser } from "./users";
+
+export { BOT_PREFIX };
 
 /** Price, odds and pity of one demo case. `boost` > 1 shifts the odds towards the rare tiers, < 1 towards the common ones. */
 type CaseSpec = { name: string; price: number; bundle?: number; boost?: number; softStart?: number; hard?: number; rareEvery?: number };
@@ -35,8 +38,6 @@ const STANDARD: CaseSpec = { name: "Standard", price: 199 };
 const PREMIUM: CaseSpec = { name: "Premium", price: 499, boost: 1.6, softStart: 40, hard: 55, rareEvery: 5 };
 const BUDGET: CaseSpec = { name: "Fond de tiroir", price: 99, bundle: 790, boost: 0.7, softStart: 90, hard: 120, rareEvery: 15 };
 
-/** Shown before every demo creator's name, so nobody mistakes them for real people. */
-export const BOT_PREFIX = "[Bot] ";
 
 /** Development only: absurd creators whose collections exercise every screen (several collections, several cases, custom rarities). */
 export const DEMO_CREATORS: CreatorSpec[] = [
