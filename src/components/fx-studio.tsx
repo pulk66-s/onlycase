@@ -137,8 +137,8 @@ export function OpeningFxEditor({ c, series, onSave, onClose }: {
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape" && !preview && !io) close(); };
     window.addEventListener("keydown", h);
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", h); document.body.style.overflow = ""; };
+    document.documentElement.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", h); document.documentElement.style.overflow = ""; };
   });
 
   function close() {

@@ -546,8 +546,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
       if (!zoom && (phase === "done" || phase === "error")) onClose();
     };
     window.addEventListener("keydown", h);
-    document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", h); document.body.style.overflow = ""; };
+    document.documentElement.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", h); document.documentElement.style.overflow = ""; };
   }, [phase, onClose, zoom]);
 
   const isMulti = job.kind === "open" && job.quantity === 10;
