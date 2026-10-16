@@ -1,0 +1,22 @@
+# Installed as /etc/systemd/system/onlycase.service by setup.sh.
+# Runs the Next.js standalone server that onlycase-deploy builds in /srv/onlycase/app; unlike `next start` it honours
+# HOSTNAME, so the app only listens on localhost behind nginx.
+[Unit]
+Description=OnlyCase (Next.js)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=onlycase
+WorkingDirectory=/srv/onlycase/app
+EnvironmentFile=/srv/onlycase/.env
+Environment=NODE_ENV=production PORT=3000 HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node /srv/onlycase/app/.next/standalone/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

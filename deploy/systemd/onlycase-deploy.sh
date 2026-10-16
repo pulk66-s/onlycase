@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command:
 #   git archive --format=tar.gz <sha> | ssh deploy@server <sha>
-# Builds the release next to the live one, migrates the database, swaps the directories, restarts the service and
-# rolls the code back if the app doesn't answer. Migrations are not rolled back, so they must stay backward compatible.
+# Builds the release next to the live one, dumps the database (last $KEEP_BACKUPS kept in $BACKUPS), migrates it, swaps
+# the directories, restarts the service and rolls the code back if the app doesn't answer. Migrations are not rolled back,
+# so they must stay backward compatible; restore a dump with pg_restore --clean if one goes wrong.
 set -euo pipefail
 
 ROOT=/srv/onlycase
@@ -11,6 +12,8 @@ NEXT=$ROOT/app.next
 PREV=$ROOT/app.prev
 SERVICE=onlycase.service
 URL=http://127.0.0.1:3000/
+BACKUPS=/var/backups/onlycase
+KEEP_BACKUPS=20
 
 SHA=${1:-}
 [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "usage: onlycase-deploy <commit sha> < release.tar.gz" >&2; exit 2; }
@@ -32,6 +35,14 @@ echo "==> Installing and building"
 cd "$NEXT"
 as_app npm ci --no-audit --no-fund
 as_app npm run build
+# The standalone server (see onlycase.service) doesn't carry the static assets: they are copied next to it, as in the Dockerfile.
+as_app cp -r public .next/standalone/public
+as_app cp -r .next/static .next/standalone/.next/static
+
+echo "==> Backing up the database"
+install -d -m 0700 -o postgres -g root "$BACKUPS"
+runuser -u postgres -- pg_dump -Fc -f "$BACKUPS/onlycase-$(date -u +%Y%m%d-%H%M%S)-predeploy-${SHA:0:7}.dump" onlycase
+ls -1t "$BACKUPS"/*-predeploy-*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
 
 echo "==> Migrating the database"
 as_app npx prisma migrate deploy
