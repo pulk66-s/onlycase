@@ -17,6 +17,7 @@ import featureRequests from "./feature-requests";
 import betaSpace from "./beta-space";
 import landing from "./landing";
 import creatorPages from "./creator-pages";
+import quests from "./quests";
 
 /** French dictionary: English source text → French. Each area has its own file. */
-export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace, ...landing, ...creatorPages };
+export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace, ...landing, ...creatorPages, ...quests };

@@ -1022,6 +1022,8 @@ enum BetaPointReason {
   FEATURE_ACCEPTED
   /// A feature request shipped (on top of FEATURE_ACCEPTED).
   FEATURE_SHIPPED
+  /// A daily or weekly quest claimed (src/lib/quests.ts). sourceId = "<userId>:<period key>:<quest key>".
+  QUEST
 }
 
 /// Beta score ledger, for the beta testers' contest. One row per rewarded contribution; a member's score is the sum of their rows.
@@ -1030,7 +1032,7 @@ model BetaPoint {
   userId    String
   user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   reason    BetaPointReason
-  /// The Feedback or FeatureRequest rewarded.
+  /// The Feedback or FeatureRequest rewarded, or the quest claimed (see BetaPointReason.QUEST).
   sourceId  String
   points    Int
   createdAt DateTime        @default(now())
