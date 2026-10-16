@@ -235,7 +235,7 @@ export const QUEST_TREE: TreeQuest[] = [
   { key: "referral", era: 3, row: 4, icon: "📣", title: "Ambassador", description: "Bring a friend who creates an account with your referral link.", metric: "referrals", target: 1, points: 12, requires: ["first_idea", "rated_report"] },
 
   { key: "legendary_pull", era: 4, row: 0, icon: "👑", title: "Legendary", description: "Pull a photo of the rarest rarity of its collection.", metric: "bestRarity", target: 4, points: 20, requires: ["openings_50", "epic_pull"] },
-  { key: "complete_series", era: 4, row: 1, icon: "🏆", title: "Completionist", description: "Complete a whole collection.", metric: "completions", target: 1, points: 20, requires: ["photos_25", "craft"] },
+  { key: "complete_series", era: 4, row: 1, icon: "🏆", title: "Full collection", description: "Complete a whole collection.", metric: "completions", target: 1, points: 20, requires: ["photos_25", "craft"] },
   { key: "trades_5", era: 4, row: 2, icon: "⚖️", title: "Merchant", description: "Complete {n} trades.", metric: "tradesDone", target: 5, points: 20, requires: ["trade"] },
   { key: "feature_accepted", era: 4, row: 4, icon: "🚀", title: "Architect", description: "Get one of your feature requests accepted.", metric: "acceptedFeatures", target: 1, points: 20, requires: ["first_idea", "rated_report"] },
 

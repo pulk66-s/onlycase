@@ -141,7 +141,7 @@ const dict: Record<string, string> = {
   "Bring a friend who creates an account with your referral link.": "Faites venir un ami qui crée un compte avec votre lien de parrainage.",
   "Legendary": "Légendaire",
   "Pull a photo of the rarest rarity of its collection.": "Tirez une photo de la rareté la plus rare de sa collection.",
-  "Completionist": "Complétionniste",
+  "Full collection": "Collection complète",
   "Complete a whole collection.": "Complétez une collection entière.",
   "Merchant": "Marchand",
   "Complete {n} trades.": "Concluez {n} échanges.",
