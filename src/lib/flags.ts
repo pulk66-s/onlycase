@@ -8,6 +8,7 @@ export const FLAGS = {
   beta: { default: true, label: "Private beta", description: "Sign-up becomes an access request: you approve each one, and the person gets an email link to create their account." },
   feedback: { default: true, label: "Beta feedback", description: "A button in the app lets members report a problem or suggest an idea." },
   featureRequests: { default: true, label: "Feature requests", description: "Members suggest features (with images or a zip) and follow on a public board whether each one is accepted, turned down or in development. You get an email for every new request." },
+  betaScore: { default: true, label: "Beta score", description: "Members earn points for the bug reports and ideas you rate and for their accepted feature requests; the beta page shows their score and a leaderboard (for the beta contest)." },
   purchases: { default: true, label: "Case openings", description: "Buying and opening cases (when off, the catalogue stays browsable)." },
   craft: { default: true, label: "Crafting", description: "Spending shards to open a case for free." },
   decraft: { default: true, label: "Decrafting", description: "Turning spare copies (duplicates) back into shards, from the collection or right after an opening." },

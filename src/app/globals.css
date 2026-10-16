@@ -922,3 +922,20 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
   .face.front img, .face.front video { transition-duration: .5s; }
 }
 @media (prefers-reduced-motion: reduce) { .aura-on.flipped::before, .mcard::before { animation: none; } }
+
+/* Beta space */
+.beta-kpis { margin-top: 14px; } .beta-kpis .kpi { text-align: left; }
+.beta-tabs { margin: 14px 0 0; }
+.beta-report { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; } .beta-report .filters { margin: 0; }
+.beta-report textarea { font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
+.beta-report small { align-self: flex-end; margin-top: -8px; }
+.beta-rules { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.beta-rules li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; background: var(--bg-2); border-radius: 10px; font-size: 14px; }
+.beta-rules li span { color: var(--accent-2); font-weight: 800; }
+.beta-lb { list-style: none; margin: 10px 0 0; padding: 0; }
+.beta-lb li { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-top: 1px solid var(--line); min-width: 0; }
+.beta-lb li b { overflow-wrap: anywhere; min-width: 0; }
+.beta-lb li.me { background: linear-gradient(90deg, var(--accent-soft), transparent 60%); }
+.beta-rank { width: 36px; flex: none; text-align: center; font-weight: 800; color: var(--muted); }
+.beta-pts { margin-left: auto; font-weight: 800; white-space: nowrap; }
+.fb-rate { margin: 8px 0 0; align-items: center; } .fb-rate .fchip { padding: 4px 10px; font-size: 12px; }

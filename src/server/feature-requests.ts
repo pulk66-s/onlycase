@@ -1,5 +1,6 @@
 import type { FeatureRequestStatus } from "@/generated/prisma/client";
 import { asLocale } from "@/i18n/config";
+import { dropFeatureRequestPoints, syncFeatureRequestPoints } from "./beta-score";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { appUrl, mails, sendMail } from "./mail";
@@ -88,23 +89,29 @@ export async function listFeatureRequests(viewer: Viewer) {
   });
 }
 
-/** Admin: moves a request along (or turns it down; a reason is then required, it is shown on the board). */
+/** Admin: moves a request along (or turns it down; a reason is then required, it is shown on the board). Its author's beta score follows. */
 export async function updateFeatureRequest(id: string, input: { status: FeatureRequestStatus; response?: string | null }) {
   const response = input.response?.trim() || null;
   if (response && response.length > MAX_RESPONSE) throw new AppError("INVALID_INPUT", "At most {max} characters.", { max: MAX_RESPONSE });
   if (input.status === "REJECTED" && !response) throw new AppError("INVALID_INPUT", "Say why the request is turned down.");
-  const current = await prisma.featureRequest.findUnique({ where: { id }, select: { status: true } });
-  if (!current) throw new AppError("NOT_FOUND");
-  await prisma.featureRequest.update({
-    where: { id },
-    data: { status: input.status, response, ...(current.status !== input.status ? { statusChangedAt: new Date() } : {}) },
+  await prisma.$transaction(async (tx) => {
+    const current = await tx.featureRequest.findUnique({ where: { id }, select: { status: true, userId: true } });
+    if (!current) throw new AppError("NOT_FOUND");
+    await tx.featureRequest.update({
+      where: { id },
+      data: { status: input.status, response, ...(current.status !== input.status ? { statusChangedAt: new Date() } : {}) },
+    });
+    await syncFeatureRequestPoints(tx, { id, userId: current.userId, status: input.status });
   });
 }
 
 /** Admin: removes a request (spam, duplicate) and its files. */
 export async function deleteFeatureRequest(id: string) {
   const attachments = await prisma.featureRequestAttachment.findMany({ where: { requestId: id }, select: { storageKey: true } });
-  const done = await prisma.featureRequest.deleteMany({ where: { id } });
+  const done = await prisma.$transaction(async (tx) => {
+    await dropFeatureRequestPoints(tx, id);
+    return tx.featureRequest.deleteMany({ where: { id } });
+  });
   if (done.count !== 1) throw new AppError("NOT_FOUND");
   await Promise.all(attachments.map((a) => deleteAttachment(a.storageKey)));
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
-import { FEEDBACK_KINDS, MAX_FEEDBACK, sendFeedback } from "@/server/beta";
+import { FEEDBACK_KINDS, listMyFeedback, MAX_FEEDBACK, sendFeedback } from "@/server/beta";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
@@ -14,4 +14,10 @@ export const POST = handle(async (req) => {
   await rateLimit(`feedback:${user.id}`, 20, 3_600_000);
   await sendFeedback(user.id, { ...body.parse(await req.json()), userAgent: req.headers.get("user-agent") });
   return Response.json({ ok: true });
+});
+
+/** The member's own reports: handled or not, and the beta points each one earned. */
+export const GET = handle(async () => {
+  const user = await requireUser();
+  return Response.json({ feedback: await listMyFeedback(user.id) });
 });

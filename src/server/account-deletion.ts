@@ -36,6 +36,7 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.accessRequest.deleteMany({ where: { OR: [{ userId }, { email: user.email }] } });
     await tx.feedback.deleteMany({ where: { userId } });
     await tx.featureRequest.deleteMany({ where: { userId } }); // attachments go with them (cascade), files right after
+    await tx.betaPoint.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });

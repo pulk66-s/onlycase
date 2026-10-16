@@ -1,5 +1,6 @@
 import type { FeedbackKind, FeedbackStatus } from "@/generated/prisma/client";
 import { prisma } from "./db";
+import { feedbackPoints } from "./beta-score";
 import { AppError } from "./errors";
 
 /* Beta feedback. The closed-beta access requests and invitations live in src/server/access-requests.ts. */
@@ -25,10 +26,21 @@ export async function listFeedback(status: FeedbackStatus) {
     take: 100,
     include: { user: { select: { username: true, email: true } }, resolvedBy: { select: { username: true } } },
   });
+  const points = await feedbackPoints(rows.map((f) => f.id));
   return rows.map((f) => ({
     id: f.id, kind: f.kind, message: f.message, page: f.page, userAgent: f.userAgent, status: f.status,
     from: f.user.username, email: f.user.email, createdAt: f.createdAt.toISOString(),
-    resolvedAt: f.resolvedAt?.toISOString() ?? null, resolvedBy: f.resolvedBy?.username ?? null,
+    resolvedAt: f.resolvedAt?.toISOString() ?? null, resolvedBy: f.resolvedBy?.username ?? null, points: points.get(f.id) ?? 0,
+  }));
+}
+
+/** The member's own reports, with whether they were handled and the points they earned. */
+export async function listMyFeedback(userId: string) {
+  const rows = await prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 100 });
+  const points = await feedbackPoints(rows.map((f) => f.id));
+  return rows.map((f) => ({
+    id: f.id, kind: f.kind, message: f.message, status: f.status, createdAt: f.createdAt.toISOString(),
+    resolvedAt: f.resolvedAt?.toISOString() ?? null, points: points.get(f.id) ?? 0,
   }));
 }
 

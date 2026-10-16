@@ -14,6 +14,7 @@ import fx from "./fx";
 import streaks from "./streaks";
 import referrals from "./referrals";
 import featureRequests from "./feature-requests";
+import betaSpace from "./beta-space";
 
 /** French dictionary: English source text → French. Each area has its own file. */
-export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests };
+export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace };

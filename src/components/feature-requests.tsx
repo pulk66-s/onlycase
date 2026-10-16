@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FEATURE_ACCEPTED_POINTS, FEATURE_SHIPPED_POINTS } from "@/lib/beta-score";
 import { LOCALE_FORMAT_TAGS } from "@/i18n/config";
 import { useLocale, useT } from "@/i18n/provider";
 import { api } from "./types";
@@ -163,6 +164,7 @@ function AdminControls({ r, toast, onChanged }: { r: FeatureRequest; toast: (m: 
   return (
     <div className="fr-admin">
       <b>{t("Your decision")}</b>
+      <small className="note">{t("The author earns {accepted} beta points once the request is accepted, {shipped} more once shipped; turning it down takes them back.", { accepted: FEATURE_ACCEPTED_POINTS, shipped: FEATURE_SHIPPED_POINTS })}</small>
       <div className="filters" role="radiogroup" aria-label={t("Status")}>
         {[...STEPS, "REJECTED" as const].map((s) => (
           <button key={s} type="button" role="radio" aria-checked={status === s} className={`fchip${status === s ? " on" : ""}`} onClick={() => setStatus(s)}>{t(STATUS_LABEL[s])}</button>

@@ -191,6 +191,7 @@ model User {
   referralReceived  Referral?          @relation("Referee")
   accessReferrals   AccessRequest[]    @relation("AccessReferrer")
   featureRequests   FeatureRequest[]
+  betaPoints        BetaPoint[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -989,4 +990,28 @@ model FeatureRequestAttachment {
   createdAt  DateTime       @default(now())
 
   @@index([requestId])
+}
+
+enum BetaPointReason {
+  /// A bug report or an idea sent as feedback, rated by an admin.
+  FEEDBACK
+  /// A feature request accepted (any step after review, except turned down).
+  FEATURE_ACCEPTED
+  /// A feature request shipped (on top of FEATURE_ACCEPTED).
+  FEATURE_SHIPPED
+}
+
+/// Beta score ledger, for the beta testers' contest. One row per rewarded contribution; a member's score is the sum of their rows.
+model BetaPoint {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason    BetaPointReason
+  /// The Feedback or FeatureRequest rewarded.
+  sourceId  String
+  points    Int
+  createdAt DateTime        @default(now())
+
+  @@unique([reason, sourceId])
+  @@index([userId])
 }

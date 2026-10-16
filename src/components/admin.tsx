@@ -5,6 +5,7 @@ import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
 import { useLocale, useT } from "@/i18n/provider";
 import { reasonLabel } from "./report";
 import { DayBars, Trend, type DayPoint } from "./charts";
+import { FEEDBACK_RATINGS } from "@/lib/beta-score";
 import type { FlagState } from "@/lib/flags";
 import { setFlagsLocally } from "./flags";
 import { Broadcasts } from "./broadcasts";
@@ -521,7 +522,7 @@ function BudgetRequests({ run }: { run: Run }) {
 
 type FeedbackRow = {
   id: string; kind: "BUG" | "IDEA" | "OTHER"; message: string; page: string | null; userAgent: string | null; status: "OPEN" | "RESOLVED";
-  from: string; email: string; createdAt: string; resolvedAt: string | null; resolvedBy: string | null;
+  from: string; email: string; createdAt: string; resolvedAt: string | null; resolvedBy: string | null; points: number;
 };
 const FEEDBACK_KIND: Record<FeedbackRow["kind"], string> = { BUG: "🐞 Problem", IDEA: "💡 Idea", OTHER: "💬 Other" };
 
@@ -551,6 +552,15 @@ function FeedbackList({ run }: { run: Run }) {
             {f.page && <small>{t("Where: {page}", { page: f.page })}</small>}
             {f.userAgent && <small>{f.userAgent}</small>}
             {f.resolvedAt && <small>{t("handled {date} by {who}", { date: fmtDate(locale, f.resolvedAt), who: f.resolvedBy ?? "—" })}</small>}
+            <div className="filters fb-rate" role="radiogroup" aria-label={t("Beta points")}>
+              <small>{t("Beta points:")}</small>
+              {[{ points: 0, label: "None" }, ...FEEDBACK_RATINGS].map((r) => (
+                <button key={r.points} type="button" role="radio" aria-checked={f.points === r.points} className={`fchip${f.points === r.points ? " on" : ""}`}
+                  onClick={() => run(() => post(`/api/admin/feedback/${f.id}/points`, { points: r.points }), r.points ? t("+{n} beta points given", { n: r.points }) : t("Beta points taken back"))}>
+                  {t(r.label)}{r.points ? ` +${r.points}` : ""}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="row-actions">
             {f.status === "OPEN"
