@@ -91,7 +91,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
     return (
       <Shell>
         <div className="auth-icon">🎟️</div>
-        <h1>{t("Request received")}</h1>
+        <h2>{t("Request received")}</h2>
         <p className="auth-lead">{t("Thanks! OnlyCase is in closed beta. As soon as a place opens up for you, we'll write to")} <b>{email}</b> {t("with a link to create your account.")}</p>
         <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>
       </Shell>
@@ -102,7 +102,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
     return (
       <Shell>
         <div className="auth-icon">✉️</div>
-        <h1>{t("Check your inbox")}</h1>
+        <h2>{t("Check your inbox")}</h2>
         <p className="auth-lead">{t("We sent a confirmation link to")} <b>{email}</b>. {t("Your account will be active as soon as you open it (valid for 24 h).")}</p>
         {msg && <p className={`auth-msg ${msg.kind}`} role="status">{t(msg.text)}</p>}
         {devButton}
@@ -122,7 +122,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
 
   return (
     <Shell>
-      <h1>{title}</h1>
+      <h2>{title}</h2>
       {(mode === "login" || onSignupSide) && (
         <div className="auth-tabs" role="tablist">
           <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => go("login")}>{t("Log in")}</button>
@@ -217,7 +217,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </ul>
         <p className="note">{t("Adults only · Adjustable spending limit · Responsible gaming")}</p>
       </aside>
-      <div className="auth-card">
+      <div className="auth-card" id="auth">
         <div className="logo center mobile-only">Only<b>Case</b></div>
         <div className="auth-body">{children}</div>
         <p className="auth-legal"><b>18+</b> {t("Adults-only content")} · <Link href="/legal/mentions-legales">{t("Legal notice")}</Link> · <Link href="/legal/jeu-responsable">{t("Responsible gaming")}</Link></p>

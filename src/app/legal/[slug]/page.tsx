@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { COMPANY, LEGAL_PAGES, type LegalSlug } from "@/lib/legal/company";
 import type { Locale } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
+import { OPEN_GRAPH, TWITTER } from "@/lib/site";
 import { CONTENT } from "../content";
 import { CONTENT_FR_A } from "../content.fr-a";
 import { CONTENT_FR_B } from "../content.fr-b";
@@ -19,7 +20,16 @@ export async function generateMetadata({ params }: PageProps<"/legal/[slug]">): 
   const { slug } = await params;
   const t = await getT();
   const page = LEGAL_PAGES.find((p) => p.slug === slug);
-  return { title: page ? `${t(page.title)} · OnlyCase` : "OnlyCase" };
+  if (!page) return { robots: { index: false } };
+  const title = t(page.title);
+  const description = t("{page} of OnlyCase, the platform where you open photo cases published by creators.", { page: title });
+  return {
+    title,
+    description,
+    alternates: { canonical: `/legal/${page.slug}` },
+    openGraph: { ...OPEN_GRAPH, title, description, url: `/legal/${page.slug}` },
+    twitter: { ...TWITTER, title, description },
+  };
 }
 
 export default function LegalPage({ params }: PageProps<"/legal/[slug]">) {
