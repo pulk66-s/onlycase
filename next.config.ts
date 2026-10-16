@@ -31,6 +31,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Self-contained server in .next/standalone, used by the Docker image.
   output: "standalone",
+  // One address per page for search engines: www.<domain> answers with a permanent redirect to the bare domain.
+  async redirects() {
+    return [{ source: "/:path*", has: [{ type: "host", value: "www\\.(?<domain>.+)" }], destination: "https://:domain/:path*", permanent: true }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

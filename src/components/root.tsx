@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { App } from "./app";
 import Link from "next/link";
 import { useT } from "@/i18n/provider";
@@ -17,9 +17,13 @@ const NOTICES: Record<string, Notice> = {
   "error=google_beta": { kind: "error", text: "OnlyCase is in private beta: ask for access first. Once approved, sign up with the same address." },
 };
 
-/** Entry point: without a valid session (verified email), only the sign-in screen is accessible. */
-export function Root() {
-  const [state, setState] = useState<"loading" | "anon" | "user">("loading");
+/**
+ * Entry point: without a valid session (verified email), only the sign-in screen is accessible, followed by `landing`
+ * (the public presentation of the site). `signedOut` comes from the server when the request carries no session cookie:
+ * the sign-in screen and the landing are then part of the server HTML instead of appearing after a round trip.
+ */
+export function Root({ signedOut = false, landing }: { signedOut?: boolean; landing?: ReactNode }) {
+  const [state, setState] = useState<"loading" | "anon" | "user">(signedOut ? "anon" : "loading");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [termsOutdated, setTermsOutdated] = useState(false);
   const [resetToken, setResetToken] = useState<string | null>(null);
@@ -69,7 +73,12 @@ export function Root() {
   }
 
   if (state === "loading") return <div className="auth-loading" aria-busy="true" />;
-  if (state === "anon") return <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />;
+  if (state === "anon") return (
+    <>
+      <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />
+      {landing}
+    </>
+  );
   return (
     <>
       <App onLogout={logout} />
