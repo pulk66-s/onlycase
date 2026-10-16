@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { DayBars, Trend, type DayPoint } from "./charts";
+import { useFlags } from "./flags";
 import { Media } from "./media";
 import { StudioStreaks } from "./streaks";
 import { StudioPlans } from "./subscriptions";
@@ -24,6 +25,7 @@ const photosLabel = (t: TFunction, n: number) => t(n === 1 ? "{n} photo" : "{n} 
 
 export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => void; onOpenCreator: (handle: string) => void }) {
   const t = useT();
+  const flags = useFlags();
   const [studio, setStudio] = useState<Studio | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [dashOpen, setDashOpen] = useState(false);
@@ -53,7 +55,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
           <div>
             <h1>{c.displayName}</h1>
             <p className="note">@{c.handle}</p>
-            <span className={`status ${c.kycVerified ? "ok" : "ko"}`}>{c.kycVerified ? t("✓ Identity verified") : t("Identity not verified")}</span>
+            {flags.kycVerification && <span className={`status ${c.kycVerified ? "ok" : "ko"}`}>{c.kycVerified ? t("✓ Identity verified") : t("Identity not verified")}</span>}
           </div>
         </section>
 
@@ -107,7 +109,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
 
       <div className="studio-main">
         {series ? (
-          <SeriesEditor key={series.id} s={series} kyc={c.kycVerified} run={run} onBack={() => setSelected(null)} />
+          <SeriesEditor key={series.id} s={series} kyc={c.kycVerified || !flags.kycVerification} run={run} onBack={() => setSelected(null)} />
         ) : (
           <div className="desktop-only">
             <CreatorDashboard />
@@ -300,6 +302,7 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
 
 function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void; onSimple?: () => void }) {
   const t = useT();
+  const flags = useFlags();
   const draft = s.status === "DRAFT";
   const [title, setTitle] = useState(s.title);
   const [desc, setDesc] = useState(s.description ?? "");
@@ -394,7 +397,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
             <li className={ready.photos ? "ok" : ""}>{ready.photos ? "✓" : "○"} {t("At least {min} photos to collect ({n}/{min})", { min: MIN_PHOTOS_TO_PUBLISH, n: drawable.length })}</li>
             <li className={ready.cases ? "ok" : ""}>{ready.cases ? "✓" : "○"} {t("At least one drop with its price")}</li>
             <li className={ready.rates ? "ok" : ""}>{ready.rates ? "✓" : "○"} {t("Rates consistent with the photos")}{issues.length > 0 && <> — {issues[0]}</>}</li>
-            <li className={ready.kyc ? "ok" : ""}>{ready.kyc ? "✓" : "○"} {t("Identity verified")}</li>
+            {flags.kycVerification && <li className={ready.kyc ? "ok" : ""}>{ready.kyc ? "✓" : "○"} {t("Identity verified")}</li>}
           </ul>
           <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
             <span>{t("I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.")}</span>

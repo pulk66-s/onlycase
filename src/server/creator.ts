@@ -9,12 +9,12 @@ import { prisma } from "./db";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
-import { assertAgeVerified } from "./flags";
+import { assertAgeVerified, isEnabled } from "./flags";
 import { deleteImage, saveImage } from "./storage";
 
 /**
  * Creator KYC: until a provider is plugged in, KYC_VERIFICATION=mock (development only)
- * verifies identity immediately. Without KYC, a creator cannot publish anything.
+ * verifies identity immediately. Without KYC, a creator cannot publish anything, unless the `kycVerification` flag is off.
  * TODO: compliant identity provider (ID document + selfie, age-of-majority check).
  */
 const kycMock = () => process.env.KYC_VERIFICATION === "mock" && process.env.NODE_ENV !== "production";
@@ -428,7 +428,7 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
   const { creator, series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
   if (!attestRights) throw new AppError("CONSENT_REQUIRED", "Certify the rights and the consent of the people depicted in order to publish.");
-  const r = await seriesReadiness(Boolean(creator.kycVerifiedAt), seriesId);
+  const r = await seriesReadiness(creator.kycVerifiedAt !== null || !(await isEnabled("kycVerification")), seriesId);
   if (!r.kyc) throw new AppError("KYC_REQUIRED", "Your identity must be verified before publishing.");
   if (!r.photos) throw new AppError("SERIES_NOT_READY", "At least {min} collectible photos are required (excluding the bonus).", { min: MIN_PHOTOS_TO_PUBLISH });
   if (!r.cases) throw new AppError("SERIES_NOT_READY", "Define at least one draw (price) before publishing.");
