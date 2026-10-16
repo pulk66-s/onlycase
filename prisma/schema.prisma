@@ -191,6 +191,8 @@ model User {
   referralReceived  Referral?          @relation("Referee")
   accessReferrals   AccessRequest[]    @relation("AccessReferrer")
   featureRequests   FeatureRequest[]
+  featureVotes      FeatureRequestVote[]
+  featureComments   FeatureRequestComment[]
   betaPoints        BetaPoint[]
 }
 
@@ -995,8 +997,36 @@ model FeatureRequest {
   createdAt       DateTime                   @default(now())
   statusChangedAt DateTime?
   attachments     FeatureRequestAttachment[]
+  votes           FeatureRequestVote[]
+  comments        FeatureRequestComment[]
 
   @@index([status, createdAt])
+}
+
+/// A member's upvote on a feature request: one per member and request, withdrawn by deleting the row.
+model FeatureRequestVote {
+  requestId String
+  request   FeatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id])
+  createdAt DateTime       @default(now())
+
+  @@id([requestId, userId])
+  @@index([userId])
+}
+
+/// A member's comment on a feature request, shown to every member. Its author or an admin can delete it.
+model FeatureRequestComment {
+  id        String         @id @default(cuid())
+  requestId String
+  request   FeatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id])
+  body      String
+  createdAt DateTime       @default(now())
+
+  @@index([requestId, createdAt])
+  @@index([userId])
 }
 
 /// A file sent with a feature request: an image (re-encoded as WebP, shown to every member) or a zip (author and admins only).

@@ -12,6 +12,7 @@ import { mayModerate, superAdminEmail } from "./super-admin";
 export const MAX_TITLE = 120;
 export const MAX_DESCRIPTION = 5000;
 export const MAX_RESPONSE = 1000;
+export const MAX_COMMENT = 1000;
 export const MAX_ATTACHMENTS = 8;
 /** For the whole request, every file included. */
 export const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
@@ -21,6 +22,8 @@ type Viewer = { id: string; email: string; role: string };
 export type UploadedFile = { name: string; data: Buffer };
 
 export const attachmentUrl = (id: string) => `/api/feature-requests/attachments/${id}`;
+/** Members can upvote a request until it is shipped or turned down; the votes it got stay shown. */
+const VOTABLE: FeatureRequestStatus[] = ["SUBMITTED", "ACCEPTED", "IN_PROGRESS", "TESTING"];
 /** Keeps a displayable name: no path, no control characters. */
 const cleanName = (name: string) => (name.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120) || "file";
 
@@ -73,13 +76,18 @@ export async function listFeatureRequests(viewer: Viewer) {
   const rows = await prisma.featureRequest.findMany({
     orderBy: { createdAt: "desc" },
     take: 500,
-    include: { user: { select: { username: true, deletedAt: true } }, attachments: { orderBy: { createdAt: "asc" } } },
+    include: {
+      user: { select: { username: true, deletedAt: true } }, attachments: { orderBy: { createdAt: "asc" } },
+      votes: { where: { userId: viewer.id }, select: { userId: true } },
+      _count: { select: { votes: true, comments: true } },
+    },
   });
   return rows.map((r) => {
     const mine = r.userId === viewer.id;
     return {
       id: r.id, title: r.title, description: r.description, status: r.status, response: r.response,
       author: r.user.deletedAt ? null : r.user.username, mine,
+      votes: r._count.votes, voted: r.votes.length > 0, votable: VOTABLE.includes(r.status), comments: r._count.comments,
       createdAt: r.createdAt.toISOString(), statusChangedAt: r.statusChangedAt?.toISOString() ?? null,
       attachments: r.attachments.map((a) => {
         const image = attachmentIsImage(a.storageKey);
@@ -87,6 +95,54 @@ export async function listFeatureRequests(viewer: Viewer) {
       }),
     };
   });
+}
+
+/** Adds or withdraws the member's upvote (idempotent both ways). Returns the new count. */
+export async function voteFeatureRequest(userId: string, id: string, vote: boolean) {
+  const request = await prisma.featureRequest.findUnique({ where: { id }, select: { status: true } });
+  if (!request) throw new AppError("NOT_FOUND");
+  if (vote) {
+    if (!VOTABLE.includes(request.status)) throw new AppError("INVALID_INPUT", "This request is closed to votes.");
+    await prisma.featureRequestVote.createMany({ data: { requestId: id, userId }, skipDuplicates: true });
+  } else {
+    await prisma.featureRequestVote.deleteMany({ where: { requestId: id, userId } });
+  }
+  return { votes: await prisma.featureRequestVote.count({ where: { requestId: id } }), voted: vote };
+}
+
+/** The discussion under a request, oldest first. A member can delete their own comments, an admin any of them. */
+export async function listFeatureComments(viewer: Viewer, id: string) {
+  const request = await prisma.featureRequest.findUnique({ where: { id }, select: { userId: true } });
+  if (!request) throw new AppError("NOT_FOUND");
+  const admin = mayModerate(viewer);
+  const rows = await prisma.featureRequestComment.findMany({
+    where: { requestId: id },
+    orderBy: { createdAt: "asc" },
+    take: 500,
+    include: { user: { select: { username: true, email: true, role: true, deletedAt: true } } },
+  });
+  return rows.map((c) => ({
+    id: c.id, body: c.body, createdAt: c.createdAt.toISOString(),
+    author: c.user.deletedAt ? null : c.user.username,
+    mine: c.userId === viewer.id, byAuthor: c.userId === request.userId, byTeam: mayModerate(c.user),
+    deletable: c.userId === viewer.id || admin,
+  }));
+}
+
+/** A member comments on a request (any status: a turned-down one can still be argued). */
+export async function addFeatureComment(userId: string, id: string, input: { body: string }) {
+  const body = input.body.trim();
+  if (!body) throw new AppError("INVALID_INPUT", "Write a comment first.");
+  if (body.length > MAX_COMMENT) throw new AppError("INVALID_INPUT", "At most {max} characters.", { max: MAX_COMMENT });
+  if (!(await prisma.featureRequest.count({ where: { id } }))) throw new AppError("NOT_FOUND");
+  const c = await prisma.featureRequestComment.create({ data: { requestId: id, userId, body } });
+  return { id: c.id };
+}
+
+/** Removes a comment: its author, or an admin (moderation). Anyone else is told it does not exist. */
+export async function deleteFeatureComment(viewer: Viewer, commentId: string) {
+  const done = await prisma.featureRequestComment.deleteMany({ where: { id: commentId, ...(mayModerate(viewer) ? {} : { userId: viewer.id }) } });
+  if (done.count !== 1) throw new AppError("NOT_FOUND");
 }
 
 /** Admin: moves a request along (or turns it down; a reason is then required, it is shown on the board). Its author's beta score follows. */

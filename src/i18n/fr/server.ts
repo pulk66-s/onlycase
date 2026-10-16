@@ -188,6 +188,8 @@ const dict: Record<string, string> = {
   "At most {max} files.": "{max} fichiers au maximum.",
   "Attachments are too large (50 MB in total).": "Les pièces jointes sont trop lourdes (50 Mo au total).",
   "Zip file too large (50 MB maximum).": "Fichier zip trop lourd (50 Mo maximum).",
+  "This request is closed to votes.": "Cette demande n'est plus ouverte aux votes.",
+  "Write a comment first.": "Écrivez d'abord un commentaire.",
   "Unsupported file: attach JPEG, PNG, WebP or GIF images, or a zip archive.": "Fichier non pris en charge : joignez des images JPEG, PNG, WebP ou GIF, ou une archive zip.",
   "Say why the request is turned down.": "Indiquez pourquoi la demande est refusée.",
 

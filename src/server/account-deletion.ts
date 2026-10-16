@@ -35,7 +35,9 @@ export async function deleteAccount(userId: string, password: string | undefined
     // Beta: the access request (name, address) and the feedback sent are personal data too.
     await tx.accessRequest.deleteMany({ where: { OR: [{ userId }, { email: user.email }] } });
     await tx.feedback.deleteMany({ where: { userId } });
-    await tx.featureRequest.deleteMany({ where: { userId } }); // attachments go with them (cascade), files right after
+    await tx.featureRequestVote.deleteMany({ where: { userId } });
+    await tx.featureRequestComment.deleteMany({ where: { userId } });
+    await tx.featureRequest.deleteMany({ where: { userId } }); // attachments, votes and comments go with them (cascade), files right after
     await tx.betaPoint.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });

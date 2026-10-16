@@ -13,6 +13,8 @@ const dict: Record<string, string> = {
   // Board
   "Missing something in OnlyCase? Suggest it here. Every request is read, and this board shows everyone whether it is accepted or turned down (and why), then each step of its development.":
     "Il manque quelque chose à OnlyCase ? Proposez-le ici. Chaque demande est lue, et ce tableau montre à tous si elle est acceptée ou refusée (et pourquoi), puis chaque étape de son développement.",
+  "Vote for the ideas you want most and give your opinion in the comments: it helps us choose what comes first.":
+    "Votez pour les idées qui vous tiennent le plus à cœur et donnez votre avis en commentaire : cela nous aide à choisir les priorités.",
   "Suggest a feature": "Proposer une fonctionnalité",
   "All": "Toutes",
   "Waiting for review": "En attente",
@@ -34,6 +36,25 @@ const dict: Record<string, string> = {
   "Answer:": "Réponse :",
   "visible to its author only": "visible par son auteur uniquement",
   "Status updated {date}": "Statut mis à jour le {date}",
+
+  // Votes and comments
+  "Sort": "Tri",
+  "Most voted": "Les plus votées",
+  "Newest": "Les plus récentes",
+  "Votes": "Votes",
+  "{n} votes": "{n} vote(s)",
+  "{n} comments": "{n} commentaire(s)",
+  "I want this too": "Je veux ça aussi",
+  "Withdraw my vote": "Retirer mon vote",
+  "Comments": "Commentaires",
+  "No comment yet. What do you think of this idea?": "Aucun commentaire pour l'instant. Que pensez-vous de cette idée ?",
+  "Team": "Équipe",
+  "Author": "Auteur",
+  "Your comment": "Votre commentaire",
+  "Your opinion: would you use it, how, what is missing…": "Votre avis : l'utiliseriez-vous, comment, que manque-t-il…",
+  "Comment": "Commenter",
+  "Delete this comment?": "Supprimer ce commentaire ?",
+  "Comment deleted": "Commentaire supprimé",
 
   // Admin controls
   "Your decision": "Votre décision",
