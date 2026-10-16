@@ -1,7 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
 import { TERMS_VERSION } from "@/lib/legal/company";
-import { assertMayRegister, claimInvitation, invitation, markAccessUsed } from "./access-requests";
+import { assertMayRegister, claimInvitation, invitation, markAccessUsed, sendBetaWelcome } from "./access-requests";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { requireFlag } from "./flags";
@@ -93,6 +93,7 @@ export async function register(input: SignUp): Promise<string | null> {
   });
   await markAccessUsed(email, user.id);
   await sendVerification({ ...user, locale: input.locale ?? "en" });
+  void sendBetaWelcome(email);
   return null;
 }
 
@@ -116,6 +117,7 @@ async function registerInvited(input: SignUp, token: string) {
       return user.id;
     });
     await rewardReferrer(userId);
+    void sendBetaWelcome(invite.email);
     return userId;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -220,6 +222,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean, referr
         data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null, referredById },
       });
       await rewardReferrer(created.id);
+      void sendBetaWelcome(email);
       return created;
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
