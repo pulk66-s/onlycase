@@ -19,6 +19,15 @@ export async function inviteOnly() {
   return process.env.INVITE_ONLY === "1" || (await isEnabled("beta"));
 }
 
+/** Welcome email for an account created during the closed beta. Not awaited by callers: a mail failure must not fail the sign-up. */
+export async function sendBetaWelcome(email: string) {
+  try {
+    if (await inviteOnly()) await sendMail(mails.betaWelcome(email));
+  } catch (e) {
+    console.error("beta welcome email failed", e);
+  }
+}
+
 /** Validity of an invitation link. */
 export const INVITE_DAYS = 14;
 

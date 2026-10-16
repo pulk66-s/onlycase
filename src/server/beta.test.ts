@@ -16,10 +16,12 @@ vi.mock("./mail", () => ({
     verify: (to: string, link: string) => ({ to, subject: "verify", text: link }),
     accessApproved: (to: string, name: string, link: string) => ({ to, subject: "approved", text: `${name} ${link}` }),
     accessRejected: (to: string, name: string) => ({ to, subject: "rejected", text: name }),
+    betaWelcome: (to: string) => ({ to, subject: "welcome", text: "" }),
   },
   sendMail: async (m: { to: string; subject: string; text: string }) => { sent.push(m); },
 }));
 
+const welcomed = (to: string) => vi.waitFor(() => expect(sent.filter((m) => m.to === to && m.subject === "welcome")).toHaveLength(1));
 const inviteOf = (to: string) => new URL(sent.filter((m) => m.to === to && m.subject === "approved").at(-1)!.text.split(" ").at(-1)!).searchParams.get("invite")!;
 const ask = { name: "Jeanne Martin", creator: false, message: null, email: "Jeanne@Test.local" };
 const account = { email: "", username: "jeanne", password: "a-strong-password", acceptTerms: true, adult: true };
@@ -54,6 +56,7 @@ describe("private beta: access requests", () => {
     expect(user.email).toBe("jeanne@test.local"); // the invited address, whatever was typed
     expect(user.emailVerifiedAt).not.toBeNull();
     await expect(login("jeanne@test.local", account.password)).resolves.toMatchObject({ id: userId });
+    await welcomed("jeanne@test.local");
 
     // Used up: the link can't create a second account.
     expect(await invitation(token)).toBeNull();
@@ -101,6 +104,7 @@ describe("private beta: access requests", () => {
     const user = await loginWithGoogle(google("jeanne@test.local", "g1"), true);
     expect(await listAccessRequests("APPROVED")).toMatchObject([{ registered: true }]);
     expect((await prisma.accessRequest.findUniqueOrThrow({ where: { email: "jeanne@test.local" } })).userId).toBe(user.id);
+    await welcomed("jeanne@test.local");
     await expect(loginWithGoogle(google("stranger@test.local", "g2"), true)).rejects.toMatchObject({ code: "ACCESS_NOT_GRANTED" });
   });
 
@@ -108,6 +112,8 @@ describe("private beta: access requests", () => {
     await setFlag(adminId, "beta", false);
     await expect(register({ ...account, email: "free@test.local" })).resolves.toBeNull();
     expect(sent.at(-1)).toMatchObject({ to: "free@test.local", subject: "verify" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sent.filter((m) => m.subject === "welcome")).toEqual([]); // the welcome email is for the closed beta only
   });
 
   it("erases the request on account deletion and includes it in the data export", async () => {
