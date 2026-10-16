@@ -37,6 +37,8 @@ const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "fairness", label: "Fairness", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4" },
   { key: "profile", label: "Profile", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-7 8-7s8 3 8 7" },
 ];
+/** Shown while the beta space has something to offer (feedback, feature board or beta score). */
+const BETA_NAV = { key: "beta" as const, label: "Beta", icon: "M8 4h8v6a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8M9 18h6" };
 /** Shown to moderators only. */
 const ADMIN_NAV = { key: "admin" as const, label: "Moderation", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM12 8v5M12 16v.5" };
 
@@ -275,7 +277,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
     [data]);
   const flags = useFlags();
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
-  const navItems = (me?.role === "ADMIN" ? [...NAV, ADMIN_NAV] : NAV).filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
+  const betaOpen = flags.feedback || flags.featureRequests || flags.betaScore || me?.role === "ADMIN";
+  const navItems = [...NAV, ...(betaOpen ? [BETA_NAV] : []), ...(me?.role === "ADMIN" ? [ADMIN_NAV] : [])].filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
   const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
@@ -318,7 +321,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
                 <span className="beta-long">{t("Beta · Feedback")}</span><span className="beta-short" aria-hidden>🐞</span>
               </button>
             )}
-            {(flags.feedback || flags.featureRequests || flags.betaScore || me?.role === "ADMIN") && (
+            {betaOpen && (
               <button className={`chip beta-chip${tab === "beta" ? " on" : ""}`} onClick={() => { setTab("beta"); toTop(); }} title={t("Report bugs, suggest features and follow your beta score")} aria-label={t("Beta space")}>
                 <span className="beta-long">🏆 {t("Beta space")}</span><span className="beta-short" aria-hidden>🏆</span>
               </button>
