@@ -57,6 +57,8 @@ const dict: Record<string, string> = {
   "Crafting": "Craft",
   "Age verification": "Vérification d'âge",
   "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in.": "Acheter, crafter, s'abonner, échanger et devenir créateur exigent un âge vérifié. À couper tant qu'aucun prestataire de vérification n'est branché.",
+  "Identity verification": "Vérification d'identité",
+  "Creators must have a verified identity (KYC) to submit a collection for review. Turn off while no identity provider is plugged in.": "Les créateurs doivent avoir une identité vérifiée (KYC) pour soumettre une collection en revue. À couper tant qu'aucun prestataire d'identité n'est branché.",
   "Spending shards to open a case for free.": "Dépenser des éclats pour ouvrir un tirage gratuitement.",
   "Decrafting": "Décraft",
   "Turning spare copies (duplicates) back into shards, from the collection or right after an opening.": "Transformer ses doublons en éclats, depuis la collection ou juste après une ouverture.",

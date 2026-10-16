@@ -15,6 +15,7 @@ import { mediaKindOf } from "@/lib/media";
 import { emptyOpeningFx, FX_THEMES } from "@/lib/opening-fx";
 import { getCollection } from "./collection";
 import { prisma } from "./db";
+import { setFlag } from "./flags";
 import { approveSeries, rejectSeries } from "./moderation";
 import { readImage, saveImage } from "./storage";
 import { confirmPayment, createPurchase } from "./purchases";
@@ -331,6 +332,19 @@ describe("sneak peek (blurred teasers)", () => {
     const sharpPart = await contrast(0);
     expect(sharpPart).toBeGreaterThan(80);
     expect(await contrast(height - Math.floor(height / 4))).toBeLessThan(sharpPart / 4);
+  });
+});
+
+describe("identity verification", () => {
+  it("blocks submission without KYC, unless the kycVerification flag is off", async () => {
+    await prisma.creator.update({ where: { userId: creatorId }, data: { kycVerifiedAt: null } });
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "RARE", "EPIC"]);
+    await createCase(creatorId, s.id, { name: "Tirage", priceCents: 200, bundlePriceCents: 1800 });
+    await expect(publishSeries(creatorId, s.id, true)).rejects.toMatchObject({ code: "KYC_REQUIRED" });
+    const admin = await prisma.user.create({ data: { email: "admin@test.local", username: "admin", role: "ADMIN" } });
+    await setFlag(admin.id, "kycVerification", false);
+    await publishSeries(creatorId, s.id, true);
+    expect((await getStudio(creatorId)).series[0].status).toBe("IN_REVIEW");
   });
 });
 
