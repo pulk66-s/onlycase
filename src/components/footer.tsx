@@ -56,6 +56,7 @@ export function Footer({ onNavigate }: { onNavigate?: (tab: FooterTab) => void }
                   : <Link className="flink" href="/">{t(p.label)}</Link>}
               </li>
             ))}
+            <li><Link className="flink" href="/creators">{t("All creators")}</Link></li>
           </Col>
 
           <Col title={t("Legal")}>

@@ -205,7 +205,7 @@ export type StudioSeries = {
   photos: StudioPhoto[]; cases: StudioCase[];
 };
 export type Studio = {
-  creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number } | null;
+  creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number; publicPage: boolean } | null;
   series: StudioSeries[];
   plans: StudioPlan[];
   streaks: { onStreak: number; goals: StudioStreakGoal[] };

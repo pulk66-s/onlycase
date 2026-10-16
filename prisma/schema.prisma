@@ -230,6 +230,8 @@ model Creator {
   /// Creator mode enabled. When disabled, cases are taken off sale and buyers' collections stay intact.
   active          Boolean   @default(true)
   kycVerifiedAt   DateTime?
+  /// Public web page (/creators/<handle>), visible without an account and indexed by search engines. The creator can switch it off.
+  publicPage      Boolean   @default(true)
   /// Share paid to the creator, in basis points (8000 = 80%).
   revenueShareBps Int       @default(8000)
   createdAt       DateTime  @default(now())

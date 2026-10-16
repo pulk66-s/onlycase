@@ -3,6 +3,10 @@ import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import { DEFAULT_TIERS } from "@/lib/rarity";
 import { HOME_PATHS, HOME_SEO, SITE_NAME, SITE_URL } from "@/lib/site";
+import { art, creatorPath } from "./public-creator";
+
+/** A creator linked from the home page (see listPublicCreators). */
+export type FeaturedCreator = { handle: string; displayName: string; seriesCount: number };
 
 /** Odds of the default rarity ladder (README, "Draw rules"): base rate and actual rate once pity is counted. */
 const ODDS = [["60 %", "57.1 %"], ["25 %", "23.8 %"], ["10 %", "12.3 %"], ["4 %", "5.0 %"], ["1 %", "1.8 %"]];
@@ -43,7 +47,7 @@ const json = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
  * Public presentation of OnlyCase, rendered on the server under the sign-in screen: it is what search engines and link
  * previews see of the site, since everything else requires an account.
  */
-export function Landing({ locale }: { locale: Locale }) {
+export function Landing({ locale, creators = [] }: { locale: Locale; creators?: FeaturedCreator[] }) {
   const t = translator(locale);
   const home = `${SITE_URL}${HOME_PATHS[locale] === "/" ? "" : HOME_PATHS[locale]}`;
   const structured = {
@@ -111,6 +115,23 @@ export function Landing({ locale }: { locale: Locale }) {
         <p>{t("Turn your photos into collectible series. Upload a collection, set the rarity of each photo, your own rarity names and colours and the price of each case. Your dashboard follows your sales, revenue and best sellers, and you can message your community.")}</p>
         <p><Link href="/legal/conditions-createurs">{t("Creator terms")}</Link></p>
       </section>
+
+      {creators.length > 0 && (
+        <section aria-labelledby="landing-featured">
+          <h2 id="landing-featured">{t("Discover the creators")}</h2>
+          <ul className="landing-creator-list">
+            {creators.map((c) => (
+              <li key={c.handle}>
+                <Link href={creatorPath(c.handle)}>
+                  <span className="pub-avatar" style={art(c.handle)} aria-hidden="true">{c.displayName.replace(/^\[Bot\]\s*/, "").slice(0, 2).toUpperCase()}</span>
+                  <span><b>{c.displayName}</b><small>{t(c.seriesCount === 1 ? "{n} collection" : "{n} collections", { n: c.seriesCount })}</small></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p><Link href="/creators">{t("See all creators →")}</Link></p>
+        </section>
+      )}
 
       <section aria-labelledby="landing-faq">
         <h2 id="landing-faq">{t("Frequently asked questions")}</h2>

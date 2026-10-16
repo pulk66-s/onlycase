@@ -77,6 +77,10 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
               }
             }}>{t("Switch to a regular account")}</button>
           </div>
+          <label className="check" style={{ marginTop: 12 }}>
+            <input type="checkbox" checked={c.publicPage} onChange={(e) => void run(() => api("/api/creator/public-page", json("PUT", { enabled: e.target.checked })), e.target.checked ? t("Public page switched on") : t("Public page switched off"))} />
+            <span>{t("Public web page, visible without an account and on search engines (name, bio, collections and prices: never your photos).")} {c.publicPage && <a href={`/creators/${c.handle}`} target="_blank" rel="noopener">{t("See it")}</a>}</span>
+          </label>
         </section>
 
         <section className="section">

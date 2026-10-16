@@ -97,6 +97,13 @@ export function App({ onLogout }: { onLogout: () => void }) {
   // Links to the beta space (#beta), or straight to its feature board (#features, from the feature request emails).
   useEffect(() => {
     const hash = window.location.hash;
+    // From a creator's public web page (/creators/<handle>): open their profile in the app.
+    const creator = /^#creator=([a-z0-9_]{3,24})$/.exec(hash)?.[1];
+    if (creator) {
+      queueMicrotask(() => { setCreatorHandle(creator); setCaseSlug(null); setTab("explore"); });
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      return;
+    }
     if (hash !== "#features" && hash !== "#beta") return;
     queueMicrotask(() => { setBetaSection(hash === "#features" ? "features" : "report"); setTab("beta"); });
     history.replaceState(null, "", window.location.pathname + window.location.search);
