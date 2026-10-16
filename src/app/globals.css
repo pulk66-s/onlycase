@@ -921,6 +921,13 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
   .lg-pillar { filter: none; mix-blend-mode: normal; }
   .seam { filter: none; box-shadow: none; background: radial-gradient(ellipse, #fff 20%, color-mix(in srgb, var(--glow) 60%, transparent) 50%, transparent 72%); }
   .holo { mix-blend-mode: normal; } .holo-on .holo { opacity: .3; }
+
+  /* Legendary cinematic. The CSS shocks grow a 40px blurred-shadow disc to 65x and animate border-width, which keeps the
+     whole animation on the main thread: three ~2600px blurred circles repainted every frame. The canvas rings already
+     draw the shockwaves from the same point. The flare is a 160vmax masked texture: too big to rasterise mid-burst. */
+  .lg-shock, .lg-flare { display: none; }
+  /* The shine sweeps through background-position (a repaint per frame): once on reveal, not forever. */
+  .legend.flipped .face.front::before { animation: sweep 1.1s .35s ease-out; }
   .face.front img, .face.front video { transition-duration: .5s; }
 }
 @media (prefers-reduced-motion: reduce) { .aura-on.flipped::before, .mcard::before { animation: none; } }
