@@ -14,6 +14,7 @@ const dict: Record<string, string> = {
   "Fairness": "Équité",
   "Profile": "Profil",
   "Moderation": "Modération",
+  "Beta": "Bêta",
   "Creator": "Créateur",
   "My collection": "Ma collection",
   "Creator studio": "Studio créateur",

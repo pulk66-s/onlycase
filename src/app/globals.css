@@ -38,6 +38,7 @@ b { font-weight: 700; }
 /* Labels never overlap their neighbours: they shrink when the bar holds many tabs, and are cut short as a last resort. */
 .tabbtn { min-width: 0; } .tabbtn > span:not(.badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabbar:has(> :nth-child(7)) .tabbtn { font-size: 9.5px; letter-spacing: -.2px; }
+.tabbar:has(> :nth-child(9)) .tabbtn { font-size: 8.5px; letter-spacing: -.3px; }
 .buybar { position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 35; display: flex; gap: 10px; padding: 10px 14px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
 .buybar .btn { flex: 1; padding: 14px 10px; font-size: 15px; }
 .content:has(.buybar) { padding-bottom: calc(var(--tabbar-h) + var(--buybar-h) + env(safe-area-inset-bottom) + 8px); }
