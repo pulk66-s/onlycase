@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth";
 import { AppError } from "@/server/errors";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
+import { limitOpenings } from "@/server/ratelimit";
 import { openWithReferralCredits } from "@/server/referrals";
 
 const body = z.object({ caseSlug: z.string().max(200), quantity: z.number().int().min(1).max(10) });
@@ -14,6 +15,7 @@ const body = z.object({ caseSlug: z.string().max(200), quantity: z.number().int(
 export const POST = handle(async (req) => {
   await requireFlag("purchases");
   const user = await requireUser();
+  await limitOpenings(user.id);
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");
   const { caseSlug, quantity } = body.parse(await req.json());

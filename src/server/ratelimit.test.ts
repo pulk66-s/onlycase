@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { prisma } from "./db";
-import { rateLimit } from "./ratelimit";
+import { clientIp, limitOpenings, OPENINGS_PER_MINUTE, rateLimit } from "./ratelimit";
 
 beforeEach(resetDb);
 
@@ -22,5 +22,27 @@ describe("rateLimit", () => {
   it("stays within the limit under concurrency", async () => {
     const results = await Promise.allSettled(Array.from({ length: 10 }, () => rateLimit("d", 3, 60_000)));
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
+  });
+});
+
+describe("limitOpenings", () => {
+  it("caps openings per minute, per member", async () => {
+    for (let i = 0; i < OPENINGS_PER_MINUTE; i++) await limitOpenings("u1");
+    await expect(limitOpenings("u1")).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    await expect(limitOpenings("u2")).resolves.toBeUndefined();
+  });
+});
+
+describe("clientIp", () => {
+  const req = (headers: Record<string, string>) => new Request("http://x/", { headers });
+
+  it("trusts only the address appended by the proxy, never one the client sent", () => {
+    expect(clientIp(req({ "x-forwarded-for": "6.6.6.6, 203.0.113.7" }))).toBe("203.0.113.7");
+    expect(clientIp(req({ "x-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
+  });
+
+  it("falls back to X-Real-IP, then to a fixed key", () => {
+    expect(clientIp(req({ "x-real-ip": "203.0.113.8" }))).toBe("203.0.113.8");
+    expect(clientIp(req({}))).toBe("local");
   });
 });

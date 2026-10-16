@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { createDemoSeries } from "./demo";
+import { prisma } from "./db";
 import { confirmPayment, createPurchase } from "./purchases";
+import { openWithReferralCredits } from "./referrals";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
 import { pickRecommendations, recommendCases, scoreCandidate, type RecoCandidate } from "./recommendations";
@@ -52,5 +54,36 @@ describe("recommendCases", () => {
     const after = await recommendCases(userId);
     expect(after[0].slug).toBe("golden-hour");
     expect(after[0].reason.kind).toBe("continue");
+  });
+
+  it("trends on the members who paid, not on free openings or on one member opening a lot", async () => {
+    const buyer = async (name: string) => {
+      const id = (await createUser({ email: `${name}@test.local`, username: name, ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date(), weeklySpendLimitCents: 50_000 })).id;
+      await setClientSeed(id, `${name}-seed`);
+      return id;
+    };
+    const buy = async (userId: string, caseSlug: string) => {
+      const p = await createPurchase({ userId, caseSlug, quantity: 1, idempotencyKey: randomUUID(), provider: "mock" });
+      await confirmPayment(p.id, `ref_${p.id}`);
+    };
+    for (const s of ["-one", "-two", "-free"]) await createDemoSeries({ suffix: s });
+    await prisma.case.updateMany({ data: { createdAt: new Date(Date.now() - 100 * 86_400_000) } }); // nothing is "new"
+
+    const whale = await buyer("whale");
+    for (let i = 0; i < 3; i++) await buy(whale, "golden-hour-one");
+    await buy(await buyer("b1"), "golden-hour-two");
+    await buy(await buyer("b2"), "golden-hour-two");
+    for (const name of ["f1", "f2", "f3"]) {
+      const id = await buyer(name);
+      await prisma.user.update({ where: { id }, data: { referralCredits: 1 } });
+      await openWithReferralCredits(id, "golden-hour-free", 1, randomUUID());
+    }
+
+    const recos = (await recommendCases(await buyer("viewer"), 10)).filter((r) => r.slug.startsWith("golden-hour-"));
+    expect(recos.map((r) => [r.slug, r.reason.kind])).toEqual([
+      ["golden-hour-two", "trending"],
+      ["golden-hour-one", "trending"],
+      ["golden-hour-free", "new"], // no score at all: free openings don't count
+    ]);
   });
 });

@@ -1,5 +1,7 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { listMarketplace, listMyCollections } from "./creator";
+import { SUBSCRIPTION_PROVIDER } from "./draw";
 
 type Market = Awaited<ReturnType<typeof listMarketplace>>[number];
 
@@ -15,7 +17,7 @@ export type RecoCandidate = {
   ageDays: number;
   /** Openings of this user in any drop of the same creator. */
   creatorOpenings: number;
-  /** Openings by everyone in this drop over the last 30 days. */
+  /** Members who paid to open this drop over the last 30 days (each counted once). */
   recentOpenings: number;
   /** Photos of the collection the user owns / the collection size. */
   owned: number;
@@ -58,6 +60,14 @@ export function pickRecommendations(cands: RecoCandidate[], limit: number) {
   return out;
 }
 
+/**
+ * What makes a drop trending: openings someone paid for (a purchase, or a paid subscription's credits). Free openings (shards,
+ * free plans, streaks, referral credits) can be farmed with throwaway accounts, so they don't count.
+ */
+const PAID_OPENING = {
+  OR: [{ amountCents: { gt: 0 } }, { provider: SUBSCRIPTION_PROVIDER, subscription: { priceCents: { gt: 0 } } }],
+} satisfies Prisma.PurchaseWhereInput;
+
 /** Drops suggested to a user: unfinished collections first, then creators they open from, then what is trending or new. */
 export async function recommendCases(userId: string, limit = 6) {
   const since = new Date(Date.now() - 30 * 86_400_000);
@@ -66,7 +76,7 @@ export async function recommendCases(userId: string, limit = 6) {
     prisma.case.findMany({ where: { active: true, series: { status: "LIVE" } }, select: { slug: true, id: true, createdAt: true, series: { select: { creatorId: true } } } }),
     prisma.creator.findUnique({ where: { userId }, select: { handle: true } }),
     prisma.opening.groupBy({ by: ["caseId"], where: { userId }, _count: { _all: true } }),
-    prisma.opening.groupBy({ by: ["caseId"], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+    prisma.opening.groupBy({ by: ["caseId", "userId"], where: { createdAt: { gte: since }, purchase: PAID_OPENING } }),
     listMyCollections(userId),
   ]);
   const info = new Map(meta.map((m) => [m.slug, m]));
@@ -76,7 +86,8 @@ export async function recommendCases(userId: string, limit = 6) {
     const cr = creatorOf.get(g.caseId);
     if (cr) creatorOpenings.set(cr, (creatorOpenings.get(cr) ?? 0) + g._count._all);
   }
-  const recent = new Map(recentOpeningsByCase.map((g) => [g.caseId, g._count._all]));
+  const recent = new Map<string, number>();
+  for (const g of recentOpeningsByCase) recent.set(g.caseId, (recent.get(g.caseId) ?? 0) + 1);
   const progress = new Map(collections.map((c) => [c.slug, c]));
   const now = Date.now();
 

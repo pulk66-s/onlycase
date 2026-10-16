@@ -4,6 +4,7 @@ import { AppError } from "@/server/errors";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { checkoutSubscription, paymentProviderName } from "@/server/payments";
+import { rateLimit } from "@/server/ratelimit";
 import { subscribe } from "@/server/subscriptions";
 
 const body = z.object({ planId: z.string().max(64) });
@@ -15,6 +16,7 @@ const body = z.object({ planId: z.string().max(64) });
 export const POST = handle(async (req) => {
   await requireFlag("purchases");
   const user = await requireUser();
+  await rateLimit(`subscribe:${user.id}`, 20, 3_600_000);
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");
   const { planId } = body.parse(await req.json());
