@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { localeOfRequest } from "@/i18n/server";
 import { translate } from "@/i18n/translate";
@@ -34,6 +35,8 @@ export function handle<C>(fn: (req: Request, ctx: C) => Promise<Response>) {
       assertSameOrigin(req);
       return await fn(req, ctx);
     } catch (e) {
+      // Next's own control flow (prerender bail-out on cookies()/headers, redirect, notFound) must reach Next, not become a 500.
+      unstable_rethrow(e);
       return errorResponse(e, req);
     }
   };
