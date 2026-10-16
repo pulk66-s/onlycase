@@ -75,7 +75,7 @@ export async function searchRecipients(query: string) {
 /** Sends the message to the super admin only, personalized as they would see it. Nothing is recorded. */
 export async function sendBroadcastTest(admin: { email: string; username: string; locale: string }, input: BroadcastInput) {
   const msg = clean({ ...input, audience: "ALL" });
-  await sendMail(mails.broadcast(admin, msg, asLocale(admin.locale)));
+  await sendMail({ ...mails.broadcast(admin, msg, asLocale(admin.locale)), kind: "BROADCAST_TEST" });
 }
 
 /** Records the broadcast and returns who it goes to; the caller then runs `deliverBroadcast` (after the response). */

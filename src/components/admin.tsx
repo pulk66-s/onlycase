@@ -9,6 +9,7 @@ import { FEEDBACK_RATINGS } from "@/lib/beta-score";
 import type { FlagState } from "@/lib/flags";
 import { setFlagsLocally } from "./flags";
 import { Broadcasts } from "./broadcasts";
+import { EmailLog } from "./email-log";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -52,7 +53,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "access" | "feedback" | "budgets" | "mail" | "log";
+type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "access" | "feedback" | "budgets" | "mail" | "sent" | "log";
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
   new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -84,7 +85,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
     ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
-    ...(overview?.superAdmin ? [["mail", t("Emails"), undefined] as [Section, string, number | undefined]] : []),
+    ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
     ["log", t("Journal"), undefined],
   ];
   return (
@@ -107,6 +108,7 @@ export function AdminView({ toast }: { toast: (m: string) => void }) {
       {section === "users" && <Users key={version} run={run} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
       {section === "mail" && <Broadcasts toast={toast} />}
+      {section === "sent" && <EmailLog key={version} toast={toast} />}
       {section === "log" && <Journal key={version} />}
     </div>
   );

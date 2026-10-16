@@ -937,6 +937,27 @@ model Broadcast {
   @@index([createdAt])
 }
 
+enum EmailStatus {
+  SENT
+  FAILED
+}
+
+/// Every email that left (or failed to leave) through sendMail, so the admins can check who received what. The body is
+/// not kept (it can hold one-time links); rows older than EMAIL_LOG_DAYS are dropped (see src/server/email-log.ts).
+model EmailLog {
+  id        String      @id @default(cuid())
+  to        String
+  /// Which template: VERIFY, RESET, BROADCAST, RECEIPT… (the `kind` of src/server/mail.ts).
+  kind      String
+  subject   String
+  status    EmailStatus
+  error     String?
+  createdAt DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([to, createdAt])
+}
+
 /// A referral that paid off: the referee's account was created through the referrer's link and its email address is verified.
 /// One per referee (so a replayed verification never rewards twice); the referrer got `credits` referral credits for it.
 model Referral {

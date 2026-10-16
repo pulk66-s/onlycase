@@ -40,6 +40,7 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });
+    await tx.emailLog.deleteMany({ where: { to: user.email.toLowerCase() } });
     // No more renewals; the billing history stays for accounting.
     await tx.subscription.updateMany({ where: { userId, status: { not: "ENDED" } }, data: { status: "ENDED", endedAt: now, endReason: "ACCOUNT_CLOSED" } });
 

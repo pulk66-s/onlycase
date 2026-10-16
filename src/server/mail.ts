@@ -6,11 +6,13 @@ import type { SellerSnapshot } from "./invoices";
 import { accessRequestedHtml, type RequestInfo } from "./access-email";
 import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "./beta-welcome-email";
 import { broadcastFooter, broadcastHtml, personalize } from "./broadcast-email";
+import { recordEmail } from "./email-log";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
-type Mail = { to: string; subject: string; text: string; html?: string };
+/** `kind` names the template in the email log (admin panel, "Email log" tab). */
+type Mail = { to: string; kind: string; subject: string; text: string; html?: string };
 
 let transport: Transporter | null = null;
 
@@ -28,14 +30,22 @@ export async function sendMail(mail: Mail) {
     const link = mail.text.match(/https?:\/\/\S+/)?.[0];
     if (link) (g.devOutbox ??= new Map()).set(mail.to.trim().toLowerCase(), link);
   }
-  const url = process.env.SMTP_URL;
-  if (!url) {
-    if (process.env.NODE_ENV === "production") throw new AppError("MAIL_UNAVAILABLE", "No SMTP configured");
-    console.log(`\n📧 [dev mail] to ${mail.to} — ${mail.subject}\n${mail.text}\n`);
-    return;
+  const { kind, ...message } = mail;
+  const entry = { to: mail.to, kind, subject: mail.subject };
+  try {
+    const url = process.env.SMTP_URL;
+    if (!url) {
+      if (process.env.NODE_ENV === "production") throw new AppError("MAIL_UNAVAILABLE", "No SMTP configured");
+      console.log(`\n📧 [dev mail] to ${mail.to} — ${mail.subject}\n${mail.text}\n`);
+    } else {
+      transport ??= nodemailer.createTransport(url);
+      await transport.sendMail({ from: process.env.MAIL_FROM ?? "OnlyCase <no-reply@onlycase.local>", ...message });
+    }
+  } catch (e) {
+    await recordEmail({ ...entry, status: "FAILED", error: (e as Error).message });
+    throw e;
   }
-  transport ??= nodemailer.createTransport(url);
-  await transport.sendMail({ from: process.env.MAIL_FROM ?? "OnlyCase <no-reply@onlycase.local>", ...mail });
+  await recordEmail({ ...entry, status: "SENT" });
 }
 
 export const mails = {
@@ -43,12 +53,13 @@ export const mails = {
   broadcast: (to: { email: string; username: string }, msg: { subject: string; body: string }, locale: Locale = "en"): Mail => {
     const subject = personalize(msg.subject, to);
     const body = personalize(msg.body, to);
-    return { to: to.email, subject, text: `${body}\n\n--\n${broadcastFooter(locale, appUrl())}`, html: broadcastHtml(subject, body, locale, appUrl()) };
+    return { to: to.email, kind: "BROADCAST", subject, text: `${body}\n\n--\n${broadcastFooter(locale, appUrl())}`, html: broadcastHtml(subject, body, locale, appUrl()) };
   },
   verify: (to: string, link: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
       to,
+      kind: "VERIFY",
       subject: t("Confirm your OnlyCase email address"),
       text: t("Welcome to OnlyCase!\n\nConfirm your email address by opening this link (valid for 24 hours):\n{link}\n\nIf you didn't create an account, ignore this message.", { link }),
     };
@@ -57,6 +68,7 @@ export const mails = {
     const t = translator(locale);
     return {
       to,
+      kind: "ACCESS_GRANTED",
       subject: t("Your OnlyCase beta access is ready"),
       text: t("Good news: your request to join the OnlyCase beta has been approved.\n\nCreate your account with this email address here:\n{link}\n\nSee you soon!", { link }),
     };
@@ -66,6 +78,7 @@ export const mails = {
     const t = translator(locale);
     return {
       to,
+      kind: "ACCESS_REQUESTED",
       subject: t("New OnlyCase beta access request: {name}", { name: req.name }),
       text: [
         t("{name} ({email}) asked to join the beta.", { name: req.name, email: req.email }),
@@ -82,6 +95,7 @@ export const mails = {
     const t = translator(locale);
     return {
       to,
+      kind: "FEATURE_REQUESTED",
       subject: t("New feature request: {title}", { title: req.title }),
       text: [
         t("@{author} suggested a feature:", { author: req.author }),
@@ -95,6 +109,7 @@ export const mails = {
     const t = translator(locale);
     return {
       to,
+      kind: "RESET",
       subject: t("Reset your OnlyCase password"),
       text: t("You asked to change your password. Open this link (valid for 1 hour):\n{link}\n\nIf this wasn't you, ignore this message: your password is unchanged.", { link }),
     };
@@ -103,16 +118,18 @@ export const mails = {
     const t = translator(locale);
     return {
       to,
+      kind: "ACCESS_APPROVED",
       subject: t("Your OnlyCase beta access"),
       text: t("Hello {name},\n\nYour request to join the OnlyCase beta has been approved. Create your account with this link (valid for 14 days):\n{link}\n\nDuring the beta, use the Feedback button in the app to tell us about any problem.", { name: firstName, link }),
     };
   },
   /** Sent once to every account created during the closed beta. */
-  betaWelcome: (to: string): Mail => ({ to, subject: BETA_WELCOME_SUBJECT, text: betaWelcomeText(appUrl()), html: betaWelcomeHtml(appUrl()) }),
+  betaWelcome: (to: string): Mail => ({ to, kind: "BETA_WELCOME", subject: BETA_WELCOME_SUBJECT, text: betaWelcomeText(appUrl()), html: betaWelcomeHtml(appUrl()) }),
   accessRejected: (to: string, firstName: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
       to,
+      kind: "ACCESS_REJECTED",
       subject: t("Your OnlyCase beta request"),
       text: t("Hello {name},\n\nThank you for your interest in OnlyCase. We can't open an account for you during this beta, which has a limited number of places. We'll let you know when OnlyCase opens more widely.", { name: firstName }),
     };
@@ -122,6 +139,7 @@ export const mails = {
     const date = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(until);
     return {
       to,
+      kind: "SELF_EXCLUSION",
       subject: t("Your self-exclusion is active"),
       text: t("You excluded yourself from OnlyCase until {date}.\n\nUntil then you cannot buy or craft cases; this cannot be lifted early. You can still browse your collection.\n\nIf you need help: Joueurs Info Service, 09 74 75 13 13 (France, 7 days a week).", { date }),
     };
@@ -133,6 +151,7 @@ export const mails = {
     const rate = `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(r.vatRateBps / 100)} %`;
     return {
       to,
+      kind: "RECEIPT",
       subject: t("Your OnlyCase invoice {number}", { number: r.number }),
       text: t(
         "Thank you for your purchase on OnlyCase.\n\nInvoice: {number}\nDate: {date}\nItem: {item}\nQuantity: {quantity}\nTotal excl. VAT: {net}\nVAT ({rate}): {vat}\nTotal paid (VAT included): {total}\nPayment: {provider}\n\nView, print or save your invoice as PDF: {invoiceUrl}\n\nSeller: {seller}, {address}. Contact: {contact}.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on {waiverDate}, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: {terms}\n\nResults are random and have no monetary value; the odds are published at {odds}. Keep this email as your proof of purchase.",
@@ -154,7 +173,7 @@ export const mails = {
       a.level === "NEAR_LIMIT" ? t("You have spent {spent} over the last 7 days, close to your weekly limit of {limit}.", vars)
       : a.level === "LIMIT_REACHED" ? t("You have reached your weekly spending limit of {limit} ({spent} spent over the last 7 days). Purchases are paused until your spending falls back below it.", vars)
       : t("You have spent {spent} over the last 7 days and you have not set a spending limit.", vars);
-    return { to, subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
+    return { to, kind: "SPEND_ALERT", subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
   },
 };
 

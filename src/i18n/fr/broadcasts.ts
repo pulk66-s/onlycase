@@ -40,6 +40,22 @@ const dict: Record<string, string> = {
   // The email itself
   "You receive this email because you have an OnlyCase account: {link}": "Vous recevez cet e-mail car vous avez un compte OnlyCase : {link}",
   "You receive this email because you have an OnlyCase account.": "Vous recevez cet e-mail car vous avez un compte OnlyCase.",
+  // Email log (every email the app sent)
+  "Email log": "Journal des e-mails",
+  "Last 7 days: {sent} sent, {failed} failed. Emails are kept 180 days.": "7 derniers jours : {sent} envoyés, {failed} en échec. Les e-mails sont conservés 180 jours.",
+  "Search a recipient": "Chercher un destinataire",
+  "Failed": "Échec",
+  "No email found.": "Aucun e-mail trouvé.",
+  "Show more": "Voir plus",
+  "Address confirmation": "Confirmation d'adresse",
+  "Password reset": "Mot de passe oublié",
+  "Email to members": "E-mail aux membres",
+  "Test email": "E-mail de test",
+  "Beta access granted": "Accès beta accordé",
+  "New access request": "Nouvelle demande d'accès",
+  "New feature request": "Nouvelle suggestion",
+  "Beta welcome": "Bienvenue beta",
+  "Spending alert": "Alerte de dépense",
 };
 
 export default dict;
