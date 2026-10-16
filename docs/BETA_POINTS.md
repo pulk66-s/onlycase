@@ -25,6 +25,7 @@ proposer de bonnes idées**, et **utiliser régulièrement toutes les parties de
 | Demande de fonctionnalité livrée | +20 de plus | une fois par demande |
 | Quêtes du jour (4 + bonus) | 1 à 3 chacune, +3 si toutes | chaque jour (minuit, heure de Paris) |
 | Quêtes de la semaine (4 + bonus) | 5 à 15 chacune, +10 si toutes | chaque semaine (lundi 0 h) |
+| Arbre des quêtes (21 quêtes) | 3 à 40 chacune, 246 au total | une seule fois |
 
 **Plafond des quêtes** : environ 11 pts/jour et ~45 pts/semaine, soit **~120 pts/semaine** au maximum pour un joueur
 assidu. Un bon testeur qui envoie 2–3 signalements utiles par semaine double ce total.
@@ -46,6 +47,20 @@ assidu. Un bon testeur qui envoie 2–3 signalements utiles par semaine double c
 - Bonus **Toutes les quêtes de la semaine** (+10).
 
 Une quête dont la fonctionnalité est coupée (flag) n'est pas proposée.
+
+## Arbre des quêtes
+
+Des quêtes **uniques**, dessinées comme un arbre technologique à la Civilization : 6 ères en colonnes (Premiers pas →
+Collectionneur → Artisan → Négociant → Légende → Maître), chaque quête se débloque quand ses prérequis sont **réclamés**.
+Elles font découvrir toute l'app au testeur (ouvertures, tirages rares, messages, pointage, décraft/craft, échanges,
+abonnement, parrainage, signalements, fonctionnalités) jusqu'à la quête finale « Maître d'OnlyCase ».
+
+- Progression mesurée sur **tout l'historique** du membre (rétroactif) ; une quête faite mais verrouillée attend ses prérequis.
+- Points croissants par ère : 3 · 5 · 8 · 12 · 20 · 40, soit **246 pts pour tout l'arbre**, une seule fois
+  (≈ cinq signalements « Utile »).
+- Réclamation : ligne unique `(QUEST, membre:t:quête)` dans `BetaPoint`. « Tout réclamer » descend l'arbre tant que des
+  quêtes débloquées sont déjà faites.
+- Où : **Espace bêta → 🗺️ Arbre des quêtes** (lien direct `/#quests`), aussi dans le menu de points.
 
 ## Niveaux
 

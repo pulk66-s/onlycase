@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { FLAG_KEYS, type FlagKey } from "@/lib/flags";
-import { currentPeriod, questSourceId } from "@/lib/quests";
+import { currentPeriod, questSourceId, TREE_TOTAL } from "@/lib/quests";
 import { streakDay } from "@/lib/streak";
 import { sendFeedback } from "./beta";
 import { betaScoreboard } from "./beta-score";
@@ -10,7 +10,7 @@ import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { resetFlagCache } from "./flags";
 import { confirmPayment, createPurchase } from "./purchases";
-import { claimAllQuests, claimQuest, questBoard } from "./quests";
+import { claimAllQuests, claimQuest, claimTreeQuest, questBoard } from "./quests";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
 
@@ -79,11 +79,11 @@ describe("quests", () => {
 
     await sendFeedback(jeanne, { kind: "IDEA", message: "Show the quests on the home page." });
     const board = await questBoard(jeanne);
-    expect(board.claimable).toBe(2); // visit, feedback1 (the sweeps wait for them)
-    // visit 1 + daily sweep 3 + feedback1 5 (the weekly sweep still needs 5 active days)
-    expect(await claimAllQuests(jeanne)).toEqual({ points: 9 });
+    expect(board.claimable).toBe(3); // visit, feedback1, the tree's first_feedback (the sweeps wait for them)
+    // visit 1 + daily sweep 3 + feedback1 5 + first_feedback 3 (the weekly sweep still needs 5 active days)
+    expect(await claimAllQuests(jeanne)).toEqual({ points: 12 });
     expect(await claimAllQuests(jeanne)).toEqual({ points: 0 });
-    expect((await questBoard(jeanne)).points).toBe(9);
+    expect((await questBoard(jeanne)).points).toBe(12);
   });
 
   it("follows the streak of days with a daily quest claimed, and the active days of the week", async () => {
@@ -109,5 +109,59 @@ describe("quests", () => {
     const board = await questBoard(jeanne);
     expect(board).toMatchObject({ points: 30, fromQuests: 0, rank: 1, participants: 1, level: { level: 2, title: "Explorer" } });
     expect(await questBoard(admin)).toMatchObject({ points: 1, fromQuests: 1, rank: null });
+  });
+});
+
+describe("quest tree", () => {
+  const node = async (userId: string, key: string) => (await questBoard(userId)).tree.quests.find((q) => q.key === key)!;
+  const open = async (quantity: number) => {
+    const p = await createPurchase({ userId: jeanne, caseSlug: "golden-hour", quantity, idempotencyKey: randomUUID(), provider: "mock" });
+    await confirmPayment(p.id, `ref_${p.id}`);
+  };
+
+  it("unlocks a quest once the quests it requires are claimed, and pays each one once", async () => {
+    await onlyFlags("purchases");
+    await createDemoSeries();
+    await setClientSeed(jeanne, "test-seed");
+    expect(await node(jeanne, "first_case")).toMatchObject({ unlocked: true, done: false, progress: 0 });
+    await open(10);
+
+    // Ten openings: first_case is done, openings_10 too but stays locked behind it.
+    expect(await node(jeanne, "openings_10")).toMatchObject({ unlocked: false, done: false, progress: 10 });
+    await expect(claimTreeQuest(jeanne, "openings_10")).rejects.toMatchObject({ code: "QUEST_NOT_DONE" });
+    await expect(claimTreeQuest(jeanne, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(await claimTreeQuest(jeanne, "first_case")).toEqual({ points: 3 });
+    expect(await claimTreeQuest(jeanne, "first_case")).toEqual({ points: 0 });
+    expect(await node(jeanne, "openings_10")).toMatchObject({ unlocked: true, done: true });
+    expect(await claimTreeQuest(jeanne, "openings_10")).toEqual({ points: 5 });
+    expect(await node(jeanne, "openings_50")).toMatchObject({ unlocked: true, done: false, progress: 10, target: 50 });
+
+    const board = await betaScoreboard(jeanne);
+    expect(board.me.points).toBe(8);
+    expect(board.history.map((h) => h.text).sort()).toEqual(["tree:first_case", "tree:openings_10"]);
+  });
+
+  it("claims down the tree at once when several eras are already done", async () => {
+    await onlyFlags("feedback", "featureRequests");
+    await sendFeedback(jeanne, { kind: "BUG", message: "The tree overflows on my phone." });
+    await prisma.featureRequest.create({ data: { userId: jeanne, title: "Dark mode", description: "Please." } });
+    await prisma.betaPoint.create({ data: { userId: jeanne, reason: "FEEDBACK", sourceId: "f1", points: 15 } });
+
+    // first_feedback, then first_idea and rated_report it unlocks; referral and feature_accepted aren't done.
+    expect(await claimAllQuests(jeanne)).toMatchObject({ points: expect.any(Number) });
+    const tree = (await questBoard(jeanne)).tree;
+    expect(tree.total).toBe(TREE_TOTAL);
+    expect(tree.quests.filter((q) => q.claimed).map((q) => q.key).sort()).toEqual(["first_feedback", "first_idea", "rated_report"]);
+    expect(tree.quests.find((q) => q.key === "referral")).toMatchObject({ unlocked: true, done: false });
+  });
+
+  it("opens the master quest only once everything before it is claimed", async () => {
+    await onlyFlags();
+    const before = (await questBoard(jeanne)).tree.quests.filter((q) => q.key !== "master");
+    await prisma.betaPoint.createMany({ data: before.map((q) => ({ userId: jeanne, reason: "QUEST" as const, sourceId: `${jeanne}:t:${q.key}`, points: q.points })) });
+    expect(await node(jeanne, "master")).toMatchObject({ unlocked: true, done: true, claimed: false });
+    expect(await claimTreeQuest(jeanne, "master")).toEqual({ points: 40 });
+    expect((await questBoard(jeanne)).points).toBe(TREE_TOTAL);
   });
 });

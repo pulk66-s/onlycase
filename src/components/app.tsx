@@ -95,7 +95,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
   }, []);
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
-  // Links to the beta space (#beta), or straight to its feature board (#features, from the feature request emails).
+  // Links to the beta space (#beta), straight to its quest tree (#quests) or its feature board (#features, from the feature request emails).
   useEffect(() => {
     const hash = window.location.hash;
     // From a creator's public web page (/creators/<handle>): open their profile in the app.
@@ -105,8 +105,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
-    if (hash !== "#features" && hash !== "#beta") return;
-    queueMicrotask(() => { setBetaSection(hash === "#features" ? "features" : "report"); setTab("beta"); });
+    if (hash !== "#features" && hash !== "#beta" && hash !== "#quests") return;
+    queueMicrotask(() => { setBetaSection(hash === "#features" ? "features" : hash === "#quests" ? "tree" : "report"); setTab("beta"); });
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
   const toggleSound = () => {

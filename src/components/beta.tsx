@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { TREE_TOTAL } from "@/lib/quests";
 import { FEATURE_ACCEPTED_POINTS, FEATURE_SHIPPED_POINTS, FEEDBACK_RATINGS } from "@/lib/beta-score";
 import { LOCALE_FORMAT_TAGS } from "@/i18n/config";
 import { useLocale, useT } from "@/i18n/provider";
 import { FeatureBoard } from "./feature-requests";
 import { FeedbackForm } from "./feedback";
 import { useFlags } from "./flags";
-import { QuestsPanel, questLabel, useQuestBoard, useQuestTitle } from "./quests";
+import { QuestsPanel, QuestTree, questLabel, treeClaimable, useQuestBoard, useQuestTitle } from "./quests";
 import { api } from "./types";
 
-export type BetaSection = "quests" | "report" | "features" | "score";
+export type BetaSection = "quests" | "tree" | "report" | "features" | "score";
 
 type Kind = "BUG" | "IDEA" | "OTHER";
 type MyFeedback = { id: string; kind: Kind; message: string; status: "OPEN" | "RESOLVED"; createdAt: string; points: number };
@@ -32,7 +33,7 @@ export function BetaHub({ toast, admin, section: initial }: { toast: (m: string)
   const t = useT();
   const flags = useFlags();
   const enabled: Record<BetaSection, boolean> = {
-    quests: (flags.betaScore && flags.quests) || admin, report: flags.feedback, features: flags.featureRequests || admin, score: flags.betaScore || admin,
+    quests: (flags.betaScore && flags.quests) || admin, tree: (flags.betaScore && flags.quests) || admin, report: flags.feedback, features: flags.featureRequests || admin, score: flags.betaScore || admin,
   };
   const quests = useQuestBoard(enabled.quests);
   const [section, setSection] = useState<BetaSection>(initial);
@@ -43,7 +44,7 @@ export function BetaHub({ toast, admin, section: initial }: { toast: (m: string)
   }, [enabled.score]);
   useEffect(() => { queueMicrotask(loadScore); }, [loadScore]);
 
-  const tabs = ([["quests", t("🎯 Quests")], ["report", t("🐞 Report a bug")], ["features", t("💡 Feature ideas")], ["score", t("🏆 Leaderboard")]] as const).filter(([k]) => enabled[k]);
+  const tabs = ([["quests", t("🎯 Quests")], ["tree", t("🗺️ Quest tree")], ["report", t("🐞 Report a bug")], ["features", t("💡 Feature ideas")], ["score", t("🏆 Leaderboard")]] as const).filter(([k]) => enabled[k]);
   const shown = enabled[section] ? section : tabs[0]?.[0];
   if (!shown) return <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
   return (
@@ -75,13 +76,15 @@ export function BetaHub({ toast, admin, section: initial }: { toast: (m: string)
           <div className="filters beta-tabs" role="tablist">
             {tabs.map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={shown === k} className={`fchip${shown === k ? " on" : ""}`} onClick={() => { setSection(k); if (k === "score") loadScore(); }}>
-                {label}{k === "quests" && !!quests?.claimable && <span className="fchip-dot">{quests.claimable}</span>}
+                {label}{k === "quests" && !!quests && quests.claimable > treeClaimable(quests) && <span className="fchip-dot">{quests.claimable - treeClaimable(quests)}</span>}
+                {k === "tree" && !!quests && treeClaimable(quests) > 0 && <span className="fchip-dot">{treeClaimable(quests)}</span>}
               </button>
             ))}
           </div>
         )}
       </section>
       {shown === "quests" && <QuestsPanel board={quests} toast={toast} onRules={() => { setSection("score"); loadScore(); }} />}
+      {shown === "tree" && <QuestTree board={quests} toast={toast} />}
       {shown === "report" && <ReportPanel toast={toast} scored={enabled.score} />}
       {shown === "features" && <FeatureBoard toast={toast} admin={admin} />}
       {shown === "score" && <ScorePanel board={board} quests={enabled.quests} />}
@@ -149,6 +152,7 @@ function ScorePanel({ board, quests }: { board: Scoreboard | null; quests: boole
           <li><b>{t("Feature request shipped")}</b><span>+{FEATURE_SHIPPED_POINTS} {t("more")}</span></li>
           {quests && <li><b>{t("Daily quests")}</b><span>{t("+1 to +3 each, +3 for all of them")}</span></li>}
           {quests && <li><b>{t("Weekly quests")}</b><span>{t("+5 to +15 each, +10 for all of them")}</span></li>}
+          {quests && <li><b>{t("Quest tree")}</b><span>{t("+3 to +40 each, once ({n} pts in all)", { n: TREE_TOTAL })}</span></li>}
         </ul>
         {quests && <p className="note">{t("Quests reward playing regularly and trying every part of the app; they are capped every day and every week. Bug reports remain what pays the most: one useful report is worth more than a full day of quests.")}</p>}
         <p className="note">{t("The team rates each report by hand: duplicates and messages without details earn nothing. Points are only counted once per contribution.")}</p>

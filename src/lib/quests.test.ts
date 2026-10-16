@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FLAG_KEYS } from "./flags";
-import { currentPeriod, levelOf, LEVELS, parisDayStart, parseQuestSource, QUEST_CATALOG, questsFor, questSourceId, weekStart } from "./quests";
+import {
+  currentPeriod, levelOf, LEVELS, parisDayStart, parseQuestSource, parseTreeSource, QUEST_CATALOG, QUEST_ERAS, QUEST_TREE, questsFor, questSourceId,
+  TREE_TOTAL, treeSourceId, weekStart,
+} from "./quests";
 import { streakDay } from "./streak";
 
 const allOn = () => true;
@@ -72,7 +75,8 @@ describe("quest translations", () => {
   it("translates every quest title and level, with the same {placeholders}", async () => {
     const { fr } = await import("@/i18n/fr");
     const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const en of [...QUEST_CATALOG.map((q) => q.title), ...LEVELS.map((l) => l.title)]) {
+    const tree = QUEST_TREE.flatMap((q) => [q.title, q.description]);
+    for (const en of [...QUEST_CATALOG.map((q) => q.title), ...LEVELS.map((l) => l.title), ...tree, ...QUEST_ERAS]) {
       expect(fr[en], en).toBeDefined();
       expect({ en, vars: names(fr[en]) }).toEqual({ en, vars: names(en) });
     }
@@ -92,5 +96,35 @@ describe("levels", () => {
   it("asks a bit more for each level", () => {
     const steps = LEVELS.slice(1).map((l, i) => l.from - LEVELS[i].from);
     for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThanOrEqual(steps[i - 1]);
+  });
+});
+
+describe("quest tree", () => {
+  const byKey = new Map(QUEST_TREE.map((q) => [q.key, q]));
+
+  it("only requires quests of an earlier era, and every quest leads somewhere or is the capstone", () => {
+    expect(byKey.size).toBe(QUEST_TREE.length);
+    for (const q of QUEST_TREE) {
+      expect(q.era).toBeLessThan(QUEST_ERAS.length);
+      for (const r of q.requires) expect(byKey.get(r)?.era, `${q.key} <- ${r}`).toBeLessThan(q.era);
+      if (q.era < QUEST_ERAS.length - 1) expect(QUEST_TREE.some((x) => x.requires.includes(q.key)), q.key).toBe(true);
+    }
+    expect(QUEST_TREE.filter((q) => q.era === 0).every((q) => q.requires.length === 0)).toBe(true);
+  });
+
+  it("never puts two quests in the same spot", () => {
+    const spots = QUEST_TREE.map((q) => `${q.era}:${q.row}`);
+    expect(new Set(spots).size).toBe(spots.length);
+  });
+
+  it("pays more further in, and stays small next to the reports", () => {
+    for (const q of QUEST_TREE) for (const r of q.requires) expect(q.points).toBeGreaterThanOrEqual(byKey.get(r)!.points);
+    expect(TREE_TOTAL).toBeLessThanOrEqual(300);
+  });
+
+  it("names a claim by member and quest, apart from the day's and the week's", () => {
+    expect(parseTreeSource(treeSourceId("cuid123", "first_case"))).toBe("first_case");
+    expect(parseQuestSource(treeSourceId("cuid123", "first_case"))).toBeNull();
+    expect(parseTreeSource(questSourceId("cuid123", "d20377", "visit"))).toBeNull();
   });
 });

@@ -173,3 +173,79 @@ export function levelOf(points: number): Level {
 
 /** Every level title, for the rules (and the translation tests). */
 export const LEVELS = LEVEL_TITLES.map((title, i) => ({ level: i + 1, title, from: levelThreshold(i + 1) }));
+
+/* Quest tree -------------------------------------------------------------------------------------------------------------- */
+
+/*
+ * One-time quests laid out like a technology tree: eras from left to right, each quest unlocked once the quests it requires are
+ * claimed. They walk a new tester through every part of the app, from a first opening to a completed collection. Progress is
+ * counted over the member's whole history. Each one pays once: the whole tree is worth TREE_TOTAL points, about five "Useful" reports.
+ */
+
+/** What a tree quest counts, over the member's whole history. */
+export type TreeMetric =
+  | "openings" // cases opened
+  | "bestRarity" // highest rarity pulled, as an effects level: 2 = the middle of its collection's rarities, 4 = the rarest
+  | "photos" // different photos owned
+  | "decrafts" | "crafts" | "messages" | "tradesDone" | "completions" | "feedback" | "featureRequests"
+  | "bestStreak" // longest streak with a creator
+  | "subscriptions" // subscriptions ever paid
+  | "referrals" // accounts created with the member's referral link
+  | "ratedFeedback" // reports the team rated
+  | "acceptedFeatures" // feature requests accepted
+  | "unlocked"; // nothing more to do once unlocked (the capstone)
+
+export type TreeQuest = {
+  key: string;
+  /** Column of the tree (QUEST_ERAS). */
+  era: number;
+  /** Line within the tree, to draw it: quests on the same line follow the same thread. */
+  row: number;
+  icon: string;
+  /** English title and description (translated in the UI); {n} is the target. */
+  title: string;
+  description: string;
+  metric: TreeMetric;
+  target: number;
+  points: number;
+  requires: string[];
+};
+
+export const QUEST_ERAS = ["First steps", "Collector", "Artisan", "Trader", "Legend", "Master"] as const;
+
+export const QUEST_TREE: TreeQuest[] = [
+  { key: "first_case", era: 0, row: 0, icon: "📦", title: "First opening", description: "Open your first case.", metric: "openings", target: 1, points: 3, requires: [] },
+  { key: "first_feedback", era: 0, row: 3, icon: "🐞", title: "Tester", description: "Report a bug or send an idea from the beta space.", metric: "feedback", target: 1, points: 3, requires: [] },
+
+  { key: "openings_10", era: 1, row: 0, icon: "🎁", title: "Getting the hang of it", description: "Open {n} cases.", metric: "openings", target: 10, points: 5, requires: ["first_case"] },
+  { key: "rare_pull", era: 1, row: 1, icon: "💎", title: "Lucky hand", description: "Pull a Rare photo or better (the middle of its collection's rarities).", metric: "bestRarity", target: 2, points: 5, requires: ["first_case"] },
+  { key: "first_message", era: 1, row: 2, icon: "💬", title: "Hello there", description: "Send a message to a creator.", metric: "messages", target: 1, points: 5, requires: ["first_case"] },
+  { key: "first_idea", era: 1, row: 3, icon: "💡", title: "Visionary", description: "Suggest a feature on the feature board.", metric: "featureRequests", target: 1, points: 5, requires: ["first_feedback"] },
+
+  { key: "openings_50", era: 2, row: 0, icon: "🔥", title: "Regular", description: "Open {n} cases.", metric: "openings", target: 50, points: 8, requires: ["openings_10"] },
+  { key: "decraft", era: 2, row: 1, icon: "♻️", title: "Recycler", description: "Turn a spare copy back into shards.", metric: "decrafts", target: 1, points: 8, requires: ["openings_10"] },
+  { key: "epic_pull", era: 2, row: 2, icon: "🔮", title: "Epic find", description: "Pull a photo of one of the two rarest rarities of its collection.", metric: "bestRarity", target: 3, points: 8, requires: ["rare_pull"] },
+  { key: "streak_3", era: 2, row: 3, icon: "📅", title: "Faithful", description: "Check in on a creator's page {n} days in a row.", metric: "bestStreak", target: 3, points: 8, requires: ["first_message"] },
+  { key: "rated_report", era: 2, row: 4, icon: "🏅", title: "Sharp eye", description: "Get one of your reports rated by the team.", metric: "ratedFeedback", target: 1, points: 8, requires: ["first_feedback"] },
+
+  { key: "photos_25", era: 3, row: 0, icon: "🖼️", title: "Gallery", description: "Own {n} different photos.", metric: "photos", target: 25, points: 12, requires: ["openings_50"] },
+  { key: "craft", era: 3, row: 1, icon: "✦", title: "Craftsman", description: "Open a case with your shards.", metric: "crafts", target: 1, points: 12, requires: ["decraft"] },
+  { key: "trade", era: 3, row: 2, icon: "🤝", title: "Deal!", description: "Complete a trade with another member.", metric: "tradesDone", target: 1, points: 12, requires: ["decraft"] },
+  { key: "subscribe", era: 3, row: 3, icon: "⭐", title: "Supporter", description: "Subscribe to a creator.", metric: "subscriptions", target: 1, points: 12, requires: ["streak_3"] },
+  { key: "referral", era: 3, row: 4, icon: "📣", title: "Ambassador", description: "Bring a friend who creates an account with your referral link.", metric: "referrals", target: 1, points: 12, requires: ["first_idea", "rated_report"] },
+
+  { key: "legendary_pull", era: 4, row: 0, icon: "👑", title: "Legendary", description: "Pull a photo of the rarest rarity of its collection.", metric: "bestRarity", target: 4, points: 20, requires: ["openings_50", "epic_pull"] },
+  { key: "complete_series", era: 4, row: 1, icon: "🏆", title: "Completionist", description: "Complete a whole collection.", metric: "completions", target: 1, points: 20, requires: ["photos_25", "craft"] },
+  { key: "trades_5", era: 4, row: 2, icon: "⚖️", title: "Merchant", description: "Complete {n} trades.", metric: "tradesDone", target: 5, points: 20, requires: ["trade"] },
+  { key: "feature_accepted", era: 4, row: 4, icon: "🚀", title: "Architect", description: "Get one of your feature requests accepted.", metric: "acceptedFeatures", target: 1, points: 20, requires: ["first_idea", "rated_report"] },
+
+  { key: "master", era: 5, row: 2, icon: "🌟", title: "OnlyCase master", description: "Finish the whole tree.", metric: "unlocked", target: 1, points: 40, requires: ["legendary_pull", "complete_series", "trades_5", "feature_accepted", "subscribe", "referral"] },
+];
+
+export const TREE_TOTAL = QUEST_TREE.reduce((s, q) => s + q.points, 0);
+
+/** A tree quest's ledger source: unique per member and quest. */
+export const treeSourceId = (userId: string, key: string) => `${userId}:t:${key}`;
+export function parseTreeSource(sourceId: string): string | null {
+  return /:t:(\w+)$/.exec(sourceId)?.[1] ?? null;
+}

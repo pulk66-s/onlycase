@@ -1061,3 +1061,54 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .lvl-up { align-items: center; text-align: center; } .lvl-up h3 { margin: 0; font-size: 24px; } .lvl-up p { margin: 0; color: var(--muted); }
 .lvl-up .lvl-badge { width: 84px; height: 84px; font-size: 36px; animation: slam .6s cubic-bezier(.2,.9,.3,1.3); box-shadow: 0 0 40px rgba(255,184,0,.6); }
 .lvl-up .actions { justify-content: center; }
+
+/* Quest tree */
+.qt-intro .lvl-bar { margin-top: 10px; }
+.qt-section { padding-left: 0; padding-right: 0; }
+.qt-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-behavior: smooth; padding: 0 16px 6px; -webkit-overflow-scrolling: touch; }
+.qt-canvas { position: relative; margin: 0 auto; }
+.qt-era { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; padding-top: 6px; border-radius: 14px; }
+.qt-era.alt { background: var(--bg-2); }
+.qt-era small { font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.qt-era b { font-size: 13px; }
+.qt-links { position: absolute; inset: 0; pointer-events: none; }
+.qt-link { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-dasharray: 5 5; transition: stroke .3s; }
+.qt-link.lit { stroke: var(--accent); stroke-dasharray: none; opacity: .55; }
+.qt-link.done { stroke: var(--gold); stroke-dasharray: none; }
+.qt-link.sel { stroke-width: 4; opacity: 1; }
+.qt-node { position: absolute; display: flex; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; border: 2px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.05); transition: transform .15s, box-shadow .15s, border-color .15s; cursor: pointer; }
+.qt-node:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.09); }
+.qt-node.sel { box-shadow: 0 0 0 3px var(--accent-soft), 0 6px 16px rgba(0,0,0,.09); border-color: var(--accent); }
+.qt-node.locked { background: var(--bg-2); color: var(--muted); border-style: dashed; }
+.qt-node.locked .qt-icon { filter: grayscale(1); opacity: .7; }
+.qt-node.open { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.qt-node.ready { border-color: var(--gold); animation: qt-glow 1.6s ease-in-out infinite; }
+.qt-node.claimed { border-color: var(--gold); background: linear-gradient(135deg, #fff8e1, var(--bg) 70%); }
+@keyframes qt-glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 30%, transparent), 0 0 22px color-mix(in srgb, var(--gold) 45%, transparent); } }
+.qt-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg-2); font-size: 20px; }
+.qt-node.claimed .qt-icon, .qt-icon.big.claimed { background: linear-gradient(135deg, #ffd34d, #ffb800); }
+.qt-node.ready .qt-icon, .qt-icon.big.ready { background: #fff1c2; }
+.qt-node.open .qt-icon, .qt-icon.big.open { background: var(--accent-soft); }
+.qt-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.qt-body b { font-size: 12.5px; line-height: 1.2; hyphens: auto; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.qt-prog { display: block; height: 5px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.qt-node.locked .qt-prog { background: var(--line); }
+.qt-prog i { display: block; height: 100%; width: var(--p); background: var(--accent); border-radius: inherit; }
+.qt-ok { font-size: 11px; font-weight: 800; color: #b07800; }
+.qt-go { font-size: 11px; font-weight: 800; color: #b06000; }
+.qt-node .q-burst { top: -10px; right: 6px; }
+.qt-hint { display: none; padding: 4px 16px 0; color: var(--muted); }
+@media (max-width: 1100px) { .qt-hint { display: block; } }
+.qt-d-head { display: flex; align-items: center; gap: 12px; }
+.qt-d-head > div { flex: 1; min-width: 0; }
+.qt-d-head small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.qt-d-head h2 { margin: 2px 0 0; }
+.qt-icon.big { width: 52px; height: 52px; font-size: 26px; }
+.qt-detail > p { margin: 12px 0; line-height: 1.5; }
+.qt-req-title { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.qt-req { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.qt-req li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bg-2); border-radius: 10px; font-size: 14px; }
+.qt-req li span { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.qt-req li.ok span { color: #b07800; }
+.qt-d-act { margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) { .qt-node.ready { animation: none; } .qt-scroll { scroll-behavior: auto; } }

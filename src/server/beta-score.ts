@@ -1,6 +1,6 @@
 import type { BetaPointReason, FeatureRequestStatus } from "@/generated/prisma/client";
 import { FEATURE_ACCEPTED_POINTS, FEATURE_SHIPPED_POINTS, FEEDBACK_POINTS, LEADERBOARD_SIZE } from "@/lib/beta-score";
-import { parseQuestSource } from "@/lib/quests";
+import { parseQuestSource, parseTreeSource } from "@/lib/quests";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
@@ -105,7 +105,12 @@ async function myPointHistory(userId: string) {
     ...requests.map((r) => [r.id, { kind: "FEATURE", text: r.title }] as const),
   ]);
   // A quest claim names its quest by key (the page shows its title).
-  const quest = (sourceId: string) => { const q = parseQuestSource(sourceId); return q && { kind: "QUEST", text: `${q.period}:${q.key}` }; };
+  const quest = (sourceId: string) => {
+    const tree = parseTreeSource(sourceId);
+    if (tree) return { kind: "QUEST", text: `tree:${tree}` };
+    const q = parseQuestSource(sourceId);
+    return q && { kind: "QUEST", text: `${q.period}:${q.key}` };
+  };
   return rows.map((r) => ({
     id: r.id, reason: r.reason, points: r.points, at: r.createdAt.toISOString(),
     ...((r.reason === "QUEST" ? quest(r.sourceId) : about.get(r.sourceId)) ?? { kind: "OTHER", text: "" }),
