@@ -13,6 +13,7 @@ Pour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots
 
 L'app est à vous
 Évidemment, vous êtes invités à publier vos photos et à créer toutes les crates que vous voulez. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.
+Pendant la bêta, les photos publiées doivent être uniquement SFW : pas de nudité ni de contenu explicite.
 
 Parlez-en autour de vous
 N'hésitez surtout pas à partager l'app. Pendant la bêta, je peux créer autant de comptes qu'il faut, à une condition : avoir un nom et un prénom identifiables et savoir de la part de qui vient la personne.
@@ -87,7 +88,7 @@ export function betaWelcomeHtml(home: string) {
             <td valign="top" style="width:44px;font-size:24px;">📸</td>
             <td valign="top" style="font-size:15px;line-height:1.6;">
               <div style="font-weight:700;font-size:16px;margin-bottom:4px;">L'app est à vous</div>
-              Évidemment, vous êtes invités à <strong>publier vos photos</strong> et à <strong>créer toutes les crates que vous voulez</strong>. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.
+              Évidemment, vous êtes invités à <strong>publier vos photos</strong> et à <strong>créer toutes les crates que vous voulez</strong>. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.<br><br><strong>Pendant la bêta, les photos publiées doivent être uniquement SFW</strong>&nbsp;: pas de nudité ni de contenu explicite.
             </td>
           </tr></table>
         </td></tr>
