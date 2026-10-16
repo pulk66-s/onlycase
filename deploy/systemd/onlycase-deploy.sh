@@ -2,7 +2,7 @@
 # Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command:
 #   git archive --format=tar.gz <sha> | ssh deploy@server <sha>
 # Builds the release next to the live one, dumps the database (last $KEEP_BACKUPS kept in $BACKUPS), migrates it, swaps
-# the directories, restarts the service and rolls the code back if the app doesn't answer. Migrations are not rolled back,
+# the directories, restarts the service and rolls the code back if the app or its static assets don't answer. Migrations are not rolled back,
 # so they must stay backward compatible; restore a dump with pg_restore --clean if one goes wrong.
 set -euo pipefail
 
@@ -53,10 +53,23 @@ mv "$APP" "$PREV"
 mv "$NEXT" "$APP"
 systemctl restart $SERVICE
 
+# Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
+assets_ok() {
+  local page assets asset code
+  page=$(curl -sL "$URL") || return 1
+  assets=$(grep -oE '/_next/static/[^"]+\.(css|js)' <<<"$page" | sort -u)
+  [[ -n $assets ]] || { echo "!! $URL links no /_next/static asset" >&2; return 1; }
+  for asset in $assets; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "${URL%/}$asset" || true)
+    [[ $code == 200 ]] || { echo "!! $asset answered $code" >&2; return 1; }
+  done
+  echo "    $(wc -l <<<"$assets") static assets OK"
+}
+
 healthy() {
   for _ in $(seq 30); do
     code=$(curl -s -o /dev/null -w '%{http_code}' "$URL" || true)
-    [[ $code =~ ^[23] ]] && return 0
+    [[ $code =~ ^[23] ]] && { assets_ok; return; }
     sleep 2
   done
   return 1
