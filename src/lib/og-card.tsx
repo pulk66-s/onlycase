@@ -1,15 +1,25 @@
 import { ImageResponse } from "next/og";
 import { DEFAULT_TIERS } from "@/lib/rarity";
 
+/** Crate pictogram of the wordmark (same drawing as the --crate mask in globals.css). */
+function Crate({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24">
+      <path fillRule="evenodd" fill={color} d="M3 3.5h18a1 1 0 0 1 1 1V8H2V4.5a1 1 0 0 1 1-1zM3 9.5h18V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM10 11v4h4v-4z" />
+    </svg>
+  );
+}
+
 export const OG_SIZE = { width: 1200, height: 630 };
 
 /** Shared preview card (Open Graph / Twitter) in the colours of the sign-in screen: brand, tagline and the five rarities. */
 export function ogCard({ tagline, sub, tiers }: { tagline: string; sub: string; tiers: string[] }) {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72, color: "#fff", background: "linear-gradient(155deg, #06223a 0%, #0068b3 60%, #00aff0 100%)" }}>
-        <div style={{ display: "flex", fontSize: 64, fontWeight: 800, letterSpacing: -2 }}>
-          Only<span style={{ color: "#8fe6ff" }}>Case</span>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 72, color: "#fff", background: "linear-gradient(155deg, #110e33 0%, #3127a8 60%, #4f46e5 100%)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 64, fontWeight: 800, letterSpacing: -2 }}>
+          <Crate size={66} color="#c7c4ff" />
+          onlycase
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ fontSize: 72, fontWeight: 900, lineHeight: 1.05, letterSpacing: -2.5, maxWidth: 1000 }}>{tagline}</div>
@@ -30,12 +40,12 @@ export function ogCard({ tagline, sub, tiers }: { tagline: string; sub: string; 
   );
 }
 
-/** Square app icon: the initials of the logo on the brand gradient. iOS rounds the corners of its icons itself. */
+/** Square app icon: the crate pictogram of the logo on the brand gradient. iOS rounds the corners of its icons itself. */
 export function iconImage(size: number, { rounded = true } = {}) {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: size * 0.62, fontWeight: 900, letterSpacing: -size * 0.02, borderRadius: rounded ? size * 0.22 : 0, background: "linear-gradient(155deg, #06223a 0%, #0068b3 60%, #00aff0 100%)" }}>
-        O<span style={{ color: "#8fe6ff" }}>C</span>
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: rounded ? size * 0.22 : 0, background: "linear-gradient(155deg, #110e33 0%, #3127a8 60%, #4f46e5 100%)" }}>
+        <Crate size={size * 0.6} color="#fff" />
       </div>
     ),
     { width: size, height: size },

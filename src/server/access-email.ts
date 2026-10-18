@@ -70,7 +70,7 @@ export function accessRequestedHtml(req: RequestInfo, links: { panel: string; ap
     : "";
   return `<!doctype html><html lang="${locale}"><body style="margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631">
 <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px">
-<div style="font-size:22px;font-weight:900">Only<span style="color:#00aff0">Case</span></div>
+<div style="font-size:22px;font-weight:900;color:#4f46e5">onlycase</div>
 <h1 style="font-size:19px;margin:18px 0 4px">${esc(t("New beta access request"))}</h1>
 ${infoRows(req, locale)}
 ${buttons}
@@ -89,7 +89,7 @@ export function decisionPageHtml(locale: Locale, body: { title: string; info?: R
 <title>${esc(body.title)} · OnlyCase</title></head>
 <body style="margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631">
 <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px">
-<div style="font-size:22px;font-weight:900">Only<span style="color:#00aff0">Case</span></div>
+<div style="font-size:22px;font-weight:900;color:#4f46e5">onlycase</div>
 <h1 style="font-size:20px;margin:18px 0 4px">${esc(body.title)}</h1>
 ${body.info ? infoRows(body.info, locale) : ""}
 ${body.note ? `<p style="color:#556">${esc(body.note)}</p>` : ""}

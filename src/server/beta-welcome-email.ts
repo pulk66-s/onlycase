@@ -52,8 +52,8 @@ export function betaWelcomeHtml(home: string) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e7eaee;">
 
     <!-- Header -->
-    <tr><td style="background:#00aff0;padding:36px 32px 32px;text-align:center;">
-      <div style="font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#ffffff;">OnlyCase</div>
+    <tr><td style="background:#4f46e5;padding:36px 32px 32px;text-align:center;">
+      <div style="font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#ffffff;">onlycase</div>
       <div style="display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:#ffb800;color:#1b2631;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Bêta privée</div>
       <div style="margin-top:18px;font-size:22px;font-weight:700;color:#ffffff;line-height:1.3;">Bienvenue à bord&nbsp;🎉</div>
     </td></tr>
@@ -66,7 +66,7 @@ export function betaWelcomeHtml(home: string) {
 
     <!-- CTA -->
     <tr><td align="center" style="padding:8px 32px 24px;">
-      <a href="${home}" style="display:inline-block;background:#00aff0;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 32px;border-radius:999px;">Ouvrir OnlyCase</a>
+      <a href="${home}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 32px;border-radius:999px;">Ouvrir OnlyCase</a>
     </td></tr>
 
     <!-- Sections -->
@@ -78,7 +78,7 @@ export function betaWelcomeHtml(home: string) {
             <td valign="top" style="width:44px;font-size:24px;">🤖</td>
             <td valign="top" style="font-size:15px;line-height:1.6;">
               <div style="font-weight:700;font-size:16px;margin-bottom:4px;">Des bots pour animer l'app</div>
-              Pour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots (ils ont un <span style="background:#e5f6fd;color:#0088bb;padding:1px 6px;border-radius:4px;font-weight:600;">[Bot]</span> devant le nom). Leur contenu est là pour que vous puissiez tester toutes les fonctionnalités dès maintenant.
+              Pour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots (ils ont un <span style="background:#eef0fe;color:#4338ca;padding:1px 6px;border-radius:4px;font-weight:600;">[Bot]</span> devant le nom). Leur contenu est là pour que vous puissiez tester toutes les fonctionnalités dès maintenant.
             </td>
           </tr></table>
         </td></tr>
@@ -145,7 +145,7 @@ export function betaWelcomeHtml(home: string) {
     <!-- Footer -->
     <tr><td style="background:#f3f5f9;padding:20px 32px;text-align:center;font-size:12px;line-height:1.5;color:#7b8794;">
       Vous recevez ce mail parce que votre compte a été accepté dans la bêta privée d'OnlyCase.<br>
-      <a href="${home}" style="color:#00aff0;text-decoration:none;">${host}</a>
+      <a href="${home}" style="color:#4f46e5;text-decoration:none;">${host}</a>
     </td></tr>
 
   </table>

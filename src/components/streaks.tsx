@@ -164,7 +164,7 @@ export function StudioStreaks({ streaks, series, run }: { streaks: { onStreak: n
   return (
     <section className="section">
       <h2>{t("Streaks")}</h2>
-      <p className="sub">{t("Reward loyal fans: members check in on your page every day, and reaching a goal gives them free cases of one of your drops.")}</p>
+      <p className="sub">{t("Reward your most loyal members: they check in on your page every day, and reaching a goal gives them free cases of one of your drops.")}</p>
       {streaks.onStreak > 0 && <p className="note">{t(streaks.onStreak === 1 ? "{n} member on a streak right now" : "{n} members on a streak right now", { n: streaks.onStreak })}</p>}
       {drops.length === 0 && <p className="note">{t("Create a drop in one of your collections first.")}</p>}
       <div className="studio-plans">
