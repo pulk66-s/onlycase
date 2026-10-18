@@ -699,7 +699,8 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .reco-row { display: flex; gap: 14px; padding: 4px 16px 14px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .reco-row > .mcase { flex: 0 0 min(280px, 78vw); scroll-snap-align: start; }
 .mcase-badge { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 20px); padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: 800; background: rgba(255,255,255,.94); color: var(--accent-2); box-shadow: 0 1px 4px rgba(0,0,0,.2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reco-all { padding-bottom: 0; border-bottom: 0; font-size: 18px; }
+.reco-all { padding: 18px 16px 0; font-size: 18px; }
+@media (min-width: 1024px) { .reco-all { padding: 0; margin: 8px 0 14px; } }
 
 /* ---------- Legendary cinematic (stage) ---------- */
 .lg { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; --g: #f5b301; --g2: #ffd966; }

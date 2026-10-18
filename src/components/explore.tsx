@@ -127,7 +127,7 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
         {error && <p className="auth-msg error">{error}</p>}
       </section>
       {reco.length > 0 && <Recommended items={reco} onOpen={onOpenCase} onCreator={onOpenCreator} />}
-      {reco.length > 0 && cases && cases.length > 0 && <h2 className="section reco-all">{t("All drops")}</h2>}
+      {reco.length > 0 && cases && cases.length > 0 && <h2 className="reco-all">{t("All drops")}</h2>}
       <div className="mcases">
         {cases === null && !error && <p className="section note">{t("Loading…")}</p>}
         {cases?.length === 0 && <p className="section note">{t("No drops on sale right now. Creators publish from the Studio tab.")}</p>}
