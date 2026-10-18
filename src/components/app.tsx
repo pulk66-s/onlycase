@@ -22,6 +22,7 @@ import type { OpeningFx } from "@/lib/opening-fx";
 import { isFreePlan } from "@/lib/creator-rules";
 import { StudioView } from "./studio";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
+import { ThemeMenu } from "./theme-picker";
 import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
@@ -335,6 +336,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
             {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
+            <ThemeMenu />
             <button className={`chip help-chip${tab === "help" ? " on" : ""}`} onClick={() => { setTab("help"); toTop(); }} title={t("Help: how every feature works")} aria-label={t("Help")}>?</button>
             {flags.feedback && (
               <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")} aria-label={t("Beta · Feedback")}>

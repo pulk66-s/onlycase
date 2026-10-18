@@ -1194,12 +1194,22 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .swatch i { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--sa), var(--sb)); }
 .swatch[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
 .wheel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin-top: 18px; }
-.wheel { position: relative; width: 180px; height: 180px; flex: none; border-radius: 50%; touch-action: none; cursor: crosshair;
+.wheel { --ws: 180px; position: relative; width: var(--ws); height: var(--ws); flex: none; border-radius: 50%; touch-action: none; cursor: crosshair;
   background: conic-gradient(hsl(0 82% 52%), hsl(60 82% 52%), hsl(120 82% 52%), hsl(180 82% 52%), hsl(240 82% 52%), hsl(300 82% 52%), hsl(360 82% 52%)); }
 .wheel:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .wheel-core { position: absolute; inset: 22%; border-radius: 50%; box-shadow: 0 0 0 6px var(--bg); pointer-events: none; }
 .wheel-dot { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0,0,0,.35); pointer-events: none;
-  transform: rotate(var(--h)) translateY(-70px) rotate(calc(-1 * var(--h))); }
+  transform: rotate(var(--h)) translateY(calc(var(--ws) * -.39)) rotate(calc(-1 * var(--h))); }
 .wheel-side { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .wheel-side .seg { margin-top: 0; }
 .wheel-light { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; } .wheel-light input { width: 200px; accent-color: var(--accent); }
+.theme-wrap { position: relative; }
+.theme-chip { display: grid; place-items: center; padding: 5px 7px; } .theme-chip .i { width: 19px; height: 19px; } .theme-chip.on { border-color: var(--accent); color: var(--accent); }
+.theme-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 90px); overflow-y: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.22); animation: rise .18s ease-out; }
+.theme-menu > b { font-size: 15px; } .theme-menu .seg { display: flex; } .theme-menu .seg button { flex: 1; justify-content: center; }
+.theme-menu .swatches { grid-template-columns: repeat(4, 1fr); gap: 6px; } .theme-menu .swatch { padding: 6px 2px; font-size: 11px; } .theme-menu .swatch i { width: 30px; height: 30px; }
+.theme-menu .wheel-row { gap: 14px; flex-wrap: nowrap; } .theme-menu .wheel { --ws: 130px; } .theme-menu .wheel-side { flex: 1; min-width: 0; gap: 10px; }
+.theme-menu .wheel-side .seg button { padding: 7px 8px; font-size: 12px; } .theme-menu .wheel-light input { width: 100%; } .theme-menu .wheel-light { align-self: stretch; } .theme-menu .btn { padding: 10px 14px; font-size: 12px; }
+.auth-locale { display: flex; gap: 8px; align-items: center; }
+/* Phones and tablets: the gear is not at the screen edge, so the panel spans the screen below the top bar. */
+@media (max-width: 1023px) { .theme-menu { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; } }

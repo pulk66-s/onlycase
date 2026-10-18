@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useT } from "@/i18n/provider";
 import { useFlags } from "./flags";
 import { LocaleSwitcher } from "./locale-switcher";
+import { ThemeMenu } from "./theme-picker";
 import { api } from "./types";
 
 export type Notice = { kind: "ok" | "error"; text: string };
@@ -206,7 +207,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const t = useT();
   return (
     <div className="auth">
-      <div className="auth-locale"><LocaleSwitcher /></div>
+      <div className="auth-locale"><ThemeMenu /><LocaleSwitcher /></div>
       <aside className="auth-brand desktop-only">
         <div className="logo">Only<b>Case</b></div>
         <h2>{t("Open a case.")}<br />{t("Collect the photo.")}</h2>

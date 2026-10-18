@@ -8,6 +8,8 @@ export type Theme = { a: string; b: string; mode: ThemeMode; preset?: string };
 export type Preset = { id: string; name: string; a: string; b: string; /** Can be drawn for a first visit. */ random: boolean };
 
 export const THEME_KEY = "oc-theme";
+/** Window event sent after a change, so every picker on the page shows the new theme. */
+export const THEME_EVENT = "oc-theme-change";
 
 /** The first three evoke well-known adult and dating brands, without their exact colours. */
 export const PRESETS: Preset[] = [
@@ -39,6 +41,7 @@ export function readTheme(): Theme | null {
 export function saveTheme(t: Theme) {
   try { localStorage.setItem(THEME_KEY, JSON.stringify(t)); } catch { /* private mode: applied for this page only */ }
   applyTheme(t);
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 export const randomPreset = (pool = PRESETS.filter((p) => p.random)) => pool[Math.floor(Math.random() * pool.length)];
