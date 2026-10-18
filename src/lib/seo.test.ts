@@ -10,9 +10,9 @@ import { SITE_URL } from "@/lib/site";
 describe("sitemap", () => {
   const updatedAt = new Date("2026-10-16");
   const entries = buildSitemap([{ handle: "lena", demo: false, updatedAt }, { handle: "bot", demo: true, updatedAt }]);
-  it("lists both home pages linked with hreflang, the creators (demo ones left out) and every legal page", () => {
+  it("lists both home pages linked with hreflang, the creators (demo ones left out), the help guide and every legal page", () => {
     expect(entries.map((e) => e.url)).toEqual([
-      SITE_URL, `${SITE_URL}/fr`, `${SITE_URL}/creators`, `${SITE_URL}/creators/lena`, ...LEGAL_PAGES.map((p) => `${SITE_URL}/legal/${p.slug}`),
+      SITE_URL, `${SITE_URL}/fr`, `${SITE_URL}/creators`, `${SITE_URL}/aide`, `${SITE_URL}/creators/lena`, ...LEGAL_PAGES.map((p) => `${SITE_URL}/legal/${p.slug}`),
     ]);
     for (const home of entries.slice(0, 2)) {
       expect(home.alternates?.languages).toEqual({ en: SITE_URL, fr: `${SITE_URL}/fr`, "x-default": SITE_URL });

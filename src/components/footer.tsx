@@ -6,7 +6,7 @@ import { useT } from "@/i18n/provider";
 import { LEGAL_PAGES } from "@/lib/legal/company";
 import { LocaleSwitcher } from "./locale-switcher";
 
-export type FooterTab = "explore" | "collection" | "studio" | "fairness" | "profile";
+export type FooterTab = "explore" | "collection" | "studio" | "fairness" | "profile" | "help";
 
 const PRODUCT: { tab: FooterTab; label: string }[] = [
   { tab: "explore", label: "Explore draws" },
@@ -14,6 +14,7 @@ const PRODUCT: { tab: FooterTab; label: string }[] = [
   { tab: "studio", label: "Creator space" },
   { tab: "fairness", label: "Fairness & verified draws" },
   { tab: "profile", label: "My profile & spending limit" },
+  { tab: "help", label: "Help guide" },
 ];
 const LEGAL_SLUGS = ["mentions-legales", "cgu", "cgv", "confidentialite", "cookies", "conditions-createurs"];
 const SAFETY_SLUGS = ["jeu-responsable", "signalement"];
@@ -53,7 +54,7 @@ export function Footer({ onNavigate }: { onNavigate?: (tab: FooterTab) => void }
               <li key={p.tab}>
                 {onNavigate
                   ? <button type="button" className="flink" onClick={() => onNavigate(p.tab)}>{t(p.label)}</button>
-                  : <Link className="flink" href="/">{t(p.label)}</Link>}
+                  : <Link className="flink" href={p.tab === "help" ? "/aide" : "/"}>{t(p.label)}</Link>}
               </li>
             ))}
             <li><Link className="flink" href="/creators">{t("All creators")}</Link></li>

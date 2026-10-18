@@ -1119,3 +1119,46 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .qt-req li.ok span { color: #b07800; }
 .qt-d-act { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) { .qt-node.ready { animation: none; } .qt-scroll { scroll-behavior: auto; } }
+
+/* ---------- Help guide ---------- */
+.help-nav { display: none; }
+.help-search { font: inherit; font-size: 16px; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; margin: 6px 0 4px; background: var(--bg); }
+.help-h2 { margin: 22px 0 10px !important; }
+.help-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: var(--c); margin-right: 8px; flex: none; }
+.help-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.help-card { display: grid; gap: 4px; align-content: start; text-align: left; border: 1px solid var(--line); background: var(--bg-2); border-radius: 12px; padding: 12px 14px; }
+.help-card:hover { border-color: var(--accent); }
+.help-card b { display: flex; align-items: center; font-size: 15px; }
+.help-card span { color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.help-page h1 { margin-top: 2px; }
+.help-lede { color: var(--muted); font-size: 15.5px; line-height: 1.55; margin: 6px 0 14px; max-width: 68ch; }
+.help-where { display: inline-block; font-size: 13.5px; color: var(--muted); background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+.help-where b { color: var(--text); }
+.ui-label { display: inline-block; font-size: .88em; font-weight: 700; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; line-height: 1.55; }
+.help-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 72ch; font-size: 15px; line-height: 1.55; }
+.help-steps li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+.help-steps li::before { content: counter(step); width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+.help-steps li span { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.help-facts { margin: 0; padding-left: 20px; display: grid; gap: 7px; max-width: 72ch; font-size: 15px; line-height: 1.55; }
+.help-page td:not(:first-child), .help-page th:not(:first-child) { text-align: right; }
+.help-note { margin: 22px 0 0; background: #fff4d1; color: #6e4a00; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; max-width: 72ch; }
+.help-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.help-pager button { min-width: 0; text-align: left; border: 1px solid var(--line); background: var(--bg-2); border-radius: 12px; padding: 10px 12px; }
+.help-pager button:hover { border-color: var(--accent); }
+.help-pager .next { text-align: right; grid-column: 2; }
+.help-pager small { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+.help-pager span { font-weight: 700; font-size: 14px; }
+@media (min-width: 1024px) {
+  .help { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .help-nav { display: block; position: sticky; top: 96px; max-height: calc(100dvh - 116px); overflow: auto; padding-right: 4px; }
+  .help .mobile-search { display: none; }
+  .help-grp { margin-top: 14px; }
+  .help-grp h3 { margin: 0 0 4px; padding-left: 10px; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+  .help-link { display: flex; align-items: center; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 7px 10px; font-size: 14px; font-weight: 600; color: #3d4a58; }
+  .help-link:hover { background: #fff; } .help-link.on { background: var(--accent-soft); color: var(--accent-2); font-weight: 800; }
+  .help-main .section { margin-bottom: 0; }
+}
+.help-chip { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-weight: 800; color: var(--accent-2); flex: none; }
+.help-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.help-public { padding-top: 16px; }
+@media (min-width: 1024px) { .help-public .help-nav { top: 16px; max-height: calc(100dvh - 32px); } .help-public .help-link:hover { background: var(--bg-2); } }

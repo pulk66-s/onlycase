@@ -1,0 +1,959 @@
+import type { Locale } from "@/i18n/config";
+import type { FlagKey } from "@/lib/flags";
+
+/**
+ * The in-app help guide: one page per feature, written per locale (like the legal pages) rather than through the
+ * dictionary, since it is long prose. In the text, `[[Label]]` marks an on-screen button or label and `**text**` is bold.
+ */
+export type HelpGroup = "member" | "creator" | "beta";
+/** Where the "Go there" button leads. */
+export type HelpTarget = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "beta";
+/** A step: what to do, then an optional detail line. */
+export type HelpStep = [string, string?];
+export type HelpSection = {
+  h: string;
+  steps?: HelpStep[];
+  /** Line shown under the steps. */
+  after?: string;
+  facts?: string[];
+  table?: { head: string[]; rows: { color: string; cells: string[] }[] };
+};
+export type HelpText = { title: string; keywords: string; card: string; lede: string; where: string; sections: HelpSection[]; note?: string };
+export type HelpMeta = {
+  id: string; group: HelpGroup; color: string; target?: HelpTarget;
+  /** Hidden while any of these features is switched off. */
+  flags?: FlagKey[];
+};
+
+const C = {
+  common: "var(--r-COMMON)", uncommon: "var(--r-UNCOMMON)", rare: "var(--r-RARE)", epic: "var(--r-EPIC)", legendary: "var(--r-LEGENDARY)",
+  accent: "var(--accent)", shard: "#8b3dff", muted: "var(--muted)",
+};
+
+/** Page order, colour, destination and the features each page needs. */
+export const HELP_PAGES: HelpMeta[] = [
+  { id: "basics", group: "member", color: C.muted },
+  { id: "open", group: "member", color: C.legendary, target: "explore", flags: ["purchases"] },
+  { id: "odds", group: "member", color: C.epic, target: "explore" },
+  { id: "collection", group: "member", color: C.rare, target: "collection" },
+  { id: "shards", group: "member", color: C.shard, target: "collection" },
+  { id: "trades", group: "member", color: C.accent, target: "trades", flags: ["trading"] },
+  { id: "explore", group: "member", color: C.accent, target: "explore" },
+  { id: "subscriptions", group: "member", color: C.uncommon, target: "profile" },
+  { id: "streaks", group: "member", color: C.legendary, target: "profile", flags: ["streaks"] },
+  { id: "referrals", group: "member", color: C.uncommon, target: "profile", flags: ["referrals"] },
+  { id: "messages", group: "member", color: C.rare, target: "messages", flags: ["messaging"] },
+  { id: "fairness", group: "member", color: C.muted, target: "fairness" },
+  { id: "account", group: "member", color: C.muted, target: "profile" },
+  { id: "control", group: "member", color: C.muted, target: "profile" },
+  { id: "become-creator", group: "creator", color: C.legendary, target: "studio", flags: ["studio"] },
+  { id: "new-collection", group: "creator", color: C.rare, target: "studio", flags: ["studio"] },
+  { id: "customize", group: "creator", color: C.epic, target: "studio", flags: ["studio"] },
+  { id: "effects", group: "creator", color: C.legendary, target: "studio", flags: ["studio"] },
+  { id: "creator-offers", group: "creator", color: C.uncommon, target: "studio", flags: ["studio"] },
+  { id: "sales", group: "creator", color: C.accent, target: "studio", flags: ["studio"] },
+  { id: "feedback", group: "beta", color: C.legendary, flags: ["feedback"] },
+  { id: "feature-board", group: "beta", color: C.uncommon, target: "beta", flags: ["featureRequests"] },
+  { id: "quests", group: "beta", color: C.epic, target: "beta", flags: ["betaScore", "quests"] },
+];
+
+const RARITY_ROWS = (names: string[]) => [
+  { color: C.common, cells: [names[0], "60 %", "57,1 %", "1"] },
+  { color: C.uncommon, cells: [names[1], "25 %", "23,8 %", "3"] },
+  { color: C.rare, cells: [names[2], "10 %", "12,3 %", "10"] },
+  { color: C.epic, cells: [names[3], "4 %", "5,0 %", "30"] },
+  { color: C.legendary, cells: [names[4], "1 %", "1,8 %", "100"] },
+];
+const RARITIES = ["Common", "Uncommon", "Rare", "Epic", "Legendary"];
+
+const FR: Record<string, HelpText> = {
+  basics: {
+    title: "Se repérer dans l'app", keywords: "onglets menu navigation aide",
+    card: "Les onglets, les boutons du haut et les badges.",
+    lede: "Tout OnlyCase tient dans quelques onglets, en bas de l'écran sur mobile et à gauche sur ordinateur.",
+    where: "Partout",
+    sections: [
+      { h: "Les onglets", facts: [
+        "[[Explorer]] : les tirages, les créateurs, la recherche et les recommandations.",
+        "[[Collection]] : toutes les photos que vous avez obtenues, vos éclats et le craft.",
+        "[[Échanges]] : troquer vos doublons avec d'autres membres.",
+        "[[Messages]] : vos conversations avec les créateurs.",
+        "[[Studio]] : devenir créateur et publier vos collections.",
+        "[[Équité]] : vérifier vos tirages et consulter les statistiques publiques.",
+        "[[Profil]] : compte, abonnements, séries, parrainage, limites, factures.",
+      ] },
+      { h: "En haut de l'écran", facts: [
+        "Le bouton [[?]] ouvre ce guide, depuis n'importe quel écran.",
+        "Le bouton [[Bêta · Feedback]] (🐞 sur mobile) ouvre le formulaire pour signaler un bug ou proposer une idée.",
+        "Le menu des points bêta affiche votre niveau et vos quêtes.",
+        "Le logo OnlyCase vous ramène toujours au menu principal.",
+        "Des badges signalent les messages non lus, les offres d'échange reçues et les quêtes à réclamer.",
+      ] },
+    ],
+    note: "Les comptes marqués [Bot] sont des créateurs de démonstration.",
+  },
+  open: {
+    title: "Ouvrir une case", keywords: "acheter tirage pack x10 ouverture",
+    card: "Acheter ×1 ou ×10, déchirer le pack, révéler les cartes.",
+    lede: "Une case vous donne une photo au hasard de la collection d'un créateur. Plus elle est rare, moins elle sort souvent.",
+    where: "**Explorer** → une carte de tirage",
+    sections: [
+      { h: "Ouvrir une case", steps: [
+        ["Dans [[Explorer]], sous Tous les tirages, touchez la carte d'un tirage.", "La page affiche la collection, son créateur, le nombre de photos à collectionner et celles qui vous manquent."],
+        ["Touchez le paquet ([[Touchez pour ouvrir]]) ou le bouton [[Ouvrir · prix]] pour une seule case.", "Pour dix cases d'un coup, prenez le bouton doré [[×10 · prix]], moins cher qu'à l'unité."],
+        ["Lors de votre toute première ouverture, cochez la renonciation au droit de rétractation puis [[Continuer]].", "Cette étape n'apparaît qu'une fois."],
+        ["Pour un lot de 10, confirmez avec [[Confirmer · prix]].", "L'achat est irréversible, d'où la confirmation."],
+        ["Ouverture ×1 : touchez le paquet pour le déchirer, la carte se retourne. Ouverture ×10 : le couvercle saute, touchez chaque carte pour la retourner, ou [[Tout révéler]].", "[[Passer ⏭]] coupe l'animation. Les légendaires ont leur propre cinématique."],
+        ["Lisez les badges : [[NOUVEAU !]] pour une photo que vous n'aviez pas, [[Doublon · +n ✦]] pour un doublon transformé en éclats.", "Le récapitulatif ×10 indique votre meilleur tirage."],
+        ["Touchez une carte révélée pour la voir en grand.", "Plein écran, carte précédente / suivante, et [[⚑ Signaler]] si un contenu pose problème. Les vidéos s'y lisent avec le son."],
+        ["Ensuite : [[Rouvrir · prix]], [[×10 · prix]], ou transformez tout de suite vos doublons en éclats."],
+      ] },
+      { h: "Sur la page du tirage", facts: [
+        "[[Aperçu]] : quelques photos floutées choisies par le créateur, pour se faire une idée.",
+        "[[Vos probabilités]] : les taux annoncés et vos taux réels, pitié comprise.",
+        "[[Pitié]] : combien d'ouvertures il vous reste avant la prochaine garantie.",
+        "[[Portefeuille]] : vos éclats et ce que vous avez dépensé sur 7 jours.",
+      ] },
+    ],
+  },
+  odds: {
+    title: "Probabilités et pitié", keywords: "taux garantie pity chances raretes",
+    card: "Les raretés et les garanties qui vous protègent.",
+    lede: "Chaque tirage annonce ses taux. La pitié fait monter vos chances quand la chance tarde, pour que personne ne reste bloqué.",
+    where: "**Explorer** → un tirage → **Vos probabilités** et **Pitié**",
+    sections: [
+      { h: "Les raretés (réglage par défaut)", table: { head: ["Rareté", "Taux de base", "Taux réel avec pitié", "Éclats par doublon"], rows: RARITY_ROWS(RARITIES) } },
+      { h: "Les garanties", facts: [
+        "Au moins une Rare ou mieux toutes les 10 ouvertures.",
+        "Pitié douce : à partir de la 76ᵉ ouverture sans Legendary, vos chances augmentent de 6 points à chaque ouverture. Le message [[Pitié douce active]] apparaît.",
+        "Legendary garantie au plus tard à la 90ᵉ ouverture.",
+        "Dans la rareté tirée, les photos qui vous manquent sortent en priorité.",
+      ] },
+    ],
+    note: "Un créateur peut définir ses propres raretés et garanties. Chaque tirage affiche toujours les siennes, avant l'achat.",
+  },
+  collection: {
+    title: "Votre collection", keywords: "photos bonus serie complete plein ecran",
+    card: "Suivre sa progression et débloquer la photo bonus.",
+    lede: "Chaque photo obtenue rejoint votre collection. Compléter une série débloque une photo bonus.",
+    where: "Onglet **Collection**",
+    sections: [
+      { h: "Parcourir", steps: [
+        ["Ouvrez l'onglet [[Collection]] et choisissez une collection parmi les puces (titre, créateur, photos possédées / total).", "Collection vide ? [[Explorer les tirages]] vous emmène aux cases."],
+        ["L'en-tête montre votre progression, vos éclats et combien de photos il manque pour la photo bonus.", "Quand c'est fait : Série complète, photo bonus débloquée 🎉."],
+        ["Filtrez avec [[Toutes]], [[Possédées]] ou [[Manquantes]].", "La photo bonus reste verrouillée tant que la série n'est pas complète."],
+        ["Touchez une photo pour la voir en grand.", "Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran."],
+      ] },
+    ],
+  },
+  shards: {
+    title: "Éclats, craft et décraft", keywords: "shards eclats doublons fabriquer case gratuite",
+    card: "Transformer ses doublons en éclats, puis en cases gratuites.",
+    lede: "Les doublons ne sont jamais perdus : ils deviennent des éclats ✦, qui servent à ouvrir des cases gratuitement.",
+    where: "Onglet **Collection**, ou juste après une ouverture",
+    sections: [
+      { h: "Gagner des éclats", facts: [
+        "Chaque doublon tiré vous rapporte des éclats selon sa rareté : 1, 3, 10, 30 ou 100 ✦.",
+        "Vous pouvez aussi décrafter vos copies en trop, à tout moment.",
+      ] },
+      { h: "Décrafter ses doublons", steps: [
+        ["Juste après une ouverture, touchez [[Transformer les doublons en éclats (+n ✦)]].", "Ou plus tard, depuis l'onglet Collection."],
+        ["Dans la collection, touchez une photo en plusieurs exemplaires puis [[Transformer un doublon en éclats]], ou tout d'un coup avec le bouton en haut.", "Une confirmation s'affiche avant de valider."],
+      ], after: "Vous gardez toujours au moins un exemplaire de chaque photo : votre progression ne recule jamais." },
+      { h: "Fabriquer une case (craft)", steps: [
+        ["Dans [[Collection]], descendez jusqu'à [[Fabriquer une case]].", "Chaque tirage affiche son coût en ✦, environ dix doublons moyens."],
+        ["S'il vous manque des éclats, le bouton indique [[encore N ✦]]. Sinon, touchez [[Fabriquer et ouvrir]].", "L'ouverture se déroule comme une ouverture normale, gratuitement."],
+      ] },
+    ],
+  },
+  trades: {
+    title: "Échanger avec les membres", keywords: "troc trade doublons offre echange",
+    card: "Troquer ses doublons contre les photos qui vous manquent.",
+    lede: "Échangez vos doublons contre ceux des autres membres pour compléter vos séries plus vite. Photo contre photo, jamais d'argent.",
+    where: "Onglet **Échanges**",
+    sections: [
+      { h: "Activer les échanges", steps: [
+        ["Ouvrez [[Échanges]] et touchez [[Commencer à échanger]].", "Le statut passe à Échanges activés. [[Arrêter les échanges]] retire toutes vos offres ouvertes."],
+      ] },
+      { h: "Proposer un échange", steps: [
+        ["Dans [[Trouver un échange]], choisissez une collection.", "OnlyCase liste les membres qui ont des doubles qui vous manquent."],
+        ["Touchez [[Proposer]] à côté d'un membre."],
+        ["Cochez ce que vous recevez (ses doubles) et ce que vous donnez (vos doubles).", "Jusqu'à 5 photos de chaque côté."],
+        ["Envoyez avec [[Envoyer l'offre · X ⇄ Y]].", "Vous pouvez la [[Retirer]] tant qu'elle n'est pas acceptée."],
+      ] },
+      { h: "Répondre à une offre", steps: [
+        ["Dans [[Offres reçues]], regardez ce qu'on vous propose.", "Un badge sur l'onglet signale les nouvelles offres."],
+        ["Touchez [[Accepter]] ou [[Refuser]].", "L'échange est immédiat : les photos changent de collection."],
+      ] },
+      { h: "Règles", facts: [
+        "Uniquement des doublons : vous gardez toujours au moins un exemplaire.",
+        "Ni argent ni éclats, seulement des photos.",
+        "Une offre expire au bout de 7 jours, 10 offres envoyées en attente au maximum.",
+        "Les photos bonus ne s'échangent pas.",
+      ] },
+    ],
+  },
+  explore: {
+    title: "Trouver des créateurs", keywords: "recherche tendance recommandations page createur",
+    card: "Recherche, recommandations et pages créateurs.",
+    lede: "L'onglet Explorer rassemble tous les tirages en vente et les pages des créateurs.",
+    where: "Onglet **Explorer**",
+    sections: [
+      { h: "Chercher", steps: [
+        ["Tapez un nom ou un @pseudo dans [[Rechercher un créateur ou un @pseudo]].", "Les résultats apparaissent au fil de la frappe, avec leur nombre de séries."],
+        ["Parcourez Recommandé pour vous.", "Les badges expliquent pourquoi : À continuer, Car vous ouvrez…, Tendance ce mois-ci, Nouveauté."],
+      ] },
+      { h: "La page d'un créateur", steps: [
+        ["Touchez le nom d'un créateur pour ouvrir sa page.", "Bio, badge ✓ vérifié, tous ses tirages."],
+        ["Depuis sa page, vous pouvez pointer pour votre série, vous abonner ou lui écrire avec [[✉ Message]]."],
+      ] },
+    ],
+  },
+  subscriptions: {
+    title: "S'abonner à un créateur", keywords: "abonnement cases regulieres resilier",
+    card: "Recevoir des cases automatiquement, résiliable à tout moment.",
+    lede: "Un abonnement vous crédite des cases à intervalle régulier, à ouvrir quand vous voulez. Certains sont gratuits.",
+    where: "Page d'un créateur ou d'un tirage → **S'abonner à ce tirage**",
+    sections: [
+      { h: "S'abonner", steps: [
+        ["Repérez le bloc S'abonner à ce tirage.", "Chaque formule affiche son prix par case et la réduction par rapport à l'unité."],
+        ["Touchez [[S'abonner · prix]] ou [[S'abonner gratuitement]]."],
+        ["Lisez les conditions dans la fenêtre puis confirmez.", "Message : Abonnement activé ✓, avec le nombre de cases à ouvrir."],
+        ["Sur la page du tirage, touchez [[Ouvrir avec mon abonnement]] quand vous voulez.", "Le bouton ×10 apparaît dès que vous avez 10 cases en réserve."],
+      ] },
+      { h: "Gérer ses abonnements", steps: [
+        ["Allez dans [[Profil]] → [[Mes abonnements]].", "Vous y voyez la date de renouvellement et les cases à ouvrir."],
+        ["[[Annuler]] résilie : l'abonnement s'arrête à la fin de la période en cours. [[Reprendre]] le réactive.", "Les cases déjà créditées restent à vous."],
+      ] },
+    ],
+    note: "Les renouvellements comptent dans votre limite de dépense hebdomadaire. Un renouvellement qui la dépasserait, ou une auto-exclusion, arrête l'abonnement.",
+  },
+  streaks: {
+    title: "Séries quotidiennes", keywords: "streak pointer chaque jour recompense serie",
+    card: "Pointer chaque jour chez un créateur pour gagner des cases.",
+    lede: "Passez chaque jour sur la page d'un créateur pour faire grimper votre série 🔥. Il la récompense avec des cases offertes.",
+    where: "Page d'un créateur → **Série**, ou **Profil** → **Mes séries**",
+    sections: [
+      { h: "Pointer", steps: [
+        ["Sur la page d'un créateur, touchez [[Pointer aujourd'hui]].", "Le bouton devient Pointé aujourd'hui ✓. Le panneau montre votre série, votre record et les objectifs."],
+        ["Revenez le lendemain. Depuis [[Profil]] → [[Mes séries]], le bouton [[Pointer]] permet de le faire sans passer par la page.", "Rappel affiché : Pointez aujourd'hui pour la garder."],
+      ] },
+      { h: "Récupérer sa récompense", steps: [
+        ["Quand vous atteignez un objectif, un message vous annonce les cases gagnées 🎁."],
+        ["Sur la page du tirage concerné, touchez [[Ouvrir ma récompense]]."],
+      ] },
+    ],
+    note: "Un jour manqué et la série repart de zéro. Les journées suivent l'heure de Paris.",
+  },
+  referrals: {
+    title: "Parrainer ses amis", keywords: "lien code invitation credit case offerte parrainage",
+    card: "Une case offerte pour chaque ami inscrit.",
+    lede: "Chaque ami qui crée son compte avec votre lien et confirme son e-mail vous offre une case gratuite, sur le tirage de votre choix.",
+    where: "**Profil** → **Parrainage**",
+    sections: [
+      { h: "Partager son lien", steps: [
+        ["Dans [[Profil]] → [[Parrainage]], touchez [[Copier]] ou [[Partager]].", "Votre code est aussi affiché, avec vos compteurs : crédits à utiliser, comptes créés, récompensés."],
+        ["Envoyez le lien à vos amis.", "Le crédit arrive quand leur e-mail est confirmé."],
+      ] },
+      { h: "Utiliser un crédit", steps: [
+        ["Ouvrez n'importe quel tirage.", "Un encadré indique vos crédits de parrainage disponibles."],
+        ["Touchez [[Ouvrir avec un crédit de parrainage]]."],
+      ] },
+    ],
+  },
+  messages: {
+    title: "Messagerie", keywords: "message ecrire createur signaler bloquer",
+    card: "Écrire aux créateurs, signaler, bloquer.",
+    lede: "Écrivez directement aux créateurs. Ils vous répondent dans le même fil.",
+    where: "Page d'un créateur → **✉ Message**, puis onglet **Messages**",
+    sections: [
+      { h: "Écrire", steps: [
+        ["Sur la page d'un créateur, touchez [[✉ Message]].", "Les membres écrivent aux créateurs, et les créateurs répondent."],
+        ["Tapez dans [[Écrire un message…]] puis [[Envoyer]].", "2 000 caractères au maximum."],
+        ["Retrouvez toutes vos conversations dans l'onglet [[Messages]].", "Une bulle flottante signale les messages non lus où que vous soyez."],
+      ] },
+      { h: "Signaler ou bloquer", steps: [
+        ["Touchez [[Signaler]] sur un message et choisissez le motif.", "Harcèlement, contenu sexuel non désiré, menaces, spam ou arnaque, implique un mineur, autre chose."],
+        ["Décrivez ce qui s'est passé puis [[Envoyer le signalement]].", "L'équipe de modération reçoit le message et son contexte."],
+        ["Pour couper le contact, touchez [[Bloquer]].", "Plus personne ne peut écrire dans la conversation. [[Débloquer]] annule."],
+      ] },
+    ],
+  },
+  fairness: {
+    title: "Tirage vérifiable", keywords: "equite graine seed verifier provably fair",
+    card: "Vérifier vous-même que chaque tirage est honnête.",
+    lede: "Chaque tirage est prouvablement équitable : OnlyCase s'engage sur une graine avant vos tirages, vous choisissez la vôtre après, et tout peut être recalculé.",
+    where: "Onglet **Équité**",
+    sections: [
+      { h: "Comment ça marche", facts: [
+        "L'empreinte de la graine serveur est publiée avant vos tirages : elle ne peut plus changer.",
+        "Votre graine client est choisie après : le serveur ne peut pas en tenir compte.",
+        "Chaque tirage combine les deux avec un numéro qui augmente à chaque ouverture (HMAC-SHA256).",
+      ] },
+      { h: "Vérifier ses tirages", steps: [
+        ["Dans [[Équité]], modifiez si vous le souhaitez [[Votre graine client]] puis [[Enregistrer]]."],
+        ["Ouvrez quelques cases normalement."],
+        ["Touchez [[Révéler et renouveler la graine]].", "La graine est dévoilée et tous ses tirages sont recalculés : rareté et photo."],
+        ["Sous [[Graines révélées]], [[Vérifier]] relance la vérification d'une ancienne graine à tout moment."],
+      ] },
+      { h: "Statistiques publiques", facts: [
+        "Pour chaque rareté : taux annoncé, taux réel avec la pitié, taux observé sur toutes les ouvertures.",
+      ] },
+    ],
+  },
+  account: {
+    title: "Profil et compte", keywords: "profil mot de passe langue historique factures donnees supprimer",
+    card: "Pseudo, langue, historique, factures, données.",
+    lede: "Votre profil regroupe vos réglages, votre historique et vos documents.",
+    where: "Onglet **Profil**",
+    sections: [
+      { h: "Paramètres du compte", facts: [
+        "Nom d'utilisateur : 3 à 20 caractères.",
+        "Mot de passe : [[Changer le mot de passe]], ou [[Ajouter un mot de passe]] si vous vous connectez avec Google. 10 caractères minimum, vos autres appareils sont déconnectés.",
+        "Langue : français ou anglais, aussi pour les e-mails.",
+        "Notifications par e-mail : les alertes quand vous approchez de votre limite de dépense.",
+      ] },
+      { h: "Suivi", facts: [
+        "Vos tirages par rang de rareté.",
+        "[[Historique]] : vos 50 dernières ouvertures, avec recherche et filtres.",
+        "[[Mes factures]] : [[Voir]] ou [[Télécharger]]. Un reçu arrive aussi par e-mail après chaque achat.",
+      ] },
+      { h: "Vos données", steps: [
+        ["[[Télécharger mes données]] exporte tout votre compte en un fichier."],
+        ["[[Supprimer mon compte]], puis votre mot de passe et [[Supprimer définitivement]].", "La suppression est immédiate et irréversible."],
+      ] },
+    ],
+  },
+  control: {
+    title: "Garder le contrôle", keywords: "limite depense auto exclusion jeu responsable",
+    card: "Limite de dépense hebdomadaire et auto-exclusion.",
+    lede: "Fixez vous-même vos limites. OnlyCase les applique sans exception.",
+    where: "**Profil** → **Ma limite de dépenses** et **Auto-exclusion**",
+    sections: [
+      { h: "Limite de dépense", steps: [
+        ["Dans [[Profil]] → [[Ma limite de dépenses]], choisissez un montant ou un préréglage : 10, 25, 50 ou 100 €.", "Calculée sur 7 jours glissants, entre 0 et 500 €. [[Pause (0 €)]] bloque tout achat."],
+        ["Touchez [[Définir]].", "Une baisse s'applique tout de suite. Une hausse attend 48 h."],
+      ] },
+      { h: "Auto-exclusion", steps: [
+        ["Dans [[Auto-exclusion]], choisissez 7, 30, 90 ou 180 jours."],
+        ["Confirmez avec [[M’exclure]].", "Achats, craft et abonnements sont bloqués. Impossible de lever l'exclusion avant la fin, seulement de la prolonger."],
+      ] },
+    ],
+    note: "Besoin d'aide ? Joueurs Info Service : 09 74 75 13 13.",
+  },
+  "become-creator": {
+    title: "Devenir créateur", keywords: "mode createur activer identifiant",
+    card: "Activer le mode créateur en quelques secondes.",
+    lede: "N'importe quel membre peut publier ses propres collections. Vous pouvez revenir à un compte classique à tout moment.",
+    where: "Onglet **Studio**",
+    sections: [
+      { h: "Activer le mode créateur", steps: [
+        ["Ouvrez [[Studio]] → [[Devenir créateur]]."],
+        ["Choisissez votre identifiant public.", "3 à 24 caractères : a-z, 0-9, _. Il est définitif."],
+        ["Renseignez votre nom affiché (2 à 40 caractères) et une bio facultative (300 caractères)."],
+        ["Acceptez les conditions créateurs puis touchez [[Activer le mode créateur]]."],
+      ] },
+      { h: "Revenir en arrière", facts: [
+        "[[Revenir à un compte classique]] retire vos tirages de la vente. Les collections déjà obtenues par les membres restent intactes.",
+        "[[Réactiver]] vous redonne votre espace. Vos anciens tirages restent désactivés jusqu'à ce que vous les remettiez en vente.",
+      ] },
+    ],
+    note: "Pendant la bêta, toutes les photos publiées doivent rester tout public (SFW).",
+  },
+  "new-collection": {
+    title: "Créer une collection", keywords: "studio photos rarete prix soumettre revue",
+    card: "Photos, raretés, prix, soumission : la vue simple.",
+    lede: "La vue simple suffit pour publier une première collection en quelques minutes.",
+    where: "**Studio** → **Mes collections**",
+    sections: [
+      { h: "Étape par étape", steps: [
+        ["Saisissez un titre dans [[Titre de la nouvelle collection]] puis [[+ Créer]]."],
+        ["Touchez [[+ Ajouter des photos]].", "JPEG, PNG ou WebP, 12 Mo maximum par photo. Au moins 5 photos, 60 au plus."],
+        ["Choisissez la rareté de chaque photo dans sa liste.", "Le studio affiche le pourcentage des ouvertures pour chaque rareté. Les photos de même rareté ont la même chance."],
+        ["Dans Prix, saisissez le [[Prix par ouverture (€)]] puis [[Enregistrer le prix]].", "Entre 0,99 et 99,99 €. Le lot de 10 est proposé automatiquement à −10 %."],
+        ["Cochez la certification des droits puis [[Soumettre pour revue]].", "Vous certifiez détenir les droits, et que les personnes représentées sont majeures et consentantes."],
+        ["Un modérateur relit la collection avant sa mise en ligne.", "Statuts : Brouillon, En cours de revue, En ligne. Si elle vous est renvoyée, la note du modérateur s'affiche."],
+      ] },
+    ],
+    note: "Une fois soumise, la collection est verrouillée : photos et raretés ne changent plus, seuls les titres restent modifiables.",
+  },
+  customize: {
+    title: "Plus de personnalisation", keywords: "raretes probabilites garanties bonus apercu couverture gif video",
+    card: "Raretés, probabilités, garanties, bonus, GIF et vidéos.",
+    lede: "Le bouton Plus de personnalisation ouvre la vue complète du studio, pour régler chaque détail de votre collection.",
+    where: "**Studio** → une collection → **Plus de personnalisation**",
+    sections: [
+      { h: "Présentation", facts: [
+        "Description : 500 caractères maximum.",
+        "Couverture : affichée dans Explorer, choisissez une image non explicite.",
+        "Médias : en plus des photos, les GIF (animés) et les vidéos MP4 ou WebM jusqu'à 50 Mo.",
+      ] },
+      { h: "Raretés et photos", facts: [
+        "De 2 à 7 raretés, chacune avec son nom, sa couleur et ses éclats par doublon, ordonnées avec Monter / Descendre.",
+        "Rareté par défaut : appliquée aux nouveaux envois.",
+        "[[Aperçu (flouté)]] : jusqu'à 6 photos montrées floutées sur la page du tirage.",
+        "[[Bonus]] : une photo réservée à ceux qui complètent la série.",
+      ] },
+      { h: "Tirages en vente", facts: [
+        "Plusieurs tirages possibles par collection, chacun avec son prix ×1 et ×10. Le ×10 doit coûter entre 5 et 10 fois le prix unitaire.",
+        "Probabilités : [[Suggestion automatique]] ou réglage à la main, et [[Compléter la dernière à 100 %]]. Elles se verrouillent dès le premier achat.",
+        "Garanties : rareté maximale garantie à l'ouverture n° 10 à 1000, et une rareté minimale garantie toutes les 2 à 1000 ouvertures.",
+      ] },
+    ],
+  },
+  effects: {
+    title: "Studio d'effets", keywords: "animation ouverture particules son fx effets",
+    card: "Concevoir sa propre animation d'ouverture.",
+    lede: "Donnez à chaque tirage une ouverture qui lui ressemble : particules, sons, secousses et flashs.",
+    where: "Vue complète → **Effets d'ouverture** → **Personnaliser l'ouverture (avancé)**",
+    sections: [
+      { h: "Construire son effet", steps: [
+        ["Partez d'un thème, ou [[Copier depuis un autre tirage]]."],
+        ["Choisissez l'étape à modifier.", "Toucher, Charge, Paliers de rareté, Suspense, Ouverture, Révélation des cartes, Collection complète."],
+        ["Pour chaque étape, choisissez un mode : Plateforme, Ajouter, Remplacer ou Aucun.", "Plateforme garde l'effet standard, Ajouter s'y superpose, Remplacer le remplace."],
+        ["Ajoutez jusqu'à 4 couches de particules et 4 couches de son, plus des effets d'écran.", "Tremblement, zoom, flash, vibration."],
+        ["Testez avec [[Aperçu ×1]] et [[Aperçu ×10]]."],
+      ] },
+    ],
+  },
+  "creator-offers": {
+    title: "Abonnements et objectifs", keywords: "creer abonnement objectif serie fideliser",
+    card: "Proposer des abonnements et récompenser les séries.",
+    lede: "Fidélisez vos fans avec des cases livrées régulièrement et des récompenses pour leur assiduité.",
+    where: "Onglet **Studio**",
+    sections: [
+      { h: "Créer un abonnement", steps: [
+        ["Touchez [[+ Nouvel abonnement]].", "Vous devez avoir au moins un tirage en vente."],
+        ["Renseignez le nom, le tirage, le [[Prix par période (€)]] et les [[Cases par période]].", "0 € pour un abonnement gratuit, sinon 0,99 à 199,99 €. De 1 à 30 cases."],
+        ["Choisissez la fréquence : chaque jour, semaine, mois, ou personnalisée (1 à 90 jours)."],
+        ["Enregistrez. Vous suivez ensuite le nombre d'abonnés et vos revenus.", "[[Retirer]] arrête les nouvelles inscriptions. Les abonnés en cours vont jusqu'au bout de leur période."],
+      ], after: "5 abonnements actifs au maximum. Une modification ne s'applique qu'aux nouveaux abonnés." },
+      { h: "Créer un objectif de série", steps: [
+        ["Touchez [[+ Nouvel objectif de série]]."],
+        ["Choisissez le tirage offert, les jours d'affilée (2 à 365) et le nombre de cases offertes (1 à 10)."],
+        ["Cochez [[Répéter]] pour récompenser à nouveau à chaque palier tant que la série continue, puis [[Créer l'objectif]].", "Le studio affiche combien de membres sont en série chez vous."],
+      ], after: "5 objectifs actifs au maximum." },
+    ],
+  },
+  sales: {
+    title: "Page publique et ventes", keywords: "tableau de bord chiffre affaires page publique fans ventes",
+    card: "Votre vitrine et votre tableau de bord des ventes.",
+    lede: "Suivez ce qui se vend, et soignez la page que vos fans voient.",
+    where: "Onglet **Studio**",
+    sections: [
+      { h: "Votre page publique", facts: [
+        "[[Ma page publique]] montre votre page telle que les membres la voient : bio, tirages, abonnements, séries.",
+        "Les fans vous écrivent depuis cette page. Leurs messages arrivent dans l'onglet Messages.",
+      ] },
+      { h: "Tableau de bord des ventes", facts: [
+        "Les 30 derniers jours, comparés aux 30 précédents.",
+        "Chiffre d'affaires, votre part, nombre d'achats, panier moyen.",
+        "Acheteurs, nouveaux acheteurs, part de ceux qui rachètent, collections complétées.",
+        "Vos meilleures ventes.",
+      ] },
+    ],
+    note: "Les versements ne sont pas encore branchés : votre part (80 % par défaut) est indicative pendant la bêta.",
+  },
+  feedback: {
+    title: "Signaler un bug ou une idée", keywords: "feedback bug probleme idee retour",
+    card: "Le bouton Feedback, disponible partout.",
+    lede: "Vous voyez un bug ou vous avez une idée ? Dites-le nous en deux clics, depuis n'importe quel écran.",
+    where: "Bouton **Bêta · Feedback** en haut (🐞 sur mobile)",
+    sections: [
+      { h: "Envoyer un retour", steps: [
+        ["Touchez [[Bêta · Feedback]].", "L'écran où vous êtes est joint automatiquement."],
+        ["Choisissez le type : 🐞 Un problème, 💡 Une idée ou 💬 Autre chose."],
+        ["Écrivez votre message puis [[Envoyer]].", "2 000 caractères maximum."],
+      ] },
+      { h: "Ce que ça rapporte", facts: [
+        "Chaque retour est noté par l'équipe et vous rapporte des points bêta : Mineur 5, Utile 15, Majeur 30, Critique 50.",
+      ] },
+    ],
+  },
+  "feature-board": {
+    title: "Proposer une fonctionnalité", keywords: "tableau fonctionnalites demande vote statut idee",
+    card: "Le tableau public des fonctionnalités et leur statut.",
+    lede: "Proposez une fonctionnalité et suivez son avancement sur le tableau public.",
+    where: "**Espace bêta** → **💡 Idées de fonctionnalités**",
+    sections: [
+      { h: "Proposer", steps: [
+        ["Touchez [[Proposer une fonctionnalité]]."],
+        ["Donnez un titre et une description."],
+        ["Ajoutez si besoin des images ou un zip avec [[Ajouter des images ou un zip]].", "Jusqu'à 8 fichiers, 50 Mo au total, 12 Mo par image. Le zip n'est visible que par vous et l'équipe."],
+      ] },
+      { h: "Suivre", facts: [
+        "Filtres : Toutes, En attente, En cours, Acceptée, Refusée, Les miennes.",
+        "Statuts : En attente, Acceptée, En développement, En test, Livrée, Refusée (avec la raison).",
+        "+10 points quand votre idée est acceptée, +20 de plus quand elle est livrée.",
+      ] },
+    ],
+  },
+  quests: {
+    title: "Quêtes, points et classement", keywords: "quetes points niveau classement score arbre",
+    card: "Les quêtes du jour, de la semaine, et le classement.",
+    lede: "Chaque action compte : les quêtes et vos retours vous font gagner des points bêta et monter au classement.",
+    where: "Menu des points en haut, ou **Espace bêta**",
+    sections: [
+      { h: "Les quêtes", facts: [
+        "3 quêtes du jour (+1 à +3 points) : passer aujourd'hui, ouvrir des cases, découvrir de nouvelles photos, pointer chez un créateur, décrafter, crafter, écrire à un créateur, proposer un échange. Toutes réclamées : +3.",
+        "3 quêtes de la semaine (+5 à +15) : ouvrir 50 cases, tirer 3 Rares ou mieux, compléter une collection, conclure 2 échanges, tenir une série de 5 jours… Toutes réclamées : +10.",
+        "L'arbre des quêtes : des défis uniques de +3 à +40, jusqu'à Maître d'OnlyCase.",
+      ] },
+      { h: "Réclamer ses points", steps: [
+        ["Ouvrez le menu des points (ou 🎯 Quêtes dans l'Espace bêta).", "Un badge signale les quêtes terminées."],
+        ["Touchez [[Réclamer +N]] sur une quête, ou [[Tout réclamer]]."],
+      ] },
+      { h: "Score et classement", facts: [
+        "Vos points bêta, votre niveau (de Nouveau venu à Mythique) et votre rang parmi les testeurs.",
+        "Le 🏆 Classement montre les meilleurs testeurs.",
+      ] },
+    ],
+  },
+};
+
+const EN: Record<string, HelpText> = {
+  basics: {
+    title: "Finding your way", keywords: "tabs menu navigation help",
+    card: "The tabs, the top buttons and the badges.",
+    lede: "All of OnlyCase fits in a few tabs, at the bottom of the screen on a phone and on the left on a computer.",
+    where: "Everywhere",
+    sections: [
+      { h: "The tabs", facts: [
+        "[[Explore]]: drops, creators, search and recommendations.",
+        "[[Collection]]: every photo you have obtained, your shards and crafting.",
+        "[[Trades]]: swap your duplicates with other members.",
+        "[[Messages]]: your conversations with creators.",
+        "[[Studio]]: become a creator and publish your collections.",
+        "[[Fairness]]: verify your draws and read the public statistics.",
+        "[[Profile]]: account, subscriptions, streaks, referrals, limits, invoices.",
+      ] },
+      { h: "At the top of the screen", facts: [
+        "The [[?]] button opens this guide, from any screen.",
+        "The [[Beta · Feedback]] button (🐞 on a phone) opens the form to report a bug or suggest an idea.",
+        "The beta points menu shows your level and your quests.",
+        "The OnlyCase logo always takes you back to the main menu.",
+        "Badges flag unread messages, trade offers waiting for you and quests to claim.",
+      ] },
+    ],
+    note: "Accounts marked [Bot] are demo creators.",
+  },
+  open: {
+    title: "Opening a case", keywords: "buy drop pack x10 opening",
+    card: "Buy ×1 or ×10, tear the pack, reveal the cards.",
+    lede: "A case gives you a random photo from a creator's collection. The rarer it is, the less often it comes out.",
+    where: "**Explore** → a drop card",
+    sections: [
+      { h: "Open a case", steps: [
+        ["In [[Explore]], under All drops, tap a drop's card.", "The page shows the collection, its creator, how many photos there are to collect and how many you are missing."],
+        ["Tap the pack ([[Tap to open]]) or the [[Open · price]] button for a single case.", "For ten cases at once, take the gold [[×10 · price]] button, cheaper than one at a time."],
+        ["On your very first opening, tick the waiver of the right of withdrawal, then [[Continue]].", "This step only appears once."],
+        ["For a ×10, confirm with [[Confirm · price]].", "The purchase cannot be undone, hence the confirmation."],
+        ["×1 opening: tap the pack to tear it, the card flips over. ×10 opening: the lid pops off, tap each card to flip it, or [[Reveal all]].", "[[Skip ⏭]] cuts the animation. Legendaries get their own cinematic."],
+        ["Read the badges: [[NEW!]] for a photo you didn't have, [[Duplicate · +n ✦]] for a duplicate turned into shards.", "The ×10 summary shows your best pull."],
+        ["Tap a revealed card to see it full size.", "Full screen, previous / next card, and [[⚑ Report]] if a content is a problem. Videos play with sound."],
+        ["Then: [[Open again · price]], [[×10 · price]], or turn your duplicates into shards right away."],
+      ] },
+      { h: "On the drop page", facts: [
+        "[[Sneak peek]]: a few blurred photos picked by the creator, to get an idea.",
+        "[[Your odds]]: the advertised rates and your actual rates, pity included.",
+        "[[Pity]]: how many openings are left before the next guarantee.",
+        "[[Wallet]]: your shards and what you spent over 7 days.",
+      ] },
+    ],
+  },
+  odds: {
+    title: "Odds and pity", keywords: "rates guarantee pity chances rarities",
+    card: "The rarities and the guarantees that protect you.",
+    lede: "Every drop states its rates. Pity raises your odds when luck is slow to come, so nobody stays stuck.",
+    where: "**Explore** → a drop → **Your odds** and **Pity**",
+    sections: [
+      { h: "Rarities (default setting)", table: { head: ["Rarity", "Base rate", "Actual rate with pity", "Shards per duplicate"], rows: RARITY_ROWS(RARITIES).map((r) => ({ ...r, cells: r.cells.map((c) => c.replace(",", ".")) })) } },
+      { h: "Guarantees", facts: [
+        "At least one Rare or better every 10 openings.",
+        "Soft pity: from the 76th opening without a Legendary, your odds go up by 6 points with every opening. The [[Soft pity active]] message appears.",
+        "Legendary guaranteed by the 90th opening at the latest.",
+        "Within the rarity drawn, the photos you are missing come out first.",
+      ] },
+    ],
+    note: "A creator can set their own rarities and guarantees. Every drop always shows its own, before you buy.",
+  },
+  collection: {
+    title: "Your collection", keywords: "photos bonus series complete full screen",
+    card: "Follow your progress and unlock the bonus photo.",
+    lede: "Every photo you get joins your collection. Completing a series unlocks a bonus photo.",
+    where: "**Collection** tab",
+    sections: [
+      { h: "Browse", steps: [
+        ["Open the [[Collection]] tab and pick a collection from the chips (title, creator, photos owned / total).", "Empty collection? [[Explore drops]] takes you to the cases."],
+        ["The header shows your progress, your shards and how many photos are left before the bonus photo.", "Once done: Series complete, bonus photo unlocked 🎉."],
+        ["Filter with [[All]], [[Owned]] or [[Missing]].", "The bonus photo stays locked until the series is complete."],
+        ["Tap a photo to see it full size.", "Arrows, swipe or mouse wheel to move to the next one, and a full-screen button."],
+      ] },
+    ],
+  },
+  shards: {
+    title: "Shards, crafting and decrafting", keywords: "shards duplicates craft free case",
+    card: "Turn duplicates into shards, then into free cases.",
+    lede: "Duplicates are never lost: they become shards ✦, which open cases for free.",
+    where: "**Collection** tab, or right after an opening",
+    sections: [
+      { h: "Earning shards", facts: [
+        "Every duplicate you pull gives you shards according to its rarity: 1, 3, 10, 30 or 100 ✦.",
+        "You can also decraft your spare copies at any time.",
+      ] },
+      { h: "Decrafting duplicates", steps: [
+        ["Right after an opening, tap [[Turn duplicates into shards (+n ✦)]].", "Or later, from the Collection tab."],
+        ["In the collection, tap a photo you own several times, then [[Turn a copy into shards]], or all at once with the button at the top.", "A confirmation shows before it goes through."],
+      ], after: "You always keep at least one copy of every photo: your progress never goes backwards." },
+      { h: "Crafting a case", steps: [
+        ["In [[Collection]], scroll down to [[Craft a case]].", "Each drop shows its cost in ✦, about ten average duplicates."],
+        ["If you are short of shards, the button says [[N ✦ more]]. Otherwise, tap [[Craft & open]].", "The opening plays like a normal one, for free."],
+      ] },
+    ],
+  },
+  trades: {
+    title: "Trading with members", keywords: "swap trade duplicates offer",
+    card: "Swap your duplicates for the photos you are missing.",
+    lede: "Swap your duplicates with other members' to complete your series faster. Photo for photo, never money.",
+    where: "**Trades** tab",
+    sections: [
+      { h: "Turn trading on", steps: [
+        ["Open [[Trades]] and tap [[Start trading]].", "Your status switches to trading on. [[Stop trading]] withdraws all your open offers."],
+      ] },
+      { h: "Offer a trade", steps: [
+        ["In [[Find a trade]], pick a collection.", "OnlyCase lists the members who have spares of the photos you are missing."],
+        ["Tap [[Offer]] next to a member."],
+        ["Tick what you get (their spares) and what you give (yours).", "Up to 5 photos on each side."],
+        ["Send with [[Send the offer · X ⇄ Y]].", "You can [[Withdraw]] it as long as it hasn't been accepted."],
+      ] },
+      { h: "Answer an offer", steps: [
+        ["In [[Offers for you]], look at what you are offered.", "A badge on the tab flags new offers."],
+        ["Tap [[Accept]] or [[Decline]].", "The trade is immediate: the photos change collection."],
+      ] },
+      { h: "Rules", facts: [
+        "Duplicates only: you always keep at least one copy.",
+        "No money and no shards, only photos.",
+        "An offer expires after 7 days, with at most 10 sent offers pending.",
+        "Bonus photos can't be traded.",
+      ] },
+    ],
+  },
+  explore: {
+    title: "Finding creators", keywords: "search trending recommendations creator page",
+    card: "Search, recommendations and creator pages.",
+    lede: "The Explore tab gathers every drop on sale and the creators' pages.",
+    where: "**Explore** tab",
+    sections: [
+      { h: "Search", steps: [
+        ["Type a name or a @username in [[Search for a creator or a @username]].", "Results appear as you type, with their number of series."],
+        ["Browse Recommended for you.", "The badges say why: Continue, Because you open…, Trending this month, New drop."],
+      ] },
+      { h: "A creator's page", steps: [
+        ["Tap a creator's name to open their page.", "Bio, ✓ verified badge, all their drops."],
+        ["From their page, you can check in for your streak, subscribe or write to them with [[✉ Message]]."],
+      ] },
+    ],
+  },
+  subscriptions: {
+    title: "Subscribing to a creator", keywords: "subscription regular cases cancel",
+    card: "Get cases automatically, cancel at any time.",
+    lede: "A subscription credits you cases at a regular interval, to open whenever you like. Some are free.",
+    where: "A creator's or a drop's page → **Subscribe to this drop**",
+    sections: [
+      { h: "Subscribe", steps: [
+        ["Find the Subscribe to this drop block.", "Each plan shows its price per case and the discount compared to buying one at a time."],
+        ["Tap [[Subscribe · price]] or [[Subscribe for free]]."],
+        ["Read the terms in the window, then confirm.", "Message: Subscribed ✓, with the number of cases to open."],
+        ["On the drop page, tap [[Open with my subscription]] whenever you like.", "The ×10 button appears once you have 10 cases in stock."],
+      ] },
+      { h: "Managing subscriptions", steps: [
+        ["Go to [[Profile]] → [[My subscriptions]].", "You see the renewal date and the cases to open."],
+        ["[[Cancel]] ends it: the subscription stops at the end of the current period. [[Resume]] turns it back on.", "Cases already credited stay yours."],
+      ] },
+    ],
+    note: "Renewals count towards your weekly spending limit. A renewal that would exceed it, or a self-exclusion, stops the subscription.",
+  },
+  streaks: {
+    title: "Daily streaks", keywords: "streak check in every day reward",
+    card: "Check in every day at a creator's to earn cases.",
+    lede: "Come by a creator's page every day to grow your streak 🔥. They reward it with free cases.",
+    where: "A creator's page → **Streak**, or **Profile** → **My streaks**",
+    sections: [
+      { h: "Check in", steps: [
+        ["On a creator's page, tap [[Check in today]].", "The button turns into Checked in today ✓. The panel shows your streak, your record and the goals."],
+        ["Come back the next day. From [[Profile]] → [[My streaks]], the [[Check in]] button does it without visiting the page.", "Reminder shown: Check in today to keep it."],
+      ] },
+      { h: "Collecting your reward", steps: [
+        ["When you reach a goal, a message tells you the cases you won 🎁."],
+        ["On the drop's page, tap [[Open my reward]]."],
+      ] },
+    ],
+    note: "Miss a day and the streak starts over. Days follow Paris time.",
+  },
+  referrals: {
+    title: "Referring friends", keywords: "link code invite credit free case referral",
+    card: "A free case for every friend who signs up.",
+    lede: "Every friend who creates their account with your link and confirms their email gives you a free case, on the drop of your choice.",
+    where: "**Profile** → **Referrals**",
+    sections: [
+      { h: "Share your link", steps: [
+        ["In [[Profile]] → [[Referrals]], tap [[Copy]] or [[Share]].", "Your code is shown too, with your counters: credits to use, accounts created, rewarded."],
+        ["Send the link to your friends.", "The credit arrives once their email is confirmed."],
+      ] },
+      { h: "Use a credit", steps: [
+        ["Open any drop.", "A box shows your available referral credits."],
+        ["Tap [[Open with a referral credit]]."],
+      ] },
+    ],
+  },
+  messages: {
+    title: "Messaging", keywords: "message write creator report block",
+    card: "Write to creators, report, block.",
+    lede: "Write to creators directly. They answer you in the same thread.",
+    where: "A creator's page → **✉ Message**, then the **Messages** tab",
+    sections: [
+      { h: "Write", steps: [
+        ["On a creator's page, tap [[✉ Message]].", "Members write to creators, and creators answer."],
+        ["Type in [[Write a message…]], then [[Send]].", "2,000 characters at most."],
+        ["Find all your conversations in the [[Messages]] tab.", "A floating bubble flags unread messages wherever you are."],
+      ] },
+      { h: "Report or block", steps: [
+        ["Tap [[Report]] on a message and pick the reason.", "Harassment, unwanted sexual content, threats, spam or scam, involves a minor, something else."],
+        ["Describe what happened, then [[Send report]].", "The moderation team receives the message and its context."],
+        ["To cut contact, tap [[Block]].", "Nobody can write in the conversation anymore. [[Unblock]] undoes it."],
+      ] },
+    ],
+  },
+  fairness: {
+    title: "Verifiable draws", keywords: "fairness seed verify provably fair",
+    card: "Check for yourself that every draw is honest.",
+    lede: "Every draw is provably fair: OnlyCase commits to a seed before your draws, you pick yours after, and everything can be recomputed.",
+    where: "**Fairness** tab",
+    sections: [
+      { h: "How it works", facts: [
+        "The server seed's hash is published before your draws: it can no longer change.",
+        "Your client seed is picked after: the server can't take it into account.",
+        "Every draw combines both with a number that goes up with every opening (HMAC-SHA256).",
+      ] },
+      { h: "Verify your draws", steps: [
+        ["In [[Fairness]], change [[Your client seed]] if you like, then [[Save]]."],
+        ["Open a few cases as usual."],
+        ["Tap [[Reveal and renew the seed]].", "The seed is disclosed and all its draws are recomputed: rarity and photo."],
+        ["Under [[Revealed seeds]], [[Verify]] reruns the check of an old seed at any time."],
+      ] },
+      { h: "Public statistics", facts: [
+        "For each rarity: advertised rate, actual rate with pity, rate observed across all openings.",
+      ] },
+    ],
+  },
+  account: {
+    title: "Profile and account", keywords: "profile password language history invoices data delete",
+    card: "Username, language, history, invoices, data.",
+    lede: "Your profile gathers your settings, your history and your documents.",
+    where: "**Profile** tab",
+    sections: [
+      { h: "Account settings", facts: [
+        "Username: 3 to 20 characters.",
+        "Password: [[Change password]], or [[Add a password]] if you sign in with Google. 10 characters minimum, your other devices are signed out.",
+        "Language: French or English, emails included.",
+        "Email notifications: the alerts when you get close to your spending limit.",
+      ] },
+      { h: "Tracking", facts: [
+        "Your pulls by rarity rank.",
+        "[[History]]: your last 50 openings, with search and filters.",
+        "[[My invoices]]: [[View]] or [[Download]]. A receipt also comes by email after each purchase.",
+      ] },
+      { h: "Your data", steps: [
+        ["[[Download my data]] exports your whole account to one file."],
+        ["[[Delete my account]], then your password and [[Delete forever]].", "Deletion is immediate and cannot be undone."],
+      ] },
+    ],
+  },
+  control: {
+    title: "Staying in control", keywords: "spending limit self exclusion responsible play",
+    card: "Weekly spending limit and self-exclusion.",
+    lede: "Set your own limits. OnlyCase enforces them without exception.",
+    where: "**Profile** → **My spending limit** and **Self-exclusion**",
+    sections: [
+      { h: "Spending limit", steps: [
+        ["In [[Profile]] → [[My spending limit]], pick an amount or a preset: €10, €25, €50 or €100.", "Counted over a rolling 7 days, between €0 and €500. [[Pause (€0)]] blocks every purchase."],
+        ["Tap [[Set]].", "A decrease applies right away. An increase waits 48 h."],
+      ] },
+      { h: "Self-exclusion", steps: [
+        ["In [[Self-exclusion]], pick 7, 30, 90 or 180 days."],
+        ["Confirm with [[Exclude me]].", "Purchases, crafting and subscriptions are blocked. The exclusion can't be lifted before it ends, only extended."],
+      ] },
+    ],
+    note: "Need help? Joueurs Info Service (France): 09 74 75 13 13.",
+  },
+  "become-creator": {
+    title: "Becoming a creator", keywords: "creator mode enable handle",
+    card: "Turn creator mode on in a few seconds.",
+    lede: "Any member can publish their own collections. You can switch back to a regular account at any time.",
+    where: "**Studio** tab",
+    sections: [
+      { h: "Turn creator mode on", steps: [
+        ["Open [[Studio]] → [[Become a creator]]."],
+        ["Pick your public handle.", "3 to 24 characters: a-z, 0-9, _. It is final."],
+        ["Fill in your display name (2 to 40 characters) and an optional bio (300 characters)."],
+        ["Accept the creator terms, then tap [[Enable creator mode]]."],
+      ] },
+      { h: "Going back", facts: [
+        "[[Switch to a regular account]] takes your drops off sale. Collections members already obtained stay intact.",
+        "[[Reactivate]] gives you your space back. Your old drops stay off until you put them back on sale.",
+      ] },
+    ],
+    note: "During the beta, every published photo must stay safe for work (SFW).",
+  },
+  "new-collection": {
+    title: "Creating a collection", keywords: "studio photos rarity price submit review",
+    card: "Photos, rarities, price, submission: the simple view.",
+    lede: "The simple view is enough to publish a first collection in a few minutes.",
+    where: "**Studio** → **My collections**",
+    sections: [
+      { h: "Step by step", steps: [
+        ["Type a title in [[New collection title]], then [[+ Create]]."],
+        ["Tap [[+ Add photos]].", "JPEG, PNG or WebP, 12 MB at most per photo. At least 5 photos, 60 at most."],
+        ["Pick each photo's rarity from its list.", "The studio shows the share of openings for each rarity. Photos of the same rarity have the same chance."],
+        ["Under Price, enter the [[Price per opening (€)]], then [[Save price]].", "Between €0.99 and €99.99. The ×10 is offered automatically at −10%."],
+        ["Tick the rights certification, then [[Submit for review]].", "You certify that you hold the rights, and that the people depicted are adults and consenting."],
+        ["A moderator reviews the collection before it goes live.", "Statuses: Draft, In review, Live. If it is sent back, the moderator's note is shown."],
+      ] },
+    ],
+    note: "Once submitted, the collection is locked: photos and rarities no longer change, only titles stay editable.",
+  },
+  customize: {
+    title: "More customization", keywords: "rarities odds guarantees bonus teaser cover gif video",
+    card: "Rarities, odds, guarantees, bonus, GIFs and videos.",
+    lede: "The More customization button opens the studio's full view, to tune every detail of your collection.",
+    where: "**Studio** → a collection → **More customization**",
+    sections: [
+      { h: "Presentation", facts: [
+        "Description: 500 characters at most.",
+        "Cover: shown in Explore, pick a non-explicit image.",
+        "Media: besides photos, (animated) GIFs and MP4 or WebM videos up to 50 MB.",
+      ] },
+      { h: "Rarities and photos", facts: [
+        "From 2 to 7 rarities, each with its name, colour and shards per duplicate, ordered with Up / Down.",
+        "Default rarity: applied to new uploads.",
+        "[[Teaser (blurred)]]: up to 6 photos shown blurred on the drop page.",
+        "[[Bonus]]: a photo kept for those who complete the series.",
+      ] },
+      { h: "Drops on sale", facts: [
+        "Several drops per collection, each with its ×1 and ×10 price. The ×10 must cost between 5 and 10 times the single price.",
+        "Odds: [[Auto-suggest]] or set by hand, and [[Fill the last one to 100%]]. They lock at the first purchase.",
+        "Guarantees: top rarity guaranteed at opening no. 10 to 1000, and a minimum rarity guaranteed every 2 to 1000 openings.",
+      ] },
+    ],
+  },
+  effects: {
+    title: "Effects studio", keywords: "animation opening particles sound fx effects",
+    card: "Design your own opening animation.",
+    lede: "Give each drop an opening that fits it: particles, sounds, shakes and flashes.",
+    where: "Full view → **Opening effects** → **Customize the opening (advanced)**",
+    sections: [
+      { h: "Build your effect", steps: [
+        ["Start from a theme, or [[Copy from another drop]]."],
+        ["Pick the stage to edit.", "Tap, Charge, Rarity tiers, Suspense, Opening, Card reveal, Collection complete."],
+        ["For each stage, pick a mode: Platform, Add, Replace or None.", "Platform keeps the standard effect, Add plays on top of it, Replace swaps it out."],
+        ["Add up to 4 particle layers and 4 sound layers, plus screen effects.", "Shake, zoom, flash, vibration."],
+        ["Test with [[Preview ×1]] and [[Preview ×10]]."],
+      ] },
+    ],
+  },
+  "creator-offers": {
+    title: "Subscriptions and goals", keywords: "create subscription streak goal loyalty",
+    card: "Offer subscriptions and reward streaks.",
+    lede: "Keep your fans coming back with cases delivered on a schedule and rewards for showing up.",
+    where: "**Studio** tab",
+    sections: [
+      { h: "Create a subscription", steps: [
+        ["Tap [[+ New subscription]].", "You need at least one drop on sale."],
+        ["Fill in the name, the drop, the [[Price per period (€)]] and the [[Cases per period]].", "€0 for a free subscription, otherwise €0.99 to €199.99. From 1 to 30 cases."],
+        ["Pick the frequency: every day, week, month, or custom (1 to 90 days)."],
+        ["Save. You then follow the number of subscribers and your revenue.", "[[Withdraw]] stops new sign-ups. Current subscribers go until the end of their period."],
+      ], after: "5 active subscriptions at most. A change only applies to new subscribers." },
+      { h: "Create a streak goal", steps: [
+        ["Tap [[+ New streak goal]]."],
+        ["Pick the drop given, the days in a row (2 to 365) and the number of free cases (1 to 10)."],
+        ["Tick [[Repeat]] to reward again at every step while the streak goes on, then [[Create the goal]].", "The studio shows how many members are on a streak with you."],
+      ], after: "5 active goals at most." },
+    ],
+  },
+  sales: {
+    title: "Public page and sales", keywords: "dashboard revenue public page fans sales",
+    card: "Your shop window and your sales dashboard.",
+    lede: "Follow what sells, and take care of the page your fans see.",
+    where: "**Studio** tab",
+    sections: [
+      { h: "Your public page", facts: [
+        "[[My public page]] shows your page as members see it: bio, drops, subscriptions, streaks.",
+        "Fans write to you from this page. Their messages arrive in the Messages tab.",
+      ] },
+      { h: "Sales dashboard", facts: [
+        "The last 30 days, compared with the 30 before.",
+        "Revenue, your share, number of purchases, average basket.",
+        "Buyers, new buyers, share of repeat buyers, collections completed.",
+        "Your best sellers.",
+      ] },
+    ],
+    note: "Payouts are not connected yet: your share (80% by default) is indicative during the beta.",
+  },
+  feedback: {
+    title: "Reporting a bug or an idea", keywords: "feedback bug problem idea report",
+    card: "The Feedback button, available everywhere.",
+    lede: "Spotted a bug or have an idea? Tell us in two clicks, from any screen.",
+    where: "**Beta · Feedback** button at the top (🐞 on a phone)",
+    sections: [
+      { h: "Send feedback", steps: [
+        ["Tap [[Beta · Feedback]].", "The screen you are on is attached automatically."],
+        ["Pick the type: 🐞 A problem, 💡 An idea or 💬 Something else."],
+        ["Write your message, then [[Send]].", "2,000 characters at most."],
+      ] },
+      { h: "What it earns you", facts: [
+        "Each report is rated by the team and earns you beta points: Minor 5, Useful 15, Major 30, Critical 50.",
+      ] },
+    ],
+  },
+  "feature-board": {
+    title: "Suggesting a feature", keywords: "board features request vote status idea",
+    card: "The public feature board and each request's status.",
+    lede: "Suggest a feature and follow its progress on the public board.",
+    where: "**Beta space** → **💡 Feature ideas**",
+    sections: [
+      { h: "Suggest", steps: [
+        ["Tap [[Suggest a feature]]."],
+        ["Give it a title and a description."],
+        ["Attach images or a zip if needed with [[Add images or a zip]].", "Up to 8 files, 50 MB in total, 12 MB per image. The zip is only visible to you and the team."],
+      ] },
+      { h: "Follow", facts: [
+        "Filters: All, Pending, In progress, Accepted, Turned down, Mine.",
+        "Statuses: Pending, Accepted, In development, In testing, Shipped, Turned down (with the reason).",
+        "+10 points when your idea is accepted, +20 more when it ships.",
+      ] },
+    ],
+  },
+  quests: {
+    title: "Quests, points and leaderboard", keywords: "quests points level leaderboard score tree",
+    card: "Daily and weekly quests, and the leaderboard.",
+    lede: "Everything counts: quests and your feedback earn you beta points and move you up the leaderboard.",
+    where: "Points menu at the top, or **Beta space**",
+    sections: [
+      { h: "Quests", facts: [
+        "3 daily quests (+1 to +3 points): come by today, open cases, discover new photos, check in at a creator's, decraft, craft, write to a creator, offer a trade. All claimed: +3.",
+        "3 weekly quests (+5 to +15): open 50 cases, pull 3 Rares or better, complete a collection, close 2 trades, keep a 5-day streak… All claimed: +10.",
+        "The quest tree: one-time challenges from +3 to +40, up to OnlyCase Master.",
+      ] },
+      { h: "Claim your points", steps: [
+        ["Open the points menu (or 🎯 Quests in the Beta space).", "A badge flags finished quests."],
+        ["Tap [[Claim +N]] on a quest, or [[Claim all]]."],
+      ] },
+      { h: "Score and leaderboard", facts: [
+        "Your beta points, your level (from Newcomer to Mythic) and your rank among testers.",
+        "The 🏆 Leaderboard shows the best testers.",
+      ] },
+    ],
+  },
+};
+
+export const HELP_TEXT: Record<Locale, Record<string, HelpText>> = { en: EN, fr: FR };

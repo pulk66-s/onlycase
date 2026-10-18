@@ -11,6 +11,7 @@ import { DevSwitcher } from "./dev-switcher";
 import { MessageBubble, MessagesView } from "./messages";
 import { setSoundEnabled, unlockAudio } from "./fx";
 import { FeedbackDialog } from "./feedback";
+import { HelpView } from "./help";
 import { BetaHub, type BetaSection } from "./beta";
 import { PointsMenu, refreshQuests, useQuestBoard } from "./quests";
 import { useFlags } from "./flags";
@@ -28,7 +29,7 @@ import {
   type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type PlanOffer, type PublicStats,
 } from "./types";
 
-type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "beta";
+type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "beta" | "help";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
@@ -95,9 +96,14 @@ export function App({ onLogout }: { onLogout: () => void }) {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
   }, []);
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
-  // Links to the beta space (#beta), straight to its quest tree (#quests) or its feature board (#features, from the feature request emails).
+  // Links to the help guide (#help), the beta space (#beta), straight to its quest tree (#quests) or its feature board (#features, from the feature request emails).
   useEffect(() => {
     const hash = window.location.hash;
+    if (hash === "#help") {
+      queueMicrotask(() => setTab("help"));
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      return;
+    }
     // From a creator's public web page (/creators/<handle>): open their profile in the app.
     const creator = /^#creator=([a-z0-9_]{3,24})$/.exec(hash)?.[1];
     if (creator) {
@@ -293,7 +299,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => { void refreshQuests(); }, [collVersion, tradeOffers, tab]);
   const navItems = [...NAV, ...(betaOpen ? [BETA_NAV] : []), ...(me?.role === "ADMIN" ? [ADMIN_NAV] : [])].filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   return (
@@ -329,6 +335,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
             {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
+            <button className={`chip help-chip${tab === "help" ? " on" : ""}`} onClick={() => { setTab("help"); toTop(); }} title={t("Help: how every feature works")} aria-label={t("Help")}>?</button>
             {flags.feedback && (
               <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")} aria-label={t("Beta · Feedback")}>
                 <span className="beta-long">{t("Beta · Feedback")}</span><span className="beta-short" aria-hidden>🐞</span>
@@ -363,6 +370,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
           {tab === "beta" && <BetaHub key={betaSection} section={betaSection} toast={toast} admin={me?.role === "ADMIN"} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
+          {tab === "help" && <HelpView toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
         <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />

@@ -12,6 +12,7 @@ export function buildSitemap(creators: { handle: string; demo: boolean; updatedA
       url: abs(p), changeFrequency: "weekly" as const, priority: 1, alternates: { languages: homeLanguages },
     })),
     { url: abs("/creators"), changeFrequency: "daily" as const, priority: 0.8 },
+    { url: abs("/aide"), changeFrequency: "monthly" as const, priority: 0.6 },
     ...creators.filter((c) => !c.demo).map((c) => ({
       url: abs(`/creators/${c.handle}`), lastModified: c.updatedAt, changeFrequency: "weekly" as const, priority: 0.7,
     })),
