@@ -9,14 +9,11 @@ export type Preset = { id: string; name: string; a: string; b: string; /** Can b
 
 export const THEME_KEY = "oc-theme";
 
-/**
- * The first three evoke well-known adult and dating brands without their exact colours; they are offered but never
- * drawn as a first-visit default, so a newcomer never lands on another brand's look.
- */
+/** The first three evoke well-known adult and dating brands, without their exact colours. */
 export const PRESETS: Preset[] = [
-  { id: "flame", name: "Flame", a: "#f5386f", b: "#ff7a3d", random: false },
-  { id: "neon", name: "Neon orange", a: "#f28c0f", b: "#18181b", random: false },
-  { id: "sky", name: "Sky", a: "#12a4ec", b: "#0b5fc4", random: false },
+  { id: "flame", name: "Flame", a: "#f5386f", b: "#ff7a3d", random: true },
+  { id: "neon", name: "Neon orange", a: "#f28c0f", b: "#18181b", random: true },
+  { id: "sky", name: "Sky", a: "#12a4ec", b: "#0b5fc4", random: true },
   { id: "indigo", name: "Indigo", a: "#4f46e5", b: "#3127a8", random: true },
   { id: "amethyst", name: "Amethyst", a: "#8b5cf6", b: "#db2777", random: true },
   { id: "sunset", name: "Sunset", a: "#f97316", b: "#be185d", random: true },

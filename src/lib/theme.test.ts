@@ -15,9 +15,9 @@ describe("theme colours", () => {
 });
 
 describe("first-visit combo", () => {
-  const brandLike = PRESETS.filter((p) => !p.random).map((p) => p.id);
-  it("is never one of the presets that evoke other brands", () => {
-    for (let i = 0; i < 200; i++) expect(brandLike).not.toContain(randomPreset().id);
+  it("is drawn from the presets marked random, in the boot script too", () => {
+    const pool = PRESETS.filter((p) => p.random).map((p) => p.id);
+    for (let i = 0; i < 200; i++) expect(pool).toContain(randomPreset().id);
     const script = themeBootScript();
     for (const p of PRESETS) expect(script.includes(`"${p.id}"`)).toBe(p.random);
   });
