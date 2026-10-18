@@ -7,8 +7,8 @@ const body = z.object({ status: z.enum(FEATURE_STATUSES), response: z.string().m
 
 /** Accepts, turns down, or moves a feature request to another development step; the answer is shown on the board. */
 export const POST = handle(async (req, ctx: RouteContext<"/api/admin/feature-requests/[id]">) => {
-  await requireAdmin();
-  await updateFeatureRequest((await ctx.params).id, body.parse(await req.json()));
+  const admin = await requireAdmin();
+  await updateFeatureRequest(admin.id, (await ctx.params).id, body.parse(await req.json()));
   return Response.json({ ok: true });
 });
 

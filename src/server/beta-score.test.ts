@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { deleteAccount } from "./account-deletion";
 import { listFeedback, listMyFeedback, sendFeedback } from "./beta";
-import { betaScoreboard, rateFeedback } from "./beta-score";
+import { questSourceId, treeSourceId } from "@/lib/quests";
+import { adminBetaLeaderboard, adminBetaPoints, betaScoreboard, rateFeedback } from "./beta-score";
 import { prisma } from "./db";
 import { createFeatureRequest, deleteFeatureRequest, updateFeatureRequest } from "./feature-requests";
 import { createUser } from "./users";
@@ -50,15 +51,15 @@ describe("beta score", () => {
   it("follows a feature request's status: accepted, shipped, turned down, deleted", async () => {
     const id = await request(paul);
     expect((await betaScoreboard(paul)).me.points).toBe(0);
-    await updateFeatureRequest(id, { status: "ACCEPTED" });
-    await updateFeatureRequest(id, { status: "IN_PROGRESS" });
+    await updateFeatureRequest(admin, id, { status: "ACCEPTED" });
+    await updateFeatureRequest(admin, id, { status: "IN_PROGRESS" });
     expect((await betaScoreboard(paul)).me.points).toBe(10);
-    await updateFeatureRequest(id, { status: "SHIPPED" });
+    await updateFeatureRequest(admin, id, { status: "SHIPPED" });
     expect((await betaScoreboard(paul)).me.points).toBe(30);
-    await updateFeatureRequest(id, { status: "REJECTED", response: "Changed our mind" });
+    await updateFeatureRequest(admin, id, { status: "REJECTED", response: "Changed our mind" });
     expect((await betaScoreboard(paul)).me.points).toBe(0);
 
-    await updateFeatureRequest(id, { status: "SHIPPED" });
+    await updateFeatureRequest(admin, id, { status: "SHIPPED" });
     await deleteFeatureRequest(id);
     expect(await prisma.betaPoint.count()).toBe(0);
   });
@@ -66,7 +67,7 @@ describe("beta score", () => {
   it("ranks members (ties share a rank, first to get there first), leaves admins out and lists what earned the points", async () => {
     await rateFeedback(admin, await report(jeanne), 15);
     await rateFeedback(admin, await report(paul, "IDEA"), 5);
-    await updateFeatureRequest(await request(paul), { status: "ACCEPTED" });
+    await updateFeatureRequest(admin, await request(paul), { status: "ACCEPTED" });
     await rateFeedback(admin, await report(admin), 50);
 
     const board = await betaScoreboard(paul);
@@ -81,6 +82,37 @@ describe("beta score", () => {
       { reason: "FEEDBACK", points: 5, kind: "IDEA" },
     ]);
     expect((await betaScoreboard(admin)).me).toEqual({ points: 50, rank: null });
+  });
+
+  it("admin view: every member with points, split by source, and who validated each row", async () => {
+    const fb = await report(jeanne);
+    await rateFeedback(admin, fb, 30);
+    const fr = await request(paul);
+    await updateFeatureRequest(admin, fr, { status: "SHIPPED" });
+    await prisma.betaPoint.createMany({ data: [
+      { userId: jeanne, reason: "QUEST", sourceId: questSourceId(jeanne, "d20000", "visit"), points: 1 },
+      { userId: jeanne, reason: "QUEST", sourceId: questSourceId(jeanne, "w19998", "regular"), points: 10 },
+      { userId: jeanne, reason: "QUEST", sourceId: treeSourceId(jeanne, "first_case"), points: 3 },
+    ] });
+    await rateFeedback(admin, await report(admin), 5);
+
+    expect(await adminBetaLeaderboard()).toMatchObject([
+      { username: "jeanne", rank: 1, excluded: null, points: 44, entries: 4, by: { feedback: { points: 30, entries: 1 }, daily: { points: 1 }, weekly: { points: 10 }, tree: { points: 3 }, features: { entries: 0 } } },
+      { username: "paul", rank: 2, points: 30, by: { features: { points: 30, entries: 2 } } },
+      { username: "admin", rank: null, excluded: "admin", points: 5 },
+    ]);
+
+    const { entries } = await adminBetaPoints(jeanne);
+    expect(entries).toHaveLength(4);
+    expect(entries.find((e) => e.reason === "FEEDBACK")).toMatchObject({ points: 30, feedback: { kind: "BUG", status: "RESOLVED", ratedBy: "admin" } });
+    expect(entries.flatMap((e) => ("quest" in e ? [e.quest] : []))).toEqual(expect.arrayContaining([
+      { period: "daily", key: "visit", day: 20000 }, { period: "weekly", key: "regular", day: 19998 }, { period: "tree", key: "first_case", day: null },
+    ]));
+    expect((await adminBetaPoints(paul)).entries).toMatchObject([
+      { reason: expect.stringMatching(/^FEATURE_/), feature: { title: "Dark mode", status: "SHIPPED", changedBy: "admin" } },
+      { reason: expect.stringMatching(/^FEATURE_/), feature: { title: "Dark mode", status: "SHIPPED", changedBy: "admin" } },
+    ]);
+    await expect(adminBetaPoints("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("deleting the account removes its points", async () => {

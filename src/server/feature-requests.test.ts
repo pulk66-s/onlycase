@@ -85,12 +85,12 @@ describe("feature requests", () => {
 
   it("moves along the steps; turning one down needs a reason, shown to everyone", async () => {
     const { id } = await createFeatureRequest(member.id, ask, []);
-    await updateFeatureRequest(id, { status: "IN_PROGRESS", response: "Planned for November" });
+    await updateFeatureRequest(admin.id, id, { status: "IN_PROGRESS", response: "Planned for November" });
     expect((await listFeatureRequests(other))[0]).toMatchObject({ status: "IN_PROGRESS", response: "Planned for November" });
     expect((await listFeatureRequests(other))[0].statusChangedAt).not.toBeNull();
 
-    await expect(updateFeatureRequest(id, { status: "REJECTED", response: "  " })).rejects.toMatchObject({ code: "INVALID_INPUT" });
-    await updateFeatureRequest(id, { status: "REJECTED", response: "Out of scope for the beta" });
+    await expect(updateFeatureRequest(admin.id, id, { status: "REJECTED", response: "  " })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await updateFeatureRequest(admin.id, id, { status: "REJECTED", response: "Out of scope for the beta" });
     expect((await listFeatureRequests(member))[0]).toMatchObject({ status: "REJECTED", response: "Out of scope for the beta", mine: true });
   });
 

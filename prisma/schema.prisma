@@ -191,6 +191,7 @@ model User {
   referralReceived  Referral?          @relation("Referee")
   accessReferrals   AccessRequest[]    @relation("AccessReferrer")
   featureRequests   FeatureRequest[]
+  featureDecisions  FeatureRequest[]   @relation("FeatureStatusChanger")
   betaPoints        BetaPoint[]
 }
 
@@ -986,17 +987,20 @@ enum FeatureRequestStatus {
 
 /// A feature a member asks for (beta). Every member sees the board: the status and the admin's answer are public.
 model FeatureRequest {
-  id              String                     @id @default(cuid())
-  userId          String
-  user            User                       @relation(fields: [userId], references: [id])
-  title           String
-  description     String
-  status          FeatureRequestStatus       @default(SUBMITTED)
+  id                String                     @id @default(cuid())
+  userId            String
+  user              User                       @relation(fields: [userId], references: [id])
+  title             String
+  description       String
+  status            FeatureRequestStatus       @default(SUBMITTED)
   /// The admin's answer shown on the board: why it was turned down, or where the work stands.
-  response        String?
-  createdAt       DateTime                   @default(now())
-  statusChangedAt DateTime?
-  attachments     FeatureRequestAttachment[]
+  response          String?
+  createdAt         DateTime                   @default(now())
+  statusChangedAt   DateTime?
+  /// The admin who last changed the status (and so gave or took back its beta points).
+  statusChangedById String?
+  statusChangedBy   User?                      @relation("FeatureStatusChanger", fields: [statusChangedById], references: [id], onDelete: SetNull)
+  attachments       FeatureRequestAttachment[]
 
   @@index([status, createdAt])
 }

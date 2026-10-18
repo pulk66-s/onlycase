@@ -1162,3 +1162,6 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .help-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .help-public { padding-top: 16px; }
 @media (min-width: 1024px) { .help-public .help-nav { top: 16px; max-height: calc(100dvh - 32px); } .help-public .help-link:hover { background: var(--bg-2); } }
+.alb-member + .alb-member .admin-row { border-top: 1px solid var(--line); }
+.alb-detail { margin: 0 0 12px 12px; padding: 4px 0 4px 12px; border-left: 3px solid var(--accent-soft); }
+.alb-detail .filters { margin: 6px 0; }

@@ -116,3 +116,83 @@ async function myPointHistory(userId: string) {
     ...((r.reason === "QUEST" ? quest(r.sourceId) : about.get(r.sourceId)) ?? { kind: "OTHER", text: "" }),
   }));
 }
+
+/* Admin ------------------------------------------------------------------------------------------------------------------- */
+
+/** What a ledger row counts as on the admin leaderboard: quests are split by kind. */
+type Source = "feedback" | "features" | "daily" | "weekly" | "tree";
+const sourceOf = (r: { reason: BetaPointReason; sourceId: string }): Source =>
+  r.reason === "FEEDBACK" ? "feedback"
+    : r.reason !== "QUEST" ? "features"
+      : parseTreeSource(r.sourceId) ? "tree" : parseQuestSource(r.sourceId)?.period ?? "daily";
+
+/**
+ * Admin: everyone who has points, best first, with what their score is made of. Unlike the public leaderboard it lists the
+ * accounts that don't compete too (admins, suspended), without a rank.
+ */
+export async function adminBetaLeaderboard() {
+  const [{ rankOf }, rows] = await Promise.all([
+    betaRanking(),
+    prisma.betaPoint.findMany({ select: { userId: true, reason: true, sourceId: true, points: true, createdAt: true } }),
+  ]);
+  const members = new Map<string, { points: number; entries: number; lastAt: Date; by: Record<Source, { points: number; entries: number }> }>();
+  for (const r of rows) {
+    let m = members.get(r.userId);
+    if (!m) {
+      const zero = () => ({ points: 0, entries: 0 });
+      m = { points: 0, entries: 0, lastAt: r.createdAt, by: { feedback: zero(), features: zero(), daily: zero(), weekly: zero(), tree: zero() } };
+      members.set(r.userId, m);
+    }
+    const s = m.by[sourceOf(r)];
+    s.points += r.points; s.entries++;
+    m.points += r.points; m.entries++;
+    if (r.createdAt > m.lastAt) m.lastAt = r.createdAt;
+  }
+  const users = await prisma.user.findMany({
+    where: { id: { in: [...members.keys()] } },
+    select: { id: true, username: true, email: true, role: true, bannedAt: true, deletedAt: true },
+  });
+  return users
+    .map((u) => {
+      const m = members.get(u.id)!;
+      return {
+        id: u.id, username: u.username, email: u.email, rank: rankOf(u.id),
+        excluded: u.deletedAt ? "deleted" : u.bannedAt ? "banned" : u.role === "ADMIN" ? "admin" : null,
+        points: m.points, entries: m.entries, lastAt: m.lastAt.toISOString(), by: m.by,
+      };
+    })
+    .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || b.points - a.points);
+}
+
+/** Admin: every row of a member's score, with what it rewards and who validated it (a rating, a status change, a quest claimed). */
+export async function adminBetaPoints(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { username: true, email: true } });
+  if (!user) throw new AppError("NOT_FOUND");
+  const rows = await prisma.betaPoint.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
+  const ids = (reasons: BetaPointReason[]) => rows.filter((r) => reasons.includes(r.reason)).map((r) => r.sourceId);
+  const [feedback, requests] = await Promise.all([
+    prisma.feedback.findMany({ where: { id: { in: ids(["FEEDBACK"]) } }, include: { resolvedBy: { select: { username: true } } } }),
+    prisma.featureRequest.findMany({ where: { id: { in: ids(["FEATURE_ACCEPTED", "FEATURE_SHIPPED"]) } }, include: { statusChangedBy: { select: { username: true } } } }),
+  ]);
+  const fb = new Map(feedback.map((f) => [f.id, f]));
+  const fr = new Map(requests.map((r) => [r.id, r]));
+
+  const entries = rows.map((r) => {
+    const base = { id: r.id, reason: r.reason, source: sourceOf(r), points: r.points, at: r.createdAt.toISOString() };
+    if (r.reason === "FEEDBACK") {
+      const f = fb.get(r.sourceId);
+      return { ...base, feedback: f ? {
+        kind: f.kind, message: f.message, page: f.page, sentAt: f.createdAt.toISOString(), status: f.status,
+        ratedBy: f.resolvedBy?.username ?? null, handledAt: f.resolvedAt?.toISOString() ?? null,
+      } : null };
+    }
+    if (r.reason !== "QUEST") {
+      const q = fr.get(r.sourceId);
+      return { ...base, feature: q ? { title: q.title, status: q.status, response: q.response, sentAt: q.createdAt.toISOString(), changedAt: q.statusChangedAt?.toISOString() ?? null, changedBy: q.statusChangedBy?.username ?? null } : null };
+    }
+    const tree = parseTreeSource(r.sourceId);
+    const q = parseQuestSource(r.sourceId);
+    return { ...base, quest: tree ? { period: "tree" as const, key: tree, day: null } : q ? { period: q.period, key: q.key, day: q.day } : null };
+  });
+  return { username: user.username, email: user.email, rank: (await betaRanking()).rankOf(userId), entries };
+}

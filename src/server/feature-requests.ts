@@ -90,7 +90,7 @@ export async function listFeatureRequests(viewer: Viewer) {
 }
 
 /** Admin: moves a request along (or turns it down; a reason is then required, it is shown on the board). Its author's beta score follows. */
-export async function updateFeatureRequest(id: string, input: { status: FeatureRequestStatus; response?: string | null }) {
+export async function updateFeatureRequest(adminId: string, id: string, input: { status: FeatureRequestStatus; response?: string | null }) {
   const response = input.response?.trim() || null;
   if (response && response.length > MAX_RESPONSE) throw new AppError("INVALID_INPUT", "At most {max} characters.", { max: MAX_RESPONSE });
   if (input.status === "REJECTED" && !response) throw new AppError("INVALID_INPUT", "Say why the request is turned down.");
@@ -99,7 +99,7 @@ export async function updateFeatureRequest(id: string, input: { status: FeatureR
     if (!current) throw new AppError("NOT_FOUND");
     await tx.featureRequest.update({
       where: { id },
-      data: { status: input.status, response, ...(current.status !== input.status ? { statusChangedAt: new Date() } : {}) },
+      data: { status: input.status, response, ...(current.status !== input.status ? { statusChangedAt: new Date(), statusChangedById: adminId } : {}) },
     });
     await syncFeatureRequestPoints(tx, { id, userId: current.userId, status: input.status });
   });
