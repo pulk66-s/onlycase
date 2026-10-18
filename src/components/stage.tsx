@@ -332,7 +332,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const celebrate = useCallback(async () => {
     await sleep(700);
     const best = bestRef.current, kv = keepV("complete", best), s = snd("complete", best);
-    const cols = ["#4f46e5", "#c7c4ff", "#f5b301", "#a855f7", "#22c55e"];
+    const root = getComputedStyle(document.documentElement), accent = (name: string, fallback: string) => root.getPropertyValue(name).trim() || fallback;
+    const cols = [accent("--accent", "#4f46e5"), accent("--accent-b", "#3127a8"), "#f5b301", "#a855f7", "#22c55e"];
     s.complete();
     if (kv) { fxRef.current?.confetti(cols, 220); flash(true); punch(0.04); }
     for (const d of [300, 700, 1100]) setTimeout(() => { if (kv) fxRef.current?.confetti(cols, 120); s.sparkle(); }, d);

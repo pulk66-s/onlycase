@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { LocaleScope } from "@/i18n/server";
 import { HOME_SEO, OPEN_GRAPH, SITE_NAME, SITE_URL, TWITTER } from "@/lib/site";
+import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -35,10 +36,14 @@ export const viewport: Viewport = { themeColor: "#4f46e5" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // The theme boot script sets the colour variables and data-theme on <html> before hydration.
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      {/* A plain inline script (next/script defers it to the runtime): it must run before the first paint. */}
+      <head><script dangerouslySetInnerHTML={{ __html: themeBootScript() }} /></head>
       <body className="min-h-full flex flex-col"><Suspense><LocaleScope>{children}</LocaleScope></Suspense></body>
     </html>
   );
