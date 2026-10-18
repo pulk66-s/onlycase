@@ -44,6 +44,7 @@ type Overview = {
 };
 type AdminUser = {
   id: string; username: string; email: string; role: string; banned: boolean; banReason: string | null; reportsMade: number;
+  verified: boolean; deleted: boolean; demo: boolean; createdAt: string;
   creator: { handle: string; series: { id: string; title: string; status: string }[] } | null;
 };
 type AccessStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -377,37 +378,53 @@ function Takedowns({ overview, run }: { overview: Overview | null; run: Run }) {
 
 function Users({ run }: { run: Run }) {
   const t = useT();
+  const locale = useLocale();
   const [q, setQ] = useState("");
-  const [users, setUsers] = useState<AdminUser[] | null>(null);
-  const search = useCallback((term: string) => {
-    api<{ users: AdminUser[] }>(`/api/admin/users?q=${encodeURIComponent(term)}`).then((r) => setUsers(r.users)).catch(() => setUsers([]));
+  const [banned, setBanned] = useState(false);
+  const [data, setData] = useState<{ users: AdminUser[]; total: number } | null>(null);
+  /** Loads the first page (or, with `more`, appends the next one) for the search term and filter. */
+  const search = useCallback((term: string, onlyBanned: boolean, skip = 0) => {
+    api<{ users: AdminUser[]; total: number }>(`/api/admin/users?q=${encodeURIComponent(term)}${onlyBanned ? "&banned=1" : ""}&skip=${skip}`)
+      .then((r) => setData((d) => (skip && d ? { users: [...d.users, ...r.users], total: r.total } : r)))
+      .catch(() => setData({ users: [], total: 0 }));
   }, []);
-  useEffect(() => { queueMicrotask(() => search("")); }, [search]);
+  useEffect(() => { queueMicrotask(() => search("", false)); }, [search]);
+  const refresh = () => search(q, banned);
   const ban = (u: AdminUser) => {
     const reason = window.prompt(`${t("Ban @{username}? Their sessions are revoked and their collections suspended.", { username: u.username })}\n${t("Reason (kept in the journal):")}`);
     if (reason === null) return;
-    void run(async () => { await post(`/api/admin/users/${u.id}`, { action: "ban", note: reason }); search(q); }, t("Account banned"));
+    void run(async () => { await post(`/api/admin/users/${u.id}`, { action: "ban", note: reason }); refresh(); }, t("Account banned"));
   };
-  const unban = (u: AdminUser) => run(async () => { await post(`/api/admin/users/${u.id}`, { action: "unban" }); search(q); }, t("Ban lifted"));
+  const unban = (u: AdminUser) => run(async () => { await post(`/api/admin/users/${u.id}`, { action: "unban" }); refresh(); }, t("Ban lifted"));
+  const pick = (onlyBanned: boolean) => { setBanned(onlyBanned); search(q, onlyBanned); };
   return (
     <section className="section">
-      <form className="row" onSubmit={(e) => { e.preventDefault(); search(q); }}>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); refresh(); }}>
         <input type="text" value={q} placeholder={t("Username or email")} aria-label={t("Search accounts")} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-primary btn-sm">{t("Search")}</button>
       </form>
-      <p className="note">{q.trim() ? t("Search results") : t("Banned accounts")}</p>
-      {users?.length === 0 && <p className="note">{t("No account found.")}</p>}
-      {users?.map((u) => (
+      <div className="filters">
+        <button className={`fchip${!banned ? " on" : ""}`} onClick={() => pick(false)}>{t("All members")}</button>
+        <button className={`fchip${banned ? " on" : ""}`} onClick={() => pick(true)}>{t("Banned accounts")}</button>
+      </div>
+      {data && <p className="note">{t(data.total === 1 ? "{n} account" : "{n} accounts", { n: data.total })}</p>}
+      {data?.users.length === 0 && <p className="note">{t("No account found.")}</p>}
+      {data?.users.map((u) => (
         <div key={u.id} className="admin-row">
           <div>
             <b>@{u.username}</b> {u.role !== "USER" && <span className="status draft">{t(u.role.toLowerCase())}</span>} {u.banned && <span className="status ko">{t("Banned")}</span>}
+            {u.deleted && <span className="status ko">{t("Deleted")}</span>} {!u.verified && !u.deleted && <span className="status draft">{t("Unverified")}</span>} {u.demo && <span className="status draft">{t("Demo")}</span>}
             <small>{u.email}{u.creator ? ` · ${t("creator @{handle}", { handle: u.creator.handle })}` : ""}{u.banReason ? ` · ${u.banReason}` : ""}</small>
+            <small>{t("Joined {date}", { date: fmtDate(locale, u.createdAt) })}</small>
           </div>
-          {u.role !== "ADMIN" && (u.banned
+          {u.role !== "ADMIN" && !u.deleted && (u.banned
             ? <button className="btn btn-outline btn-sm" onClick={() => unban(u)}>{t("Lift ban")}</button>
             : <button className="btn btn-outline btn-sm danger" onClick={() => ban(u)}>{t("Ban")}</button>)}
         </div>
       ))}
+      {data && data.users.length < data.total && (
+        <button className="btn btn-outline btn-sm" onClick={() => search(q, banned, data.users.length)}>{t("Show more")}</button>
+      )}
     </section>
   );
 }

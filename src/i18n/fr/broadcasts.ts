@@ -27,6 +27,8 @@ const dict: Record<string, string> = {
   "Remove @{username}": "Retirer @{username}",
   "Add all {n}": "Ajouter les {n}",
   "Email sent to members": "E-mail envoyé aux membres",
+  "Recipients · {n}": "Destinataires · {n}",
+  "No trace of this email in the log (it keeps 180 days).": "Aucune trace de cet e-mail dans le journal (il est conservé 180 jours).",
 
   // Server errors
   "Write a subject.": "Écrivez un objet.",

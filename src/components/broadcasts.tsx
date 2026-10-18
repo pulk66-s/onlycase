@@ -119,11 +119,44 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
                 <summary><small>{t("Message")}{b.html ? " · HTML" : ""}</small></summary>
                 {b.html ? <div className="bc-preview"><iframe title={b.subject} sandbox="" srcDoc={b.body} /></div> : <p className="fb-msg">{b.body}</p>}
               </details>
+              <Recipients id={b.id} total={b.recipientCount} refresh={b.sentCount + b.failedCount} />
             </div>
           </div>
         ))}
       </section>
     </>
+  );
+}
+
+type RecipientRow = { id: string; to: string; username: string | null; status: "SENT" | "FAILED"; error: string | null; createdAt: string };
+
+/** Who one broadcast went to (from the email log), loaded the first time it is opened and again as it progresses. */
+function Recipients({ id, total, refresh }: { id: string; total: number; refresh: number }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<RecipientRow[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    api<{ recipients: RecipientRow[] }>(`/api/admin/broadcasts/${id}/recipients`).then((r) => setRows(r.recipients)).catch(() => setRows([]));
+  }, [open, id, refresh]);
+  return (
+    <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary><small>{t("Recipients · {n}", { n: total })}</small></summary>
+      {!rows && <p className="note">{t("Loading…")}</p>}
+      {rows?.length === 0 && <p className="note">{t("No trace of this email in the log (it keeps 180 days).")}</p>}
+      {rows && rows.length > 0 && (
+        <div className="bc-results">
+          {rows.map((r) => (
+            <div key={r.id} className="admin-row">
+              <div>
+                <b>{r.username ? `@${r.username}` : r.to}</b> {r.status === "FAILED" && <span className="status ko">{t("Failed")}</span>}
+                <small>{r.to}{r.error ? ` · ${r.error}` : ""}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </details>
   );
 }
 

@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { richText } from "./broadcast-email";
-import { audienceCounts, createBroadcast, deliverBroadcast, listBroadcasts, searchRecipients, sendBroadcastTest } from "./broadcasts";
+import { audienceCounts, broadcastRecipients, createBroadcast, deliverBroadcast, listBroadcasts, searchRecipients, sendBroadcastTest } from "./broadcasts";
 import { prisma } from "./db";
+import { recordEmail } from "./email-log";
 
 const sent = vi.hoisted(() => [] as { to: string; subject: string; text: string; html?: string }[]);
 vi.mock("./mail", async (orig) => ({
   ...(await orig<typeof import("./mail")>()),
-  sendMail: vi.fn(async (m: { to: string; subject: string; text: string; html?: string }) => {
-    if (m.to === "broken@x.fr") throw new Error("mailbox unavailable");
+  sendMail: vi.fn(async (m: { to: string; kind: string; subject: string; text: string; html?: string }) => {
+    if (m.to === "broken@x.fr") {
+      await recordEmail({ to: m.to, kind: m.kind, subject: m.subject, status: "FAILED", error: "mailbox unavailable" });
+      throw new Error("mailbox unavailable");
+    }
+    await recordEmail({ to: m.to, kind: m.kind, subject: m.subject, status: "SENT" });
     sent.push(m);
   }),
 }));
@@ -75,6 +80,22 @@ describe("broadcast emails", () => {
     const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
     expect(await deliverBroadcast(broadcast.id, broadcast, recipients)).toEqual({ sent: 2, failed: 1 });
     expect((await listBroadcasts())[0]).toMatchObject({ sentCount: 2, failedCount: 1 });
+  });
+
+  it("lists who each broadcast went to, from the email log", async () => {
+    const admin = await member("boss", { role: "ADMIN" });
+    await member("broken");
+    await member("ok");
+    const first = await createBroadcast(admin.id, { subject: "First", body: "B", audience: "ALL" });
+    await deliverBroadcast(first.broadcast.id, first.broadcast, first.recipients);
+    await sendBroadcastTest(admin, { subject: "Test", body: "B", audience: "ALL" });
+    const second = await createBroadcast(admin.id, { subject: "Second", body: "B", audience: "SELECTED", userIds: [admin.id] });
+    await deliverBroadcast(second.broadcast.id, second.broadcast, second.recipients);
+    const list = await broadcastRecipients(first.broadcast.id);
+    expect(list.map((r) => [r.username, r.status])).toEqual([["boss", "SENT"], ["broken", "FAILED"], ["ok", "SENT"]]);
+    expect(list[1].error).toBe("mailbox unavailable");
+    expect((await broadcastRecipients(second.broadcast.id)).map((r) => r.to)).toEqual(["boss@x.fr"]);
+    await expect(broadcastRecipients("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("refuses an empty message, an empty selection, and a second broadcast while one is sending", async () => {

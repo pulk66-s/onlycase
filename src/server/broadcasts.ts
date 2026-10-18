@@ -112,6 +112,26 @@ export async function deliverBroadcast(broadcastId: string, msg: { subject: stri
   return { sent, failed };
 }
 
+/**
+ * Who a broadcast went to, and whether each copy left: read from the email log (kind BROADCAST) between the moment it
+ * was recorded and the moment it finished, never past the next broadcast (only one is ever sending at a time).
+ * Gone once the log rows are dropped (EMAIL_LOG_DAYS).
+ */
+export async function broadcastRecipients(broadcastId: string) {
+  const b = await prisma.broadcast.findUnique({ where: { id: broadcastId }, select: { createdAt: true, finishedAt: true } });
+  if (!b) throw new AppError("NOT_FOUND");
+  const next = await prisma.broadcast.findFirst({ where: { createdAt: { gt: b.createdAt } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  const end = Math.min(+(b.finishedAt ?? new Date()) + 1000, +(next?.createdAt ?? Infinity));
+  const rows = await prisma.emailLog.findMany({
+    where: { kind: "BROADCAST", createdAt: { gte: b.createdAt, lte: new Date(end) } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, to: true, status: true, error: true, createdAt: true },
+  });
+  const owners = await prisma.user.findMany({ where: { email: { in: [...new Set(rows.map((r) => r.to))], mode: "insensitive" } }, select: { email: true, username: true } });
+  const usernames = new Map(owners.map((u) => [u.email.toLowerCase(), u.username]));
+  return rows.map((r) => ({ ...r, username: usernames.get(r.to) ?? null }));
+}
+
 /** History for the admin panel, newest first. */
 export async function listBroadcasts() {
   const rows = await prisma.broadcast.findMany({ orderBy: { createdAt: "desc" }, take: 50, include: { admin: { select: { username: true } } } });

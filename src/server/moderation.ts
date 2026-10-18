@@ -248,23 +248,40 @@ export async function unbanUser(adminId: string, userId: string, rawNote?: strin
 
 /* ---------- Lookups ---------- */
 
-/** Users by username or email (admin search). Returns who they are, their state and what they published. */
-export async function searchUsers(query: string) {
+export const USERS_PAGE = 50;
+
+/**
+ * Every account (newest first), or only the banned ones, optionally narrowed by username or email (admin panel).
+ * Returns who they are, their state and what they published, a page at a time (`skip`), and how many match in all.
+ */
+export async function searchUsers(query: string, opts: { banned?: boolean; skip?: number } = {}) {
   const q = query.trim().slice(0, 60);
-  const users = await prisma.user.findMany({
-    where: q ? { OR: [{ username: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : { bannedAt: { not: null } },
-    orderBy: q ? { username: "asc" } : { bannedAt: "desc" },
-    take: 30,
-    select: {
-      id: true, username: true, email: true, role: true, bannedAt: true, banReason: true,
-      creator: { select: { handle: true, series: { where: { status: { not: "DRAFT" } }, select: { id: true, slug: true, title: true, status: true } } } },
-      _count: { select: { reports: true } },
-    },
-  });
-  return users.map((u) => ({
-    id: u.id, username: u.username, email: u.email, role: u.role, banned: u.bannedAt !== null, banReason: u.banReason,
-    reportsMade: u._count.reports, creator: u.creator ? { handle: u.creator.handle, series: u.creator.series } : null,
-  }));
+  const where: Prisma.UserWhereInput = {
+    ...(q ? { OR: [{ username: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : {}),
+    ...(opts.banned ? { bannedAt: { not: null } } : {}),
+  };
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      orderBy: opts.banned ? { bannedAt: "desc" } : { createdAt: "desc" },
+      skip: Math.max(0, opts.skip ?? 0),
+      take: USERS_PAGE,
+      select: {
+        id: true, username: true, email: true, role: true, bannedAt: true, banReason: true, emailVerifiedAt: true, deletedAt: true, createdAt: true,
+        creator: { select: { handle: true, series: { where: { status: { not: "DRAFT" } }, select: { id: true, slug: true, title: true, status: true } } } },
+        _count: { select: { reports: true } },
+      },
+    }),
+    prisma.user.count({ where }),
+  ]);
+  return {
+    users: users.map((u) => ({
+      id: u.id, username: u.username, email: u.email, role: u.role, banned: u.bannedAt !== null, banReason: u.banReason,
+      verified: u.emailVerifiedAt !== null, deleted: u.deletedAt !== null, demo: u.email.endsWith("@onlycase.local"), createdAt: u.createdAt,
+      reportsMade: u._count.reports, creator: u.creator ? { handle: u.creator.handle, series: u.creator.series } : null,
+    })),
+    total,
+  };
 }
 
 /** Series and photos currently taken down, so they can be reviewed and restored. */

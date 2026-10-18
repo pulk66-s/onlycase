@@ -127,7 +127,10 @@ describe("moderation queue and decisions", () => {
     expect((await prisma.creator.findUniqueOrThrow({ where: { userId: creatorUserId } })).active).toBe(false);
     await expect(restoreSeries(adminId, seriesId)).rejects.toMatchObject({ code: "INVALID_INPUT" });
 
-    expect((await searchUsers("")).map((u) => u.username)).toEqual([user.username]);
+    expect((await searchUsers("", { banned: true })).users.map((u) => u.username)).toEqual([user.username]);
+    const everyone = await searchUsers("");
+    expect(everyone.total).toBeGreaterThan(1);
+    expect(everyone.users.find((u) => u.id === creatorUserId)).toMatchObject({ banned: true, demo: true });
     await unbanUser(adminId, creatorUserId);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: creatorUserId } })).bannedAt).toBeNull();
     await restoreSeries(adminId, seriesId);
