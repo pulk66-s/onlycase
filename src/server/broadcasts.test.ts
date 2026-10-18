@@ -85,6 +85,20 @@ describe("broadcast emails", () => {
     await expect(createBroadcast(admin.id, { subject: "S2", body: "B", audience: "ALL" })).rejects.toMatchObject({ code: "BROADCAST_IN_PROGRESS" });
   });
 
+  it("sends an HTML email as written, with the username escaped and a plain-text part made from it", async () => {
+    const { admin } = await population();
+    await prisma.user.updateMany({ where: { username: "alice" }, data: { username: "a<li>ce" } });
+    const body = '<html><head><style>p{color:red}</style></head><body><div style="display:none">preheader</div><p>Bonjour {username} &amp; merci</p><a href="https://onlycase.fr/aide">Le guide</a></body></html>';
+    const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "News", body, html: true, audience: "ALL" });
+    expect(broadcast.html).toBe(true);
+    await deliverBroadcast(broadcast.id, broadcast, recipients);
+    const alice = sent.find((m) => m.to === "alice@x.fr")!;
+    expect(alice.html).toContain("<p>Bonjour a&lt;li&gt;ce &amp; merci</p>");
+    expect(alice.html).not.toContain("Vous recevez"); // no frame of ours around it
+    expect(alice.text).toMatch(/^Bonjour a<li>ce & merci\nLe guide \(https:\/\/onlycase\.fr\/aide\)\n\n--\n/);
+    expect((await listBroadcasts())[0]).toMatchObject({ html: true });
+  });
+
   it("sends a test to the admin only, without recording anything", async () => {
     const { admin } = await population();
     await sendBroadcastTest(admin, { subject: "Hi {username}", body: "B", audience: "SELECTED" });

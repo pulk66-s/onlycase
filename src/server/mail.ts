@@ -3,9 +3,9 @@ import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { SellerSnapshot } from "./invoices";
-import { accessRequestedHtml, type RequestInfo } from "./access-email";
+import { accessRequestedHtml, esc, type RequestInfo } from "./access-email";
 import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "./beta-welcome-email";
-import { broadcastFooter, broadcastHtml, personalize } from "./broadcast-email";
+import { broadcastFooter, broadcastHtml, htmlToText, personalize } from "./broadcast-email";
 import { recordEmail } from "./email-log";
 import { AppError } from "./errors";
 
@@ -50,8 +50,13 @@ export async function sendMail(mail: Mail) {
 
 export const mails = {
   /** A message written by the super admin; `{username}` in the subject or body is replaced for each recipient. */
-  broadcast: (to: { email: string; username: string }, msg: { subject: string; body: string }, locale: Locale = "en"): Mail => {
+  broadcast: (to: { email: string; username: string }, msg: { subject: string; body: string; html?: boolean }, locale: Locale = "en"): Mail => {
     const subject = personalize(msg.subject, to);
+    if (msg.html) {
+      // A complete email written by the super admin: sent as is, the username escaped since it lands in HTML.
+      const html = personalize(msg.body, { username: esc(to.username) });
+      return { to: to.email, kind: "BROADCAST", subject, html, text: `${htmlToText(html)}\n\n--\n${broadcastFooter(locale, appUrl())}` };
+    }
     const body = personalize(msg.body, to);
     return { to: to.email, kind: "BROADCAST", subject, text: `${body}\n\n--\n${broadcastFooter(locale, appUrl())}`, html: broadcastHtml(subject, body, locale, appUrl()) };
   },

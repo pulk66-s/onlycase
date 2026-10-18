@@ -8,7 +8,7 @@ import { api } from "./types";
 type Audience = "ALL" | "CREATORS" | "SELECTED";
 type Member = { id: string; username: string; email: string; role: string };
 type BroadcastRow = {
-  id: string; subject: string; body: string; audience: Audience; status: "SENDING" | "SENT"; recipientCount: number;
+  id: string; subject: string; body: string; html: boolean; audience: Audience; status: "SENDING" | "SENT"; recipientCount: number;
   sentCount: number; failedCount: number; createdAt: string; finishedAt: string | null; by: string | null;
 };
 const MAX_SUBJECT = 200;
@@ -24,6 +24,7 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
   const [selected, setSelected] = useState<Member[]>([]);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [html, setHtml] = useState(false);
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<{ broadcasts: BroadcastRow[]; counts: { all: number; creators: number } } | null>(null);
 
@@ -41,7 +42,7 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
 
   const count = audience === "ALL" ? data?.counts.all : audience === "CREATORS" ? data?.counts.creators : selected.length;
   const ready = subject.trim() !== "" && body.trim() !== "" && (count ?? 0) > 0 && !busy;
-  const payload = () => ({ subject, body, audience, userIds: audience === "SELECTED" ? selected.map((m) => m.id) : undefined });
+  const payload = () => ({ subject, body, html, audience, userIds: audience === "SELECTED" ? selected.map((m) => m.id) : undefined });
 
   const test = async () => {
     setBusy(true);
@@ -55,7 +56,7 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
     try {
       const r = await post("/api/admin/broadcasts", payload());
       toast(t("Sending to {n} members…", { n: r.recipients ?? 0 }));
-      setSubject(""); setBody(""); setSelected([]);
+      setSubject(""); setBody(""); setHtml(false); setSelected([]);
       load();
     } catch (e) { toast((e as Error).message); }
     finally { setBusy(false); }
@@ -79,9 +80,22 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
         <label className="inline-label bc-field">{t("Subject")}
           <input type="text" value={subject} maxLength={MAX_SUBJECT} onChange={(e) => setSubject(e.target.value)} placeholder={t("News from OnlyCase")} />
         </label>
+        <div className="filters" role="radiogroup" aria-label={t("Format")}>
+          {([[false, t("Text")], [true, "HTML"]] as const).map(([k, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={html === k} className={`fchip${html === k ? " on" : ""}`} onClick={() => setHtml(k)}>{label}</button>
+          ))}
+        </div>
+        {html && <p className="note">{t("Paste a complete HTML email: it is sent as written, with its own design and footer. The plain-text version is made from it.")}</p>}
         <label className="inline-label bc-field">{t("Message")}
-          <textarea rows={10} value={body} maxLength={MAX_BODY} onChange={(e) => setBody(e.target.value)} placeholder={t("Hello {username},\n\n…")} />
+          <textarea rows={html ? 16 : 10} className={html ? "bc-code" : undefined} spellCheck={!html} value={body} maxLength={MAX_BODY} onChange={(e) => setBody(e.target.value)}
+            placeholder={html ? "<!doctype html>…" : t("Hello {username},\n\n…")} />
         </label>
+        {html && body.trim() && (
+          <div className="bc-preview">
+            <small>{t("Preview")}</small>
+            <iframe title={t("Preview")} sandbox="" srcDoc={body} />
+          </div>
+        )}
         <div className="row">
           <button className="btn btn-outline btn-sm" disabled={!subject.trim() || !body.trim() || busy} onClick={() => void test()}>{t("Send me a test")}</button>
           <button className="btn btn-primary btn-sm" disabled={!ready || sending} onClick={() => void send()}>
@@ -101,7 +115,10 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
               {b.status === "SENDING" ? <span className="status draft">{t("Sending {sent}/{total}", { sent: b.sentCount + b.failedCount, total: b.recipientCount })}</span>
                 : <span className={`status ${b.failedCount ? "ko" : "ok"}`}>{b.failedCount ? t("{sent} sent · {failed} failed", { sent: b.sentCount, failed: b.failedCount }) : t("{n} sent", { n: b.sentCount })}</span>}
               <small>{t(AUDIENCE_LABEL[b.audience])} · {fmt(b.createdAt)}{b.by ? ` · ${b.by}` : ""}</small>
-              <details><summary><small>{t("Message")}</small></summary><p className="fb-msg">{b.body}</p></details>
+              <details>
+                <summary><small>{t("Message")}{b.html ? " · HTML" : ""}</small></summary>
+                {b.html ? <div className="bc-preview"><iframe title={b.subject} sandbox="" srcDoc={b.body} /></div> : <p className="fb-msg">{b.body}</p>}
+              </details>
             </div>
           </div>
         ))}

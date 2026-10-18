@@ -30,11 +30,12 @@ const audienceWhere = (audience: BroadcastAudience, userIds: string[]): Prisma.U
 export const broadcastBody = z.object({
   subject: z.string().max(MAX_SUBJECT),
   body: z.string().max(MAX_BODY),
+  html: z.boolean().optional(),
   audience: z.enum(["ALL", "CREATORS", "SELECTED"]),
   userIds: z.array(z.string()).max(MAX_SELECTED).optional(),
 });
 
-export type BroadcastInput = { subject: string; body: string; audience: BroadcastAudience; userIds?: string[] };
+export type BroadcastInput = { subject: string; body: string; html?: boolean; audience: BroadcastAudience; userIds?: string[] };
 export type Recipient = { email: string; username: string; locale: string };
 
 function clean(input: BroadcastInput) {
@@ -46,7 +47,7 @@ function clean(input: BroadcastInput) {
   const userIds = [...new Set(input.userIds ?? [])];
   if (input.audience === "SELECTED" && userIds.length === 0) throw new AppError("INVALID_INPUT", "Select at least one member.");
   if (userIds.length > MAX_SELECTED) throw new AppError("INVALID_INPUT", "Too many members selected.");
-  return { subject, body, audience: input.audience, userIds };
+  return { subject, body, html: input.html ?? false, audience: input.audience, userIds };
 }
 
 export const recipientsOf = (audience: BroadcastAudience, userIds: string[] = []): Promise<Recipient[]> =>
@@ -86,15 +87,15 @@ export async function createBroadcast(adminId: string, input: BroadcastInput) {
   const recipients = await recipientsOf(msg.audience, msg.userIds);
   if (recipients.length === 0) throw new AppError("INVALID_INPUT", "No member can receive this email.");
   const broadcast = await prisma.$transaction(async (tx) => {
-    const b = await tx.broadcast.create({ data: { adminId, subject: msg.subject, body: msg.body, audience: msg.audience, recipientCount: recipients.length } });
-    await log(tx, adminId, "SEND_BROADCAST", "broadcast", b.id, msg.subject, `${msg.audience.toLowerCase()} · ${recipients.length}`);
+    const b = await tx.broadcast.create({ data: { adminId, subject: msg.subject, body: msg.body, html: msg.html, audience: msg.audience, recipientCount: recipients.length } });
+    await log(tx, adminId, "SEND_BROADCAST", "broadcast", b.id, msg.subject, `${msg.audience.toLowerCase()}${msg.html ? " · html" : ""} · ${recipients.length}`);
     return b;
   });
   return { broadcast, recipients };
 }
 
 /** Sends one message per recipient (one at a time, gentle on the SMTP server) and keeps the counters up to date. */
-export async function deliverBroadcast(broadcastId: string, msg: { subject: string; body: string }, recipients: Recipient[]) {
+export async function deliverBroadcast(broadcastId: string, msg: { subject: string; body: string; html?: boolean }, recipients: Recipient[]) {
   let sent = 0, failed = 0;
   const flush = () => prisma.broadcast.update({ where: { id: broadcastId }, data: { sentCount: sent, failedCount: failed } });
   for (const [i, r] of recipients.entries()) {
@@ -115,7 +116,7 @@ export async function deliverBroadcast(broadcastId: string, msg: { subject: stri
 export async function listBroadcasts() {
   const rows = await prisma.broadcast.findMany({ orderBy: { createdAt: "desc" }, take: 50, include: { admin: { select: { username: true } } } });
   return rows.map((b) => ({
-    id: b.id, subject: b.subject, body: b.body, audience: b.audience, status: b.status, recipientCount: b.recipientCount,
+    id: b.id, subject: b.subject, body: b.body, html: b.html, audience: b.audience, status: b.status, recipientCount: b.recipientCount,
     sentCount: b.sentCount, failedCount: b.failedCount, createdAt: b.createdAt, finishedAt: b.finishedAt, by: b.admin?.username ?? null,
   }));
 }
