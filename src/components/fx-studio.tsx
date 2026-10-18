@@ -92,7 +92,7 @@ function Colors({ colors, onChange, t }: { colors: string[]; onChange: (c: strin
           <button type="button" onClick={() => onChange(colors.filter((_, j) => j !== i))} aria-label={t("Remove color")}>×</button>
         </span>
       ))}
-      {colors.length < MAX_COLORS && <button type="button" className="iconbtn" onClick={() => onChange([...colors, colors.at(-1) ?? "#4f46e5"])} aria-label={t("Add a color")}>+</button>}
+      {colors.length < MAX_COLORS && <button type="button" className="iconbtn" onClick={() => onChange([...colors, colors.at(-1) ?? "#00aff0"])} aria-label={t("Add a color")}>+</button>}
     </div>
   );
 }

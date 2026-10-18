@@ -24,7 +24,7 @@ export function broadcastHtml(subject: string, body: string, locale: Locale, hom
   const t = translator(locale);
   return `<!doctype html><html lang="${locale}"><body style="margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631">
 <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px">
-<div style="font-size:22px;font-weight:900;color:#4f46e5">onlycase</div>
+<div style="font-size:22px;font-weight:900">Only<span style="color:#00aff0">Case</span></div>
 <h1 style="font-size:19px;margin:18px 0 12px">${esc(subject)}</h1>
 <div style="font-size:15px">${richText(body)}</div>
 </div>

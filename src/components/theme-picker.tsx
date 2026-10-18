@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties, type KeyboardEvent, type Point
 import { useT } from "@/i18n/provider";
 import { hexToHsl, hslToHex, PRESETS, randomPreset, readTheme, saveTheme, type Theme, type ThemeMode } from "@/lib/theme";
 
-const FALLBACK: Theme = { a: "#4f46e5", b: "#3127a8", mode: "system", preset: "indigo" };
+const FALLBACK: Theme = { a: "#00aff0", b: "#0068b3", mode: "system", preset: "classic" };
 const MODES: [ThemeMode, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "System"]];
 /** Saturation of the colours picked on the wheel: vivid enough to read as an accent, never neon. */
 const WHEEL_S = 82;

@@ -12,6 +12,7 @@ const dict: Record<string, string> = {
   "Secondary": "Secondaire",
   "Lightness": "Luminosité",
   "Surprise me": "Surprenez-moi",
+  "Classic": "Classique",
   "Flame": "Flamme",
   "Neon orange": "Orange néon",
   "Sky": "Ciel",

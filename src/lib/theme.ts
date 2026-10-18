@@ -11,6 +11,7 @@ export const THEME_KEY = "oc-theme";
 
 /** The first three evoke well-known adult and dating brands, without their exact colours. */
 export const PRESETS: Preset[] = [
+  { id: "classic", name: "Classic", a: "#00aff0", b: "#0068b3", random: true },
   { id: "flame", name: "Flame", a: "#f5386f", b: "#ff7a3d", random: true },
   { id: "neon", name: "Neon orange", a: "#f28c0f", b: "#18181b", random: true },
   { id: "sky", name: "Sky", a: "#12a4ec", b: "#0b5fc4", random: true },
@@ -47,8 +48,8 @@ function luminance(hex: string) {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
-/** Text colour on the accent: white while it keeps a 3:1 contrast (bold button text), dark on lighter accents. */
-export const onAccent = (hex: string) => (1.05 / (luminance(hex) + 0.05) >= 3 ? "#ffffff" : "#15181e");
+/** Text colour on the accent: white down to a 2.5:1 contrast (the original #00aff0 buttons), dark on lighter accents. */
+export const onAccent = (hex: string) => (1.05 / (luminance(hex) + 0.05) >= 2.5 ? "#ffffff" : "#15181e");
 
 export function applyTheme(t: Theme) {
   const d = document.documentElement;
@@ -86,7 +87,7 @@ export function themeBootScript() {
   return `(function(P,K){var d=document.documentElement,q=matchMedia("(prefers-color-scheme: dark)");
 function L(h){return [1,3,5].map(function(i){var v=parseInt(h.slice(i,i+2),16)/255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce(function(s,v,i){return s+v*[.2126,.7152,.0722][i]},0)}
 function read(){try{var t=JSON.parse(localStorage.getItem(K)||"null");return t&&/^#[0-9a-f]{6}$/i.test(t.a)&&/^#[0-9a-f]{6}$/i.test(t.b)?t:null}catch(e){return null}}
-function apply(t){var l=L(t.a);d.style.setProperty("--accent",t.a);d.style.setProperty("--accent-b",t.b);d.style.setProperty("--on-accent",1.05/(l+.05)>=3?"#ffffff":"#15181e");
+function apply(t){var l=L(t.a);d.style.setProperty("--accent",t.a);d.style.setProperty("--accent-b",t.b);d.style.setProperty("--on-accent",1.05/(l+.05)>=2.5?"#ffffff":"#15181e");
 var m=t.mode||"system";d.dataset.theme=m==="dark"||(m==="system"&&q.matches)?"dark":"light"}
 var t=read();if(!t){var p=P[Math.floor(Math.random()*P.length)];t={a:p.a,b:p.b,mode:"system",preset:p.id};try{localStorage.setItem(K,JSON.stringify(t))}catch(e){}}
 apply(t);q.addEventListener("change",function(){var s=read();if(s)apply(s)})})(${JSON.stringify(pool)},${JSON.stringify(THEME_KEY)})`;

@@ -10,6 +10,7 @@ describe("theme colours", () => {
   });
   it("keeps white text on dark accents and switches to dark text on light ones", () => {
     expect(onAccent("#4f46e5")).toBe("#ffffff");
+    expect(onAccent("#00aff0")).toBe("#ffffff");
     expect(onAccent("#f28c0f")).toBe("#15181e");
   });
 });
