@@ -5,12 +5,15 @@ import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
+/** Photos members can see and draw: not those added after publication that a moderator hasn't approved yet. */
+export const releasedPhoto = { pendingAt: null } as const;
+
 /**
  * Records series completion if the user owns every drawable photo,
  * and grants them the bonus photos. Returns true only the first time.
  */
 export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: string, now: Date): Promise<boolean> {
-  const total = await tx.photo.count({ where: { seriesId, isBonus: false } });
+  const total = await tx.photo.count({ where: { seriesId, isBonus: false, ...releasedPhoto } });
   const owned = await tx.inventoryItem.count({ where: { userId, photo: { seriesId, isBonus: false } } });
   if (owned < total) return false;
 
@@ -38,7 +41,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
   const series = await prisma.series.findUnique({
     where: { slug: seriesSlug },
     include: {
-      photos: { orderBy: { number: "asc" } },
+      photos: { where: releasedPhoto, orderBy: { number: "asc" } },
       cases: { where: { active: true }, orderBy: { priceCents: "asc" } },
       creator: { select: { active: true, userId: true } },
     },

@@ -89,6 +89,9 @@ enum ModerationActionType {
   /// A submitted collection was approved (goes live) or sent back to its creator with a reason.
   APPROVE_SERIES
   REJECT_SERIES
+  /// A photo added to a published collection was approved (enters the draw) or refused (deleted, the reason goes to the creator).
+  APPROVE_PHOTO
+  REJECT_PHOTO
   /// A feature flag was switched on or off.
   TOGGLE_FLAG
   /// A beta access request was approved (an invitation link is emailed) or turned down.
@@ -286,6 +289,10 @@ model Photo {
   hiddenAt   DateTime?
   /// Chosen by the creator as a teaser: a half-blurred, low-resolution version is shown on the case page (see storage.readPreview).
   isPreview  Boolean   @default(false)
+  /// Added to an already published collection: invisible to members and out of the draw until a moderator approves it.
+  pendingAt  DateTime?
+  /// When the photo entered the draw: its creation, or the approval of a photo added after publication (fairness verification relies on it).
+  releasedAt DateTime  @default(now())
   createdAt  DateTime  @default(now())
 
   inventory InventoryItem[]

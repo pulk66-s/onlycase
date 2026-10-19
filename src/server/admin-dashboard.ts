@@ -20,7 +20,7 @@ export async function adminDashboard() {
     pendingSeries, openPhotoReports, urgentPhotoReports, oldestPhoto, openMessageReports, oldestMessage,
     resolvedPhoto, resolvedMessage, actionsByType, banned, hiddenPhotos, suspendedSeries,
     users, newUsers7, newUsers14, creators, liveSeries, rev7, rev14, openings7, openings14,
-    dailyUsers, dailyRevenue, dailyOpenings, accessRequests, oldestAccess,
+    dailyUsers, dailyRevenue, dailyOpenings, accessRequests, oldestAccess, pendingPhotos,
   ] = await Promise.all([
     prisma.series.findMany({ where: { status: "IN_REVIEW" }, select: { rightsAttestedAt: true, createdAt: true } }),
     prisma.report.groupBy({ by: ["photoId"], where: { status: "OPEN" } }),
@@ -52,17 +52,19 @@ export async function adminDashboard() {
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day, COUNT(*) AS value FROM "Opening" WHERE "createdAt" >= ${d14} GROUP BY 1`,
     prisma.accessRequest.count({ where: { status: "PENDING" } }),
     prisma.accessRequest.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    // Photos added to live collections: one item to review per collection.
+    prisma.photo.groupBy({ by: ["seriesId"], where: { pendingAt: { not: null } }, _min: { pendingAt: true } }),
   ]);
 
   const ageDays = (d: Date | null | undefined) => (d ? Math.floor((now.getTime() - d.getTime()) / DAY) : null);
   const hours = (rows: { createdAt: Date; resolvedAt: Date | null }[]) =>
     avg(rows.filter((r) => r.resolvedAt).map((r) => (r.resolvedAt!.getTime() - r.createdAt.getTime()) / 3_600_000));
-  const submitted = pendingSeries.map((s) => s.rightsAttestedAt ?? s.createdAt).sort((a, b) => a.getTime() - b.getTime());
+  const submitted = [...pendingSeries.map((s) => s.rightsAttestedAt ?? s.createdAt), ...pendingPhotos.map((p) => p._min.pendingAt!)].sort((a, b) => a.getTime() - b.getTime());
   const toPoints = (rows: { day: Date; value: bigint }[]) => fillDays(rows.map((r) => ({ day: r.day, value: Number(r.value) })), 14, now);
 
   return {
     queues: {
-      pendingSeries: pendingSeries.length, pendingSeriesOldestDays: ageDays(submitted[0]),
+      pendingSeries: pendingSeries.length + pendingPhotos.length, pendingSeriesOldestDays: ageDays(submitted[0]),
       photoReports: openPhotoReports.length, urgentPhotoReports: urgentPhotoReports.length, photoReportsOldestDays: ageDays(oldestPhoto?.createdAt),
       messageReports: openMessageReports, messageReportsOldestDays: ageDays(oldestMessage?.createdAt),
       accessRequests, accessRequestsOldestDays: ageDays(oldestAccess?.createdAt),

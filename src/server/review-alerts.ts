@@ -10,7 +10,7 @@ export type ReviewSection = "review" | "reports" | "messages" | "feedback" | "bu
 /** Something new for a moderator to look at. The text is built per recipient, in their language. */
 export type ReviewAlert = {
   /** Template name in the email log. */
-  kind: "FEEDBACK_RECEIVED" | "PHOTO_REPORTED" | "MESSAGE_REPORTED" | "SERIES_SUBMITTED" | "BUDGET_REQUESTED";
+  kind: "FEEDBACK_RECEIVED" | "PHOTO_REPORTED" | "MESSAGE_REPORTED" | "SERIES_SUBMITTED" | "PHOTOS_SUBMITTED" | "BUDGET_REQUESTED";
   section: ReviewSection;
   subject: (t: TFunction) => string;
   lines: (t: TFunction) => (string | null)[];

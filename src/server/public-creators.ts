@@ -30,7 +30,7 @@ export async function listPublicCreators() {
     take: 1000,
     select: {
       handle: true, displayName: true, bio: true, kycVerifiedAt: true,
-      series: { where: LIVE_SERIES, select: { createdAt: true, _count: { select: { photos: { where: { isBonus: false } } } } } },
+      series: { where: LIVE_SERIES, select: { createdAt: true, _count: { select: { photos: { where: { isBonus: false, pendingAt: null } } } } } },
     },
   });
   return rows.map((c) => ({
@@ -54,7 +54,7 @@ export async function getPublicCreator(handle: string) {
         orderBy: { createdAt: "desc" },
         select: {
           slug: true, title: true, description: true, rarities: true, createdAt: true,
-          photos: { where: { isBonus: false }, select: { rarity: true } },
+          photos: { where: { isBonus: false, pendingAt: null }, select: { rarity: true } },
           _count: { select: { photos: { where: { isBonus: true } } } },
           cases: { where: { active: true }, orderBy: { priceCents: "asc" }, select: { slug: true, name: true, priceCents: true, bundlePriceCents: true } },
         },

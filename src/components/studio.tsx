@@ -9,7 +9,7 @@ import { StudioStreaks } from "./streaks";
 import { StudioPlans } from "./subscriptions";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
+import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
 import { customizedSteps } from "@/lib/opening-fx";
 import { useT } from "@/i18n/provider";
@@ -130,6 +130,13 @@ function BecomeCreator({ existing, run }: { existing: Studio["creator"]; run: (f
   const [name, setName] = useState(existing?.displayName ?? "");
   const [bio, setBio] = useState(existing?.bio ?? "");
   const [terms, setTerms] = useState(false);
+  const [tried, setTried] = useState(false);
+  // Said in words rather than a greyed-out button: some mobile browsers don't show the native form hints.
+  const problems = [
+    !existing && !HANDLE_RE.test(handle) && t("Public handle: 3 to 24 characters, only a-z, 0-9 and _."),
+    (name.trim().length < 2 || name.trim().length > 40) && t("Display name: 2 to 40 characters."),
+    !terms && t("Tick the box to accept the creator terms."),
+  ].filter(Boolean) as string[];
   return (
     <section className="section">
       <div className="eyebrow">{t("Creator studio")}</div>
@@ -138,7 +145,7 @@ function BecomeCreator({ existing, run }: { existing: Studio["creator"]; run: (f
         {t("Publish your own photo collections: you choose the rarity of each photo and the price of each drop, and members open cases to collect them. You can switch back to a regular account at any time.")}
         {existing && <> {t("Your old drops stay disabled until you reactivate them.")}</>}
       </p>
-      <form className="auth-form" onSubmit={(e) => { e.preventDefault(); void run(() => api("/api/creator/enable", json("POST", { handle: existing ? existing.handle : handle, displayName: name, bio: bio || null, acceptTerms: terms })), t("Creator account activated ✓")); }}>
+      <form className="auth-form" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (problems.length) return; void run(() => api("/api/creator/enable", json("POST", { handle: existing ? existing.handle : handle, displayName: name, bio: bio || null, acceptTerms: terms })), t("Creator account activated ✓")); }}>
         {!existing && (
           <label>{t("Public handle")}<input type="text" required pattern="[a-z0-9_]{3,24}" value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} /><small>{t("3 to 24 characters: a-z, 0-9, _ — permanent")}</small></label>
         )}
@@ -147,7 +154,10 @@ function BecomeCreator({ existing, run }: { existing: Studio["creator"]; run: (f
         <label className="check"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
           <span>{t("I have read and accept the")} <Link href="/legal/conditions-createurs" target="_blank">{t("creator terms")}</Link>{t(": I am an adult, I hold the rights to my content, and all people depicted are adults and consenting.")}</span>
         </label>
-        <button className="btn btn-primary" type="submit" disabled={!terms || !name || (!existing && handle.length < 3)}>{existing ? t("Reactivate") : t("Enable creator mode")}</button>
+        {tried && problems.length > 0 && (
+          <div className="auth-msg error" role="alert">{problems.map((p) => <div key={p}>{p}</div>)}</div>
+        )}
+        <button className="btn btn-primary" type="submit">{existing ? t("Reactivate") : t("Enable creator mode")}</button>
       </form>
     </section>
   );
@@ -304,6 +314,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
   const t = useT();
   const flags = useFlags();
   const draft = s.status === "DRAFT";
+  const live = s.status === "LIVE";
   const [title, setTitle] = useState(s.title);
   const [desc, setDesc] = useState(s.description ?? "");
   const [defaultRarity, setDefaultRarity] = useState(s.tiers[0]?.key ?? "");
@@ -312,9 +323,13 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
   const fileRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
 
-  const drawable = s.photos.filter((p) => !p.isBonus);
+  const drawable = s.photos.filter((p) => !p.isBonus && !p.pending);
+  const pending = s.photos.filter((p) => p.pending).length;
   const counts: Record<string, number> = {};
   for (const p of drawable) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
+  // After publication, a photo can only join a rarity that already has photos (the drop odds are locked).
+  const addable = live ? s.tiers.filter((tr) => (counts[tr.key] ?? 0) > 0) : s.tiers;
+  const uploadRarity = addable.some((tr) => tr.key === defaultRarity) ? defaultRarity : (addable[0]?.key ?? "");
   const issues = s.cases.flatMap((c) => c.issues.map((m) => `${c.name}: ${m}`));
   const ready = { photos: drawable.length >= MIN_PHOTOS_TO_PUBLISH, cases: s.cases.length > 0, kyc, rates: issues.length === 0 };
 
@@ -326,11 +341,11 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
       setUploading(`${done + fail + 1}/${list.length}`);
       const fd = new FormData();
       fd.append("file", f);
-      if (kind === "photos") { fd.append("title", f.name.replace(/\.[^.]+$/, "")); fd.append("rarity", defaultRarity || s.tiers[0].key); }
+      if (kind === "photos") { fd.append("title", f.name.replace(/\.[^.]+$/, "")); fd.append("rarity", uploadRarity || s.tiers[0].key); }
       try { await api(`/api/creator/series/${s.id}/${kind}`, { method: "POST", body: fd }); done++; } catch (e) { fail++; window.alert(`${f.name}: ${(e as Error).message}`); }
     }
     setUploading(null);
-    await run(async () => {}, fail ? undefined : t(done === 1 ? "{n} file uploaded ✓" : "{n} files uploaded ✓", { n: done }));
+    await run(async () => {}, fail ? undefined : live && kind === "photos" ? t(done === 1 ? "{n} photo sent for review ✓" : "{n} photos sent for review ✓", { n: done }) : t(done === 1 ? "{n} file uploaded ✓" : "{n} files uploaded ✓", { n: done }));
   }
 
   return (
@@ -363,12 +378,18 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
       <section className="section">
         <h2>{s.photos.some((p) => p.isBonus) ? t("Photos ({n} + 1 bonus/{max})", { n: drawable.length, max: MAX_PHOTOS_PER_SERIES }) : t("Photos ({n}/{max})", { n: drawable.length, max: MAX_PHOTOS_PER_SERIES })}</h2>
         {draft && s.reviewNote && <p className="auth-msg error" role="alert">{t("Sent back by a moderator: {note}", { note: s.reviewNote })}</p>}
-        <p className="sub">{draft ? t("Assign a rarity to each photo. Once submitted, the collection can no longer change.") : t("Submitted or published collection: photos and rarities are locked (titles can still be edited).")}</p>
-        {draft && (
+        {live && s.reviewNote && <p className="auth-msg error" role="alert">{t("Photo refused by a moderator: {note}", { note: s.reviewNote })}</p>}
+        <p className="sub">
+          {draft ? t("Assign a rarity to each photo. Once submitted, the collection can no longer change.")
+            : live ? t("Live collection: you can add photos to the rarities that already have some. A moderator checks each new photo before it enters the draw; the drop odds don't change.")
+            : t("Submitted or published collection: photos and rarities are locked (titles can still be edited).")}
+        </p>
+        {live && pending > 0 && <p className="note">{t(pending === 1 ? "{n} photo waiting for review." : "{n} photos waiting for review.", { n: pending })}</p>}
+        {(draft || live) && (
           <div className="row">
-            <label className="inline-label">{t("Default rarity")}
-              <select value={defaultRarity} onChange={(e) => setDefaultRarity(e.target.value)}>
-                {s.tiers.map((tr) => <option key={tr.key} value={tr.key}>{tr.label}</option>)}
+            <label className="inline-label">{draft ? t("Default rarity") : t("Rarity")}
+              <select value={uploadRarity} onChange={(e) => setDefaultRarity(e.target.value)}>
+                {addable.map((tr) => <option key={tr.key} value={tr.key}>{tr.label}</option>)}
               </select>
             </label>
             <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden onChange={(e) => { void upload(e.target.files, "photos"); e.target.value = ""; }} />
@@ -376,7 +397,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
           </div>
         )}
         <div className="photogrid">
-          {s.photos.map((p) => <PhotoCard key={p.id} p={p} tiers={s.tiers} draft={draft} run={run} />)}
+          {s.photos.map((p) => <PhotoCard key={p.id} p={p} tiers={s.tiers} addable={addable} draft={draft} run={run} />)}
         </div>
         {s.photos.length === 0 && <p className="note">{t("No photos yet (JPEG, PNG or WebP, 12 MB max, re-encoded without metadata).")}</p>}
       </section>
@@ -409,7 +430,12 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
           </div>
         </section>
       ) : (
-        <section className="section"><p className="note">{s.status === "IN_REVIEW" ? t("Submitted: a moderator is reviewing this collection. It goes on sale once approved.") : t("Live collection. To change photos or rarities, create a new collection.")}</p></section>
+        <section className="section">
+          <p className="note">{s.status === "IN_REVIEW" ? t("Submitted: a moderator is reviewing this collection. It goes on sale once approved.") : live ? t("Live collection: you can add photos in the Photos section; rarities and odds stay locked.") : t("Live collection. To change photos or rarities, create a new collection.")}</p>
+          {s.status === "IN_REVIEW" && (
+            <button className="btn btn-outline btn-sm" style={{ marginTop: 10 }} onClick={() => { if (window.confirm(t("Withdraw this collection from review? It goes back to draft so you can change it, then submit it again."))) void run(() => api(`/api/creator/series/${s.id}/publish`, json("DELETE")), t("Collection back to draft")); }}>{t("Withdraw from review")}</button>
+          )}
+        </section>
       )}
       </div>
     </div>
@@ -590,24 +616,32 @@ function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
   );
 }
 
-function PhotoCard({ p, tiers, draft, run, simple }: { p: StudioPhoto; tiers: TierDef[]; draft: boolean; run: Run; simple?: boolean }) {
+function PhotoCard({ p, tiers, addable, draft, run, simple }: { p: StudioPhoto; tiers: TierDef[]; addable?: TierDef[]; draft: boolean; run: Run; simple?: boolean }) {
   const t = useT();
   const [title, setTitle] = useState(p.title);
   const tier = tierOf(tiers, p.rarity);
   const patch = (body: object) => run(() => api(`/api/creator/photos/${p.id}`, json("PATCH", body)));
   return (
     <div className={`pcard${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}>
-      <div className="pimg"><Media src={p.imageUrl} kind={p.kind} alt={p.title} thumb />{p.hidden && <span className="removed-tag" title={t("Taken down by a moderator")}>{t("Removed")}</span>}{!simple && <span className="rtag">{p.isBonus ? t("Bonus") : tier.label}</span>}</div>
+      <div className="pimg"><Media src={p.imageUrl} kind={p.kind} alt={p.title} thumb />{p.hidden && <span className="removed-tag" title={t("Taken down by a moderator")}>{t("Removed")}</span>}{p.pending && <span className="pending-tag" title={t("A moderator checks it before it enters the draw")}>{t("Awaiting review")}</span>}{!simple && <span className="rtag">{p.isBonus ? t("Bonus") : tier.label}</span>}</div>
       <input type="text" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} onBlur={() => title !== p.title && patch({ title })} aria-label={t("Title")} />
       {!simple && (
         <label className="check small" title={t("Shown blurred on the case page to tempt buyers (the sharp photo is never sent)")}>
-          <input type="checkbox" checked={p.isPreview} disabled={p.hidden} onChange={(e) => patch({ isPreview: e.target.checked })} />{t("Teaser (blurred)")}
+          <input type="checkbox" checked={p.isPreview} disabled={p.hidden || p.pending} onChange={(e) => patch({ isPreview: e.target.checked })} />{t("Teaser (blurred)")}
         </label>
       )}
       {draft && simple && (
         <>
           <select value={p.rarity} onChange={(e) => patch({ rarity: e.target.value })} aria-label={t("Rarity")}>
             {tiers.map((tr) => <option key={tr.key} value={tr.key}>{tr.label}</option>)}
+          </select>
+          <div className="row between"><span /><button className="auth-link danger" onClick={() => run(() => api(`/api/creator/photos/${p.id}`, json("DELETE")))}>{t("Delete")}</button></div>
+        </>
+      )}
+      {p.pending && (
+        <>
+          <select value={p.rarity} onChange={(e) => patch({ rarity: e.target.value })} aria-label={t("Rarity")}>
+            {(addable ?? tiers).map((tr) => <option key={tr.key} value={tr.key}>{tr.label}</option>)}
           </select>
           <div className="row between"><span /><button className="auth-link danger" onClick={() => run(() => api(`/api/creator/photos/${p.id}`, json("DELETE")))}>{t("Delete")}</button></div>
         </>

@@ -14,7 +14,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/photos/[id]/previ
   const user = await requireUser();
   const photo = await prisma.photo.findFirst({
     where: {
-      id, isPreview: true, hiddenAt: null,
+      id, isPreview: true, hiddenAt: null, pendingAt: null,
       series: user.role === "ADMIN" ? {} : { OR: [{ status: "LIVE", creator: { active: true } }, { creator: { userId: user.id } }] },
     },
   });

@@ -192,7 +192,10 @@ export type MyReferrals = {
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
 export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
 
-export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; isPreview: boolean; hidden: boolean; imageUrl: string; kind: MediaKind };
+export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; isPreview: boolean; hidden: boolean; imageUrl: string; kind: MediaKind;
+  /** Added after publication, waiting for a moderator: not in the draw yet. */
+  pending: boolean;
+};
 export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;

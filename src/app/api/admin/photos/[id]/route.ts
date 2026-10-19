@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { requireAdmin } from "@/server/auth";
 import { handle } from "@/server/http";
-import { MAX_NOTE, restorePhoto } from "@/server/moderation";
+import { approvePhoto, MAX_NOTE, rejectPhoto, restorePhoto } from "@/server/moderation";
 
 const body = z.object({ note: z.string().max(MAX_NOTE).nullish() });
+const decision = z.object({ action: z.enum(["approve", "reject"]), note: z.string().max(MAX_NOTE).nullish() });
+
+/** Decides on a photo added to a live collection. */
+export const POST = handle(async (req, ctx: RouteContext<"/api/admin/photos/[id]">) => {
+  const admin = await requireAdmin();
+  const b = decision.parse(await req.json());
+  await (b.action === "approve" ? approvePhoto : rejectPhoto)(admin.id, (await ctx.params).id, b.note);
+  return Response.json({ ok: true });
+});
 
 /** Shows a hidden photo again. */
 export const DELETE = handle(async (req, ctx: RouteContext<"/api/admin/photos/[id]">) => {
