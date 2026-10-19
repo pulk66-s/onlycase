@@ -1,0 +1,425 @@
+{
+ "emails": [
+  {
+   "input": "fan@test.local",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "Fan@Test.Local",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "a@b.co",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "a@b.c",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "first.last@example.com",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "first..last@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": ".lead@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "trail.@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "o'brien@example.ie",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "plus+tag@example.com",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "under_score@example.com",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "dash-@example.com",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "x@sub.domain.org",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "x@-bad.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "x@bad-.com",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "x@123.com",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "x@domain.c0m",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "noat.example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "two@@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "spa ce@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "",
+   "login": false,
+   "register": true
+  },
+  {
+   "input": "é@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "x@exämple.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "x@example.com ",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": " x@example.com",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@test.local",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@test.local",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "UPPER@EXAMPLE.COM",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "x@localhost",
+   "login": false,
+   "register": false
+  },
+  {
+   "input": "x@a.b.cd",
+   "login": true,
+   "register": true
+  },
+  {
+   "input": "#hash@example.com",
+   "login": false,
+   "register": false
+  }
+ ],
+ "normalized": [
+  {
+   "input": "  Fan@Test.Local ",
+   "out": "fan@test.local"
+  },
+  {
+   "input": " x@y.fr﻿",
+   "out": "x@y.fr"
+  },
+  {
+   "input": "ÉLODIE@Exemple.FR",
+   "out": "élodie@exemple.fr"
+  },
+  {
+   "input": "x@y.fr\n",
+   "out": "x@y.fr"
+  }
+ ],
+ "encoded": [
+  {
+   "input": "{\"state\":\"abc\",\"verifier\":\"x-y_z\",\"consent\":true}",
+   "out": "%7B%22state%22%3A%22abc%22%2C%22verifier%22%3A%22x-y_z%22%2C%22consent%22%3Atrue%7D"
+  },
+  {
+   "input": "fr",
+   "out": "fr"
+  },
+  {
+   "input": "a b+c/d?e=f&g",
+   "out": "a%20b%2Bc%2Fd%3Fe%3Df%26g"
+  },
+  {
+   "input": "é€😀",
+   "out": "%C3%A9%E2%82%AC%F0%9F%98%80"
+  },
+  {
+   "input": "!~*'()-_.",
+   "out": "!~*'()-_."
+  },
+  {
+   "input": "",
+   "out": ""
+  },
+  {
+   "input": "%41",
+   "out": "%2541"
+  }
+ ],
+ "bases": [
+  {
+   "name": "New User",
+   "email": "newuser@test.local",
+   "out": "newuser"
+  },
+  {
+   "name": null,
+   "email": "newuser@test.local",
+   "out": "newuser"
+  },
+  {
+   "name": "Élodie Dupont",
+   "email": "e@x.fr",
+   "out": "lodiedupont"
+  },
+  {
+   "name": "日本語",
+   "email": "jp@x.fr",
+   "out": "membre"
+  },
+  {
+   "name": null,
+   "email": "...@x.fr",
+   "out": "membre"
+  },
+  {
+   "name": "A_very_long_name_that_goes_on",
+   "email": "x@x.fr",
+   "out": "a_very_long_name"
+  },
+  {
+   "name": "MiXeD_Case 42",
+   "email": "m@x.fr",
+   "out": "mixed_case42"
+  },
+  {
+   "name": "",
+   "email": "fallback.local@x.fr",
+   "out": "membre"
+  },
+  {
+   "name": "İstanbul",
+   "email": "i@x.fr",
+   "out": "istanbul"
+  }
+ ],
+ "usernames": [
+  {
+   "input": "fan",
+   "valid": true
+  },
+  {
+   "input": "ab",
+   "valid": false
+  },
+  {
+   "input": "aaaaaaaaaaaaaaaaaaaa",
+   "valid": true
+  },
+  {
+   "input": "aaaaaaaaaaaaaaaaaaaaa",
+   "valid": false
+  },
+  {
+   "input": "no spaces",
+   "valid": false
+  },
+  {
+   "input": "under_score",
+   "valid": true
+  },
+  {
+   "input": "dash-no",
+   "valid": false
+  },
+  {
+   "input": "Ünï",
+   "valid": false
+  },
+  {
+   "input": "123",
+   "valid": true
+  }
+ ],
+ "searchParams": [
+  {
+   "pairs": [
+    [
+     "client_id",
+     "id.apps.googleusercontent.com"
+    ],
+    [
+     "redirect_uri",
+     "https://onlycase.fr/api/auth/google/callback"
+    ],
+    [
+     "response_type",
+     "code"
+    ],
+    [
+     "scope",
+     "openid email profile"
+    ],
+    [
+     "state",
+     "s_-x"
+    ],
+    [
+     "code_challenge",
+     "c"
+    ],
+    [
+     "code_challenge_method",
+     "S256"
+    ],
+    [
+     "prompt",
+     "select_account"
+    ]
+   ],
+   "out": "client_id=id.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fonlycase.fr%2Fapi%2Fauth%2Fgoogle%2Fcallback&response_type=code&scope=openid+email+profile&state=s_-x&code_challenge=c&code_challenge_method=S256&prompt=select_account"
+  },
+  {
+   "pairs": [
+    [
+     "code",
+     "4/0Ab cd+ef"
+    ],
+    [
+     "client_id",
+     "x"
+    ],
+    [
+     "client_secret",
+     "y~z"
+    ],
+    [
+     "redirect_uri",
+     "http://localhost:3000/api/auth/google/callback"
+    ],
+    [
+     "grant_type",
+     "authorization_code"
+    ],
+    [
+     "code_verifier",
+     "é!*'()"
+    ]
+   ],
+   "out": "code=4%2F0Ab+cd%2Bef&client_id=x&client_secret=y%7Ez&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fgoogle%2Fcallback&grant_type=authorization_code&code_verifier=%C3%A9%21*%27%28%29"
+  }
+ ],
+ "cookies": [
+  {
+   "input": {
+    "name": "oc_oauth",
+    "value": "{\"state\":\"abc\",\"verifier\":\"def\",\"consent\":false}",
+    "path": "/api/auth/google",
+    "maxAge": 600,
+    "secure": false,
+    "httpOnly": true,
+    "sameSite": "lax"
+   },
+   "nowMs": 1792326896789,
+   "out": "oc_oauth=%7B%22state%22%3A%22abc%22%2C%22verifier%22%3A%22def%22%2C%22consent%22%3Afalse%7D; Path=/api/auth/google; Expires=Sun, 18 Oct 2026 12:44:56 GMT; Max-Age=600; HttpOnly; SameSite=lax"
+  },
+  {
+   "input": {
+    "name": "oc_oauth",
+    "value": "{\"state\":\"abc\",\"verifier\":\"def\",\"consent\":true}",
+    "path": "/api/auth/google",
+    "maxAge": 600,
+    "secure": true,
+    "httpOnly": true,
+    "sameSite": "lax"
+   },
+   "nowMs": 1792326896789,
+   "out": "oc_oauth=%7B%22state%22%3A%22abc%22%2C%22verifier%22%3A%22def%22%2C%22consent%22%3Atrue%7D; Path=/api/auth/google; Expires=Sun, 18 Oct 2026 12:44:56 GMT; Max-Age=600; Secure; HttpOnly; SameSite=lax"
+  },
+  {
+   "input": {
+    "name": "oc_oauth",
+    "value": "",
+    "path": "/api/auth/google",
+    "maxAge": 0
+   },
+   "nowMs": 1792326896789,
+   "out": "oc_oauth=; Path=/api/auth/google; Max-Age=0"
+  },
+  {
+   "input": {
+    "name": "oc_locale",
+    "value": "fr",
+    "path": "/",
+    "maxAge": 31536000,
+    "sameSite": "lax"
+   },
+   "nowMs": 1792326896789,
+   "out": "oc_locale=fr; Path=/; Expires=Mon, 18 Oct 2027 12:34:56 GMT; Max-Age=31536000; SameSite=lax"
+  }
+ ],
+ "prettyJson": {
+  "value": {
+   "a": [],
+   "b": {},
+   "c": [
+    1,
+    {
+     "d": "é\n ",
+     "e": null
+    }
+   ],
+   "f": true,
+   "g": -0.5
+  },
+  "out": "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    1,\n    {\n      \"d\": \"é\\n \",\n      \"e\": null\n    }\n  ],\n  \"f\": true,\n  \"g\": -0.5\n}"
+ }
+}

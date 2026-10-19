@@ -1,0 +1,235 @@
+# Tests de la modération et des outils d'administration (`moderation`)
+
+Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
+de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
+`/api/flags` et `/api/photos/{id}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
+partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
+chaque refus et chaque branche du TypeScript.
+
+```bash
+npm run db:start
+cargo test -p moderation                    # tout (73 tests)
+cargo test -p moderation --test broadcasts  # un seul fichier
+```
+
+## Comment ça marche
+
+- **Une base par test** (`test_support::TestDb`), avec le point de départ de `moderation.test.ts` (`common::setup`) :
+  - la collection démo « Golden Hour » publiée, de la créatrice `lunarivera` (`luna@onlycase.local`) ;
+  - un compte `admin` de rôle ADMIN ;
+  - trois fans (`fan0` à `fan2`), un par signalement nécessaire pour atteindre le seuil de masquage, qui possèdent
+    chacun la première photo.
+- **L'état est préparé et relu en SQL direct** : signalements, statuts, journal de modération, sessions, échanges.
+- **E-mails** : capturés en mémoire (`p.mailer.sent()`). Quand un destinataire doit échouer, un faux serveur SMTP
+  (`common::fake_smtp`) refuse `broken@x.fr` avec une erreur 550, comme le mock TypeScript levait « mailbox unavailable ».
+- **Horloge** : figée quand une date compte (`p.clock.set`), comme `vi.setSystemTime`.
+- **HTTP** : les requêtes passent par tout le routeur, couches communes comprises (contrôle d'origine, erreurs traduites
+  avec le cookie `oc_locale`).
+- `common/mod.rs` ne contient que des fixtures, des lectures SQL et le harnais HTTP, aucune logique testée.
+
+---
+
+## `reports.rs`, les signalements de photos et les décisions
+
+**Fonctionnalité.** Un membre peut signaler une photo qu'il possède (jamais sa propre création), une seule fois, avec un
+motif ; « OTHER » exige des détails. Un motif grave (MINOR, NON_CONSENSUAL, ILLEGAL) masque la photo tout de suite ; les
+autres la masquent au troisième signalement ouvert. Le masquage automatique est journalisé au nom de « system ». Une
+photo masquée reste comptée comme possédée, sans image. Les modérateurs voient une file (graves d'abord, puis les plus
+anciennes) et tranchent tous les signalements ouverts d'une photo d'un coup.
+
+| Test | Comportement attendu |
+|---|---|
+| `is_only_possible_for_the_owner_of_a_photo_once_with_a_valid_reason` | Inconnu ou créatrice : `NOT_FOUND` ; OTHER sans détails (ou blancs) : `INVALID_INPUT` ; détails enregistrés sans espaces autour ; second signalement : `ALREADY_REPORTED` |
+| `refuses_an_unknown_reason` | Motif inconnu : `INVALID_INPUT` « Pick a reason. » |
+| `cuts_the_details_at_500_characters` | Les détails sont coupés à 500 caractères |
+| `hides_the_photo_at_once_for_a_serious_reason_and_after_several_members_for_the_others` | 2 COPYRIGHT : visible ; le 3ᵉ masque ; MINOR masque tout de suite ; deux HIDE_PHOTO par « system », notes « Automatic: 3 reports » et « Automatic: serious report », libellé `#1 Morning coffee (Golden Hour)` |
+| `reporting_an_already_hidden_photo_changes_nothing_more` | Une photo déjà masquée répond `hidden: true` sans nouvelle entrée au journal |
+| `keeps_a_hidden_photo_counted_as_owned_but_without_its_image` | Dans la collection : quantité 1, `removed`, pas d'URL d'image ni de miniature |
+| `reports_are_rate_limited_per_member` | Au-delà de 10 signalements par heure : `RATE_LIMITED` |
+| `lists_reported_photos_with_their_reports_serious_ones_first` | File ouverte : la photo grave d'abord, ses signalements (motif, pseudo, détails) ; compteurs 2 photos signalées, 1 masquée |
+| `non_urgent_entries_come_oldest_first_with_their_context` | Sans urgence : le plus ancien dernier signalement d'abord ; photo, collection et créatrice complètes |
+| `dismissing_restores_an_automatically_hidden_photo_and_closes_the_reports` | Classer sans suite ré-affiche la photo, signalements DISMISSED avec le modérateur, journal RESTORE_PHOTO + DISMISS_REPORTS, passage dans la vue « done » ; une seconde décision : « These reports were already handled. » |
+| `dismissing_a_visible_photo_only_closes_the_reports` | Photo visible : seulement DISMISS_REPORTS |
+| `removes_a_photo_then_restores_it` | Retrait : masquée, ACTIONED, note du journal sans espaces ; restauration ; seconde restauration ou photo inconnue : `NOT_FOUND` |
+| `suspends_the_collection_taking_it_off_sale_and_restores_it` | Suspension de la collection, puis restauration en LIVE |
+| `deciding_without_open_reports_is_not_found_and_changes_nothing` | Photo inconnue ou sans signalement ouvert : `NOT_FOUND`, rien ne change |
+| `a_failing_decision_rolls_everything_back` | Une suspension impossible (brouillon) annule toute la décision : signalements ouverts, photo visible, journal vide |
+| `a_report_emails_the_moderators` | Chaque signalement prévient les modérateurs en tâche de fond (PHOTO_REPORTED, lien vers l'onglet des signalements) : « urgent » dans l'objet pour un motif grave ; le texte nomme le membre, la photo et la collection, le motif, les détails, et précise si la photo est masquée |
+| `reason_labels` | Les libellés des motifs dans l'e-mail (`PHOTO_REASON_LABEL`) |
+
+## `series.rs`, suspendre les collections et les relire avant publication
+
+**Fonctionnalité.** Un modérateur suspend une collection publique (jamais un brouillon) et la restaure, sauf si la
+créatrice est bannie. Les collections soumises attendent en IN_REVIEW. Approuver les met en vente, rejeter les renvoie en
+brouillon avec un motif obligatoire.
+
+| Test | Comportement attendu |
+|---|---|
+| `suspends_once_and_journals_it` | SUSPEND_SERIES journalisé avec le titre et la note ; une seconde suspension ne change rien |
+| `refuses_a_draft_and_an_unknown_collection` | Inconnue : `NOT_FOUND` ; brouillon : « A draft is not public: there is nothing to suspend. » ; une collection archivée se suspend |
+| `restores_only_a_suspended_collection_of_a_creator_in_good_standing` | Non suspendue ou inconnue : `NOT_FOUND` ; créatrice bannie : « The creator is banned: lift the ban first. » ; sinon LIVE et RESTORE_SERIES |
+| `lists_the_collections_waiting_for_review` | Seules les collections IN_REVIEW, avec date de soumission, créatrice, KYC, caisses et photos par numéro (URL de miniature) |
+| `approving_puts_the_collection_on_sale` | Hors relecture : `NOT_FOUND` ; créatrice bannie : « The creator is banned. » ; sinon LIVE, note de relecture effacée, APPROVE_SERIES |
+| `rejecting_sends_back_to_draft_with_a_reason` | Sans motif (ou blanc) : « Give the creator a reason. », vérifié avant tout ; hors relecture : `NOT_FOUND` ; motif coupé à 300 caractères, enregistré et journalisé |
+
+## `bans.rs`, bannir et débannir
+
+**Fonctionnalité.** Un bannissement révoque toutes les sessions, ferme les échanges en attente, désactive le mode
+créateur (caisses hors vente, collections LIVE et ARCHIVED suspendues) et enregistre le motif. On ne bannit ni un
+modérateur ni soi-même. Lever le bannissement laisse les collections suspendues.
+
+| Test | Comportement attendu |
+|---|---|
+| `bans_the_creator_then_unban_reopens_the_account` | Le portage du test TS : session supprimée et compte plus connecté, collection suspendue, créatrice et caisse désactivées, restauration refusée, liste des bannis, débannissement, journal complet |
+| `never_bans_a_moderator_or_oneself` | Modérateur : `FORBIDDEN` « Moderators cannot be banned. » ; soi-même : `FORBIDDEN` « You cannot ban yourself. » ; inconnu : `NOT_FOUND` |
+| `ban_closes_pending_trades_and_is_idempotent` | Les échanges en attente passent CANCELLED ; motif coupé à 300 ; un second bannissement ne change rien ; motif vide → null |
+| `ban_suspends_only_public_collections` | Une collection en relecture n'est pas suspendue, mais les caisses passent hors vente |
+| `unban_needs_a_banned_account` | Compte non banni ou inconnu : `NOT_FOUND` |
+
+## `lookups.rs`, les recherches des modérateurs
+
+**Fonctionnalité.** La liste de tous les comptes, du plus récent au plus ancien, 50 par page (`skip`), avec le total ;
+filtrée par pseudo ou e-mail (sans tenir compte de la casse, `%` et `_` servant de jokers comme dans le SQL de Prisma,
+requête nettoyée et coupée à 60 caractères) et/ou aux comptes bannis (le dernier banni d'abord). Chaque compte montre
+son rôle, son bannissement, s'il est vérifié, supprimé ou de démo, sa date de création, ses signalements et ses
+collections publiques. Aussi les contenus retirés, les compteurs du panneau et le journal.
+
+| Test | Comportement attendu |
+|---|---|
+| `lists_every_account_newest_first_and_searches_case_insensitively` | Tous les comptes du plus récent au plus ancien, avec le total ; « FAN » trouve fan2, fan1, fan0 ; recherche par e-mail |
+| `pages_of_fifty_with_skip` | 50 par page, `skip` donne la suite (un `skip` négatif vaut 0), le total compte tout |
+| `percent_and_underscore_are_wildcards` | `f_n1` et `a%n2` servent de jokers |
+| `the_query_is_cut_at_60_characters` | Seuls les 60 premiers caractères comptent |
+| `a_hit_shows_the_account_state_and_its_public_collections` | Rôle, bannissement, signalements faits, compte de démo (`@onlycase.local`), vérifié / supprimé, collections non brouillon de la créatrice ; les champs JSON dans l'ordre du TS |
+| `the_banned_filter_lists_the_banned_accounts_latest_first` | `banned` : les bannis, le plus récent d'abord, avec leur motif ; la recherche s'applique aussi |
+| `lists_the_takedowns` | Collections suspendues (avec la créatrice), photos masquées (libellé `#n titre`), la plus récente d'abord |
+| `counts_what_is_waiting_and_what_is_taken_down` | Les compteurs du panneau, à vide puis avec des données, en camelCase |
+| `the_journal_lists_the_latest_100_entries` | 100 entrées au plus, la plus récente d'abord, `by` = pseudo ou « system », dates ISO |
+
+## `pending_photos.rs`, décider des photos ajoutées à une collection publiée
+
+**Fonctionnalité.** Une photo ajoutée à une collection publiée attend un modérateur. La file les regroupe par collection,
+la plus ancienne d'abord (rareté par son nom, miniature). Valider la fait entrer au tirage à partir de maintenant
+(`releasedAt`, journal APPROVE_PHOTO). Refuser exige un motif : la photo et ses fichiers sont supprimés (personne ne
+l'a jamais tirée), le motif est montré à la créatrice (`#n titre : motif` comme note de relecture), journal
+REJECT_PHOTO. Chaque collection en attente compte pour un élément de la file du tableau de bord.
+
+**Méthode.** La collection démo (publiée) avec des photos passées en attente en SQL, exactement ce qu'écrit `addPhoto`,
+et un fichier dans un `STORAGE_DIR` temporaire pour le voir supprimé.
+
+| Test | Comportement attendu |
+|---|---|
+| `lists_the_waiting_photos_by_collection` | Regroupées par collection selon la plus ancienne photo en attente, avec numéro, titre, nom de rareté, date et miniature ; vide quand rien n'attend |
+| `approving_releases_the_photo` | `pendingAt` vidé, `releasedAt` = maintenant, journal APPROVE_PHOTO avec la note ; une photo qui n'attend pas : NOT_FOUND |
+| `refusing_deletes_the_photo_and_tells_the_creator_why` | Motif obligatoire (« Give the creator a reason. ») ; photo et fichier supprimés, note `#2 Balcony: Blurry`, journal REJECT_PHOTO ; une photo qui n'attend pas : NOT_FOUND |
+| `the_counters_and_the_dashboard_count_them` | `pendingPhotos` dans les compteurs ; la file du tableau de bord compte une collection en attente et l'âge de sa plus ancienne photo |
+| `deciding_over_http` | `POST /api/admin/photos/{id}` : admins seulement (404 sinon), `approve` ou `reject` (sinon INVALID_BODY), refus sans motif : 400 |
+
+## `dashboard.rs`, le tableau de bord des modérateurs
+
+**Fonctionnalité.** Ce qui attend et depuis combien de jours, la vitesse de traitement sur 30 jours, les actions des 7
+derniers jours, et la santé de la plateforme (membres, créatrices actives, collections en ligne, inscriptions, revenu
+payé hors fournisseurs gratuits, ouvertures) avec la tendance par rapport aux 7 jours précédents et 14 points
+journaliers.
+
+| Test | Comportement attendu |
+|---|---|
+| `trend_and_js_numbers` | `trend` : rapport d'évolution, null sans valeur précédente ; un nombre entier s'écrit `3`, pas `3.0` |
+| `fill_days_covers_every_day_of_the_window` | 14 jours UTC consécutifs finissant aujourd'hui, 0 les jours vides, les valeurs hors fenêtre ignorées |
+| `an_empty_platform` | Files à 0, âges et moyennes null, tendances null, 14 points |
+| `every_figure_of_a_busy_week` | Chaque chiffre avec des données datées par rapport à l'horloge figée : âge des files, urgences, moyennes 2 h et 4 h, actions par type, membres supprimés exclus, tendance 1,5, revenu 2,99 € contre 1,00 € (tendance 1,99), crafts exclus, points journaliers |
+
+## `broadcasts.rs`, les e-mails du super admin aux membres
+
+**Fonctionnalité.** Le super admin écrit à tous, aux créatrices actives ou à une liste choisie. Seuls les comptes
+joignables reçoivent l'e-mail : e-mail vérifié, ni banni ni supprimé, jamais un compte démo `@onlycase.local`. L'envoi est
+enregistré et journalisé avant le départ du premier message, puis un e-mail personnalisé par destinataire, dans sa
+langue. Un échec est compté sans arrêter les autres. Un envoi « en cours » depuis moins d'une heure bloque le suivant.
+
+| Test | Comportement attendu |
+|---|---|
+| `reaches_only_verified_active_real_accounts` | 4 membres joignables, 1 créatrice ; bannis, supprimés, non vérifiés et comptes démo exclus |
+| `sends_a_personalized_copy_to_every_member_and_keeps_the_counters` | `{username}` remplacé, pied de page en français pour alice, liens cliquables, SENT avec 4/0, journal SEND_BROADCAST « all · 4 » |
+| `recipients_come_oldest_first_with_their_language` | Destinataires du plus ancien compte au plus récent, avec leur langue |
+| `sends_to_the_creators_or_to_the_hand_picked_members_only` | CREATORS : la créatrice active ; SELECTED : les membres choisis, dédoublonnés, les injoignables écartés ; notes « creators · 1 », « selected · 1 » |
+| `counts_the_failures_without_stopping` | Un destinataire refusé par le serveur SMTP : 2 envoyés, 1 échec, l'échec dans le journal des e-mails |
+| `delivers_beyond_the_intermediate_saves` | 12 destinataires : tous servis, compteurs finaux exacts |
+| `refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending` | « Write a subject. », « Write a message. », « Select at least one member. », « No member can receive this email. », « This message is too long. », « Too many members selected. » ; `BROADCAST_IN_PROGRESS` pendant un envoi ; un envoi de plus d'une heure ne bloque plus |
+| `sends_an_html_email_as_written_with_the_username_escaped_and_a_plain_text_part` | HTML envoyé tel quel, pseudo échappé, partie texte tirée du HTML, journal « all · html · 4 » |
+| `sends_a_test_to_the_admin_only_without_recording_anything` | Seul l'admin reçoit le test (type BROADCAST_TEST), rien n'est enregistré ; le message est quand même vérifié |
+| `the_history_lists_the_broadcasts_newest_first` | Historique du plus récent au plus ancien, tous les champs, `by` null si le compte admin a disparu |
+| `searches_the_recipients` | Membres joignables seulement, par pseudo ou e-mail, ordre alphabétique ; sans requête, le plus récent d'abord ; 30 au plus |
+| `parses_the_request_body_like_the_zod_schema` | Types, longueurs (200 / 20 000), enum, `html` et `userIds` optionnels mais pas null, 1 000 identifiants au plus |
+| `cleans_the_message` | Textes nettoyés, `html` faux par défaut, identifiants dédoublonnés dans leur ordre d'apparition |
+| `lists_who_each_broadcast_went_to_from_the_email_log` | Les destinataires d'un envoi lus dans le journal des e-mails (`broadcasts.test.ts`) : dans l'ordre, avec statut et erreur ; un envoi de test n'en fait pas partie ; le second envoi s'arrête au membre choisi ; envoi inconnu : NOT_FOUND |
+| `a_copy_to_an_unknown_address_has_no_username` | Une copie envoyée à une adresse sans compte n'a pas de pseudo ; la fenêtre d'un envoi en cours s'arrête une seconde après maintenant |
+
+## `flags.rs`, les interrupteurs côté administration
+
+**Fonctionnalité.** Un flag sans ligne garde sa valeur par défaut (actif). Un changement s'applique tout de suite et
+n'est journalisé que s'il change vraiment la valeur.
+
+| Test | Comportement attendu |
+|---|---|
+| `uses_the_default_when_nothing_is_stored` | Sans ligne en base, `signups` est actif |
+| `switches_live_the_guard_refuses_while_off_and_passes_again_once_on` | Coupé : 503 `FEATURE_DISABLED` ; remis : la garde laisse passer |
+| `lets_a_member_without_a_verified_age_buy_once_age_verification_is_switched_off` | `AGE_NOT_VERIFIED`, puis l'achat passe une fois le flag coupé |
+| `journals_only_real_changes` | off, off, on : deux entrées « off » puis « on » |
+
+## `api_access.rs`, qui peut appeler les routes
+
+**Fonctionnalité.** Toute route `/api/admin/*` exige un modérateur connecté : 401 sans session, 404 pour les autres
+(comme une route inexistante). Avec SUPER_ADMIN_EMAIL, seul ce compte modère. Les envois aux membres exigent le super admin
+lui-même.
+
+| Test | Comportement attendu |
+|---|---|
+| `every_route_needs_a_session` | 401 « Sign in to continue. » sur toutes les routes, signalement compris |
+| `a_member_gets_not_found_on_admin_routes` | Un membre reçoit 404 `NOT_FOUND` partout sous `/api/admin` |
+| `with_a_super_admin_only_that_account_moderates` | Un ADMIN ordinaire : 404 ; le super admin (adresse comparée sans casse ni espaces) : 200, et il est promu ADMIN |
+| `broadcasts_are_for_the_super_admin_only` | Sans SUPER_ADMIN_EMAIL, même un ADMIN reçoit 404 ; le super admin : 200 |
+| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 16 flags |
+
+## `api_moderation.rs`, les routes de modération
+
+**Fonctionnalité.** Mêmes chemins, corps et réponses que les routes Next.
+
+| Test | Comportement attendu |
+|---|---|
+| `the_report_queue_and_a_decision` | Signalement, file ouverte (tous les champs), `?view=` inconnu = file ouverte, décision `{ ok: true }`, vue « done », erreur traduite en français avec `oc_locale=fr` |
+| `the_decision_body_is_validated` | Décision inconnue, absente, note non texte ou trop longue, tableau : 400 `INVALID_BODY` ; corps non JSON : 500 `INTERNAL` ; note null acceptée |
+| `restoring_a_photo_takes_an_optional_body` | Sans corps, corps non JSON ou note : accepté ; note trop longue ou `null` : 400 ; photo visible : 404 |
+| `actions_on_a_collection` | suspend, restore, approve, reject (motif obligatoire, 400 sinon), action inconnue : 400 |
+| `listing_banning_and_unbanning_accounts` | `{ users, total }` avec `?q=` (première valeur d'un paramètre répété), `?banned=1`, `?skip=` (non numérique : 0 ; décimal : 500 comme Prisma) ; ban avec motif, unban, second unban : 404, action inconnue : 400, bannir un modérateur : 403 |
+| `the_journal_and_the_dashboard` | Le journal et le tableau de bord en JSON |
+| `the_overview_of_the_panel` | Compteurs fusionnés (modération dont les photos en attente, demandes d'accès, retours ouverts, accès en attente, budgets null), contenus retirés, file de relecture (collections et photos ajoutées après publication) ; super admin + TEST_BUDGET=1 : budgets visibles |
+| `the_flags_admin` | Liste des 16 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
+| `reporting_a_photo_over_http` | Corps invalides : 400 ; OTHER sans détails : 400 avec le message ; MINOR : `hidden: true` ; doublon : 409 ; inconnu : 404 |
+| `a_foreign_origin_is_refused` | Origine étrangère : 403, rien ne change |
+
+## `api_broadcasts.rs`, les routes d'envoi aux membres
+
+| Test | Comportement attendu |
+|---|---|
+| `records_answers_then_delivers_in_the_background` | Réponse immédiate `{ id, recipients: 4 }`, envoi en arrière-plan, historique SENT avec 4 envois et compteurs d'audience |
+| `refusals_over_http` | Audience inconnue : 400 `INVALID_BODY` ; sujet vide : 400 « Write a subject. » ; envoi en cours : 409 |
+| `recipients_and_test_send` | Recherche de destinataires, envoi test `{ to }` personnalisé, corps incomplet : 400 |
+| `lists_the_recipients_of_a_sent_broadcast` | `GET /api/admin/broadcasts/{id}/recipients` : super admin seulement (404 pour un autre modérateur), `{ recipients }` lus dans le journal, 404 pour un envoi inconnu |
+
+## Écarts connus
+
+- **`GET /api/admin/overview`** : `betaCounts` (`src/server/beta.ts`) et `pendingAccessCount` (`src/server/access-requests.ts`)
+  appartiennent aux crates engagement et identité, pas encore portées. Ce sont deux comptages d'une ligne, reproduits à
+  l'identique dans `http.rs` (`beta_counts`). Une fois ces crates portées, la route pourra appeler leurs fonctions.
+- **Envoi en arrière-plan** : `after()` de Next devient un `tokio::spawn` ; la réponse part avant les e-mails, comme en Node.
+- **Course entre deux envois simultanés** : comme dans le TypeScript, la vérification « un envoi est en cours » n'est pas
+  verrouillée. Deux `POST` exactement simultanés peuvent donc passer tous les deux. La logique est gardée telle quelle,
+  et seul le cas séquentiel est testé.
+- **Ordre des listes imbriquées sans `orderBy`** (caisses d'une collection en relecture, collections d'une créatrice dans
+  la recherche) : Prisma ne fixe pas d'ordre ; le Rust trie par `id` pour être déterministe.
+- **Paramètre de requête répété** (`?q=a&q=b`) : `searchParams.get` prend la première valeur, l'extracteur axum la
+  dernière. Le front n'en envoie jamais deux.
+- **`GET /api/flags`** n'est pas enveloppée par `handle()` en Node : une panne de base y donne la page 500 de Next ; en
+  Rust c'est la réponse JSON `INTERNAL` commune.
+- **`login()` → `ACCOUNT_BANNED`** (test TS du bannissement) appartient à la crate identité. Ici on vérifie l'effet
+  observable équivalent : session supprimée et compte plus reconnu comme connecté.

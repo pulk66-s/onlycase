@@ -1,0 +1,166 @@
+//! # Feature: erasing an account (GDPR art. 17)
+//!
+//! The member erases their account with their password (when the account has one). The `User` row stays,
+//! pseudonymised (`deleted-<id>@deleted.invalid`), so the draw log, purchases and moderation evidence stay
+//! consistent; everything that identifies the person goes: sessions, email tokens, email log, beta access request,
+//! feedback, feature requests and their files, beta points, blocks, open trades, messages (except those a report relies
+//! on, blanked), conversations no report points to. Subscriptions end (`ACCOUNT_CLOSED`). A creator's collections and
+//! drops go off sale, the profile becomes "Deleted creator". The address can be used again. A banned account can't
+//! erase itself, and an erased one is gone (`NOT_FOUND`).
+//!
+//! ## What is tested
+//! `account_deletion::delete_account`.
+//!
+//! ## How
+//! Port of `describe("deleteAccount")` of `account-deletion.test.ts` and of the beta part of `beta.test.ts`, plus
+//! every table it touches; the state is built and read back in SQL.
+
+mod common;
+
+use common::{code, setup, signup, PASSWORD};
+use identity::account_deletion::delete_account;
+use platform::ErrorCode;
+
+/// Personal data is wiped, the row kept, the password required; sessions go; the address can sign up again.
+#[tokio::test]
+async fn wipes_personal_data_and_keeps_the_row_and_needs_the_password() {
+    let ctx = setup().await;
+    let u = ctx.member("ann", Some("correct horse battery 9!")).await;
+    ctx.session_for(&u.id).await;
+    let wrong = delete_account(&ctx.p, &u.id, Some("wrong")).await.unwrap_err();
+    assert_eq!((wrong.code(), wrong.message()), (Some(ErrorCode::INVALID_CREDENTIALS), "Wrong password.".to_string()));
+    assert_eq!(code(delete_account(&ctx.p, &u.id, None).await), ErrorCode::INVALID_CREDENTIALS);
+    delete_account(&ctx.p, &u.id, Some("correct horse battery 9!")).await.unwrap();
+    let after = ctx.user_by_id(&u.id).await;
+    assert_eq!(after.email, format!("deleted-{}@deleted.invalid", u.id));
+    assert_eq!(after.username, format!("deleted-{}", u.id));
+    assert_eq!((after.password_hash, after.google_id, after.email_verified_at, after.age_verified_at), (None, None, None, None));
+    assert!(after.deleted_at.is_some());
+    assert_eq!(ctx.count("Session", &format!(r#""userId" = '{}'"#, u.id)).await, 0);
+    assert_eq!(code(delete_account(&ctx.p, &u.id, None).await), ErrorCode::NOT_FOUND);
+    identity::accounts::register(&ctx.p, signup("ann@test.local", "ann")).await.unwrap();
+}
+
+/// Messages and conversations are deleted, but those a report relies on are kept (body blanked, snapshot intact).
+#[tokio::test]
+async fn deletes_messages_and_conversations_but_keeps_those_a_report_relies_on() {
+    let ctx = setup().await;
+    let buyer = ctx.member("bob", None).await;
+    let owner = ctx.member("cat", None).await;
+    let dan = ctx.member("dan", None).await;
+    for (id, user, handle) in [("cr-cat", &owner.id, "cat"), ("cr-dan", &dan.id, "dan")] {
+        ctx.exec(&format!(r#"INSERT INTO "Creator" ("id", "userId", "handle", "displayName") VALUES ('{id}', '{user}', '{handle}', '{handle}')"#)).await;
+    }
+    ctx.exec(&format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('kept', '{}', 'cr-cat'), ('gone', '{}', 'cr-dan')"#, buyer.id, buyer.id)).await;
+    ctx.exec(&format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', 'kept', '{0}', 'bad words'), ('m2', 'gone', '{0}', 'hello'), ('m3', 'kept', '{0}', 'plain')"#, buyer.id)).await;
+    ctx.exec(&format!(
+        r#"INSERT INTO "MessageReport" ("id", "reporterId", "reportedUserId", "conversationId", "messageId", "bodySnapshot", "reason") VALUES ('r1', '{}', '{}', 'kept', 'm1', 'bad words', 'HARASSMENT')"#,
+        owner.id, buyer.id
+    ))
+    .await;
+    delete_account(&ctx.p, &buyer.id, None).await.unwrap();
+    let body: String = sqlx::query_scalar(r#"SELECT "body" FROM "Message" WHERE "id" = 'm1'"#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(body, "[deleted]");
+    let snapshot: Option<String> = sqlx::query_scalar(r#"SELECT "bodySnapshot" FROM "MessageReport""#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(snapshot.as_deref(), Some("bad words"));
+    assert_eq!(ctx.count("Message", r#""id" = 'm3'"#).await, 0);
+    assert_eq!(ctx.count("Conversation", r#""id" = 'gone'"#).await, 0);
+    assert_eq!(ctx.count("Conversation", r#""id" = 'kept'"#).await, 1);
+}
+
+/// A creator's collections (LIVE, DRAFT) are archived, drops and plans go off sale, the profile is anonymised.
+#[tokio::test]
+async fn takes_a_creators_draws_off_sale() {
+    let ctx = setup().await;
+    let demo = test_support::create_demo_series(ctx.pool(), "", None).await;
+    ctx.exec(&format!(
+        r#"INSERT INTO "SubscriptionPlan" ("id", "creatorId", "caseId", "name", "priceCents", "intervalDays", "casesPerInterval") VALUES ('plan', '{}', '{}', 'Monthly', 999, 30, 4)"#,
+        demo.creator_id, demo.case_id
+    ))
+    .await;
+    ctx.exec(&format!(r#"UPDATE "Creator" SET "bio" = 'hi' WHERE "id" = '{}'"#, demo.creator_id)).await;
+    delete_account(&ctx.p, &demo.creator_user_id, None).await.unwrap();
+    let status: String = sqlx::query_scalar(r#"SELECT "status"::text FROM "Series""#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(status, "ARCHIVED");
+    let (active, bio, name, handle): (bool, Option<String>, String, String) =
+        sqlx::query_as(r#"SELECT "active", "bio", "displayName", "handle" FROM "Creator""#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!((active, bio, name.as_str(), handle), (false, None, "Deleted creator", format!("deleted-{}", demo.creator_id)));
+    assert_eq!(ctx.count("Case", r#""active" = true"#).await, 0);
+    assert_eq!(ctx.count("SubscriptionPlan", r#""active" = true"#).await, 0);
+}
+
+/// A banned account can't erase itself.
+#[tokio::test]
+async fn a_banned_account_can_not_erase_itself() {
+    let ctx = setup().await;
+    let u = ctx.member("ann", None).await;
+    ctx.exec(&format!(r#"UPDATE "User" SET "bannedAt" = now() WHERE "id" = '{}'"#, u.id)).await;
+    let err = delete_account(&ctx.p, &u.id, None).await.unwrap_err();
+    assert_eq!((err.code(), err.message()), (Some(ErrorCode::FORBIDDEN), "This account is suspended; contact support to delete it.".to_string()));
+}
+
+/// Access request, feedback, feature requests (and their files), beta points, blocks, email tokens, email log and open
+/// trades go; subscriptions end with ACCOUNT_CLOSED.
+#[tokio::test]
+async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions() {
+    let dir = std::env::temp_dir().join(format!("oc-identity-{}", uuid_like()));
+    std::fs::create_dir_all(dir.join("attachments")).unwrap();
+    let ctx = common::setup_with(common::settings().with("STORAGE_DIR", dir.to_str().unwrap())).await;
+    ctx.set_flag("beta", false).await;
+    identity::accounts::register(&ctx.p, signup("jeanne@test.local", "jeanne")).await.unwrap();
+    let u = ctx.user("jeanne@test.local").await;
+    let other = ctx.member("other", None).await;
+    let demo = test_support::create_demo_series(ctx.pool(), "", None).await;
+    let key = "attachments/0123456789abcdef0123456789abcdef.webp";
+    std::fs::write(dir.join(key), b"png").unwrap();
+    let (id, oid) = (&u.id, &other.id);
+    for sql in [
+        r#"INSERT INTO "AccessRequest" ("id", "email", "name") VALUES ('ar', 'jeanne@test.local', 'Jeanne')"#.to_string(),
+        format!(r#"INSERT INTO "Feedback" ("id", "userId", "kind", "message") VALUES ('fb', '{id}', 'IDEA', 'More collections')"#),
+        format!(r#"INSERT INTO "FeatureRequest" ("id", "userId", "title", "description") VALUES ('fr', '{id}', 'T', 'D')"#),
+        format!(r#"INSERT INTO "FeatureRequestAttachment" ("id", "requestId", "name", "storageKey", "size") VALUES ('fa', 'fr', 'a.png', '{key}', 3)"#),
+        format!(r#"INSERT INTO "BetaPoint" ("id", "userId", "reason", "sourceId", "points") VALUES ('bp', '{id}', 'FEATURE_ACCEPTED', 'fr', 5)"#),
+        format!(r#"INSERT INTO "UserBlock" ("blockerId", "blockedId") VALUES ('{oid}', '{id}')"#),
+        format!(r#"INSERT INTO "SubscriptionPlan" ("id", "creatorId", "caseId", "name", "priceCents", "intervalDays", "casesPerInterval") VALUES ('plan', '{}', '{}', 'M', 999, 30, 4)"#, demo.creator_id, demo.case_id),
+        format!(r#"INSERT INTO "Subscription" ("id", "userId", "planId", "status", "priceCents", "intervalDays", "casesPerInterval") VALUES ('sub', '{id}', 'plan', 'ACTIVE', 999, 30, 4)"#),
+        format!(r#"INSERT INTO "TradeOffer" ("id", "senderId", "recipientId", "expiresAt") VALUES ('tr', '{id}', '{oid}', now() + interval '1 day')"#),
+    ] {
+        ctx.exec(&sql).await;
+    }
+    assert!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await > 0);
+    assert!(ctx.count("EmailToken", "").await > 0);
+    delete_account(&ctx.p, id, Some(PASSWORD)).await.unwrap();
+    for table in ["AccessRequest", "Feedback", "FeatureRequest", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken"] {
+        assert_eq!(ctx.count(table, "").await, 0, "{table}");
+    }
+    assert_eq!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await, 0);
+    assert!(!dir.join(key).exists(), "the attachment file is deleted");
+    let (status, reason): (String, Option<String>) = sqlx::query_as(r#"SELECT "status"::text, "endReason" FROM "Subscription""#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!((status.as_str(), reason.as_deref()), ("ENDED", Some("ACCOUNT_CLOSED")));
+    let trade: String = sqlx::query_scalar(r#"SELECT "status"::text FROM "TradeOffer""#).fetch_one(ctx.pool()).await.unwrap();
+    assert_ne!(trade, "PENDING");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn uuid_like() -> String {
+    format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
+}
+
+/// Port of beta.test.ts: the export holds the beta access request and the feedback; erasing the account removes both.
+#[tokio::test]
+async fn erases_the_request_on_account_deletion_and_includes_it_in_the_data_export() {
+    let ctx = common::setup_with(common::settings()).await; // closed beta
+    let admin = ctx.member("admin", None).await;
+    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "Jeanne@Test.local", name: "Jeanne Martin", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
+    let id: String = sqlx::query_scalar(r#"SELECT "id" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
+    identity::access_requests::decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
+    let token = ctx.invite_token("jeanne@test.local");
+    let user_id = identity::accounts::register(&ctx.p, identity::accounts::SignUp { invite_token: Some(&token), ..signup("", "jeanne") }).await.unwrap().unwrap();
+    engagement::beta::send_feedback(&ctx.p, &user_id, engagement::beta::FeedbackInput { kind: "IDEA", message: "More collections", page: None, user_agent: None }).await.unwrap();
+    let data = identity::profile::export_user_data(&ctx.p, &user_id).await.unwrap();
+    assert_eq!(data.beta_access_request.as_ref().unwrap().name, "Jeanne Martin");
+    assert_eq!(data.feedback.iter().map(|f| (f.kind.as_str(), f.message.as_str())).collect::<Vec<_>>(), vec![("IDEA", "More collections")]);
+    delete_account(&ctx.p, &user_id, Some(PASSWORD)).await.unwrap();
+    assert_eq!(ctx.count("AccessRequest", "").await, 0);
+    assert_eq!(ctx.count("Feedback", "").await, 0);
+}

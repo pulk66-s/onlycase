@@ -1,0 +1,200 @@
+//! # Feature: the catalogue and its media over HTTP
+//!
+//! - `GET /api/creators?q=`, `GET /api/cases`, `GET /api/cases/recommended`, `GET /api/me/collections[?first=1]`:
+//!   signed-in members only, JSON shapes `{ creators }`, `{ cases }`, `{ recommendations }`, `{ collections, first }`.
+//! - `GET /api/photos/{id}/image[?size=thumb]`: only to the photo's owners and to the creator of its collection
+//!   (moderators: any photo, hidden ones included); a hidden photo is served to nobody else; "doesn't exist" otherwise.
+//!   Private cache headers; videos by byte ranges (206, one 1 MB chunk for an open range, 416 out of range); seeded demo
+//!   photos without a file get a placeholder SVG, never cached.
+//! - `GET /api/photos/{id}/preview`: the teaser of a photo marked as preview, for any member while the collection is on
+//!   sale, for its creator, and for moderators.
+//! - `GET /api/series/{slug}/cover`: a draft's cover only for its creator; a suspended collection shows the placeholder
+//!   except to its creator and moderators; no cover → placeholder SVG.
+//!
+//! ## What is tested
+//! The catalogue and media handlers of `catalog::http` (src/http.rs).
+//!
+//! ## How
+//! Requests through the router; photos stored in a temporary `STORAGE_DIR`; ownership, hiding and statuses set in SQL.
+
+mod common;
+
+use axum::http::StatusCode;
+use catalog::creator::{create_case, CaseInput};
+use common::*;
+use serde_json::json;
+use test_support::create_demo_series;
+
+/// The catalogue routes answer 401 without a session.
+#[tokio::test]
+async fn catalogue_routes_need_a_session() {
+    let ctx = setup().await;
+    for uri in ["/api/creators", "/api/cases", "/api/cases/recommended", "/api/me/collections", "/api/photos/x/image", "/api/photos/x/preview", "/api/series/x/cover"] {
+        assert_eq!(get(&ctx, uri, None).await.status, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+}
+
+/// Search, marketplace, recommendations and "my collections" with `?first=1` (the collection of the most recent one).
+#[tokio::test]
+async fn search_marketplace_recommendations_and_my_collections() {
+    let ctx = setup().await;
+    create_demo_series(&ctx.p.pool, "", None).await;
+    let cookie = cookie_for(&ctx, &ctx.buyer).await;
+    let r = get(&ctx, "/api/creators?q=%40Rivera", Some(&cookie)).await;
+    assert_eq!(r.json(), json!({ "creators": [{ "handle": "lunarivera", "displayName": "[Bot] Luna Rivera", "verified": true, "seriesCount": 1 }] }));
+    assert_eq!(get(&ctx, "/api/creators", Some(&cookie)).await.json()["creators"].as_array().unwrap().len(), 1);
+    let cases = get(&ctx, "/api/cases", Some(&cookie)).await.json();
+    assert_eq!(cases["cases"][0]["slug"], "golden-hour");
+    assert_eq!(cases["cases"][0]["tiers"][4], json!({ "label": "Legendary", "color": "#f5b301", "count": 1 }));
+    let reco = get(&ctx, "/api/cases/recommended", Some(&cookie)).await.json();
+    assert_eq!(reco["recommendations"][0]["slug"], "golden-hour");
+    assert_eq!(reco["recommendations"][0]["reason"]["kind"], "new");
+
+    assert_eq!(get(&ctx, "/api/me/collections?first=1", Some(&cookie)).await.json(), json!({ "collections": [], "first": null }));
+    open(&ctx, 1, "golden-hour", &ctx.buyer).await.unwrap();
+    let mine = get(&ctx, "/api/me/collections", Some(&cookie)).await.json();
+    assert_eq!((mine["collections"][0]["slug"].clone(), mine["first"].clone()), (json!("golden-hour"), json!(null)));
+    let first = get(&ctx, "/api/me/collections?first=1", Some(&cookie)).await.json();
+    assert_eq!(first["first"]["series"]["slug"], "golden-hour");
+    assert_eq!(first["first"]["owned"], 1);
+}
+
+async fn stored_photo(ctx: &Ctx) -> (String, String) {
+    let s = make_series(ctx, &["COMMON"], false).await;
+    photos(ctx, &s).await.into_iter().next().map(|(id, _, key)| (id, key)).unwrap()
+}
+
+async fn admin_cookie(ctx: &Ctx) -> String {
+    let admin = new_user(&ctx.p, "admin@test.local", "admin").await;
+    exec(ctx, &format!(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = '{admin}'"#)).await;
+    cookie_for(ctx, &admin).await
+}
+
+/// The image goes to its creator and its owners only (others: 404), with private cache headers; thumbnails too.
+#[tokio::test]
+async fn photo_images_are_served_to_owners_and_the_creator_only() {
+    let ctx = setup().await;
+    let (photo, key) = stored_photo(&ctx).await;
+    let uri = format!("/api/photos/{photo}/image");
+    let creator = cookie_for(&ctx, &ctx.creator).await;
+    let buyer = cookie_for(&ctx, &ctx.buyer).await;
+    let r = get(&ctx, &uri, Some(&creator)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.bytes, std::fs::read(ctx.storage.path().join(&key)).unwrap());
+    for (h, v) in [("content-type", "image/webp"), ("cache-control", "private, max-age=86400, immutable"), ("x-content-type-options", "nosniff"), ("vary", "Cookie"), ("accept-ranges", "bytes")] {
+        assert_eq!(r.header(h), Some(v), "{h}");
+    }
+    assert_eq!(r.header("content-length"), Some(r.bytes.len().to_string().as_str()));
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.code(), json!("NOT_FOUND"));
+    exec(&ctx, &format!(r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source") VALUES ('{}', '{photo}', 1, 'DRAW')"#, ctx.buyer)).await;
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.status, StatusCode::OK);
+    let thumb = get(&ctx, &format!("{uri}?size=thumb"), Some(&buyer)).await;
+    assert_eq!(thumb.bytes, std::fs::read(ctx.storage.path().join(key.replace(".webp", ".t.webp"))).unwrap());
+
+    // Hidden by a moderator: nobody but moderators.
+    exec(&ctx, &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{photo}'"#)).await;
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&ctx, &uri, Some(&creator)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&ctx, &uri, Some(&admin_cookie(&ctx).await)).await.status, StatusCode::OK);
+    assert_eq!(get(&ctx, "/api/photos/unknown/image", Some(&creator)).await.status, StatusCode::NOT_FOUND);
+}
+
+/// Videos by byte ranges: exact range, open range (one 1 MB chunk), suffix range, out of range (416), no range.
+#[tokio::test]
+async fn videos_are_served_by_byte_ranges() {
+    let ctx = setup().await;
+    let (s, _) = catalog::creator::create_series(&ctx.p, &ctx.creator, "Videos", None).await.unwrap();
+    let mut video = vec![0, 0, 0, 24];
+    video.extend_from_slice(b"ftypisom");
+    video.extend((0..(1024 * 1024 + 500)).map(|i| (i % 251) as u8));
+    let (photo, _) = catalog::creator::add_photo(&ctx.p, &ctx.creator, &s, video.clone(), Default::default()).await.unwrap();
+    let uri = format!("/api/photos/{photo}/image");
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let total = video.len();
+
+    let r = send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=100-199")]).await;
+    assert_eq!((r.status, r.bytes.as_slice()), (StatusCode::PARTIAL_CONTENT, &video[100..200]));
+    assert_eq!(r.header("content-range"), Some(format!("bytes 100-199/{total}").as_str()));
+    assert_eq!((r.header("content-type"), r.header("content-length")), (Some("video/mp4"), Some("100")));
+    let r = send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=0-")]).await;
+    assert_eq!(r.bytes.len(), 1024 * 1024);
+    let r = send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=-10")]).await;
+    assert_eq!(r.bytes, video[total - 10..]);
+    let r = send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=5000000-")]).await;
+    assert_eq!((r.status, r.header("content-range")), (StatusCode::RANGE_NOT_SATISFIABLE, Some(format!("bytes */{total}").as_str())));
+    let r = send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=200-100")]).await;
+    assert_eq!(r.status, StatusCode::RANGE_NOT_SATISFIABLE);
+    let r = send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=10-9999999")]).await;
+    assert_eq!(r.bytes.len(), total - 10);
+    // An empty or malformed range serves the whole file.
+    assert_eq!(send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "bytes=-")]).await.bytes.len(), total);
+    assert_eq!(send(&ctx, "GET", &uri, Some(&cookie), None, Vec::new(), &[("range", "items=0-5")]).await.status, StatusCode::OK);
+}
+
+/// A seeded photo without a stored file is drawn as a placeholder SVG, never cached.
+#[tokio::test]
+async fn seeded_photos_get_a_placeholder() {
+    let ctx = setup().await;
+    let demo = create_demo_series(&ctx.p.pool, "", None).await;
+    let cookie = cookie_for(&ctx, &demo.creator_user_id).await;
+    let (id, number): (String, i32) = sqlx::query_as(r#"SELECT "id", "number" FROM "Photo" WHERE "rarity" = 'LEGENDARY' AND "isBonus" = false"#).fetch_one(&ctx.p.pool).await.unwrap();
+    let r = get(&ctx, &format!("/api/photos/{id}/image"), Some(&cookie)).await;
+    assert_eq!((r.header("content-type"), r.header("cache-control"), r.header("vary")), (Some("image/svg+xml"), Some("no-store"), Some("Cookie")));
+    assert_eq!(String::from_utf8(r.bytes).unwrap(), catalog::placeholder_art::placeholder_svg(i64::from(number), true));
+}
+
+/// Teasers: only photos marked as preview, of a collection on sale (or one's own), never hidden nor waiting for review;
+/// moderators see all.
+#[tokio::test]
+async fn teasers_are_served_for_collections_on_sale() {
+    let ctx = setup().await;
+    let s = make_series(&ctx, &["COMMON", "COMMON", "COMMON", "COMMON", "COMMON"], false).await;
+    let photo = photos(&ctx, &s).await[0].0.clone();
+    let uri = format!("/api/photos/{photo}/preview");
+    let (buyer, creator) = (cookie_for(&ctx, &ctx.buyer).await, cookie_for(&ctx, &ctx.creator).await);
+    assert_eq!(get(&ctx, &uri, Some(&creator)).await.status, StatusCode::NOT_FOUND); // not a teaser
+    exec(&ctx, &format!(r#"UPDATE "Photo" SET "isPreview" = true WHERE "id" = '{photo}'"#)).await;
+    let r = get(&ctx, &uri, Some(&creator)).await;
+    assert_eq!((r.status, r.header("content-type"), r.header("cache-control")), (StatusCode::OK, Some("image/webp"), Some("private, max-age=3600")));
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.status, StatusCode::NOT_FOUND); // draft
+    create_case(&ctx.p, &ctx.creator, &s, CaseInput { name: "Std".into(), price_cents: 300.0, bundle_price_cents: 2500.0, rates: None, pity: None }).await.unwrap();
+    publish_live(&ctx, &s).await;
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.bytes, r.bytes);
+    exec(&ctx, r#"UPDATE "Creator" SET "active" = false"#).await;
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&ctx, &uri, Some(&admin_cookie(&ctx).await)).await.status, StatusCode::OK);
+    // A photo waiting for review is never a teaser.
+    exec(&ctx, &format!(r#"UPDATE "Photo" SET "pendingAt" = now() WHERE "id" = '{photo}'"#)).await;
+    assert_eq!(get(&ctx, &uri, Some(&creator)).await.status, StatusCode::NOT_FOUND);
+    exec(&ctx, &format!(r#"UPDATE "Photo" SET "pendingAt" = NULL, "hiddenAt" = now() WHERE "id" = '{photo}'"#)).await;
+    assert_eq!(get(&ctx, &uri, Some(&creator)).await.status, StatusCode::NOT_FOUND);
+
+    // A seeded teaser has no file: placeholder SVG (cached privately for an hour).
+    let demo = create_demo_series(&ctx.p.pool, "_d", None).await;
+    let preview_id: String = sqlx::query_scalar(r#"SELECT "id" FROM "Photo" WHERE "seriesId" = $1 AND "isPreview" = true LIMIT 1"#).bind(&demo.series_id).fetch_one(&ctx.p.pool).await.unwrap();
+    let r = get(&ctx, &format!("/api/photos/{preview_id}/preview"), Some(&buyer)).await;
+    assert_eq!((r.header("content-type"), r.header("cache-control")), (Some("image/svg+xml"), Some("private, max-age=3600")));
+}
+
+/// Covers: a draft only for its creator; the stored cover once set; a suspended collection shows the placeholder to
+/// members but the real cover to its creator and moderators.
+#[tokio::test]
+async fn collection_covers() {
+    let ctx = setup().await;
+    let (s, slug) = catalog::creator::create_series(&ctx.p, &ctx.creator, "Covers", None).await.unwrap();
+    let uri = format!("/api/series/{slug}/cover");
+    let (buyer, creator) = (cookie_for(&ctx, &ctx.buyer).await, cookie_for(&ctx, &ctx.creator).await);
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.status, StatusCode::NOT_FOUND);
+    let r = get(&ctx, &uri, Some(&creator)).await;
+    assert_eq!((r.header("content-type"), r.header("cache-control")), (Some("image/svg+xml"), Some("private, max-age=300")));
+    assert_eq!(String::from_utf8(r.bytes).unwrap(), catalog::placeholder_art::placeholder_cover(&slug));
+    catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(4)).await.unwrap();
+    exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'LIVE' WHERE "id" = '{s}'"#)).await;
+    let r = get(&ctx, &uri, Some(&buyer)).await;
+    assert_eq!((r.header("content-type"), r.header("x-content-type-options")), (Some("image/webp"), Some("nosniff")));
+    exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "id" = '{s}'"#)).await;
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.header("content-type"), Some("image/svg+xml"));
+    assert_eq!(get(&ctx, &uri, Some(&creator)).await.header("content-type"), Some("image/webp"));
+    assert_eq!(get(&ctx, &uri, Some(&admin_cookie(&ctx).await)).await.header("content-type"), Some("image/webp"));
+    assert_eq!(get(&ctx, "/api/series/nope/cover", Some(&buyer)).await.status, StatusCode::NOT_FOUND);
+}

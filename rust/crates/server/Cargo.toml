@@ -1,0 +1,30 @@
+[package]
+name = "server"
+description = "The OnlyCase API server: composes the routers of every service (all of them, or the ones listed in SERVICES) and runs the background jobs."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+platform.workspace = true
+economy.workspace = true
+mail.workspace = true
+catalog.workspace = true
+moderation.workspace = true
+messaging.workspace = true
+engagement.workspace = true
+identity.workspace = true
+demo.workspace = true
+axum.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+test-support.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
+regex = "1"
+tower.workspace = true
+http-body-util.workspace = true
+serde_json.workspace = true

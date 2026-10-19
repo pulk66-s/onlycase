@@ -1,0 +1,30 @@
+[package]
+name = "economy"
+description = "Economy service: purchases, dealing the draws, crafting, decrafting, collection, verifiable draw. Port of src/server."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+draw-engine.workspace = true
+platform.workspace = true
+mail.workspace = true
+axum.workspace = true
+url.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+# Exact float parsing: the golden vectors must round-trip bit for bit.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+platform.workspace = true
+draw-engine.workspace = true
+test-support.workspace = true
+tower.workspace = true
+http-body-util.workspace = true
+chrono.workspace = true

@@ -1,0 +1,36 @@
+[package]
+name = "identity"
+description = "Identity: accounts, sign-up and sign-in (password, Google), email verification, password reset, beta access requests, profile, account deletion."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+platform.workspace = true
+draw-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+axum.workspace = true
+url.workspace = true
+sha2.workspace = true
+base64.workspace = true
+rand.workspace = true
+economy.workspace = true
+mail.workspace = true
+catalog.workspace = true
+engagement.workspace = true
+moderation.workspace = true
+regex = "1.11"
+multer = "3"
+futures-util = { version = "0.3", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+[dev-dependencies]
+test-support.workspace = true
+tower.workspace = true
+http-body-util.workspace = true
+serde_json = { version = "1", features = ["float_roundtrip"] }
+url.workspace = true

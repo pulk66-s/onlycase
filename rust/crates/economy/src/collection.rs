@@ -1,0 +1,257 @@
+//! A member's collection and series completion (`src/server/collection.ts`).
+
+use std::collections::HashMap;
+
+use chrono::NaiveDateTime;
+use draw_engine::rarity::parse_tiers;
+use draw_engine::{case_craft_cost, DrawConfig, ShardConfig};
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::PgConnection;
+
+use platform::error::{Error, ErrorCode, Result};
+use platform::time::iso;
+use crate::Economy;
+
+pub fn photo_image_url(photo_id: &str) -> String {
+    format!("/api/photos/{photo_id}/image")
+}
+
+/// Videos are stored as .mp4/.webm; everything else (images, animated GIFs converted to WebP) is an <img>.
+pub fn media_kind(storage_key: &str) -> &'static str {
+    if storage_key.ends_with(".mp4") || storage_key.ends_with(".webm") {
+        "video"
+    } else {
+        "image"
+    }
+}
+
+/// Records series completion if the user owns every drawable photo, and grants them the bonus photos. Returns true only
+/// the first time.
+pub async fn complete_series_if_done(conn: &mut PgConnection, user_id: &str, series_id: &str, now: NaiveDateTime) -> Result<bool> {
+    let total: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "Photo" WHERE "seriesId" = $1 AND "isBonus" = false AND "pendingAt" IS NULL"#)
+        .bind(series_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let owned: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
+           WHERE i."userId" = $1 AND p."seriesId" = $2 AND p."isBonus" = false"#,
+    )
+    .bind(user_id)
+    .bind(series_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if owned < total {
+        return Ok(false);
+    }
+    let created = sqlx::query(r#"INSERT INTO "SeriesCompletion" ("userId", "seriesId", "completedAt") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"#)
+        .bind(user_id)
+        .bind(series_id)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    if created.rows_affected() == 0 {
+        return Ok(false);
+    }
+    sqlx::query(
+        r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source", "firstObtainedAt")
+           SELECT $1, "id", 1, 'REWARD', $3 FROM "Photo" WHERE "seriesId" = $2 AND "isBonus" = true
+           ON CONFLICT ("userId", "photoId") DO NOTHING"#,
+    )
+    .bind(user_id)
+    .bind(series_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(true)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SeriesRef {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CollectionTier {
+    pub key: String,
+    pub label: String,
+    pub color: String,
+    /// What a spare copy of this rarity gives when decrafted (= a duplicate's shards).
+    pub shards: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CraftCase {
+    pub slug: String,
+    pub name: String,
+    pub cost: i32,
+    /// Cosmetic opening effects, normalised like `readOpeningFx` (null when absent or invalid).
+    pub opening_fx: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionPhoto {
+    pub id: String,
+    pub number: i32,
+    pub title: String,
+    pub rarity: String,
+    pub is_bonus: bool,
+    pub quantity: i32,
+    pub removed: bool,
+    /// Only for owned photos that are not hidden.
+    pub image_url: Option<String>,
+    pub kind: &'static str,
+    pub thumb_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub series: SeriesRef,
+    pub tiers: Vec<CollectionTier>,
+    pub owned: usize,
+    pub total: usize,
+    pub shard_balance: i32,
+    #[serde(with = "iso::option")]
+    pub completed_at: Option<NaiveDateTime>,
+    pub craft_cases: Vec<CraftCase>,
+    pub photos: Vec<CollectionPhoto>,
+}
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct SeriesRow {
+    id: String,
+    slug: String,
+    title: String,
+    status: String,
+    rarities: Value,
+    shard_config: Value,
+    creator_active: bool,
+    creator_user_id: String,
+}
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct PhotoRow {
+    id: String,
+    number: i32,
+    title: String,
+    rarity: String,
+    is_bonus: bool,
+    hidden_at: Option<NaiveDateTime>,
+    storage_key: String,
+}
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct CaseRow {
+    slug: String,
+    name: String,
+    draw_config: Value,
+    opening_fx: Option<Value>,
+}
+
+impl Economy {
+    /// A user's collection. The image URL is only provided for owned photos.
+    pub async fn get_collection(&self, user_id: &str, series_slug: &str) -> Result<Collection> {
+        let series: Option<SeriesRow> = sqlx::query_as(
+            r#"SELECT s."id", s."slug", s."title", s."status"::text AS "status", s."rarities", s."shardConfig",
+                      cr."active" AS "creatorActive", cr."userId" AS "creatorUserId"
+               FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."slug" = $1"#,
+        )
+        .bind(series_slug)
+        .fetch_optional(&self.p.pool)
+        .await?;
+        let series = series.filter(|s| s.status != "DRAFT").ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+
+        let photos: Vec<PhotoRow> = sqlx::query_as(
+            r#"SELECT "id", "number", "title", "rarity", "isBonus", "hiddenAt", "storageKey" FROM "Photo" WHERE "seriesId" = $1 AND "pendingAt" IS NULL ORDER BY "number" ASC"#,
+        )
+        .bind(&series.id)
+        .fetch_all(&self.p.pool)
+        .await?;
+        let cases: Vec<CaseRow> = sqlx::query_as(
+            r#"SELECT "slug", "name", "drawConfig", "openingFx" FROM "Case" WHERE "seriesId" = $1 AND "active" = true ORDER BY "priceCents" ASC"#,
+        )
+        .bind(&series.id)
+        .fetch_all(&self.p.pool)
+        .await?;
+        let quantities: HashMap<String, i32> = sqlx::query_as::<_, (String, i32)>(
+            r#"SELECT i."photoId", i."quantity" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
+        )
+        .bind(user_id)
+        .bind(&series.id)
+        .fetch_all(&self.p.pool)
+        .await?
+        .into_iter()
+        .collect();
+        let balance: Option<i32> = sqlx::query_scalar(r#"SELECT "balance" FROM "ShardBalance" WHERE "userId" = $1 AND "seriesId" = $2"#)
+            .bind(user_id)
+            .bind(&series.id)
+            .fetch_optional(&self.p.pool)
+            .await?;
+        let completed_at: Option<NaiveDateTime> =
+            sqlx::query_scalar(r#"SELECT "completedAt" FROM "SeriesCompletion" WHERE "userId" = $1 AND "seriesId" = $2"#)
+                .bind(user_id)
+                .bind(&series.id)
+                .fetch_optional(&self.p.pool)
+                .await?;
+
+        let tiers = parse_tiers(&series.rarities)?;
+        let shard_cfg = ShardConfig::parse(&series.shard_config)?;
+        let photos: Vec<CollectionPhoto> = photos
+            .into_iter()
+            .map(|p| {
+                let quantity = quantities.get(&p.id).copied().unwrap_or(0);
+                let visible = quantity > 0 && p.hidden_at.is_none();
+                let kind = media_kind(&p.storage_key);
+                CollectionPhoto {
+                    image_url: visible.then(|| photo_image_url(&p.id)),
+                    thumb_url: (visible && kind == "image").then(|| format!("{}?size=thumb", photo_image_url(&p.id))),
+                    removed: p.hidden_at.is_some(),
+                    kind,
+                    quantity,
+                    id: p.id,
+                    number: p.number,
+                    title: p.title,
+                    rarity: p.rarity,
+                    is_bonus: p.is_bonus,
+                }
+            })
+            .collect();
+        let drawable: Vec<&CollectionPhoto> = photos.iter().filter(|p| !p.is_bonus).collect();
+
+        // Cases the user can craft with this collection's shards (a creator can't open their own).
+        let craftable = series.status == "LIVE" && series.creator_active && series.creator_user_id != user_id;
+        let craft_cases = if craftable {
+            cases
+                .into_iter()
+                .map(|c| {
+                    Ok(CraftCase { cost: case_craft_cost(&DrawConfig::parse(&c.draw_config)?, &shard_cfg), slug: c.slug, name: c.name, opening_fx: draw_engine::opening_fx::read_opening_fx(c.opening_fx.as_ref()).map(|fx| fx.to_json()) })
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+
+        Ok(Collection {
+            tiers: tiers
+                .iter()
+                .enumerate()
+                .map(|(i, t)| CollectionTier { key: t.key.clone(), label: t.label.clone(), color: t.color.clone(), shards: shard_cfg.shards(i) })
+                .collect(),
+            owned: drawable.iter().filter(|p| p.quantity > 0).count(),
+            total: drawable.len(),
+            shard_balance: balance.unwrap_or(0),
+            completed_at,
+            craft_cases,
+            series: SeriesRef { id: series.id, slug: series.slug, title: series.title },
+            photos,
+        })
+    }
+}

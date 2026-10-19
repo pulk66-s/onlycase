@@ -1,0 +1,283 @@
+//! HTTP routes of moderation, with the same contract as the Next.js routes (`src/app/api/admin/**`, `src/app/api/flags`,
+//! `src/app/api/photos/[id]/report`). Each handler checks in the order of its Next.js twin: session/role first, then
+//! the body.
+
+use std::collections::HashMap;
+
+use axum::body::Bytes;
+use axum::extract::{Path, Query, RawQuery, State};
+use axum::http::{header, HeaderMap};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use platform::auth::{is_super_admin, require_admin, require_super_admin, require_user};
+use platform::http::json_body;
+use platform::text::js_len;
+use platform::{AppState, Error, ErrorCode, Flag, Platform};
+use serde_json::{json, Map, Value};
+
+use crate::broadcasts::{self, parse_broadcast_body, Recipient};
+use crate::moderation::{self as m, PhotoDecision, MAX_NOTE, MAX_REPORT_DETAILS, REPORT_REASONS};
+
+type ApiResult = Result<Response, Error>;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/admin/reports", get(report_queue))
+        .route("/api/admin/reports/{photoId}", post(decide_on_photo))
+        .route("/api/admin/photos/{id}", post(decide_on_pending_photo).delete(restore_photo))
+        .route("/api/admin/series/{id}", post(series_action))
+        .route("/api/admin/users", get(search_users))
+        .route("/api/admin/users/{id}", post(user_action))
+        .route("/api/admin/log", get(moderation_log))
+        .route("/api/admin/dashboard", get(dashboard))
+        .route("/api/admin/overview", get(overview))
+        .route("/api/admin/flags", get(list_flags).put(set_flag))
+        .route("/api/flags", get(public_flags))
+        .route("/api/photos/{id}/report", post(report_photo))
+        .route("/api/admin/broadcasts", get(list_broadcasts).post(create_broadcast))
+        .route("/api/admin/broadcasts/recipients", get(search_recipients))
+        .route("/api/admin/broadcasts/test", post(test_broadcast))
+        .route("/api/admin/broadcasts/{id}/recipients", get(broadcast_recipients))
+}
+
+fn ok() -> Response {
+    Json(json!({ "ok": true })).into_response()
+}
+
+fn object(v: &Value) -> Result<&Map<String, Value>, Error> {
+    v.as_object().ok_or_else(|| Error::invalid(&[], "Invalid input: expected object"))
+}
+
+/// `z.string().max(n).nullish()`: absent or null → `None`.
+fn nullish_string(obj: &Map<String, Value>, key: &str, max: usize) -> Result<Option<String>, Error> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if js_len(s) <= max => Ok(Some(s.clone())),
+        Some(Value::String(_)) => Err(Error::invalid(&[key], format!("Too big: expected string to have <={max} characters"))),
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected string")),
+    }
+}
+
+/// `z.enum([...])`.
+fn one_of<'a>(obj: &'a Map<String, Value>, key: &str, options: &[&str]) -> Result<&'a str, Error> {
+    obj.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| options.contains(s))
+        .ok_or_else(|| Error::invalid(&[key], format!("Invalid option: expected one of {}", options.iter().map(|o| format!("\"{o}\"")).collect::<Vec<_>>().join("|"))))
+}
+
+/// `{ items }`: the queue; `?view=done` for the handled reports, anything else is the open queue.
+async fn report_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let open = q.get("view").map(String::as_str) != Some("done");
+    Ok(Json(json!({ "items": m::list_report_queue(&p, open).await? })).into_response())
+}
+
+/// Settles all the open reports of a photo.
+async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let decision = one_of(obj, "decision", &["dismiss", "remove", "suspend_series", "ban_creator"])?;
+    let note = nullish_string(obj, "note", MAX_NOTE)?;
+    m::decide_on_photo(&p, &admin.id, &photo_id, PhotoDecision::parse(decision).expect("validated"), note.as_deref()).await?;
+    Ok(ok())
+}
+
+/// Decides on a photo added to a live collection: `{ action: "approve" | "reject", note? }`.
+async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let action = one_of(obj, "action", &["approve", "reject"])?;
+    let note = nullish_string(obj, "note", MAX_NOTE)?;
+    if action == "approve" {
+        m::approve_photo(&p, &admin.id, &id, note.as_deref()).await?;
+    } else {
+        m::reject_photo(&p, &admin.id, &id, note.as_deref()).await?;
+    }
+    Ok(ok())
+}
+
+/// Shows a hidden photo again. The body is optional: anything that is not JSON counts as `{}`.
+async fn restore_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let note = nullish_string(object(&v)?, "note", MAX_NOTE)?;
+    m::restore_photo(&p, &admin.id, &id, note.as_deref()).await?;
+    Ok(ok())
+}
+
+async fn series_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let action = one_of(obj, "action", &["suspend", "restore", "approve", "reject"])?;
+    let note = nullish_string(obj, "note", MAX_NOTE)?;
+    let note = note.as_deref();
+    match action {
+        "suspend" => m::suspend_series(&p, &admin.id, &id, note).await?,
+        "restore" => m::restore_series(&p, &admin.id, &id, note).await?,
+        "approve" => m::approve_series(&p, &admin.id, &id, note).await?,
+        _ => m::reject_series(&p, &admin.id, &id, note).await?,
+    }
+    Ok(ok())
+}
+
+/// `searchParams.get(key)`: the first value of a query parameter.
+fn first_param(raw: Option<&str>, key: &str) -> Option<String> {
+    url::form_urlencoded::parse(raw.unwrap_or("").as_bytes()).find(|(k, _)| k == key).map(|(_, v)| v.into_owned())
+}
+
+/// Every account, newest first (`?q=` username or email, `?banned=1` for the banned ones only, `?skip=n` for the next
+/// page).
+async fn search_users(State(p): State<AppState>, headers: HeaderMap, RawQuery(raw): RawQuery) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let query = first_param(raw.as_deref(), "q").unwrap_or_default();
+    let banned = first_param(raw.as_deref(), "banned").as_deref() == Some("1");
+    // `Number(p.get("skip")) || 0`: NaN and 0 give 0; Prisma refuses a skip that is not an integer.
+    let skip = match first_param(raw.as_deref(), "skip").map(|s| platform::http::js_number(&s)) {
+        None | Some(None) => 0.0,
+        Some(Some(n)) if n.is_nan() || n == 0.0 => 0.0,
+        Some(Some(n)) => n.max(0.0),
+    };
+    if !skip.is_finite() || skip.fract() != 0.0 {
+        return Err(Error::internal("Invalid value for argument `skip`: expected an integer."));
+    }
+    Ok(Json(m::search_users(&p, &query, banned, skip as i64).await?).into_response())
+}
+
+/// Who one broadcast was sent to, and whether each copy left. Super admin only.
+async fn broadcast_recipients(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    require_super_admin(&p, &headers).await?;
+    Ok(Json(json!({ "recipients": broadcasts::broadcast_recipients(&p, &id).await? })).into_response())
+}
+
+async fn user_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let action = one_of(obj, "action", &["ban", "unban"])?;
+    let note = nullish_string(obj, "note", MAX_NOTE)?;
+    if action == "ban" {
+        m::ban_user(&p, &admin.id, &id, note.as_deref()).await?;
+    } else {
+        m::unban_user(&p, &admin.id, &id, note.as_deref()).await?;
+    }
+    Ok(ok())
+}
+
+async fn moderation_log(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    Ok(Json(json!({ "log": m::list_moderation_log(&p).await? })).into_response())
+}
+
+async fn dashboard(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    Ok(Json(crate::admin_dashboard::admin_dashboard(&p).await?).into_response())
+}
+
+/// `betaCounts` (src/server/beta.ts) and `pendingAccessCount` (src/server/access-requests.ts) are one-line counts:
+/// reproduced here so the overview does not wait for the engagement and identity crates.
+async fn beta_counts(p: &Platform) -> Result<(i64, i64), Error> {
+    Ok(sqlx::query_as(
+        r#"SELECT (SELECT count(*) FROM "AccessRequest" WHERE "status" = 'PENDING'), (SELECT count(*) FROM "Feedback" WHERE "status" = 'OPEN')"#,
+    )
+    .fetch_one(&p.pool)
+    .await?)
+}
+
+/// Counters, takedowns and the review queue of the moderation panel. Budget requests (TEST_BUDGET=1) are decided by the
+/// super admin only: other moderators don't see the tab.
+async fn overview(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_admin(&p, &headers).await?;
+    let super_admin = is_super_admin(&p, &user.email);
+    let budgets = p.settings.test_budget_enabled() && super_admin;
+    let counts = m::moderation_counts(&p).await?;
+    let (access_requests, feedback) = beta_counts(&p).await?;
+    let takedowns = m::list_takedowns(&p).await?;
+    let pending_series = m::list_pending_series(&p).await?;
+    let pending_photos = m::list_pending_photos(&p).await?;
+    let pending_access: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "AccessRequest" WHERE "status" = 'PENDING'"#).fetch_one(&p.pool).await?;
+    let pending_budget = if budgets { Some(economy::test_budget::pending_budget_count(&p).await?) } else { None };
+    let mut all = serde_json::to_value(&counts).expect("serializable");
+    let map = all.as_object_mut().expect("object");
+    map.insert("accessRequests".into(), json!(access_requests));
+    map.insert("feedback".into(), json!(feedback));
+    map.insert("pendingAccess".into(), json!(pending_access));
+    map.insert("pendingBudget".into(), json!(pending_budget));
+    Ok(Json(json!({ "counts": all, "takedowns": takedowns, "pendingSeries": pending_series, "pendingPhotos": pending_photos, "budgets": budgets, "superAdmin": super_admin })).into_response())
+}
+
+async fn list_flags(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    Ok(Json(json!({ "flags": p.flags.list().await? })).into_response())
+}
+
+async fn set_flag(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let key = obj.get("key").and_then(Value::as_str).ok_or_else(|| Error::invalid(&["key"], "Invalid input: expected string"))?;
+    let enabled = obj.get("enabled").and_then(Value::as_bool).ok_or_else(|| Error::invalid(&["enabled"], "Invalid input: expected boolean"))?;
+    let flag = Flag::from_key(key).ok_or_else(|| Error::msg(ErrorCode::INVALID_INPUT, "Unknown feature."))?;
+    p.flags.set(&admin.id, flag, enabled, p.now()).await?;
+    Ok(Json(json!({ "flags": p.flags.list().await? })).into_response())
+}
+
+/// Public: the UI reads it to hide what is switched off. Never cached, so a switch shows up on the next poll.
+async fn public_flags(State(p): State<AppState>) -> ApiResult {
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(p.flags.state_json().await?)).into_response())
+}
+
+/// A member reports a photo they own.
+async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let reason = one_of(obj, "reason", &REPORT_REASONS)?.to_string();
+    let details = nullish_string(obj, "details", MAX_REPORT_DETAILS)?;
+    Ok(Json(m::report_photo(&p, &user.id, &id, &reason, details.as_deref()).await?).into_response())
+}
+
+/// History of the emails sent to members, and how many members each audience reaches. Super admin only.
+async fn list_broadcasts(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_super_admin(&p, &headers).await?;
+    let list = broadcasts::list_broadcasts(&p).await?;
+    let counts = broadcasts::audience_counts(&p).await?;
+    Ok(Json(json!({ "broadcasts": list, "counts": counts })).into_response())
+}
+
+/// Records the broadcast, answers with the recipient count, then sends the messages in the background (`after()`).
+async fn create_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_super_admin(&p, &headers).await?;
+    let input = parse_broadcast_body(&json_body(&body)?)?;
+    let (broadcast, recipients) = broadcasts::create_broadcast(&p, &admin.id, &input).await?;
+    let count = recipients.len();
+    let id = broadcast.id.clone();
+    let platform = p.clone();
+    tokio::spawn(async move {
+        let msg = broadcasts::message_of_broadcast(&broadcast);
+        if let Err(e) = broadcasts::deliver_broadcast(&platform, &broadcast.id, &msg, &recipients).await {
+            eprintln!("[broadcast {}] {e:?}", broadcast.id);
+        }
+    });
+    Ok(Json(json!({ "id": id, "recipients": count })).into_response())
+}
+
+/// Members that can be picked as recipients, by username or email (newest first without a query).
+async fn search_recipients(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+    require_super_admin(&p, &headers).await?;
+    let query = q.get("q").map(String::as_str).unwrap_or("");
+    Ok(Json(json!({ "users": broadcasts::search_recipients(&p, query).await? })).into_response())
+}
+
+/// Sends the draft to the super admin's own address, to check how it looks.
+async fn test_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_super_admin(&p, &headers).await?;
+    let input = parse_broadcast_body(&json_body(&body)?)?;
+    let me = Recipient { email: admin.email.clone(), username: admin.username.clone(), locale: admin.locale.clone() };
+    broadcasts::send_broadcast_test(&p, &me, &input).await?;
+    Ok(Json(json!({ "to": admin.email })).into_response())
+}

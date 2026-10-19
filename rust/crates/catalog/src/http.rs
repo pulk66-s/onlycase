@@ -1,0 +1,565 @@
+//! HTTP routes of the catalogue (the `src/app/api/creator/**`, `creators`, `cases`, `photos`, `series/[slug]/cover`
+//! and `me/collections` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
+//!
+//! Not served here: `GET /api/creator` (the studio adds subscription plans and streak goals) and
+//! `GET /api/creators/{handle}` (adds plans and the member's streak): they need the engagement service, which builds
+//! them from [`crate::creator::get_studio`] and [`crate::creator::get_creator_public`].
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post, put};
+use axum::{Json, Router};
+use platform::auth::require_user;
+use platform::http::json_body;
+use platform::list_query::query_of;
+use platform::ratelimit::rate_limit;
+use platform::{AppState, Error, ErrorCode, Flag};
+use serde_json::{json, Map, Value};
+
+use crate::creator::{self, AddPhotoMeta, CaseInput, EnableCreatorInput, PityInput, TierInput, UpdateCaseInput, UpdatePhotoInput};
+use crate::placeholder_art::{placeholder_cover, placeholder_svg};
+use crate::storage::{self, Size};
+
+type ApiResult = Result<Response, Error>;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/creator/enable", post(enable))
+        .route("/api/creator/disable", post(disable))
+        .route("/api/creator/dashboard", get(dashboard))
+        .route("/api/creator/public-page", put(public_page))
+        .route("/api/creator/series", post(create_series))
+        .route("/api/creator/series/{id}", patch(update_series).delete(delete_series))
+        .route("/api/creator/series/{id}/cases", post(create_case))
+        .route("/api/creator/series/{id}/cover", post(set_cover))
+        .route("/api/creator/series/{id}/photos", post(add_photo))
+        .route("/api/creator/series/{id}/publish", post(publish).delete(withdraw))
+        .route("/api/creator/series/{id}/rarities", put(set_rarities))
+        .route("/api/creator/cases/{id}", patch(update_case).delete(delete_case))
+        .route("/api/creator/photos/{id}", patch(update_photo).delete(delete_photo))
+        .route("/api/creators", get(search_creators))
+        .route("/api/cases", get(list_cases))
+        .route("/api/cases/recommended", get(recommended))
+        .route("/api/photos/{id}/image", get(photo_image))
+        .route("/api/photos/{id}/preview", get(photo_preview))
+        .route("/api/series/{slug}/cover", get(series_cover))
+        .route("/api/me/collections", get(my_collections))
+}
+
+fn ok() -> Response {
+    Json(json!({ "ok": true })).into_response()
+}
+
+/* ---------- zod-like body reading ---------- */
+
+/// `z.object(...)`: the body must be a JSON object (unknown keys are ignored).
+fn object(v: &Value) -> Result<&Map<String, Value>, Error> {
+    v.as_object().ok_or_else(|| Error::invalid(&[], "Invalid input: expected object"))
+}
+
+fn too_big(key: &str, max: usize) -> Error {
+    Error::invalid(&[key], format!("Too big: expected string to have <={max} characters"))
+}
+
+/// `z.string().max(max).optional()`: absent → `None`; anything but a string (null included) is invalid.
+fn opt_str(m: &Map<String, Value>, key: &str, max: usize) -> Result<Option<String>, Error> {
+    match m.get(key) {
+        None => Ok(None),
+        Some(Value::String(s)) if platform::text::js_len(s) <= max => Ok(Some(s.clone())),
+        Some(Value::String(_)) => Err(too_big(key, max)),
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected string")),
+    }
+}
+
+fn req_str(m: &Map<String, Value>, key: &str, max: usize) -> Result<String, Error> {
+    opt_str(m, key, max)?.ok_or_else(|| Error::invalid(&[key], "Invalid input: expected string, received undefined"))
+}
+
+/// `z.string().max(max).nullish()`: absent → `None`, null → `Some(None)`.
+fn nullish_str(m: &Map<String, Value>, key: &str, max: usize) -> Result<Option<Option<String>>, Error> {
+    match m.get(key) {
+        Some(Value::Null) => Ok(Some(None)),
+        _ => Ok(opt_str(m, key, max)?.map(Some)),
+    }
+}
+
+fn opt_bool(m: &Map<String, Value>, key: &str) -> Result<Option<bool>, Error> {
+    match m.get(key) {
+        None => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected boolean")),
+    }
+}
+
+fn req_bool(m: &Map<String, Value>, key: &str) -> Result<bool, Error> {
+    opt_bool(m, key)?.ok_or_else(|| Error::invalid(&[key], "Invalid input: expected boolean, received undefined"))
+}
+
+/// `z.number().int()`.
+fn int_value(v: &Value, key: &str) -> Result<f64, Error> {
+    match v.as_f64() {
+        Some(x) if v.is_number() && x.fract() == 0.0 && x.abs() <= 9_007_199_254_740_991.0 => Ok(x),
+        _ => Err(Error::invalid(&[key], "Invalid input: expected int")),
+    }
+}
+
+fn opt_int(m: &Map<String, Value>, key: &str) -> Result<Option<f64>, Error> {
+    m.get(key).map(|v| int_value(v, key)).transpose()
+}
+
+fn req_int(m: &Map<String, Value>, key: &str) -> Result<f64, Error> {
+    opt_int(m, key)?.ok_or_else(|| Error::invalid(&[key], "Invalid input: expected number, received undefined"))
+}
+
+/// `z.array(z.number()).min(2).max(7).optional()`.
+fn opt_rates(m: &Map<String, Value>) -> Result<Option<Vec<f64>>, Error> {
+    match m.get("rates") {
+        None => Ok(None),
+        Some(Value::Array(a)) if (2..=7).contains(&a.len()) => {
+            a.iter().map(|v| v.as_f64().filter(|_| v.is_number()).ok_or_else(|| Error::invalid(&["rates"], "Invalid input: expected number"))).collect::<Result<_, _>>().map(Some)
+        }
+        Some(_) => Err(Error::invalid(&["rates"], "Invalid input")),
+    }
+}
+
+/// `pity: z.object({ topHard: z.number().int().nullable(), guaranteeEvery: z.number().int().nullable(), guaranteeFrom: z.number().int() }).optional()`.
+fn opt_pity(m: &Map<String, Value>) -> Result<Option<PityInput>, Error> {
+    let Some(v) = m.get("pity") else { return Ok(None) };
+    let p = v.as_object().ok_or_else(|| Error::invalid(&["pity"], "Invalid input: expected object"))?;
+    let nullable = |key: &str| -> Result<Option<f64>, Error> {
+        match p.get(key) {
+            Some(Value::Null) => Ok(None),
+            Some(v) => int_value(v, key).map(Some),
+            None => Err(Error::invalid(&["pity", key], "Invalid input: expected int, received undefined")),
+        }
+    };
+    let guarantee_from = p.get("guaranteeFrom").ok_or_else(|| Error::invalid(&["pity", "guaranteeFrom"], "Invalid input"))?;
+    Ok(Some(PityInput { top_hard: nullable("topHard")?, guarantee_every: nullable("guaranteeEvery")?, guarantee_from: int_value(guarantee_from, "guaranteeFrom")? }))
+}
+
+/* ---------- multipart (`await req.formData()`) ---------- */
+
+struct FormField {
+    name: String,
+    file_name: Option<String>,
+    data: Bytes,
+}
+
+/// `await req.formData()`: a body that is not multipart throws in Node (500), so it is an internal error here too.
+async fn form_data(headers: &HeaderMap, body: Bytes) -> Result<Vec<FormField>, Error> {
+    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let boundary = multer::parse_boundary(content_type).map_err(|e| Error::internal(format!("formData: {e}")))?;
+    let stream = futures_util::stream::once(async move { Ok::<Bytes, std::io::Error>(body) });
+    let mut multipart = multer::Multipart::new(stream, boundary);
+    let mut fields = Vec::new();
+    while let Some(field) = multipart.next_field().await.map_err(|e| Error::internal(format!("formData: {e}")))? {
+        let name = field.name().unwrap_or("").to_string();
+        let file_name = field.file_name().map(str::to_string);
+        let data = field.bytes().await.map_err(|e| Error::internal(format!("formData: {e}")))?;
+        fields.push(FormField { name, file_name, data });
+    }
+    Ok(fields)
+}
+
+/// `form.get(name)`: the first field of that name.
+fn form_get<'a>(fields: &'a [FormField], name: &str) -> Option<&'a FormField> {
+    fields.iter().find(|f| f.name == name)
+}
+
+/// `form.get("file") instanceof File`, else `INVALID_IMAGE` "No file received.".
+fn form_file(fields: &[FormField]) -> Result<Vec<u8>, Error> {
+    match form_get(fields, "file") {
+        Some(f) if f.file_name.is_some() => Ok(f.data.to_vec()),
+        _ => Err(Error::msg(ErrorCode::INVALID_IMAGE, "No file received.")),
+    }
+}
+
+/// A text field read as `form.get(name) as string`: a file there fails the zod string check.
+fn form_text(fields: &[FormField], name: &str, max: usize) -> Result<Option<String>, Error> {
+    match form_get(fields, name) {
+        None => Ok(None),
+        Some(f) if f.file_name.is_some() => Err(Error::invalid(&[name], "Invalid input: expected string, received File")),
+        Some(f) => {
+            let s = String::from_utf8_lossy(&f.data).into_owned();
+            if platform::text::js_len(&s) > max {
+                Err(too_big(name, max))
+            } else {
+                Ok(Some(s))
+            }
+        }
+    }
+}
+
+/* ---------- creator mode ---------- */
+
+async fn enable(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    p.flags.require(Flag::Studio).await?;
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let input = EnableCreatorInput {
+        handle: req_str(m, "handle", 40)?,
+        display_name: req_str(m, "displayName", 80)?,
+        bio: nullish_str(m, "bio", 400)?.flatten(),
+        accept_terms: req_bool(m, "acceptTerms")?,
+    };
+    creator::enable_creator(&p, &user.id, input).await?;
+    Ok(ok())
+}
+
+async fn disable(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    creator::disable_creator(&p, &user.id).await?;
+    Ok(ok())
+}
+
+/// Sales dashboard of the signed-in creator (30 days, compared with the 30 before).
+async fn dashboard(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(crate::creator_dashboard::creator_dashboard(&p, &user.id, 30).await?).into_response())
+}
+
+/// Shows or hides the creator's public web page (/creators/<handle>).
+async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let enabled = req_bool(object(&v)?, "enabled")?;
+    crate::public_creators::set_public_page(&p, &user.id, enabled).await?;
+    Ok(ok())
+}
+
+/* ---------- collections ---------- */
+
+async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    p.flags.require(Flag::Studio).await?;
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let title = req_str(m, "title", 120)?;
+    let description = nullish_str(m, "description", 1000)?.flatten();
+    let (id, slug) = creator::create_series(&p, &user.id, &title, description.as_deref()).await?;
+    Ok(Json(json!({ "id": id, "slug": slug })).into_response())
+}
+
+async fn update_series(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let title = opt_str(m, "title", 120)?;
+    let description = nullish_str(m, "description", 1000)?;
+    creator::update_series(&p, &user.id, &id, title.as_deref(), description.as_ref().map(|d| d.as_deref())).await?;
+    Ok(ok())
+}
+
+async fn delete_series(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    creator::delete_series(&p, &user.id, &id).await?;
+    Ok(ok())
+}
+
+async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let input = CaseInput {
+        name: req_str(m, "name", 120)?,
+        price_cents: req_int(m, "priceCents")?,
+        bundle_price_cents: req_int(m, "bundlePriceCents")?,
+        rates: opt_rates(m)?,
+        pity: opt_pity(m)?,
+    };
+    let (id, slug) = creator::create_case(&p, &user.id, &id, input).await?;
+    Ok(Json(json!({ "id": id, "slug": slug })).into_response())
+}
+
+async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let fields = form_data(&headers, body).await?;
+    let file = form_file(&fields)?;
+    creator::set_cover(&p, &user.id, &id, file).await?;
+    Ok(ok())
+}
+
+/// Adds a photo (multipart: `file`, and optionally `title`, `rarity`, `isBonus`). One photo per request.
+async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let fields = form_data(&headers, body).await?;
+    let file = form_file(&fields)?;
+    let title = form_text(&fields, "title", 60)?;
+    let rarity = form_text(&fields, "rarity", 24)?;
+    let is_bonus = match form_text(&fields, "isBonus", usize::MAX)?.as_deref() {
+        None => None,
+        Some("true") => Some(true),
+        Some("false") => Some(false),
+        Some(_) => return Err(Error::invalid(&["isBonus"], "Invalid option: expected one of \"true\"|\"false\"")),
+    };
+    let meta = AddPhotoMeta { title, rarity, is_bonus: Some(is_bonus == Some(true)) };
+    let (id, number) = creator::add_photo(&p, &user.id, &id, file, meta).await?;
+    Ok(Json(json!({ "id": id, "number": number })).into_response())
+}
+
+async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let attest = req_bool(object(&v)?, "attestRights")?;
+    creator::publish_series(&p, &user.id, &id, attest).await?;
+    Ok(ok())
+}
+
+/// Takes the collection back from review, to change it.
+async fn withdraw(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    creator::withdraw_series(&p, &user.id, &id).await?;
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+/// Replaces a draft collection's rarities (name, color, shards, order).
+async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let tiers = match m.get("tiers") {
+        Some(Value::Array(a)) if (2..=7).contains(&a.len()) => a
+            .iter()
+            .map(|t| {
+                let t = t.as_object().ok_or_else(|| Error::invalid(&["tiers"], "Invalid input: expected object"))?;
+                Ok(TierInput { key: opt_str(t, "key", 24)?, label: req_str(t, "label", 40)?, color: req_str(t, "color", 7)?, shards: req_int(t, "shards")? })
+            })
+            .collect::<Result<Vec<_>, Error>>()?,
+        _ => return Err(Error::invalid(&["tiers"], "Invalid input")),
+    };
+    let reassign: BTreeMap<String, String> = match m.get("reassign") {
+        None => BTreeMap::new(),
+        Some(Value::Object(r)) => r
+            .iter()
+            .map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())).ok_or_else(|| Error::invalid(&["reassign", k], "Invalid input: expected string")))
+            .collect::<Result<_, _>>()?,
+        Some(_) => return Err(Error::invalid(&["reassign"], "Invalid input: expected record")),
+    };
+    let reset = creator::set_rarities(&p, &user.id, &id, &tiers, &reassign).await?;
+    Ok(Json(json!({ "ratesReset": reset })).into_response())
+}
+
+async fn update_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let input = UpdateCaseInput {
+        rates: opt_rates(m)?,
+        pity: opt_pity(m)?,
+        name: opt_str(m, "name", 120)?,
+        price_cents: opt_int(m, "priceCents")?,
+        bundle_price_cents: opt_int(m, "bundlePriceCents")?,
+        active: opt_bool(m, "active")?,
+        opening_fx: m.get("openingFx").cloned(),
+    };
+    creator::update_case(&p, &user.id, &id, input).await?;
+    Ok(ok())
+}
+
+async fn delete_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    creator::delete_case(&p, &user.id, &id).await?;
+    Ok(ok())
+}
+
+async fn update_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let m = object(&v)?;
+    let input = UpdatePhotoInput {
+        title: opt_str(m, "title", 60)?,
+        rarity: opt_str(m, "rarity", 24)?,
+        is_bonus: opt_bool(m, "isBonus")?,
+        is_preview: opt_bool(m, "isPreview")?,
+    };
+    creator::update_photo(&p, &user.id, &id, input).await?;
+    Ok(ok())
+}
+
+async fn delete_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    creator::delete_photo(&p, &user.id, &id).await?;
+    Ok(ok())
+}
+
+/* ---------- catalogue ---------- */
+
+async fn search_creators(State(p): State<AppState>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    require_user(&p, &headers).await?;
+    // `searchParams.get("q") ?? ""` (an empty value stays empty).
+    let q = url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes()).find(|(k, _)| k == "q").map(|(_, v)| v.into_owned()).unwrap_or_default();
+    Ok(Json(json!({ "creators": creator::search_creators(&p, &q).await? })).into_response())
+}
+
+/// All drops on sale, from every creator.
+async fn list_cases(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_user(&p, &headers).await?;
+    Ok(Json(json!({ "cases": creator::list_marketplace(&p).await? })).into_response())
+}
+
+/// Drops suggested to the signed-in member, each with the reason it was picked.
+async fn recommended(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(json!({ "recommendations": crate::recommendations::recommend_cases(&p, &user.id, 6).await? })).into_response())
+}
+
+/// My collections; with `?first=1`, also the details of the most recent one.
+async fn my_collections(State(p): State<AppState>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let collections = creator::list_my_collections(&p, &user.id).await?;
+    let wants_first = url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes()).find(|(k, _)| k == "first").is_some_and(|(_, v)| v == "1");
+    let first = match collections.first() {
+        Some(c) if wants_first => Some(economy::Economy::new(p.clone()).get_collection(&user.id, &c.slug).await?),
+        _ => None,
+    };
+    Ok(Json(json!({ "collections": collections, "first": first })).into_response())
+}
+
+fn with_headers(status: StatusCode, body: impl Into<Body>, headers: &[(&'static str, String)]) -> Response {
+    let mut res = Response::new(body.into());
+    *res.status_mut() = status;
+    for (k, v) in headers {
+        res.headers_mut().insert(*k, HeaderValue::from_str(v).expect("header value"));
+    }
+    res
+}
+
+/// Most bytes sent for an open-ended range request.
+const RANGE_CHUNK: f64 = 1024.0 * 1024.0;
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct ServedPhoto {
+    number: i32,
+    rarity: String,
+    is_bonus: bool,
+    storage_key: String,
+}
+
+/// `bytes=(\d*)-(\d*)`.
+fn parse_range(h: &str) -> Option<(String, String)> {
+    let rest = h.strip_prefix("bytes=")?;
+    let (a, b) = rest.split_once('-')?;
+    let digits = |s: &str| s.bytes().all(|c| c.is_ascii_digit());
+    (digits(a) && digits(b)).then(|| (a.to_string(), b.to_string()))
+}
+
+/// Serves a photo to its owner or to the creator of its collection (moderators: any photo, hidden ones included).
+/// Same answer as "doesn't exist" otherwise. Videos are served by byte ranges.
+async fn photo_image(State(p): State<AppState>, Path(id): Path<String>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let photo: Option<ServedPhoto> = if user.role == "ADMIN" {
+        sqlx::query_as(r#"SELECT "number", "rarity", "isBonus", "storageKey" FROM "Photo" WHERE "id" = $1"#).bind(&id).fetch_optional(&p.pool).await?
+    } else {
+        sqlx::query_as(
+            r#"SELECT ph."number", ph."rarity", ph."isBonus", ph."storageKey" FROM "Photo" ph
+               WHERE ph."id" = $1 AND ph."hiddenAt" IS NULL AND (
+                 EXISTS (SELECT 1 FROM "InventoryItem" i WHERE i."photoId" = ph."id" AND i."userId" = $2)
+                 OR EXISTS (SELECT 1 FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."id" = ph."seriesId" AND c."userId" = $2))"#,
+        )
+        .bind(&id)
+        .bind(&user.id)
+        .fetch_optional(&p.pool)
+        .await?
+    };
+    let photo = photo.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+
+    if !storage::is_stored_key(&photo.storage_key) {
+        // Placeholder only: never cached, so the real image shows up as soon as it replaces it.
+        let svg = placeholder_svg(i64::from(photo.number), photo.rarity == "LEGENDARY" || photo.is_bonus);
+        return Ok(with_headers(StatusCode::OK, svg, &[("content-type", "image/svg+xml".into()), ("cache-control", "no-store".into()), ("vary", "Cookie".into())]));
+    }
+    let thumb = query_of(query.as_deref()).get("size").map(String::as_str) == Some("thumb");
+    let mut base: Vec<(&'static str, String)> = vec![
+        ("content-type", storage::content_type_of(&photo.storage_key).into()),
+        ("cache-control", "private, max-age=86400, immutable".into()),
+        ("x-content-type-options", "nosniff".into()),
+        ("vary", "Cookie".into()),
+        ("accept-ranges", "bytes".into()),
+    ];
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(parse_range);
+    if let Some((a, b)) = range.filter(|(a, b)| !thumb && (!a.is_empty() || !b.is_empty())) {
+        let total = storage::stored_size(&p, &photo.storage_key).await? as f64;
+        let num = |s: &str| s.parse::<f64>().unwrap_or(f64::INFINITY);
+        let start = if !a.is_empty() { num(&a) } else { (total - num(&b)).max(0.0) };
+        let end = if !a.is_empty() && !b.is_empty() {
+            num(&b).min(total - 1.0)
+        } else if !a.is_empty() {
+            (start + RANGE_CHUNK - 1.0).min(total - 1.0)
+        } else {
+            total - 1.0
+        };
+        if start > end || start >= total {
+            return Ok(with_headers(StatusCode::RANGE_NOT_SATISFIABLE, Body::empty(), &[("content-range", format!("bytes */{total}"))]));
+        }
+        let slice = storage::read_image_range(&p, &photo.storage_key, start as u64, end as u64).await?;
+        base.push(("content-range", format!("bytes {start}-{}/{total}", start as u64 + slice.len() as u64 - 1)));
+        base.push(("content-length", slice.len().to_string()));
+        return Ok(with_headers(StatusCode::PARTIAL_CONTENT, slice, &base));
+    }
+    let body = storage::read_image(&p, &photo.storage_key, if thumb { Size::Thumb } else { Size::Full }).await?;
+    base.push(("content-length", body.len().to_string()));
+    Ok(with_headers(StatusCode::OK, body, &base))
+}
+
+/// Teaser of a photo the creator marked as a preview: open to any signed-in member while the collection is on sale
+/// (and to its creator); the full photo is still only served to its owners.
+async fn photo_preview(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let photo: Option<ServedPhoto> = sqlx::query_as(
+        r#"SELECT ph."number", ph."rarity", ph."isBonus", ph."storageKey" FROM "Photo" ph JOIN "Series" s ON s."id" = ph."seriesId" JOIN "Creator" c ON c."id" = s."creatorId"
+           WHERE ph."id" = $1 AND ph."isPreview" = true AND ph."hiddenAt" IS NULL AND ph."pendingAt" IS NULL
+             AND ($3 OR (s."status" = 'LIVE' AND c."active" = true) OR c."userId" = $2)"#,
+    )
+    .bind(&id)
+    .bind(&user.id)
+    .bind(user.role == "ADMIN")
+    .fetch_optional(&p.pool)
+    .await?;
+    let photo = photo.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    if storage::is_stored_key(&photo.storage_key) {
+        let body = storage::read_image(&p, &photo.storage_key, Size::Preview).await?;
+        return Ok(with_headers(
+            StatusCode::OK,
+            body,
+            &[("content-type", "image/webp".into()), ("cache-control", "private, max-age=3600".into()), ("x-content-type-options", "nosniff".into()), ("vary", "Cookie".into())],
+        ));
+    }
+    // Seeded demo data has no stored image: the placeholder is already abstract art.
+    let svg = placeholder_svg(i64::from(photo.number), photo.rarity == "LEGENDARY" || photo.is_bonus);
+    Ok(with_headers(StatusCode::OK, svg, &[("content-type", "image/svg+xml".into()), ("cache-control", "private, max-age=3600".into()), ("vary", "Cookie".into())]))
+}
+
+/// Cover of a collection (signed-in members; a draft only for its creator). A suspended collection keeps the
+/// placeholder for everyone except its creator and moderators.
+async fn series_cover(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let series: Option<(String, String, Option<String>, String)> = sqlx::query_as(
+        r#"SELECT s."slug", s."status"::text, s."coverKey", c."userId" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."slug" = $1"#,
+    )
+    .bind(&slug)
+    .fetch_optional(&p.pool)
+    .await?;
+    let (slug, status, cover_key, creator_user) = match series {
+        Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) => s,
+        _ => return Err(Error::app(ErrorCode::NOT_FOUND)),
+    };
+    let cover_visible = status != "SUSPENDED" || creator_user == user.id || user.role == "ADMIN";
+    if let Some(key) = cover_key.filter(|k| cover_visible && storage::is_stored_key(k)) {
+        let body = storage::read_image(&p, &key, Size::Full).await?;
+        return Ok(with_headers(
+            StatusCode::OK,
+            body,
+            &[("content-type", "image/webp".into()), ("cache-control", "private, max-age=300".into()), ("x-content-type-options", "nosniff".into())],
+        ));
+    }
+    Ok(with_headers(StatusCode::OK, placeholder_cover(&slug), &[("content-type", "image/svg+xml".into()), ("cache-control", "private, max-age=300".into())]))
+}

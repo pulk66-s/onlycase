@@ -1,0 +1,23 @@
+[package]
+name = "messaging"
+description = "Private messages between members and creators, blocks and message reports."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+axum.workspace = true
+moderation.workspace = true
+mail.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+test-support.workspace = true
+tower.workspace = true
+http-body-util.workspace = true

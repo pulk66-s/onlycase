@@ -1,0 +1,19 @@
+[package]
+name = "draw-engine"
+description = "Pure draw engine: odds and pity, verifiable draw (HMAC-SHA256), rarities. Port of src/lib/draw and src/lib/rarity.ts."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+# Exact float parsing: the golden vectors must round-trip bit for bit.
+serde_json = { version = "1", features = ["float_roundtrip"] }

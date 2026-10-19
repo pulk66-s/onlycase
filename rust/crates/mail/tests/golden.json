@@ -1,0 +1,1609 @@
+{
+ "appUrl": "https://onlycase.fr",
+ "tz": "Europe/Paris",
+ "templates": [
+  {
+   "name": "verify",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "link": "https://onlycase.fr/?verify=t1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "VERIFY",
+    "subject": "Confirm your OnlyCase email address",
+    "text": "Welcome to OnlyCase!\n\nConfirm your email address by opening this link (valid for 24 hours):\nhttps://onlycase.fr/?verify=t1\n\nIf you didn't create an account, ignore this message."
+   }
+  },
+  {
+   "name": "reset",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "link": "https://onlycase.fr/?reset=t2"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RESET",
+    "subject": "Reset your OnlyCase password",
+    "text": "You asked to change your password. Open this link (valid for 1 hour):\nhttps://onlycase.fr/?reset=t2\n\nIf this wasn't you, ignore this message: your password is unchanged."
+   }
+  },
+  {
+   "name": "accessGranted",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "link": "https://onlycase.fr/?invite=t3"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "ACCESS_GRANTED",
+    "subject": "Your OnlyCase beta access is ready",
+    "text": "Good news: your request to join the OnlyCase beta has been approved.\n\nCreate your account with this email address here:\nhttps://onlycase.fr/?invite=t3\n\nSee you soon!"
+   }
+  },
+  {
+   "name": "accessApproved",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "firstName": "Ana",
+    "link": "https://onlycase.fr/?invite=t4"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "ACCESS_APPROVED",
+    "subject": "Your OnlyCase beta access",
+    "text": "Hello Ana,\n\nYour request to join the OnlyCase beta has been approved. Create your account with this link (valid for 14 days):\nhttps://onlycase.fr/?invite=t4\n\nDuring the beta, use the Feedback button in the app to tell us about any problem."
+   }
+  },
+  {
+   "name": "accessRejected",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "firstName": "Ana"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "ACCESS_REJECTED",
+    "subject": "Your OnlyCase beta request",
+    "text": "Hello Ana,\n\nThank you for your interest in OnlyCase. We can't open an account for you during this beta, which has a limited number of places. We'll let you know when OnlyCase opens more widely."
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "ana@x.fr",
+     "name": "Ana Martin",
+     "creator": false,
+     "message": null,
+     "createdAt": null
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": null,
+     "reject": null
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "New OnlyCase beta access request: Ana Martin",
+    "text": "Ana Martin (ana@x.fr) asked to join the beta.\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">Ana Martin</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:ana@x.fr\" style=\"color:#0a84c6\">ana@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Collector</td></tr>\n\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\"><i style=\"color:#889\">No message</i></td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "ana@x.fr",
+     "name": "Ana Martin",
+     "creator": false,
+     "message": null,
+     "createdAt": null
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+     "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "New OnlyCase beta access request: Ana Martin",
+    "text": "Ana Martin (ana@x.fr) asked to join the beta.\nAccept: https://onlycase.fr/api/access-requests/decide?t=a.b&x=1\nDecline: https://onlycase.fr/api/access-requests/decide?t=c\"d\n\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">Ana Martin</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:ana@x.fr\" style=\"color:#0a84c6\">ana@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Collector</td></tr>\n\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\"><i style=\"color:#889\">No message</i></td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accept</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Decline</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Each button opens a confirmation page. The links work for 14 days.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "a&b@x.fr",
+     "name": "<script>x</script>",
+     "creator": true,
+     "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+     "createdAt": 1784066340000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": null,
+     "reject": null
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "New OnlyCase beta access request: <script>x</script>",
+    "text": "<script>x</script> (a&b@x.fr) asked to join the beta.\nThey would like to publish collections as a creator.\n\n« \"><img src=x onerror=alert(1)>\nsecond line 'quoted' »\n\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Creator: wants to publish collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">14 July 2026 at 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "a&b@x.fr",
+     "name": "<script>x</script>",
+     "creator": true,
+     "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+     "createdAt": 1784066340000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+     "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "New OnlyCase beta access request: <script>x</script>",
+    "text": "<script>x</script> (a&b@x.fr) asked to join the beta.\nThey would like to publish collections as a creator.\n\n« \"><img src=x onerror=alert(1)>\nsecond line 'quoted' »\n\nAccept: https://onlycase.fr/api/access-requests/decide?t=a.b&x=1\nDecline: https://onlycase.fr/api/access-requests/decide?t=c\"d\n\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Creator: wants to publish collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">14 July 2026 at 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accept</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Decline</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Each button opens a confirmation page. The links work for 14 days.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "zoe@x.fr",
+     "name": "Zoé",
+     "creator": false,
+     "message": "Salut !",
+     "createdAt": 1769902200000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": null,
+     "reject": null
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "New OnlyCase beta access request: Zoé",
+    "text": "Zoé (zoe@x.fr) asked to join the beta.\n\n« Salut ! »\n\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">Zoé</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:zoe@x.fr\" style=\"color:#0a84c6\">zoe@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Collector</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">1 February 2026 at 00:30</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">Salut !</td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "zoe@x.fr",
+     "name": "Zoé",
+     "creator": false,
+     "message": "Salut !",
+     "createdAt": 1769902200000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+     "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "New OnlyCase beta access request: Zoé",
+    "text": "Zoé (zoe@x.fr) asked to join the beta.\n\n« Salut ! »\n\nAccept: https://onlycase.fr/api/access-requests/decide?t=a.b&x=1\nDecline: https://onlycase.fr/api/access-requests/decide?t=c\"d\n\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">Zoé</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:zoe@x.fr\" style=\"color:#0a84c6\">zoe@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Collector</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">1 February 2026 at 00:30</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">Salut !</td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accept</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Decline</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Each button opens a confirmation page. The links work for 14 days.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "featureRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "title": "Dark <mode>",
+     "description": "Please\nadd it",
+     "author": "ana",
+     "files": []
+    },
+    "link": "https://onlycase.fr/?beta=features"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "FEATURE_REQUESTED",
+    "subject": "New feature request: Dark <mode>",
+    "text": "@ana suggested a feature:\n\nDark <mode>\n\nPlease\nadd it\n\nAccept it, turn it down or update its progress on the board:\nhttps://onlycase.fr/?beta=features"
+   }
+  },
+  {
+   "name": "featureRequested",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "title": "Dark <mode>",
+     "description": "Please\nadd it",
+     "author": "ana",
+     "files": [
+      "a.png",
+      "notes.zip"
+     ]
+    },
+    "link": "https://onlycase.fr/?beta=features"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "FEATURE_REQUESTED",
+    "subject": "New feature request: Dark <mode>",
+    "text": "@ana suggested a feature:\n\nDark <mode>\n\nPlease\nadd it\n\nAttachments:\n- a.png\n- notes.zip\n\nAccept it, turn it down or update its progress on the board:\nhttps://onlycase.fr/?beta=features"
+   }
+  },
+  {
+   "name": "selfExclusion",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "until": 1792324800000
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SELF_EXCLUSION",
+    "subject": "Your self-exclusion is active",
+    "text": "You excluded yourself from OnlyCase until October 18, 2026.\n\nUntil then you cannot buy or craft cases; this cannot be lifted early. You can still browse your collection.\n\nIf you need help: Joueurs Info Service, 09 74 75 13 13 (France, 7 days a week)."
+   }
+  },
+  {
+   "name": "selfExclusion",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "until": 1798759800000
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SELF_EXCLUSION",
+    "subject": "Your self-exclusion is active",
+    "text": "You excluded yourself from OnlyCase until January 1, 2027.\n\nUntil then you cannot buy or craft cases; this cannot be lifted early. You can still browse your collection.\n\nIf you need help: Joueurs Info Service, 09 74 75 13 13 (France, 7 days a week)."
+   }
+  },
+  {
+   "name": "selfExclusion",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "until": 1814480100000
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SELF_EXCLUSION",
+    "subject": "Your self-exclusion is active",
+    "text": "You excluded yourself from OnlyCase until July 2, 2027.\n\nUntil then you cannot buy or craft cases; this cannot be lifted early. You can still browse your collection.\n\nIf you need help: Joueurs Info Service, 09 74 75 13 13 (France, 7 days a week)."
+   }
+  },
+  {
+   "name": "receipt",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "receipt": {
+     "invoiceId": "inv1",
+     "number": "OC-2026-000001",
+     "issuedAt": 1792325100000,
+     "waivedAt": 1774744200000,
+     "item": "Case Golden Hour ×1",
+     "quantity": 1,
+     "currency": "EUR",
+     "provider": "mock",
+     "totalCents": 299,
+     "netCents": 249,
+     "vatCents": 50,
+     "vatRateBps": 2000,
+     "seller": {
+      "name": "OnlyCase SAS",
+      "form": "SAS",
+      "capital": "1 000 €",
+      "registration": "RCS Paris 123",
+      "vat": "FR00123",
+      "address": "1 rue <Test>, 75001 Paris",
+      "email": "contact@onlycase.fr"
+     }
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RECEIPT",
+    "subject": "Your OnlyCase invoice OC-2026-000001",
+    "text": "Thank you for your purchase on OnlyCase.\n\nInvoice: OC-2026-000001\nDate: October 18, 2026 at 2:05 PM\nItem: Case Golden Hour ×1\nQuantity: 1\nTotal excl. VAT: €2.49\nVAT (20 %): €0.50\nTotal paid (VAT included): €2.99\nPayment: mock\n\nView, print or save your invoice as PDF: https://onlycase.fr/api/me/invoices/inv1\n\nSeller: OnlyCase SAS, 1 rue <Test>, 75001 Paris. Contact: contact@onlycase.fr.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on March 29, 2026 at 1:30 AM, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: https://onlycase.fr/legal/cgv\n\nResults are random and have no monetary value; the odds are published at https://onlycase.fr/legal/jeu-responsable. Keep this email as your proof of purchase."
+   }
+  },
+  {
+   "name": "receipt",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "receipt": {
+     "invoiceId": "inv2",
+     "number": "OC-2026-000042",
+     "issuedAt": 1798761540000,
+     "waivedAt": null,
+     "item": "Case & <Bundle>",
+     "quantity": 10,
+     "currency": "EUR",
+     "provider": "card",
+     "totalCents": 1234567,
+     "netCents": 1170205,
+     "vatCents": 64362,
+     "vatRateBps": 550,
+     "seller": {
+      "name": "OnlyCase SAS",
+      "form": "SAS",
+      "capital": "1 000 €",
+      "registration": "RCS Paris 123",
+      "vat": "FR00123",
+      "address": "1 rue <Test>, 75001 Paris",
+      "email": "contact@onlycase.fr"
+     }
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RECEIPT",
+    "subject": "Your OnlyCase invoice OC-2026-000042",
+    "text": "Thank you for your purchase on OnlyCase.\n\nInvoice: OC-2026-000042\nDate: January 1, 2027 at 12:59 AM\nItem: Case & <Bundle>\nQuantity: 10\nTotal excl. VAT: €11,702.05\nVAT (5.5 %): €643.62\nTotal paid (VAT included): €12,345.67\nPayment: card\n\nView, print or save your invoice as PDF: https://onlycase.fr/api/me/invoices/inv2\n\nSeller: OnlyCase SAS, 1 rue <Test>, 75001 Paris. Contact: contact@onlycase.fr.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on January 1, 2027 at 12:59 AM, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: https://onlycase.fr/legal/cgv\n\nResults are random and have no monetary value; the odds are published at https://onlycase.fr/legal/jeu-responsable. Keep this email as your proof of purchase."
+   }
+  },
+  {
+   "name": "receipt",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "receipt": {
+     "invoiceId": "inv3",
+     "number": "OC-2027-000003",
+     "issuedAt": 1806537600000,
+     "waivedAt": null,
+     "item": "x",
+     "quantity": 2,
+     "currency": "EUR",
+     "provider": "mock",
+     "totalCents": 5,
+     "netCents": 4,
+     "vatCents": 1,
+     "vatRateBps": 2050,
+     "seller": {
+      "name": "OnlyCase SAS",
+      "form": "SAS",
+      "capital": "1 000 €",
+      "registration": "RCS Paris 123",
+      "vat": "FR00123",
+      "address": "1 rue <Test>, 75001 Paris",
+      "email": "contact@onlycase.fr"
+     }
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RECEIPT",
+    "subject": "Your OnlyCase invoice OC-2027-000003",
+    "text": "Thank you for your purchase on OnlyCase.\n\nInvoice: OC-2027-000003\nDate: April 1, 2027 at 2:00 AM\nItem: x\nQuantity: 2\nTotal excl. VAT: €0.04\nVAT (20.5 %): €0.01\nTotal paid (VAT included): €0.05\nPayment: mock\n\nView, print or save your invoice as PDF: https://onlycase.fr/api/me/invoices/inv3\n\nSeller: OnlyCase SAS, 1 rue <Test>, 75001 Paris. Contact: contact@onlycase.fr.\n\nImmediate delivery: your openings were dealt as soon as the payment was confirmed. As you requested, and as you acknowledged on April 1, 2027 at 2:00 AM, you lose your right of withdrawal for this digital content once it is delivered.\nTerms of Sale: https://onlycase.fr/legal/cgv\n\nResults are random and have no monetary value; the odds are published at https://onlycase.fr/legal/jeu-responsable. Keep this email as your proof of purchase."
+   }
+  },
+  {
+   "name": "spendAlert",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "level": "NEAR_LIMIT",
+     "spentCents": 8500,
+     "limitCents": 10000
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SPEND_ALERT",
+    "subject": "Spending alert on OnlyCase",
+    "text": "You have spent €85.00 over the last 7 days, close to your weekly limit of €100.00.\n\nSpending more than planned? You can lower your limit, or exclude yourself for a while, from your profile: https://onlycase.fr/#limite\nJoueurs Info Service: 09 74 75 13 13 (France, 7 days a week).\n\nYou can turn these alerts off in your profile."
+   }
+  },
+  {
+   "name": "spendAlert",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "level": "LIMIT_REACHED",
+     "spentCents": 123456,
+     "limitCents": 100000
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SPEND_ALERT",
+    "subject": "Spending alert on OnlyCase",
+    "text": "You have reached your weekly spending limit of €1,000.00 (€1,234.56 spent over the last 7 days). Purchases are paused until your spending falls back below it.\n\nSpending more than planned? You can lower your limit, or exclude yourself for a while, from your profile: https://onlycase.fr/#limite\nJoueurs Info Service: 09 74 75 13 13 (France, 7 days a week).\n\nYou can turn these alerts off in your profile."
+   }
+  },
+  {
+   "name": "spendAlert",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "level": "HIGH_SPEND",
+     "spentCents": 10000,
+     "limitCents": null
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SPEND_ALERT",
+    "subject": "Spending alert on OnlyCase",
+    "text": "You have spent €100.00 over the last 7 days and you have not set a spending limit.\n\nSpending more than planned? You can lower your limit, or exclude yourself for a while, from your profile: https://onlycase.fr/#limite\nJoueurs Info Service: 09 74 75 13 13 (France, 7 days a week).\n\nYou can turn these alerts off in your profile."
+   }
+  },
+  {
+   "name": "broadcast",
+   "locale": "en",
+   "input": {
+    "to": {
+     "email": "u@x.fr",
+     "username": "a<li>ce"
+    },
+    "msg": {
+     "subject": "Hi {username}",
+     "body": "Hello {username}, see https://onlycase.fr/news.\nBye {username}!"
+    }
+   },
+   "mail": {
+    "to": "u@x.fr",
+    "kind": "BROADCAST",
+    "subject": "Hi a<li>ce",
+    "text": "Hello a<li>ce, see https://onlycase.fr/news.\nBye a<li>ce!\n\n--\nYou receive this email because you have an OnlyCase account: https://onlycase.fr",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 12px\">Hi a&lt;li&gt;ce</h1>\n<div style=\"font-size:15px\">Hello a&lt;li&gt;ce, see <a href=\"https://onlycase.fr/news\" style=\"color:#0a84c6\">https://onlycase.fr/news</a>.<br>Bye a&lt;li&gt;ce!</div>\n</div>\n<p style=\"max-width:560px;margin:14px auto 0;font-size:12px;color:#889;text-align:center\">You receive this email because you have an OnlyCase account. <a href=\"https://onlycase.fr\" style=\"color:#889\">OnlyCase</a></p>\n</body></html>"
+   }
+  },
+  {
+   "name": "broadcast",
+   "locale": "en",
+   "input": {
+    "to": {
+     "email": "u@x.fr",
+     "username": "a<li>ce"
+    },
+    "msg": {
+     "subject": "<News> & co",
+     "body": "<b>\"Hi\"</b> https://a.fr/x?y=1&z=2.\n(see http://b.fr/«x»)",
+     "html": false
+    }
+   },
+   "mail": {
+    "to": "u@x.fr",
+    "kind": "BROADCAST",
+    "subject": "<News> & co",
+    "text": "<b>\"Hi\"</b> https://a.fr/x?y=1&z=2.\n(see http://b.fr/«x»)\n\n--\nYou receive this email because you have an OnlyCase account: https://onlycase.fr",
+    "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 12px\">&lt;News&gt; &amp; co</h1>\n<div style=\"font-size:15px\">&lt;b&gt;&quot;Hi&quot;&lt;/b&gt; <a href=\"https://a.fr/x?y=1&amp;z=2\" style=\"color:#0a84c6\">https://a.fr/x?y=1&amp;z=2</a>.<br>(see <a href=\"http://b.fr/«x\" style=\"color:#0a84c6\">http://b.fr/«x</a>»)</div>\n</div>\n<p style=\"max-width:560px;margin:14px auto 0;font-size:12px;color:#889;text-align:center\">You receive this email because you have an OnlyCase account. <a href=\"https://onlycase.fr\" style=\"color:#889\">OnlyCase</a></p>\n</body></html>"
+   }
+  },
+  {
+   "name": "broadcast",
+   "locale": "en",
+   "input": {
+    "to": {
+     "email": "u@x.fr",
+     "username": "a<li>ce"
+    },
+    "msg": {
+     "subject": "News {username}",
+     "body": "<html><head><style>p{color:red}</style></head><body><div style=\"display:none\">preheader</div><!-- c --><p>Bonjour {username} &amp; merci &#233;&#xe9;&laquo;&unknown;</p><a href=\"https://onlycase.fr/aide\">Le guide</a><ul><li>one</li><li>two</li></ul><br/>  x   y  </body></html>",
+     "html": true
+    }
+   },
+   "mail": {
+    "to": "u@x.fr",
+    "kind": "BROADCAST",
+    "subject": "News a<li>ce",
+    "html": "<html><head><style>p{color:red}</style></head><body><div style=\"display:none\">preheader</div><!-- c --><p>Bonjour a&lt;li&gt;ce &amp; merci &#233;&#xe9;&laquo;&unknown;</p><a href=\"https://onlycase.fr/aide\">Le guide</a><ul><li>one</li><li>two</li></ul><br/>  x   y  </body></html>",
+    "text": "Bonjour a<li>ce & merci éé«&unknown;\nLe guide (https://onlycase.fr/aide)• one\n• two\n\nx y\n\n--\nYou receive this email because you have an OnlyCase account: https://onlycase.fr"
+   }
+  },
+  {
+   "name": "verify",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "link": "https://onlycase.fr/?verify=t1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "VERIFY",
+    "subject": "Confirmez votre adresse e-mail OnlyCase",
+    "text": "Bienvenue sur OnlyCase !\n\nConfirmez votre adresse e-mail en ouvrant ce lien (valable 24 heures) :\nhttps://onlycase.fr/?verify=t1\n\nSi vous n'avez pas créé de compte, ignorez ce message."
+   }
+  },
+  {
+   "name": "reset",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "link": "https://onlycase.fr/?reset=t2"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RESET",
+    "subject": "Réinitialisez votre mot de passe OnlyCase",
+    "text": "Vous avez demandé à changer votre mot de passe. Ouvrez ce lien (valable 1 heure) :\nhttps://onlycase.fr/?reset=t2\n\nSi ce n'était pas vous, ignorez ce message : votre mot de passe n'a pas changé."
+   }
+  },
+  {
+   "name": "accessGranted",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "link": "https://onlycase.fr/?invite=t3"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "ACCESS_GRANTED",
+    "subject": "Votre accès à la bêta OnlyCase est prêt",
+    "text": "Bonne nouvelle : votre demande pour rejoindre la bêta OnlyCase a été acceptée.\n\nCréez votre compte avec cette adresse e-mail ici :\nhttps://onlycase.fr/?invite=t3\n\nÀ très vite !"
+   }
+  },
+  {
+   "name": "accessApproved",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "firstName": "Ana",
+    "link": "https://onlycase.fr/?invite=t4"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "ACCESS_APPROVED",
+    "subject": "Votre accès à la bêta OnlyCase",
+    "text": "Bonjour Ana,\n\nVotre demande pour rejoindre la bêta d'OnlyCase a été acceptée. Créez votre compte avec ce lien (valable 14 jours) :\nhttps://onlycase.fr/?invite=t4\n\nPendant la bêta, utilisez le bouton Feedback de l'app pour nous signaler tout problème."
+   }
+  },
+  {
+   "name": "accessRejected",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "firstName": "Ana"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "ACCESS_REJECTED",
+    "subject": "Votre demande d'accès à la bêta OnlyCase",
+    "text": "Bonjour Ana,\n\nMerci de l'intérêt que vous portez à OnlyCase. Nous ne pouvons pas vous ouvrir de compte pendant cette bêta, dont les places sont limitées. Nous vous préviendrons quand OnlyCase ouvrira plus largement."
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "ana@x.fr",
+     "name": "Ana Martin",
+     "creator": false,
+     "message": null,
+     "createdAt": null
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": null,
+     "reject": null
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "Nouvelle demande d’accès à la bêta OnlyCase : Ana Martin",
+    "text": "Ana Martin (ana@x.fr) a demandé à rejoindre la bêta.\nAcceptez-la ou refusez-la dans le panneau de modération, onglet « Accès bêta » :\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">Ana Martin</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:ana@x.fr\" style=\"color:#0a84c6\">ana@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Collectionneur·euse</td></tr>\n\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\"><i style=\"color:#889\">Aucun message</i></td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "ana@x.fr",
+     "name": "Ana Martin",
+     "creator": false,
+     "message": null,
+     "createdAt": null
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+     "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "Nouvelle demande d’accès à la bêta OnlyCase : Ana Martin",
+    "text": "Ana Martin (ana@x.fr) a demandé à rejoindre la bêta.\nAccepter: https://onlycase.fr/api/access-requests/decide?t=a.b&x=1\nRefuser: https://onlycase.fr/api/access-requests/decide?t=c\"d\n\nAcceptez-la ou refusez-la dans le panneau de modération, onglet « Accès bêta » :\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">Ana Martin</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:ana@x.fr\" style=\"color:#0a84c6\">ana@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Collectionneur·euse</td></tr>\n\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\"><i style=\"color:#889\">Aucun message</i></td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accepter</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Refuser</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Chaque bouton ouvre une page de confirmation. Les liens sont valables 14 jours.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "a&b@x.fr",
+     "name": "<script>x</script>",
+     "creator": true,
+     "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+     "createdAt": 1784066340000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": null,
+     "reject": null
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "Nouvelle demande d’accès à la bêta OnlyCase : <script>x</script>",
+    "text": "<script>x</script> (a&b@x.fr) a demandé à rejoindre la bêta.\nCette personne souhaite publier des collections en tant que créateur·rice.\n\n« \"><img src=x onerror=alert(1)>\nsecond line 'quoted' »\n\nAcceptez-la ou refusez-la dans le panneau de modération, onglet « Accès bêta » :\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Créateur·rice : souhaite publier des collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">14 juillet 2026 à 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "a&b@x.fr",
+     "name": "<script>x</script>",
+     "creator": true,
+     "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+     "createdAt": 1784066340000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+     "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "Nouvelle demande d’accès à la bêta OnlyCase : <script>x</script>",
+    "text": "<script>x</script> (a&b@x.fr) a demandé à rejoindre la bêta.\nCette personne souhaite publier des collections en tant que créateur·rice.\n\n« \"><img src=x onerror=alert(1)>\nsecond line 'quoted' »\n\nAccepter: https://onlycase.fr/api/access-requests/decide?t=a.b&x=1\nRefuser: https://onlycase.fr/api/access-requests/decide?t=c\"d\n\nAcceptez-la ou refusez-la dans le panneau de modération, onglet « Accès bêta » :\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Créateur·rice : souhaite publier des collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">14 juillet 2026 à 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accepter</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Refuser</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Chaque bouton ouvre une page de confirmation. Les liens sont valables 14 jours.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "zoe@x.fr",
+     "name": "Zoé",
+     "creator": false,
+     "message": "Salut !",
+     "createdAt": 1769902200000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": null,
+     "reject": null
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "Nouvelle demande d’accès à la bêta OnlyCase : Zoé",
+    "text": "Zoé (zoe@x.fr) a demandé à rejoindre la bêta.\n\n« Salut ! »\n\nAcceptez-la ou refusez-la dans le panneau de modération, onglet « Accès bêta » :\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">Zoé</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:zoe@x.fr\" style=\"color:#0a84c6\">zoe@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Collectionneur·euse</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">1 février 2026 à 00:30</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">Salut !</td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "accessRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "email": "zoe@x.fr",
+     "name": "Zoé",
+     "creator": false,
+     "message": "Salut !",
+     "createdAt": 1769902200000
+    },
+    "links": {
+     "panel": "https://onlycase.fr/?admin=access",
+     "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+     "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+    }
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "ACCESS_REQUESTED",
+    "subject": "Nouvelle demande d’accès à la bêta OnlyCase : Zoé",
+    "text": "Zoé (zoe@x.fr) a demandé à rejoindre la bêta.\n\n« Salut ! »\n\nAccepter: https://onlycase.fr/api/access-requests/decide?t=a.b&x=1\nRefuser: https://onlycase.fr/api/access-requests/decide?t=c\"d\n\nAcceptez-la ou refusez-la dans le panneau de modération, onglet « Accès bêta » :\nhttps://onlycase.fr/?admin=access",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">Zoé</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:zoe@x.fr\" style=\"color:#0a84c6\">zoe@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Collectionneur·euse</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">1 février 2026 à 00:30</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">Salut !</td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accepter</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Refuser</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Chaque bouton ouvre une page de confirmation. Les liens sont valables 14 jours.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+   }
+  },
+  {
+   "name": "featureRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "title": "Dark <mode>",
+     "description": "Please\nadd it",
+     "author": "ana",
+     "files": []
+    },
+    "link": "https://onlycase.fr/?beta=features"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "FEATURE_REQUESTED",
+    "subject": "Nouvelle demande de fonctionnalité : Dark <mode>",
+    "text": "@ana a proposé une fonctionnalité :\n\nDark <mode>\n\nPlease\nadd it\n\nAcceptez-la, refusez-la ou mettez à jour son avancement sur le tableau :\nhttps://onlycase.fr/?beta=features"
+   }
+  },
+  {
+   "name": "featureRequested",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "req": {
+     "title": "Dark <mode>",
+     "description": "Please\nadd it",
+     "author": "ana",
+     "files": [
+      "a.png",
+      "notes.zip"
+     ]
+    },
+    "link": "https://onlycase.fr/?beta=features"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "FEATURE_REQUESTED",
+    "subject": "Nouvelle demande de fonctionnalité : Dark <mode>",
+    "text": "@ana a proposé une fonctionnalité :\n\nDark <mode>\n\nPlease\nadd it\n\nPièces jointes :\n- a.png\n- notes.zip\n\nAcceptez-la, refusez-la ou mettez à jour son avancement sur le tableau :\nhttps://onlycase.fr/?beta=features"
+   }
+  },
+  {
+   "name": "selfExclusion",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "until": 1792324800000
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SELF_EXCLUSION",
+    "subject": "Votre auto-exclusion est active",
+    "text": "Vous vous êtes auto-exclu d'OnlyCase jusqu'au 18 octobre 2026.\n\nJusque-là, vous ne pouvez ni acheter ni crafter de cases ; cette exclusion ne peut pas être levée avant son terme. Vous pouvez toujours consulter votre collection.\n\nSi vous avez besoin d'aide : Joueurs Info Service, 09 74 75 13 13 (France, 7 jours sur 7)."
+   }
+  },
+  {
+   "name": "selfExclusion",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "until": 1798759800000
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SELF_EXCLUSION",
+    "subject": "Votre auto-exclusion est active",
+    "text": "Vous vous êtes auto-exclu d'OnlyCase jusqu'au 1 janvier 2027.\n\nJusque-là, vous ne pouvez ni acheter ni crafter de cases ; cette exclusion ne peut pas être levée avant son terme. Vous pouvez toujours consulter votre collection.\n\nSi vous avez besoin d'aide : Joueurs Info Service, 09 74 75 13 13 (France, 7 jours sur 7)."
+   }
+  },
+  {
+   "name": "selfExclusion",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "until": 1814480100000
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SELF_EXCLUSION",
+    "subject": "Votre auto-exclusion est active",
+    "text": "Vous vous êtes auto-exclu d'OnlyCase jusqu'au 2 juillet 2027.\n\nJusque-là, vous ne pouvez ni acheter ni crafter de cases ; cette exclusion ne peut pas être levée avant son terme. Vous pouvez toujours consulter votre collection.\n\nSi vous avez besoin d'aide : Joueurs Info Service, 09 74 75 13 13 (France, 7 jours sur 7)."
+   }
+  },
+  {
+   "name": "receipt",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "receipt": {
+     "invoiceId": "inv1",
+     "number": "OC-2026-000001",
+     "issuedAt": 1792325100000,
+     "waivedAt": 1774744200000,
+     "item": "Case Golden Hour ×1",
+     "quantity": 1,
+     "currency": "EUR",
+     "provider": "mock",
+     "totalCents": 299,
+     "netCents": 249,
+     "vatCents": 50,
+     "vatRateBps": 2000,
+     "seller": {
+      "name": "OnlyCase SAS",
+      "form": "SAS",
+      "capital": "1 000 €",
+      "registration": "RCS Paris 123",
+      "vat": "FR00123",
+      "address": "1 rue <Test>, 75001 Paris",
+      "email": "contact@onlycase.fr"
+     }
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RECEIPT",
+    "subject": "Votre facture OnlyCase OC-2026-000001",
+    "text": "Merci pour votre achat sur OnlyCase.\n\nFacture : OC-2026-000001\nDate : 18 octobre 2026 à 14:05\nArticle : Case Golden Hour ×1\nQuantité : 1\nTotal HT : 2,49 €\nTVA (20 %) : 0,50 €\nTotal payé (TTC) : 2,99 €\nPaiement : mock\n\nConsulter, imprimer ou enregistrer votre facture en PDF : https://onlycase.fr/api/me/invoices/inv1\n\nVendeur : OnlyCase SAS, 1 rue <Test>, 75001 Paris. Contact : contact@onlycase.fr.\n\nLivraison immédiate : vos ouvertures ont été effectuées dès la confirmation du paiement. Comme vous l'avez demandé, et comme vous l'avez reconnu le 29 mars 2026 à 01:30, vous perdez votre droit de rétractation sur ce contenu numérique dès qu'il est livré.\nConditions générales de vente : https://onlycase.fr/legal/cgv\n\nLes résultats sont aléatoires et n'ont aucune valeur monétaire ; les probabilités sont publiées sur https://onlycase.fr/legal/jeu-responsable. Conservez cet e-mail comme preuve d'achat."
+   }
+  },
+  {
+   "name": "receipt",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "receipt": {
+     "invoiceId": "inv2",
+     "number": "OC-2026-000042",
+     "issuedAt": 1798761540000,
+     "waivedAt": null,
+     "item": "Case & <Bundle>",
+     "quantity": 10,
+     "currency": "EUR",
+     "provider": "card",
+     "totalCents": 1234567,
+     "netCents": 1170205,
+     "vatCents": 64362,
+     "vatRateBps": 550,
+     "seller": {
+      "name": "OnlyCase SAS",
+      "form": "SAS",
+      "capital": "1 000 €",
+      "registration": "RCS Paris 123",
+      "vat": "FR00123",
+      "address": "1 rue <Test>, 75001 Paris",
+      "email": "contact@onlycase.fr"
+     }
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RECEIPT",
+    "subject": "Votre facture OnlyCase OC-2026-000042",
+    "text": "Merci pour votre achat sur OnlyCase.\n\nFacture : OC-2026-000042\nDate : 1 janvier 2027 à 00:59\nArticle : Case & <Bundle>\nQuantité : 10\nTotal HT : 11 702,05 €\nTVA (5,5 %) : 643,62 €\nTotal payé (TTC) : 12 345,67 €\nPaiement : card\n\nConsulter, imprimer ou enregistrer votre facture en PDF : https://onlycase.fr/api/me/invoices/inv2\n\nVendeur : OnlyCase SAS, 1 rue <Test>, 75001 Paris. Contact : contact@onlycase.fr.\n\nLivraison immédiate : vos ouvertures ont été effectuées dès la confirmation du paiement. Comme vous l'avez demandé, et comme vous l'avez reconnu le 1 janvier 2027 à 00:59, vous perdez votre droit de rétractation sur ce contenu numérique dès qu'il est livré.\nConditions générales de vente : https://onlycase.fr/legal/cgv\n\nLes résultats sont aléatoires et n'ont aucune valeur monétaire ; les probabilités sont publiées sur https://onlycase.fr/legal/jeu-responsable. Conservez cet e-mail comme preuve d'achat."
+   }
+  },
+  {
+   "name": "receipt",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "receipt": {
+     "invoiceId": "inv3",
+     "number": "OC-2027-000003",
+     "issuedAt": 1806537600000,
+     "waivedAt": null,
+     "item": "x",
+     "quantity": 2,
+     "currency": "EUR",
+     "provider": "mock",
+     "totalCents": 5,
+     "netCents": 4,
+     "vatCents": 1,
+     "vatRateBps": 2050,
+     "seller": {
+      "name": "OnlyCase SAS",
+      "form": "SAS",
+      "capital": "1 000 €",
+      "registration": "RCS Paris 123",
+      "vat": "FR00123",
+      "address": "1 rue <Test>, 75001 Paris",
+      "email": "contact@onlycase.fr"
+     }
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "RECEIPT",
+    "subject": "Votre facture OnlyCase OC-2027-000003",
+    "text": "Merci pour votre achat sur OnlyCase.\n\nFacture : OC-2027-000003\nDate : 1 avril 2027 à 02:00\nArticle : x\nQuantité : 2\nTotal HT : 0,04 €\nTVA (20,5 %) : 0,01 €\nTotal payé (TTC) : 0,05 €\nPaiement : mock\n\nConsulter, imprimer ou enregistrer votre facture en PDF : https://onlycase.fr/api/me/invoices/inv3\n\nVendeur : OnlyCase SAS, 1 rue <Test>, 75001 Paris. Contact : contact@onlycase.fr.\n\nLivraison immédiate : vos ouvertures ont été effectuées dès la confirmation du paiement. Comme vous l'avez demandé, et comme vous l'avez reconnu le 1 avril 2027 à 02:00, vous perdez votre droit de rétractation sur ce contenu numérique dès qu'il est livré.\nConditions générales de vente : https://onlycase.fr/legal/cgv\n\nLes résultats sont aléatoires et n'ont aucune valeur monétaire ; les probabilités sont publiées sur https://onlycase.fr/legal/jeu-responsable. Conservez cet e-mail comme preuve d'achat."
+   }
+  },
+  {
+   "name": "spendAlert",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "level": "NEAR_LIMIT",
+     "spentCents": 8500,
+     "limitCents": 10000
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SPEND_ALERT",
+    "subject": "Alerte de dépenses sur OnlyCase",
+    "text": "Vous avez dépensé 85,00 € au cours des 7 derniers jours, ce qui est proche de votre limite hebdomadaire de 100,00 €.\n\nVous dépensez plus que prévu ? Vous pouvez baisser votre limite, ou vous auto-exclure pendant un temps, depuis votre profil : https://onlycase.fr/#limite\nJoueurs Info Service : 09 74 75 13 13 (France, 7 jours sur 7).\n\nVous pouvez désactiver ces alertes dans votre profil."
+   }
+  },
+  {
+   "name": "spendAlert",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "level": "LIMIT_REACHED",
+     "spentCents": 123456,
+     "limitCents": 100000
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SPEND_ALERT",
+    "subject": "Alerte de dépenses sur OnlyCase",
+    "text": "Vous avez atteint votre limite de dépenses hebdomadaire de 1 000,00 € (1 234,56 € dépensés au cours des 7 derniers jours). Les achats sont suspendus jusqu'à ce que vos dépenses repassent sous cette limite.\n\nVous dépensez plus que prévu ? Vous pouvez baisser votre limite, ou vous auto-exclure pendant un temps, depuis votre profil : https://onlycase.fr/#limite\nJoueurs Info Service : 09 74 75 13 13 (France, 7 jours sur 7).\n\nVous pouvez désactiver ces alertes dans votre profil."
+   }
+  },
+  {
+   "name": "spendAlert",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "level": "HIGH_SPEND",
+     "spentCents": 10000,
+     "limitCents": null
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SPEND_ALERT",
+    "subject": "Alerte de dépenses sur OnlyCase",
+    "text": "Vous avez dépensé 100,00 € au cours des 7 derniers jours et vous n'avez pas défini de limite de dépenses.\n\nVous dépensez plus que prévu ? Vous pouvez baisser votre limite, ou vous auto-exclure pendant un temps, depuis votre profil : https://onlycase.fr/#limite\nJoueurs Info Service : 09 74 75 13 13 (France, 7 jours sur 7).\n\nVous pouvez désactiver ces alertes dans votre profil."
+   }
+  },
+  {
+   "name": "broadcast",
+   "locale": "fr",
+   "input": {
+    "to": {
+     "email": "u@x.fr",
+     "username": "a<li>ce"
+    },
+    "msg": {
+     "subject": "Hi {username}",
+     "body": "Hello {username}, see https://onlycase.fr/news.\nBye {username}!"
+    }
+   },
+   "mail": {
+    "to": "u@x.fr",
+    "kind": "BROADCAST",
+    "subject": "Hi a<li>ce",
+    "text": "Hello a<li>ce, see https://onlycase.fr/news.\nBye a<li>ce!\n\n--\nVous recevez cet e-mail car vous avez un compte OnlyCase : https://onlycase.fr",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 12px\">Hi a&lt;li&gt;ce</h1>\n<div style=\"font-size:15px\">Hello a&lt;li&gt;ce, see <a href=\"https://onlycase.fr/news\" style=\"color:#0a84c6\">https://onlycase.fr/news</a>.<br>Bye a&lt;li&gt;ce!</div>\n</div>\n<p style=\"max-width:560px;margin:14px auto 0;font-size:12px;color:#889;text-align:center\">Vous recevez cet e-mail car vous avez un compte OnlyCase. <a href=\"https://onlycase.fr\" style=\"color:#889\">OnlyCase</a></p>\n</body></html>"
+   }
+  },
+  {
+   "name": "broadcast",
+   "locale": "fr",
+   "input": {
+    "to": {
+     "email": "u@x.fr",
+     "username": "a<li>ce"
+    },
+    "msg": {
+     "subject": "<News> & co",
+     "body": "<b>\"Hi\"</b> https://a.fr/x?y=1&z=2.\n(see http://b.fr/«x»)",
+     "html": false
+    }
+   },
+   "mail": {
+    "to": "u@x.fr",
+    "kind": "BROADCAST",
+    "subject": "<News> & co",
+    "text": "<b>\"Hi\"</b> https://a.fr/x?y=1&z=2.\n(see http://b.fr/«x»)\n\n--\nVous recevez cet e-mail car vous avez un compte OnlyCase : https://onlycase.fr",
+    "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 12px\">&lt;News&gt; &amp; co</h1>\n<div style=\"font-size:15px\">&lt;b&gt;&quot;Hi&quot;&lt;/b&gt; <a href=\"https://a.fr/x?y=1&amp;z=2\" style=\"color:#0a84c6\">https://a.fr/x?y=1&amp;z=2</a>.<br>(see <a href=\"http://b.fr/«x\" style=\"color:#0a84c6\">http://b.fr/«x</a>»)</div>\n</div>\n<p style=\"max-width:560px;margin:14px auto 0;font-size:12px;color:#889;text-align:center\">Vous recevez cet e-mail car vous avez un compte OnlyCase. <a href=\"https://onlycase.fr\" style=\"color:#889\">OnlyCase</a></p>\n</body></html>"
+   }
+  },
+  {
+   "name": "broadcast",
+   "locale": "fr",
+   "input": {
+    "to": {
+     "email": "u@x.fr",
+     "username": "a<li>ce"
+    },
+    "msg": {
+     "subject": "News {username}",
+     "body": "<html><head><style>p{color:red}</style></head><body><div style=\"display:none\">preheader</div><!-- c --><p>Bonjour {username} &amp; merci &#233;&#xe9;&laquo;&unknown;</p><a href=\"https://onlycase.fr/aide\">Le guide</a><ul><li>one</li><li>two</li></ul><br/>  x   y  </body></html>",
+     "html": true
+    }
+   },
+   "mail": {
+    "to": "u@x.fr",
+    "kind": "BROADCAST",
+    "subject": "News a<li>ce",
+    "html": "<html><head><style>p{color:red}</style></head><body><div style=\"display:none\">preheader</div><!-- c --><p>Bonjour a&lt;li&gt;ce &amp; merci &#233;&#xe9;&laquo;&unknown;</p><a href=\"https://onlycase.fr/aide\">Le guide</a><ul><li>one</li><li>two</li></ul><br/>  x   y  </body></html>",
+    "text": "Bonjour a<li>ce & merci éé«&unknown;\nLe guide (https://onlycase.fr/aide)• one\n• two\n\nx y\n\n--\nVous recevez cet e-mail car vous avez un compte OnlyCase : https://onlycase.fr"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "FEEDBACK_RECEIVED",
+     "section": "feedback",
+     "subject": {
+      "key": "Bug report from @{user}",
+      "vars": {
+       "user": "jeanne"
+      }
+     },
+     "lines": [
+      {
+       "raw": "« It breaks »"
+      },
+      {
+       "raw": ""
+      },
+      {
+       "key": "Page: {page}",
+       "vars": {
+        "page": "explore"
+       }
+      },
+      null
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=feedback"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "FEEDBACK_RECEIVED",
+    "subject": "Bug report from @jeanne",
+    "text": "« It breaks »\n\nPage: explore\n\nReview it in the moderation panel:\nhttps://onlycase.fr/#admin=feedback"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "PHOTO_REPORTED",
+     "section": "reports",
+     "subject": {
+      "key": "Urgent photo report: {photo}",
+      "vars": {
+       "photo": "Sunset"
+      }
+     },
+     "lines": [
+      {
+       "key": "@{user} reported photo #{number} \"{photo}\" ({series}).",
+       "vars": {
+        "user": "fan",
+        "number": 3,
+        "photo": "Sunset",
+        "series": "Golden Hour"
+       }
+      },
+      {
+       "key": "Reason: {reason}",
+       "vars": {
+        "reason": "Illegal content"
+       }
+      },
+      {
+       "key": "The photo is hidden until you review it."
+      }
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=reports"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "PHOTO_REPORTED",
+    "subject": "Urgent photo report: Sunset",
+    "text": "@fan reported photo #3 \"Sunset\" (Golden Hour).\nReason: Illegal content\nThe photo is hidden until you review it.\n\nReview it in the moderation panel:\nhttps://onlycase.fr/#admin=reports"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "FEEDBACK_RECEIVED",
+     "section": "feedback",
+     "subject": {
+      "key": "Bug report from @{user}",
+      "vars": {
+       "user": "jeanne"
+      }
+     },
+     "lines": [
+      {
+       "raw": "« It breaks »"
+      },
+      {
+       "raw": ""
+      },
+      {
+       "key": "Page: {page}",
+       "vars": {
+        "page": "explore"
+       }
+      },
+      null
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=feedback"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "FEEDBACK_RECEIVED",
+    "subject": "Bug signalé par @jeanne",
+    "text": "« It breaks »\n\nPage : explore\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=feedback"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "PHOTO_REPORTED",
+     "section": "reports",
+     "subject": {
+      "key": "Urgent photo report: {photo}",
+      "vars": {
+       "photo": "Sunset"
+      }
+     },
+     "lines": [
+      {
+       "key": "@{user} reported photo #{number} \"{photo}\" ({series}).",
+       "vars": {
+        "user": "fan",
+        "number": 3,
+        "photo": "Sunset",
+        "series": "Golden Hour"
+       }
+      },
+      {
+       "key": "Reason: {reason}",
+       "vars": {
+        "reason": "Illegal content"
+       }
+      },
+      {
+       "key": "The photo is hidden until you review it."
+      }
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=reports"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "PHOTO_REPORTED",
+    "subject": "Signalement urgent d'une photo : Sunset",
+    "text": "@fan a signalé la photo n°3 « Sunset » (Golden Hour).\nMotif : Illegal content\nLa photo est masquée en attendant votre examen.\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=reports"
+   }
+  },
+  {
+   "name": "betaWelcome",
+   "locale": null,
+   "input": {
+    "to": "a@x.fr"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "BETA_WELCOME",
+    "subject": "Bienvenue dans la bêta d'OnlyCase 🎉",
+    "text": "Salut à toutes et à tous,\n\nMerci d'avoir rejoint la bêta d'OnlyCase ! J'ai validé votre compte, vous devriez donc déjà pouvoir utiliser l'app : https://onlycase.fr\nSi quelque chose bloque à la connexion, répondez simplement à ce mail.\n\nDes bots pour animer l'app\nPour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots (ils ont un « [Bot] » devant le nom). Leur contenu est là pour que vous puissiez tester toutes les fonctionnalités dès maintenant.\n\nL'app est à vous\nÉvidemment, vous êtes invités à publier vos photos et à créer toutes les crates que vous voulez. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.\nPendant la bêta, les photos publiées doivent être uniquement SFW : pas de nudité ni de contenu explicite.\n\nParlez-en autour de vous\nN'hésitez surtout pas à partager l'app. Pendant la bêta, je peux créer autant de comptes qu'il faut, à une condition : avoir un nom et un prénom identifiables et savoir de la part de qui vient la personne.\n\nUn concours avec un gros prix à gagner\nJ'aimerais organiser un concours pendant la bêta, avec un gros prix à la clé. Pour le lancer, il me faut plus de monde : plus vous invitez de personnes, plus vite il démarre ! Les règles du concours seront définies plus tard, je vous les communiquerai dès qu'elles seront prêtes.\n\nVos idées comptent\nJe prépare une page de demandes de fonctionnalités : vous pourrez y proposer vos idées, et je les traiterai une par une.\n\nUne newsletter pour suivre les nouveautés\nJe vais aussi lancer une newsletter pour vous présenter les nouvelles fonctionnalités au fur et à mesure qu'elles sortent, histoire que tout le monde reste à jour.\n\nMerci encore de faire partie de l'aventure dès le début. Bonne ouverture de crates !\n\nÀ très vite,\nLe créateur d'OnlyCase\n\n--\nVous recevez ce mail parce que votre compte a été accepté dans la bêta privée d'OnlyCase : https://onlycase.fr",
+    "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Bienvenue sur OnlyCase</title>\n</head>\n<body style=\"margin:0;padding:0;background:#f3f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b2631;\">\n<span style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">Votre compte est activé : l'app est ouverte, à vous de jouer.</span>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#f3f5f9;\">\n<tr><td align=\"center\" style=\"padding:32px 16px;\">\n  <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e7eaee;\">\n\n    <!-- Header -->\n    <tr><td style=\"background:#00aff0;padding:36px 32px 32px;text-align:center;\">\n      <div style=\"font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#ffffff;\">OnlyCase</div>\n      <div style=\"display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:#ffb800;color:#1b2631;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;\">Bêta privée</div>\n      <div style=\"margin-top:18px;font-size:22px;font-weight:700;color:#ffffff;line-height:1.3;\">Bienvenue à bord&nbsp;🎉</div>\n    </td></tr>\n\n    <!-- Intro -->\n    <tr><td style=\"padding:32px 32px 8px;font-size:16px;line-height:1.6;\">\n      <p style=\"margin:0 0 16px;\">Salut à toutes et à tous,</p>\n      <p style=\"margin:0 0 16px;\">Merci d'avoir rejoint la bêta d'OnlyCase&nbsp;! J'ai validé votre compte, vous devriez donc <strong>déjà pouvoir utiliser l'app</strong>. Si quelque chose bloque à la connexion, répondez simplement à ce mail.</p>\n    </td></tr>\n\n    <!-- CTA -->\n    <tr><td align=\"center\" style=\"padding:8px 32px 24px;\">\n      <a href=\"https://onlycase.fr\" style=\"display:inline-block;background:#00aff0;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 32px;border-radius:999px;\">Ouvrir OnlyCase</a>\n    </td></tr>\n\n    <!-- Sections -->\n    <tr><td style=\"padding:0 32px;\">\n      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">🤖</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Des bots pour animer l'app</div>\n              Pour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots (ils ont un <span style=\"background:#e5f6fd;color:#0088bb;padding:1px 6px;border-radius:4px;font-weight:600;\">[Bot]</span> devant le nom). Leur contenu est là pour que vous puissiez tester toutes les fonctionnalités dès maintenant.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">📸</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">L'app est à vous</div>\n              Évidemment, vous êtes invités à <strong>publier vos photos</strong> et à <strong>créer toutes les crates que vous voulez</strong>. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.<br><br><strong>Pendant la bêta, les photos publiées doivent être uniquement SFW</strong>&nbsp;: pas de nudité ni de contenu explicite.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">🤝</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Parlez-en autour de vous</div>\n              N'hésitez surtout pas à partager l'app. Pendant la bêta, je peux créer autant de comptes qu'il faut, à une condition&nbsp;: avoir un <strong>nom et un prénom identifiables</strong> et savoir <strong>de la part de qui</strong> vient la personne.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#fff8e5;border:1px solid #ffb800;border-radius:12px;\"><tr>\n            <td valign=\"top\" style=\"width:44px;padding:16px 0 16px 16px;font-size:24px;\">🏆</td>\n            <td valign=\"top\" style=\"padding:16px 16px 16px 0;font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Un concours avec un gros prix à gagner</div>\n              J'aimerais organiser un <strong>concours pendant la bêta</strong>, avec un <strong>gros prix à la clé</strong>. Pour le lancer, il me faut plus de monde&nbsp;: plus vous invitez de personnes, plus vite il démarre&nbsp;! Les règles du concours seront définies plus tard, je vous les communiquerai dès qu'elles seront prêtes.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">💡</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Vos idées comptent</div>\n              Je prépare une <strong>page de demandes de fonctionnalités</strong>&nbsp;: vous pourrez y proposer vos idées, et je les traiterai une par une.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">📬</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Une newsletter pour suivre les nouveautés</div>\n              Je vais aussi lancer une newsletter pour vous présenter les nouvelles fonctionnalités au fur et à mesure qu'elles sortent, histoire que tout le monde reste à jour.\n            </td>\n          </tr></table>\n        </td></tr>\n\n      </table>\n    </td></tr>\n\n    <!-- Sign-off -->\n    <tr><td style=\"padding:24px 32px 32px;font-size:16px;line-height:1.6;border-top:1px solid #e7eaee;\">\n      <p style=\"margin:0 0 16px;\">Merci encore de faire partie de l'aventure dès le début. Bonne ouverture de crates&nbsp;!</p>\n      <p style=\"margin:0;\">À très vite,<br><strong>Le créateur d'OnlyCase</strong></p>\n    </td></tr>\n\n    <!-- Footer -->\n    <tr><td style=\"background:#f3f5f9;padding:20px 32px;text-align:center;font-size:12px;line-height:1.5;color:#7b8794;\">\n      Vous recevez ce mail parce que votre compte a été accepté dans la bêta privée d'OnlyCase.<br>\n      <a href=\"https://onlycase.fr\" style=\"color:#00aff0;text-decoration:none;\">onlycase.fr</a>\n    </td></tr>\n\n  </table>\n</td></tr>\n</table>\n</body>\n</html>"
+   }
+  }
+ ],
+ "betaWelcome": {
+  "subject": "Bienvenue dans la bêta d'OnlyCase 🎉",
+  "text": "Salut à toutes et à tous,\n\nMerci d'avoir rejoint la bêta d'OnlyCase ! J'ai validé votre compte, vous devriez donc déjà pouvoir utiliser l'app : http://localhost:3000\nSi quelque chose bloque à la connexion, répondez simplement à ce mail.\n\nDes bots pour animer l'app\nPour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots (ils ont un « [Bot] » devant le nom). Leur contenu est là pour que vous puissiez tester toutes les fonctionnalités dès maintenant.\n\nL'app est à vous\nÉvidemment, vous êtes invités à publier vos photos et à créer toutes les crates que vous voulez. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.\nPendant la bêta, les photos publiées doivent être uniquement SFW : pas de nudité ni de contenu explicite.\n\nParlez-en autour de vous\nN'hésitez surtout pas à partager l'app. Pendant la bêta, je peux créer autant de comptes qu'il faut, à une condition : avoir un nom et un prénom identifiables et savoir de la part de qui vient la personne.\n\nUn concours avec un gros prix à gagner\nJ'aimerais organiser un concours pendant la bêta, avec un gros prix à la clé. Pour le lancer, il me faut plus de monde : plus vous invitez de personnes, plus vite il démarre ! Les règles du concours seront définies plus tard, je vous les communiquerai dès qu'elles seront prêtes.\n\nVos idées comptent\nJe prépare une page de demandes de fonctionnalités : vous pourrez y proposer vos idées, et je les traiterai une par une.\n\nUne newsletter pour suivre les nouveautés\nJe vais aussi lancer une newsletter pour vous présenter les nouvelles fonctionnalités au fur et à mesure qu'elles sortent, histoire que tout le monde reste à jour.\n\nMerci encore de faire partie de l'aventure dès le début. Bonne ouverture de crates !\n\nÀ très vite,\nLe créateur d'OnlyCase\n\n--\nVous recevez ce mail parce que votre compte a été accepté dans la bêta privée d'OnlyCase : http://localhost:3000",
+  "html": "<!doctype html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Bienvenue sur OnlyCase</title>\n</head>\n<body style=\"margin:0;padding:0;background:#f3f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b2631;\">\n<span style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">Votre compte est activé : l'app est ouverte, à vous de jouer.</span>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#f3f5f9;\">\n<tr><td align=\"center\" style=\"padding:32px 16px;\">\n  <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e7eaee;\">\n\n    <!-- Header -->\n    <tr><td style=\"background:#00aff0;padding:36px 32px 32px;text-align:center;\">\n      <div style=\"font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#ffffff;\">OnlyCase</div>\n      <div style=\"display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:#ffb800;color:#1b2631;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;\">Bêta privée</div>\n      <div style=\"margin-top:18px;font-size:22px;font-weight:700;color:#ffffff;line-height:1.3;\">Bienvenue à bord&nbsp;🎉</div>\n    </td></tr>\n\n    <!-- Intro -->\n    <tr><td style=\"padding:32px 32px 8px;font-size:16px;line-height:1.6;\">\n      <p style=\"margin:0 0 16px;\">Salut à toutes et à tous,</p>\n      <p style=\"margin:0 0 16px;\">Merci d'avoir rejoint la bêta d'OnlyCase&nbsp;! J'ai validé votre compte, vous devriez donc <strong>déjà pouvoir utiliser l'app</strong>. Si quelque chose bloque à la connexion, répondez simplement à ce mail.</p>\n    </td></tr>\n\n    <!-- CTA -->\n    <tr><td align=\"center\" style=\"padding:8px 32px 24px;\">\n      <a href=\"http://localhost:3000\" style=\"display:inline-block;background:#00aff0;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 32px;border-radius:999px;\">Ouvrir OnlyCase</a>\n    </td></tr>\n\n    <!-- Sections -->\n    <tr><td style=\"padding:0 32px;\">\n      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">🤖</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Des bots pour animer l'app</div>\n              Pour que l'app ne soit pas vide au lancement, j'ai mis en place des comptes bots (ils ont un <span style=\"background:#e5f6fd;color:#0088bb;padding:1px 6px;border-radius:4px;font-weight:600;\">[Bot]</span> devant le nom). Leur contenu est là pour que vous puissiez tester toutes les fonctionnalités dès maintenant.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">📸</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">L'app est à vous</div>\n              Évidemment, vous êtes invités à <strong>publier vos photos</strong> et à <strong>créer toutes les crates que vous voulez</strong>. C'est en s'en servant pour de vrai qu'on trouvera ce qui marche et ce qui coince.<br><br><strong>Pendant la bêta, les photos publiées doivent être uniquement SFW</strong>&nbsp;: pas de nudité ni de contenu explicite.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">🤝</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Parlez-en autour de vous</div>\n              N'hésitez surtout pas à partager l'app. Pendant la bêta, je peux créer autant de comptes qu'il faut, à une condition&nbsp;: avoir un <strong>nom et un prénom identifiables</strong> et savoir <strong>de la part de qui</strong> vient la personne.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#fff8e5;border:1px solid #ffb800;border-radius:12px;\"><tr>\n            <td valign=\"top\" style=\"width:44px;padding:16px 0 16px 16px;font-size:24px;\">🏆</td>\n            <td valign=\"top\" style=\"padding:16px 16px 16px 0;font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Un concours avec un gros prix à gagner</div>\n              J'aimerais organiser un <strong>concours pendant la bêta</strong>, avec un <strong>gros prix à la clé</strong>. Pour le lancer, il me faut plus de monde&nbsp;: plus vous invitez de personnes, plus vite il démarre&nbsp;! Les règles du concours seront définies plus tard, je vous les communiquerai dès qu'elles seront prêtes.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">💡</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Vos idées comptent</div>\n              Je prépare une <strong>page de demandes de fonctionnalités</strong>&nbsp;: vous pourrez y proposer vos idées, et je les traiterai une par une.\n            </td>\n          </tr></table>\n        </td></tr>\n\n        <tr><td style=\"padding:16px 0;border-top:1px solid #e7eaee;\">\n          <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>\n            <td valign=\"top\" style=\"width:44px;font-size:24px;\">📬</td>\n            <td valign=\"top\" style=\"font-size:15px;line-height:1.6;\">\n              <div style=\"font-weight:700;font-size:16px;margin-bottom:4px;\">Une newsletter pour suivre les nouveautés</div>\n              Je vais aussi lancer une newsletter pour vous présenter les nouvelles fonctionnalités au fur et à mesure qu'elles sortent, histoire que tout le monde reste à jour.\n            </td>\n          </tr></table>\n        </td></tr>\n\n      </table>\n    </td></tr>\n\n    <!-- Sign-off -->\n    <tr><td style=\"padding:24px 32px 32px;font-size:16px;line-height:1.6;border-top:1px solid #e7eaee;\">\n      <p style=\"margin:0 0 16px;\">Merci encore de faire partie de l'aventure dès le début. Bonne ouverture de crates&nbsp;!</p>\n      <p style=\"margin:0;\">À très vite,<br><strong>Le créateur d'OnlyCase</strong></p>\n    </td></tr>\n\n    <!-- Footer -->\n    <tr><td style=\"background:#f3f5f9;padding:20px 32px;text-align:center;font-size:12px;line-height:1.5;color:#7b8794;\">\n      Vous recevez ce mail parce que votre compte a été accepté dans la bêta privée d'OnlyCase.<br>\n      <a href=\"http://localhost:3000\" style=\"color:#00aff0;text-decoration:none;\">localhost:3000</a>\n    </td></tr>\n\n  </table>\n</td></tr>\n</table>\n</body>\n</html>"
+ },
+ "htmlToText": [
+  {
+   "html": "<p>a</p><p>b</p>",
+   "text": "a\nb"
+  },
+  {
+   "html": "<a href=\"https://x.fr\">https://x.fr</a> <a href=\"https://x.fr/long\">x.fr</a> <a href=\"https://y.fr\"><b>Go</b></a> <a href=\"https://z.fr\"> </a>",
+   "text": "https://x.fr https://x.fr/long Go (https://y.fr) https://z.fr"
+  },
+  {
+   "html": "<HEAD><TITLE>t</TITLE></HEAD><SCRIPT>bad()</SCRIPT><span style=\"DISPLAY : none\">hidden</span>Text&nbsp;&rsquo;&hellip;&#x1F600;&#65;&AMP;",
+   "text": "Text ’…😀A&"
+  },
+  {
+   "html": "line1\n\n\n\nline2<br>line3<BR />  \t spaced \t  <h2>T</h2><table><tr><td>c</td></tr></table>",
+   "text": "line1\n\nline2\nline3\nspaced T\nc"
+  },
+  {
+   "html": "<div>a<div style=\"display:none\">x</div>b</div>&lt;tag&gt; &quot;q&quot; &apos;",
+   "text": "ab\n<tag> \"q\" '"
+  }
+ ],
+ "richText": [
+  {
+   "text": "plain",
+   "html": "plain"
+  },
+  {
+   "text": "https://a.fr/x.",
+   "html": "<a href=\"https://a.fr/x\" style=\"color:#0a84c6\">https://a.fr/x</a>."
+  },
+  {
+   "text": "<b>x</b> & 'y'",
+   "html": "&lt;b&gt;x&lt;/b&gt; &amp; &#39;y&#39;"
+  },
+  {
+   "text": "a http://b.fr/c?d=1&e=2) end\nnext https://c.fr/«q»!",
+   "html": "a <a href=\"http://b.fr/c?d=1&amp;e=2\" style=\"color:#0a84c6\">http://b.fr/c?d=1&amp;e=2</a>) end<br>next <a href=\"https://c.fr/«q\" style=\"color:#0a84c6\">https://c.fr/«q</a>»!"
+  },
+  {
+   "text": "no link http:// here",
+   "html": "no link http:// here"
+  },
+  {
+   "text": "https://a.fr/x,https://b.fr",
+   "html": "<a href=\"https://a.fr/x,https://b.fr\" style=\"color:#0a84c6\">https://a.fr/x,https://b.fr</a>"
+  }
+ ],
+ "esc": [
+  {
+   "text": "plain",
+   "escaped": "plain"
+  },
+  {
+   "text": "https://a.fr/x.",
+   "escaped": "https://a.fr/x."
+  },
+  {
+   "text": "<b>x</b> & 'y'",
+   "escaped": "&lt;b&gt;x&lt;/b&gt; &amp; &#39;y&#39;"
+  },
+  {
+   "text": "a http://b.fr/c?d=1&e=2) end\nnext https://c.fr/«q»!",
+   "escaped": "a http://b.fr/c?d=1&amp;e=2) end\nnext https://c.fr/«q»!"
+  },
+  {
+   "text": "no link http:// here",
+   "escaped": "no link http:// here"
+  },
+  {
+   "text": "https://a.fr/x,https://b.fr",
+   "escaped": "https://a.fr/x,https://b.fr"
+  }
+ ],
+ "personalize": [
+  {
+   "text": "{username}{username} {user}",
+   "username": "$&bob",
+   "out": "{username}bob{username}bob {user}"
+  }
+ ],
+ "footers": [
+  {
+   "locale": "en",
+   "footer": "You receive this email because you have an OnlyCase account: https://onlycase.fr",
+   "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 12px\">S &lt;x&gt;</h1>\n<div style=\"font-size:15px\">Body <a href=\"https://a.fr/b\" style=\"color:#0a84c6\">https://a.fr/b</a>.</div>\n</div>\n<p style=\"max-width:560px;margin:14px auto 0;font-size:12px;color:#889;text-align:center\">You receive this email because you have an OnlyCase account. <a href=\"https://onlycase.fr\" style=\"color:#889\">OnlyCase</a></p>\n</body></html>"
+  },
+  {
+   "locale": "fr",
+   "footer": "Vous recevez cet e-mail car vous avez un compte OnlyCase : https://onlycase.fr",
+   "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 12px\">S &lt;x&gt;</h1>\n<div style=\"font-size:15px\">Body <a href=\"https://a.fr/b\" style=\"color:#0a84c6\">https://a.fr/b</a>.</div>\n</div>\n<p style=\"max-width:560px;margin:14px auto 0;font-size:12px;color:#889;text-align:center\">Vous recevez cet e-mail car vous avez un compte OnlyCase. <a href=\"https://onlycase.fr\" style=\"color:#889\">OnlyCase</a></p>\n</body></html>"
+  }
+ ],
+ "accessHtml": [
+  {
+   "locale": "en",
+   "req": {
+    "email": "a&b@x.fr",
+    "name": "<script>x</script>",
+    "creator": true,
+    "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+    "createdAt": 1784066340000
+   },
+   "links": {
+    "panel": "https://onlycase.fr/?admin=access",
+    "approve": null,
+    "reject": null
+   },
+   "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Creator: wants to publish collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">14 July 2026 at 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "en",
+   "req": {
+    "email": "a&b@x.fr",
+    "name": "<script>x</script>",
+    "creator": true,
+    "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+    "createdAt": 1784066340000
+   },
+   "links": {
+    "panel": "https://onlycase.fr/?admin=access",
+    "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+    "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+   },
+   "html": "<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">New beta access request</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Creator: wants to publish collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">14 July 2026 at 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accept</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Decline</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Each button opens a confirmation page. The links work for 14 days.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "fr",
+   "req": {
+    "email": "a&b@x.fr",
+    "name": "<script>x</script>",
+    "creator": true,
+    "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+    "createdAt": 1784066340000
+   },
+   "links": {
+    "panel": "https://onlycase.fr/?admin=access",
+    "approve": null,
+    "reject": null
+   },
+   "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Créateur·rice : souhaite publier des collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">14 juillet 2026 à 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "fr",
+   "req": {
+    "email": "a&b@x.fr",
+    "name": "<script>x</script>",
+    "creator": true,
+    "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+    "createdAt": 1784066340000
+   },
+   "links": {
+    "panel": "https://onlycase.fr/?admin=access",
+    "approve": "https://onlycase.fr/api/access-requests/decide?t=a.b&x=1",
+    "reject": "https://onlycase.fr/api/access-requests/decide?t=c\"d"
+   },
+   "html": "<!doctype html><html lang=\"fr\"><body style=\"margin:0;padding:24px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:19px;margin:18px 0 4px\">Nouvelle demande d’accès à la bêta</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Créateur·rice : souhaite publier des collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">14 juillet 2026 à 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n<p style=\"margin:20px 0 8px\"><a href=\"https://onlycase.fr/api/access-requests/decide?t=a.b&amp;x=1\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none\">Accepter</a><a href=\"https://onlycase.fr/api/access-requests/decide?t=c&quot;d\" style=\"display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:#dc2626;color:#fff;font-weight:700;text-decoration:none\">Refuser</a></p>\n<p style=\"font-size:12px;color:#889;margin:0 0 16px\">Chaque bouton ouvre une page de confirmation. Les liens sont valables 14 jours.</p>\n<p style=\"font-size:13px;margin:8px 0 0\"><a href=\"https://onlycase.fr/?admin=access\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+  }
+ ],
+ "tokens": [
+  {
+   "secret": "golden-secret",
+   "id": "req1",
+   "action": "approve",
+   "now": 1000,
+   "token": "eyJpZCI6InJlcTEiLCJhIjoiYXBwcm92ZSIsImV4cCI6MTIwOTYwMTAwMH0.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMpI"
+  },
+  {
+   "secret": "golden-secret",
+   "id": "clé \"x\"",
+   "action": "reject",
+   "now": 1700000000123,
+   "token": "eyJpZCI6ImNsw6kgXCJ4XCIiLCJhIjoicmVqZWN0IiwiZXhwIjoxNzAxMjA5NjAwMTIzfQ.mZziD6_0kWMViKUoAnB64DHkK0KRmYIyouv8oV1MNRc"
+  }
+ ],
+ "verifications": [
+  {
+   "secret": "golden-secret",
+   "token": "eyJpZCI6InJlcTEiLCJhIjoiYXBwcm92ZSIsImV4cCI6MTIwOTYwMTAwMH0.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMpI",
+   "now": 2000,
+   "result": {
+    "id": "req1",
+    "action": "approve"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "eyJpZCI6InJlcTEiLCJhIjoiYXBwcm92ZSIsImV4cCI6MTIwOTYwMTAwMH0.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMpI",
+   "now": 1209601000,
+   "result": {
+    "id": "req1",
+    "action": "approve"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "eyJpZCI6InJlcTEiLCJhIjoiYXBwcm92ZSIsImV4cCI6MTIwOTYwMTAwMH0.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMpI",
+   "now": 1209601001,
+   "result": {
+    "error": "INVALID_TOKEN"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "eyJpZCI6InJlcTEiLCJhIjoicmVqZWN0IiwiZXhwIjo5MDAwMDAwMDAwMDAwMDAwfQ.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMpI",
+   "now": 2000,
+   "result": {
+    "error": "INVALID_TOKEN"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "eyJpZCI6InJlcTEiLCJhIjoiYXBwcm92ZSIsImV4cCI6MTIwOTYwMTAwMH0.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMxx",
+   "now": 2000,
+   "result": {
+    "error": "INVALID_TOKEN"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "garbage",
+   "now": 2000,
+   "result": {
+    "error": "INVALID_TOKEN"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "eyJpZCI6InJlcTEiLCJhIjoiYXBwcm92ZSIsImV4cCI6MTIwOTYwMTAwMH0.bdCV_n3LyErCo9ljK6cQMzCyvN73ETEUxV2oxkDHMpI.extra",
+   "now": 2000,
+   "result": {
+    "id": "req1",
+    "action": "approve"
+   }
+  },
+  {
+   "secret": "golden-secret",
+   "token": "",
+   "now": 2000,
+   "result": {
+    "error": "INVALID_TOKEN"
+   }
+  }
+ ],
+ "decisionPages": [
+  {
+   "locale": "en",
+   "body": {
+    "title": "Accept this request?",
+    "info": {
+     "email": "a&b@x.fr",
+     "name": "<script>x</script>",
+     "creator": true,
+     "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+     "createdAt": 1784066340000
+    },
+    "form": {
+     "token": "t<1>",
+     "action": "approve"
+    },
+    "home": "https://onlycase.fr/?admin"
+   },
+   "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Accept this request? · OnlyCase</title></head>\n<body style=\"margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:20px;margin:18px 0 4px\">Accept this request?</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Creator: wants to publish collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Sent on</td><td style=\"padding:6px 0\">14 July 2026 at 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n\n<form method=\"post\" style=\"margin:20px 0 0\"><input type=\"hidden\" name=\"t\" value=\"t&lt;1&gt;\">\n<button type=\"submit\" style=\"font:inherit;font-weight:700;border:0;border-radius:999px;padding:12px 22px;color:#fff;cursor:pointer;background:#16a34a\">Confirm: accept</button></form>\n<p style=\"font-size:13px;margin:20px 0 0\"><a href=\"https://onlycase.fr/?admin\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "en",
+   "body": {
+    "title": "Done",
+    "note": "Already <decided>",
+    "home": "https://onlycase.fr/?admin"
+   },
+   "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Done · OnlyCase</title></head>\n<body style=\"margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:20px;margin:18px 0 4px\">Done</h1>\n\n<p style=\"color:#556\">Already &lt;decided&gt;</p>\n\n<p style=\"font-size:13px;margin:20px 0 0\"><a href=\"https://onlycase.fr/?admin\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "en",
+   "body": {
+    "title": "Decline?",
+    "info": {
+     "email": "ana@x.fr",
+     "name": "Ana Martin",
+     "creator": false,
+     "message": null,
+     "createdAt": null
+    },
+    "form": {
+     "token": "t2",
+     "action": "reject"
+    },
+    "home": "h"
+   },
+   "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Decline? · OnlyCase</title></head>\n<body style=\"margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:20px;margin:18px 0 4px\">Decline?</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Name</td><td style=\"padding:6px 0\">Ana Martin</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Email</td><td style=\"padding:6px 0\"><a href=\"mailto:ana@x.fr\" style=\"color:#0a84c6\">ana@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profile</td><td style=\"padding:6px 0\">Collector</td></tr>\n\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\"><i style=\"color:#889\">No message</i></td></tr>\n</table>\n\n<form method=\"post\" style=\"margin:20px 0 0\"><input type=\"hidden\" name=\"t\" value=\"t2\">\n<button type=\"submit\" style=\"font:inherit;font-weight:700;border:0;border-radius:999px;padding:12px 22px;color:#fff;cursor:pointer;background:#dc2626\">Confirm: decline</button></form>\n<p style=\"font-size:13px;margin:20px 0 0\"><a href=\"h\" style=\"color:#0a84c6\">Open the moderation panel</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "fr",
+   "body": {
+    "title": "Accept this request?",
+    "info": {
+     "email": "a&b@x.fr",
+     "name": "<script>x</script>",
+     "creator": true,
+     "message": "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'",
+     "createdAt": 1784066340000
+    },
+    "form": {
+     "token": "t<1>",
+     "action": "approve"
+    },
+    "home": "https://onlycase.fr/?admin"
+   },
+   "html": "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Accept this request? · OnlyCase</title></head>\n<body style=\"margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:20px;margin:18px 0 4px\">Accept this request?</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">&lt;script&gt;x&lt;/script&gt;</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:a&amp;b@x.fr\" style=\"color:#0a84c6\">a&amp;b@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Créateur·rice : souhaite publier des collections</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Envoyée le</td><td style=\"padding:6px 0\">14 juillet 2026 à 23:59</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\">&quot;&gt;&lt;img src=x onerror=alert(1)&gt;<br>second line &#39;quoted&#39;</td></tr>\n</table>\n\n<form method=\"post\" style=\"margin:20px 0 0\"><input type=\"hidden\" name=\"t\" value=\"t&lt;1&gt;\">\n<button type=\"submit\" style=\"font:inherit;font-weight:700;border:0;border-radius:999px;padding:12px 22px;color:#fff;cursor:pointer;background:#16a34a\">Confirmer : accepter</button></form>\n<p style=\"font-size:13px;margin:20px 0 0\"><a href=\"https://onlycase.fr/?admin\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "fr",
+   "body": {
+    "title": "Done",
+    "note": "Already <decided>",
+    "home": "https://onlycase.fr/?admin"
+   },
+   "html": "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Done · OnlyCase</title></head>\n<body style=\"margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:20px;margin:18px 0 4px\">Done</h1>\n\n<p style=\"color:#556\">Already &lt;decided&gt;</p>\n\n<p style=\"font-size:13px;margin:20px 0 0\"><a href=\"https://onlycase.fr/?admin\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+  },
+  {
+   "locale": "fr",
+   "body": {
+    "title": "Decline?",
+    "info": {
+     "email": "ana@x.fr",
+     "name": "Ana Martin",
+     "creator": false,
+     "message": null,
+     "createdAt": null
+    },
+    "form": {
+     "token": "t2",
+     "action": "reject"
+    },
+    "home": "h"
+   },
+   "html": "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">\n<title>Decline? · OnlyCase</title></head>\n<body style=\"margin:0;padding:24px 16px;background:#f4f6f8;font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1b2631\">\n<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px\">\n<div style=\"font-size:22px;font-weight:900\">Only<span style=\"color:#00aff0\">Case</span></div>\n<h1 style=\"font-size:20px;margin:18px 0 4px\">Decline?</h1>\n<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Nom</td><td style=\"padding:6px 0\">Ana Martin</td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">E-mail</td><td style=\"padding:6px 0\"><a href=\"mailto:ana@x.fr\" style=\"color:#0a84c6\">ana@x.fr</a></td></tr>\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Profil</td><td style=\"padding:6px 0\">Collectionneur·euse</td></tr>\n\n<tr><td style=\"padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap\">Message</td><td style=\"padding:6px 0\"><i style=\"color:#889\">Aucun message</i></td></tr>\n</table>\n\n<form method=\"post\" style=\"margin:20px 0 0\"><input type=\"hidden\" name=\"t\" value=\"t2\">\n<button type=\"submit\" style=\"font:inherit;font-weight:700;border:0;border-radius:999px;padding:12px 22px;color:#fff;cursor:pointer;background:#dc2626\">Confirmer : refuser</button></form>\n<p style=\"font-size:13px;margin:20px 0 0\"><a href=\"h\" style=\"color:#0a84c6\">Ouvrir le panneau de modération</a></p>\n</div></body></html>"
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+[package]
+name = "moderation"
+description = "Moderation and admin tools: reports, hidden photos, suspended collections, bans, journal, admin dashboard, flags admin, broadcasts."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+axum.workspace = true
+url.workspace = true
+economy.workspace = true
+mail.workspace = true
+catalog.workspace = true
+
+[dev-dependencies]
+test-support.workspace = true
+tower.workspace = true
+http-body-util.workspace = true
+uuid.workspace = true

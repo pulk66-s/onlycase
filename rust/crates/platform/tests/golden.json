@@ -1,0 +1,1793 @@
+{
+ "statuses": [
+  {
+   "code": "UNAUTHENTICATED",
+   "status": 401,
+   "message": "UNAUTHENTICATED"
+  },
+  {
+   "code": "AGE_NOT_VERIFIED",
+   "status": 403,
+   "message": "AGE_NOT_VERIFIED"
+  },
+  {
+   "code": "WITHDRAWAL_WAIVER_REQUIRED",
+   "status": 403,
+   "message": "WITHDRAWAL_WAIVER_REQUIRED"
+  },
+  {
+   "code": "SELF_EXCLUDED",
+   "status": 403,
+   "message": "SELF_EXCLUDED"
+  },
+  {
+   "code": "NOT_FOUND",
+   "status": 404,
+   "message": "NOT_FOUND"
+  },
+  {
+   "code": "QUEST_NOT_DONE",
+   "status": 409,
+   "message": "QUEST_NOT_DONE"
+  },
+  {
+   "code": "INVALID_QUANTITY",
+   "status": 400,
+   "message": "INVALID_QUANTITY"
+  },
+  {
+   "code": "CASE_UNAVAILABLE",
+   "status": 409,
+   "message": "CASE_UNAVAILABLE"
+  },
+  {
+   "code": "SPEND_LIMIT_REACHED",
+   "status": 409,
+   "message": "SPEND_LIMIT_REACHED"
+  },
+  {
+   "code": "IDEMPOTENCY_CONFLICT",
+   "status": 409,
+   "message": "IDEMPOTENCY_CONFLICT"
+  },
+  {
+   "code": "PURCHASE_NOT_PAID",
+   "status": 409,
+   "message": "PURCHASE_NOT_PAID"
+  },
+  {
+   "code": "ALREADY_OWNED",
+   "status": 409,
+   "message": "ALREADY_OWNED"
+  },
+  {
+   "code": "NOT_CRAFTABLE",
+   "status": 409,
+   "message": "NOT_CRAFTABLE"
+  },
+  {
+   "code": "NOT_DECRAFTABLE",
+   "status": 409,
+   "message": "NOT_DECRAFTABLE"
+  },
+  {
+   "code": "INSUFFICIENT_SHARDS",
+   "status": 409,
+   "message": "INSUFFICIENT_SHARDS"
+  },
+  {
+   "code": "SEED_NOT_REVEALED",
+   "status": 409,
+   "message": "SEED_NOT_REVEALED"
+  },
+  {
+   "code": "INVALID_CLIENT_SEED",
+   "status": 400,
+   "message": "INVALID_CLIENT_SEED"
+  },
+  {
+   "code": "INVALID_LIMIT",
+   "status": 400,
+   "message": "INVALID_LIMIT"
+  },
+  {
+   "code": "CLIENT_SEED_REQUIRED",
+   "status": 409,
+   "message": "CLIENT_SEED_REQUIRED"
+  },
+  {
+   "code": "ROTATION_BLOCKED",
+   "status": 409,
+   "message": "ROTATION_BLOCKED"
+  },
+  {
+   "code": "INVALID_CREDENTIALS",
+   "status": 401,
+   "message": "INVALID_CREDENTIALS"
+  },
+  {
+   "code": "EMAIL_NOT_VERIFIED",
+   "status": 403,
+   "message": "EMAIL_NOT_VERIFIED"
+  },
+  {
+   "code": "USERNAME_TAKEN",
+   "status": 409,
+   "message": "USERNAME_TAKEN"
+  },
+  {
+   "code": "INVALID_TOKEN",
+   "status": 400,
+   "message": "INVALID_TOKEN"
+  },
+  {
+   "code": "RATE_LIMITED",
+   "status": 429,
+   "message": "RATE_LIMITED"
+  },
+  {
+   "code": "WEAK_PASSWORD",
+   "status": 400,
+   "message": "WEAK_PASSWORD"
+  },
+  {
+   "code": "CONSENT_REQUIRED",
+   "status": 400,
+   "message": "CONSENT_REQUIRED"
+  },
+  {
+   "code": "FORBIDDEN_ORIGIN",
+   "status": 403,
+   "message": "FORBIDDEN_ORIGIN"
+  },
+  {
+   "code": "MAIL_UNAVAILABLE",
+   "status": 503,
+   "message": "MAIL_UNAVAILABLE"
+  },
+  {
+   "code": "INVALID_IMAGE",
+   "status": 400,
+   "message": "INVALID_IMAGE"
+  },
+  {
+   "code": "INVALID_INPUT",
+   "status": 400,
+   "message": "INVALID_INPUT"
+  },
+  {
+   "code": "CREATOR_REQUIRED",
+   "status": 403,
+   "message": "CREATOR_REQUIRED"
+  },
+  {
+   "code": "HANDLE_TAKEN",
+   "status": 409,
+   "message": "HANDLE_TAKEN"
+  },
+  {
+   "code": "SERIES_LOCKED",
+   "status": 409,
+   "message": "SERIES_LOCKED"
+  },
+  {
+   "code": "SERIES_NOT_READY",
+   "status": 409,
+   "message": "SERIES_NOT_READY"
+  },
+  {
+   "code": "KYC_REQUIRED",
+   "status": 403,
+   "message": "KYC_REQUIRED"
+  },
+  {
+   "code": "INVALID_PRICE",
+   "status": 400,
+   "message": "INVALID_PRICE"
+  },
+  {
+   "code": "OWN_CASE",
+   "status": 409,
+   "message": "OWN_CASE"
+  },
+  {
+   "code": "PAYMENT_PROVIDER_UNAVAILABLE",
+   "status": 503,
+   "message": "PAYMENT_PROVIDER_UNAVAILABLE"
+  },
+  {
+   "code": "FORBIDDEN",
+   "status": 403,
+   "message": "FORBIDDEN"
+  },
+  {
+   "code": "ACCOUNT_BANNED",
+   "status": 403,
+   "message": "ACCOUNT_BANNED"
+  },
+  {
+   "code": "ALREADY_REPORTED",
+   "status": 409,
+   "message": "ALREADY_REPORTED"
+  },
+  {
+   "code": "ACCESS_NOT_GRANTED",
+   "status": 403,
+   "message": "ACCESS_NOT_GRANTED"
+  },
+  {
+   "code": "TEST_BUDGET_INSUFFICIENT",
+   "status": 402,
+   "message": "TEST_BUDGET_INSUFFICIENT"
+  },
+  {
+   "code": "BUDGET_REQUEST_PENDING",
+   "status": 409,
+   "message": "BUDGET_REQUEST_PENDING"
+  },
+  {
+   "code": "BUDGET_REQUEST_DECIDED",
+   "status": 409,
+   "message": "BUDGET_REQUEST_DECIDED"
+  },
+  {
+   "code": "PLAN_UNAVAILABLE",
+   "status": 409,
+   "message": "PLAN_UNAVAILABLE"
+  },
+  {
+   "code": "ALREADY_SUBSCRIBED",
+   "status": 409,
+   "message": "ALREADY_SUBSCRIBED"
+  },
+  {
+   "code": "NO_CREDITS",
+   "status": 409,
+   "message": "NO_CREDITS"
+  },
+  {
+   "code": "FEATURE_DISABLED",
+   "status": 503,
+   "message": "FEATURE_DISABLED"
+  },
+  {
+   "code": "TRADING_OPT_IN_REQUIRED",
+   "status": 403,
+   "message": "TRADING_OPT_IN_REQUIRED"
+  },
+  {
+   "code": "TRADE_UNAVAILABLE",
+   "status": 409,
+   "message": "TRADE_UNAVAILABLE"
+  },
+  {
+   "code": "INVITE_REQUIRED",
+   "status": 403,
+   "message": "INVITE_REQUIRED"
+  },
+  {
+   "code": "BROADCAST_IN_PROGRESS",
+   "status": 409,
+   "message": "BROADCAST_IN_PROGRESS"
+  }
+ ],
+ "interpolations": [
+  {
+   "text": "Limit is {max} €.",
+   "vars": {
+    "max": 500
+   },
+   "out": "Limit is 500 €."
+  },
+  {
+   "text": "{a}{b}{a}",
+   "vars": {
+    "a": "x",
+    "b": 2
+   },
+   "out": "x2x"
+  },
+  {
+   "text": "Keep {unknown} as is",
+   "vars": {
+    "other": 1
+   },
+   "out": "Keep {unknown} as is"
+  },
+  {
+   "text": "No vars {here}",
+   "vars": null,
+   "out": "No vars {here}"
+  },
+  {
+   "text": "Empty vars {here}",
+   "vars": {},
+   "out": "Empty vars {here}"
+  },
+  {
+   "text": "{ spaced } {} {a-b} {a_b} {é}",
+   "vars": {
+    "a_b": "ok",
+    "a-b": "no",
+    "é": "no"
+   },
+   "out": "{ spaced } {} {a-b} ok {é}"
+  },
+  {
+   "text": "{{double}}",
+   "vars": {
+    "double": "D"
+   },
+   "out": "{D}"
+  },
+  {
+   "text": "{n} photos, {n} again",
+   "vars": {
+    "n": 0
+   },
+   "out": "0 photos, 0 again"
+  },
+  {
+   "text": "Decimal {x}",
+   "vars": {
+    "x": 2.5
+   },
+   "out": "Decimal 2.5"
+  },
+  {
+   "text": "Unclosed {n",
+   "vars": {
+    "n": 1
+   },
+   "out": "Unclosed {n"
+  },
+  {
+   "text": "",
+   "vars": {
+    "a": 1
+   },
+   "out": ""
+  }
+ ],
+ "translations": [
+  {
+   "locale": "en",
+   "key": "Sign in to continue.",
+   "vars": null,
+   "out": "Sign in to continue."
+  },
+  {
+   "locale": "fr",
+   "key": "Sign in to continue.",
+   "vars": null,
+   "out": "Connectez-vous pour continuer."
+  },
+  {
+   "locale": "en",
+   "key": "NOT_FOUND",
+   "vars": null,
+   "out": "NOT_FOUND"
+  },
+  {
+   "locale": "fr",
+   "key": "NOT_FOUND",
+   "vars": null,
+   "out": "Introuvable."
+  },
+  {
+   "locale": "en",
+   "key": "AGE_NOT_VERIFIED",
+   "vars": null,
+   "out": "AGE_NOT_VERIFIED"
+  },
+  {
+   "locale": "fr",
+   "key": "AGE_NOT_VERIFIED",
+   "vars": null,
+   "out": "Votre âge n'est pas encore vérifié."
+  },
+  {
+   "locale": "en",
+   "key": "Origin not allowed",
+   "vars": null,
+   "out": "Origin not allowed"
+  },
+  {
+   "locale": "fr",
+   "key": "Origin not allowed",
+   "vars": null,
+   "out": "Origine non autorisée."
+  },
+  {
+   "locale": "en",
+   "key": "Too many attempts. Try again in a few minutes.",
+   "vars": null,
+   "out": "Too many attempts. Try again in a few minutes."
+  },
+  {
+   "locale": "fr",
+   "key": "Too many attempts. Try again in a few minutes.",
+   "vars": null,
+   "out": "Trop de tentatives. Réessayez dans quelques minutes."
+  },
+  {
+   "locale": "en",
+   "key": "This feature is temporarily unavailable.",
+   "vars": null,
+   "out": "This feature is temporarily unavailable."
+  },
+  {
+   "locale": "fr",
+   "key": "This feature is temporarily unavailable.",
+   "vars": null,
+   "out": "Cette fonctionnalité est temporairement indisponible."
+  },
+  {
+   "locale": "en",
+   "key": "Password must be at least 10 characters long.",
+   "vars": null,
+   "out": "Password must be at least 10 characters long."
+  },
+  {
+   "locale": "fr",
+   "key": "Password must be at least 10 characters long.",
+   "vars": null,
+   "out": "Le mot de passe doit contenir au moins 10 caractères."
+  },
+  {
+   "locale": "en",
+   "key": "Purchase is {status}",
+   "vars": {
+    "status": "FAILED"
+   },
+   "out": "Purchase is FAILED"
+  },
+  {
+   "locale": "fr",
+   "key": "Purchase is {status}",
+   "vars": {
+    "status": "FAILED"
+   },
+   "out": "L'achat est « FAILED »"
+  },
+  {
+   "locale": "en",
+   "key": "Ask for between 1 € and {max} €.",
+   "vars": {
+    "max": 1000
+   },
+   "out": "Ask for between 1 € and 1000 €."
+  },
+  {
+   "locale": "fr",
+   "key": "Ask for between 1 € and {max} €.",
+   "vars": {
+    "max": 1000
+   },
+   "out": "Demandez entre 1 € et 1000 €."
+  },
+  {
+   "locale": "en",
+   "key": "Explain why you need this budget ({min} to {max} characters).",
+   "vars": {
+    "min": 10,
+    "max": 500
+   },
+   "out": "Explain why you need this budget (10 to 500 characters)."
+  },
+  {
+   "locale": "fr",
+   "key": "Explain why you need this budget ({min} to {max} characters).",
+   "vars": {
+    "min": 10,
+    "max": 500
+   },
+   "out": "Expliquez pourquoi vous avez besoin de ce budget (10 à 500 caractères)."
+  },
+  {
+   "locale": "en",
+   "key": "A key nobody translated",
+   "vars": null,
+   "out": "A key nobody translated"
+  },
+  {
+   "locale": "fr",
+   "key": "A key nobody translated",
+   "vars": null,
+   "out": "A key nobody translated"
+  },
+  {
+   "locale": "en",
+   "key": "A key nobody translated with {x}",
+   "vars": {
+    "x": 3
+   },
+   "out": "A key nobody translated with 3"
+  },
+  {
+   "locale": "fr",
+   "key": "A key nobody translated with {x}",
+   "vars": {
+    "x": 3
+   },
+   "out": "A key nobody translated with 3"
+  },
+  {
+   "locale": "en",
+   "key": "",
+   "vars": null,
+   "out": ""
+  },
+  {
+   "locale": "fr",
+   "key": "",
+   "vars": null,
+   "out": ""
+  }
+ ],
+ "locales": [
+  {
+   "cookie": null,
+   "out": "en"
+  },
+  {
+   "cookie": "",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "oc_locale=en",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=de",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=frx",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=",
+   "out": "en"
+  },
+  {
+   "cookie": "a=1; oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "a=1;oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "a=1;   oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "a=1;\toc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": " oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "xoc_locale=fr",
+   "out": "en"
+  },
+  {
+   "cookie": "a=1; xoc_locale=fr",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=;oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "oc_locale=de; oc_locale=fr",
+   "out": "en"
+  },
+  {
+   "cookie": "a=oc_locale=fr",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=fr_FR",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=fr-FR",
+   "out": "fr"
+  },
+  {
+   "cookie": "a=1;; oc_locale=fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "OC_LOCALE=fr",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=FR",
+   "out": "en"
+  }
+ ],
+ "cookieParses": [
+  {
+   "cookie": "oc_session=abc",
+   "value": "abc"
+  },
+  {
+   "cookie": "a=1; oc_session=abc",
+   "value": "abc"
+  },
+  {
+   "cookie": "oc_session=first; oc_session=second",
+   "value": "second"
+  },
+  {
+   "cookie": "oc_session=",
+   "value": ""
+  },
+  {
+   "cookie": "oc_session",
+   "value": "true"
+  },
+  {
+   "cookie": "oc_session=a%20b",
+   "value": "a b"
+  },
+  {
+   "cookie": "oc_session=%E2%82%AC",
+   "value": "€"
+  },
+  {
+   "cookie": "oc_session=%E2%82",
+   "value": null
+  },
+  {
+   "cookie": "oc_session=ok; oc_session=%ZZ",
+   "value": "ok"
+  },
+  {
+   "cookie": "a=1;oc_session=x",
+   "value": "x"
+  },
+  {
+   "cookie": "a=1;  oc_session=x",
+   "value": "x"
+  },
+  {
+   "cookie": " oc_session=x",
+   "value": "x"
+  },
+  {
+   "cookie": "\toc_session=x",
+   "value": "x"
+  },
+  {
+   "cookie": "oc_session=x=y",
+   "value": "x=y"
+  },
+  {
+   "cookie": "oc_session = x",
+   "value": null
+  },
+  {
+   "cookie": "other=1",
+   "value": null
+  }
+ ],
+ "texts": [
+  {
+   "s": "  hello  ",
+   "trim": "hello",
+   "length": 9,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": " "
+    },
+    {
+     "n": 2,
+     "out": "  "
+    },
+    {
+     "n": 3,
+     "out": "  h"
+    },
+    {
+     "n": 4,
+     "out": "  he"
+    },
+    {
+     "n": 5,
+     "out": "  hel"
+    },
+    {
+     "n": 100,
+     "out": "  hello  "
+    }
+   ]
+  },
+  {
+   "s": "  tab\t\n",
+   "trim": "tab",
+   "length": 7,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": " "
+    },
+    {
+     "n": 2,
+     "out": "  "
+    },
+    {
+     "n": 3,
+     "out": "  t"
+    },
+    {
+     "n": 4,
+     "out": "  ta"
+    },
+    {
+     "n": 5,
+     "out": "  tab"
+    },
+    {
+     "n": 100,
+     "out": "  tab\t\n"
+    }
+   ]
+  },
+  {
+   "s": "﻿bom﻿",
+   "trim": "bom",
+   "length": 5,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": "﻿"
+    },
+    {
+     "n": 2,
+     "out": "﻿b"
+    },
+    {
+     "n": 3,
+     "out": "﻿bo"
+    },
+    {
+     "n": 4,
+     "out": "﻿bom"
+    },
+    {
+     "n": 5,
+     "out": "﻿bom﻿"
+    },
+    {
+     "n": 100,
+     "out": "﻿bom﻿"
+    }
+   ]
+  },
+  {
+   "s": "nel",
+   "trim": "nel",
+   "length": 5,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": ""
+    },
+    {
+     "n": 2,
+     "out": "n"
+    },
+    {
+     "n": 3,
+     "out": "ne"
+    },
+    {
+     "n": 4,
+     "out": "nel"
+    },
+    {
+     "n": 5,
+     "out": "nel"
+    },
+    {
+     "n": 100,
+     "out": "nel"
+    }
+   ]
+  },
+  {
+   "s": "᠎mongolian᠎",
+   "trim": "᠎mongolian᠎",
+   "length": 11,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": "᠎"
+    },
+    {
+     "n": 2,
+     "out": "᠎m"
+    },
+    {
+     "n": 3,
+     "out": "᠎mo"
+    },
+    {
+     "n": 4,
+     "out": "᠎mon"
+    },
+    {
+     "n": 5,
+     "out": "᠎mong"
+    },
+    {
+     "n": 100,
+     "out": "᠎mongolian᠎"
+    }
+   ]
+  },
+  {
+   "s": "​zero​",
+   "trim": "​zero​",
+   "length": 6,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": "​"
+    },
+    {
+     "n": 2,
+     "out": "​z"
+    },
+    {
+     "n": 3,
+     "out": "​ze"
+    },
+    {
+     "n": 4,
+     "out": "​zer"
+    },
+    {
+     "n": 5,
+     "out": "​zero"
+    },
+    {
+     "n": 100,
+     "out": "​zero​"
+    }
+   ]
+  },
+  {
+   "s": " line ",
+   "trim": "line",
+   "length": 6,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": " "
+    },
+    {
+     "n": 2,
+     "out": " l"
+    },
+    {
+     "n": 3,
+     "out": " li"
+    },
+    {
+     "n": 4,
+     "out": " lin"
+    },
+    {
+     "n": 5,
+     "out": " line"
+    },
+    {
+     "n": 100,
+     "out": " line "
+    }
+   ]
+  },
+  {
+   "s": "　ideo　",
+   "trim": "ideo",
+   "length": 6,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": "　"
+    },
+    {
+     "n": 2,
+     "out": "　i"
+    },
+    {
+     "n": 3,
+     "out": "　id"
+    },
+    {
+     "n": 4,
+     "out": "　ide"
+    },
+    {
+     "n": 5,
+     "out": "　ideo"
+    },
+    {
+     "n": 100,
+     "out": "　ideo　"
+    }
+   ]
+  },
+  {
+   "s": "",
+   "trim": "",
+   "length": 0,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": ""
+    },
+    {
+     "n": 2,
+     "out": ""
+    },
+    {
+     "n": 3,
+     "out": ""
+    },
+    {
+     "n": 4,
+     "out": ""
+    },
+    {
+     "n": 5,
+     "out": ""
+    },
+    {
+     "n": 100,
+     "out": ""
+    }
+   ]
+  },
+  {
+   "s": "   ",
+   "trim": "",
+   "length": 3,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": " "
+    },
+    {
+     "n": 2,
+     "out": "  "
+    },
+    {
+     "n": 3,
+     "out": "   "
+    },
+    {
+     "n": 4,
+     "out": "   "
+    },
+    {
+     "n": 5,
+     "out": "   "
+    },
+    {
+     "n": 100,
+     "out": "   "
+    }
+   ]
+  },
+  {
+   "s": "😀😀😀",
+   "trim": "😀😀😀",
+   "length": 6,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 2,
+     "out": "😀"
+    },
+    {
+     "n": 4,
+     "out": "😀😀"
+    },
+    {
+     "n": 100,
+     "out": "😀😀😀"
+    }
+   ]
+  },
+  {
+   "s": "é😀a",
+   "trim": "é😀a",
+   "length": 4,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": "é"
+    },
+    {
+     "n": 3,
+     "out": "é😀"
+    },
+    {
+     "n": 4,
+     "out": "é😀a"
+    },
+    {
+     "n": 5,
+     "out": "é😀a"
+    },
+    {
+     "n": 100,
+     "out": "é😀a"
+    }
+   ]
+  },
+  {
+   "s": "a b ",
+   "trim": "a b",
+   "length": 4,
+   "slices": [
+    {
+     "n": 0,
+     "out": ""
+    },
+    {
+     "n": 1,
+     "out": "a"
+    },
+    {
+     "n": 2,
+     "out": "a "
+    },
+    {
+     "n": 3,
+     "out": "a b"
+    },
+    {
+     "n": 4,
+     "out": "a b "
+    },
+    {
+     "n": 5,
+     "out": "a b "
+    },
+    {
+     "n": 100,
+     "out": "a b "
+    }
+   ]
+  }
+ ],
+ "numbers": [
+  {
+   "s": "12",
+   "n": 12
+  },
+  {
+   "s": " 12 ",
+   "n": 12
+  },
+  {
+   "s": "",
+   "n": 0
+  },
+  {
+   "s": "  ",
+   "n": 0
+  },
+  {
+   "s": "1e2",
+   "n": 100
+  },
+  {
+   "s": "1.5",
+   "n": 1.5
+  },
+  {
+   "s": ".5",
+   "n": 0.5
+  },
+  {
+   "s": "5.",
+   "n": 5
+  },
+  {
+   "s": "+5",
+   "n": 5
+  },
+  {
+   "s": "-5",
+   "n": -5
+  },
+  {
+   "s": "-0",
+   "n": "-0"
+  },
+  {
+   "s": "0x1F",
+   "n": 31
+  },
+  {
+   "s": "0X1f",
+   "n": 31
+  },
+  {
+   "s": "-0x10",
+   "n": "NaN"
+  },
+  {
+   "s": "0x",
+   "n": "NaN"
+  },
+  {
+   "s": "0b101",
+   "n": 5
+  },
+  {
+   "s": "0o17",
+   "n": 15
+  },
+  {
+   "s": "Infinity",
+   "n": "Infinity"
+  },
+  {
+   "s": "-Infinity",
+   "n": "-Infinity"
+  },
+  {
+   "s": "+Infinity",
+   "n": "Infinity"
+  },
+  {
+   "s": "inf",
+   "n": "NaN"
+  },
+  {
+   "s": "nan",
+   "n": "NaN"
+  },
+  {
+   "s": "NaN",
+   "n": "NaN"
+  },
+  {
+   "s": "1_000",
+   "n": "NaN"
+  },
+  {
+   "s": "1,5",
+   "n": "NaN"
+  },
+  {
+   "s": "abc",
+   "n": "NaN"
+  },
+  {
+   "s": "1e",
+   "n": "NaN"
+  },
+  {
+   "s": "e5",
+   "n": "NaN"
+  },
+  {
+   "s": ".",
+   "n": "NaN"
+  },
+  {
+   "s": "1.e1",
+   "n": 10
+  },
+  {
+   "s": "1e1000",
+   "n": "Infinity"
+  },
+  {
+   "s": "00012",
+   "n": 12
+  },
+  {
+   "s": "\n7\t",
+   "n": 7
+  },
+  {
+   "s": "0xFFFFFFFFFFFFFFFFFF",
+   "n": 4.722366482869645e+21
+  },
+  {
+   "s": "1.2.3",
+   "n": "NaN"
+  },
+  {
+   "s": "--1",
+   "n": "NaN"
+  }
+ ],
+ "lists": [
+  {
+   "query": "",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?q=hello",
+   "ok": true,
+   "parsed": {
+    "q": "hello",
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "ok": true,
+   "parsed": {
+    "q": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?page=2",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 2,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?page=0",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?page=1.5",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?page=abc",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?page=",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?page=%201%20",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 1,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?pageSize=5",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": 5,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?pageSize=4",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?pageSize=100",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": 100,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?pageSize=101",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?order=asc",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": null,
+    "order": "asc",
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?order=desc",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": null,
+    "order": "desc",
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?order=up",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?from=2026-10-18",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": "2026-10-18T00:00:00.000Z",
+    "to": null
+   }
+  },
+  {
+   "query": "?to=2026-10-18T12:30:00Z",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": "2026-10-18T12:30:00.000Z"
+   }
+  },
+  {
+   "query": "?from=nope",
+   "ok": false,
+   "parsed": null
+  },
+  {
+   "query": "?page=2&page=",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 2,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?page=2&page=3",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 3,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?q=&page=3",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 3,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?page=0x10",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 16,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?page=1e1",
+   "ok": true,
+   "parsed": {
+    "q": null,
+    "page": 10,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  },
+  {
+   "query": "?unknown=1&q=x",
+   "ok": true,
+   "parsed": {
+    "q": "x",
+    "page": null,
+    "pageSize": null,
+    "order": null,
+    "from": null,
+    "to": null
+   }
+  }
+ ],
+ "strong": [
+  {
+   "password": "short",
+   "email": "a@b.c",
+   "error": "Password must be at least 10 characters long."
+  },
+  {
+   "password": "exactly10!",
+   "email": "someone@x.test",
+   "error": null
+  },
+  {
+   "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "email": "someone@x.test",
+   "error": null
+  },
+  {
+   "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "email": "someone@x.test",
+   "error": "Password is too long (128 characters maximum)."
+  },
+  {
+   "password": "my-hugo-password",
+   "email": "hugo@x.test",
+   "error": "Password must not contain your email address."
+  },
+  {
+   "password": "my-HUGO-password",
+   "email": "Hugo@x.test",
+   "error": "Password must not contain your email address."
+  },
+  {
+   "password": "my-bob-password",
+   "email": "bob@x.test",
+   "error": null
+  },
+  {
+   "password": "contains-someone-here",
+   "email": "someone@x.test",
+   "error": "Password must not contain your email address."
+  },
+  {
+   "password": "😀😀😀😀😀",
+   "email": "a@b.c",
+   "error": null
+  },
+  {
+   "password": "😀😀😀😀a",
+   "email": "a@b.c",
+   "error": "Password must be at least 10 characters long."
+  },
+  {
+   "password": "no-at-sign-local",
+   "email": "nosign",
+   "error": null
+  },
+  {
+   "password": "password-with-nosign",
+   "email": "nosign",
+   "error": "Password must not contain your email address."
+  }
+ ],
+ "passwords": [
+  {
+   "password": "onlycase-dev",
+   "hash": "scrypt$16384$8$1$24nLYaVITB4kq8MRpXDMxg==$/XwxtbVZJA+9j0Ct0LNSdfVElxyZEQo6fx88VLVGMI4BmCsgdbVLsyXADKRO/SOxMG33MgYHeg2lMYJFLNkxHQ=="
+  },
+  {
+   "password": "correct horse battery staple",
+   "hash": "scrypt$16384$8$1$Yx4kdSYka0xUljx2+gL2wg==$yCF3ggTYwRg6C5NulCWoz+kn94KpEMpvv+ITew+BovU+tPkWW1xYzCZhzRgL0P6DX+9KZQCnD31gUNCr+wtOhg=="
+  },
+  {
+   "password": "pâssword-ünicode-😀",
+   "hash": "scrypt$16384$8$1$qmMLztJU44KbA9erutuSHg==$wu27Ht8FtTPA1voOMAMXkc5idPbu5UCwoqOdrPWckVqR3rjWF/t7BUpZZORaTWcGY2E4MVcWIPuLgqNLrVrmHA=="
+  },
+  {
+   "password": "",
+   "hash": "scrypt$16384$8$1$pZRAFjVLPPC5pjLeZxQ16A==$WMR1SW+LWQYzSDgWmLbULI86iT+d2KyHUU6Pazyu1Y6tZH4eeO4vO1u9ghcQJAcx7sP1b37OSLIZu9n1pPUW2g=="
+  }
+ ],
+ "ips": [
+  {
+   "headers": {},
+   "out": "local"
+  },
+  {
+   "headers": {
+    "x-forwarded-for": "1.1.1.1"
+   },
+   "out": "1.1.1.1"
+  },
+  {
+   "headers": {
+    "x-forwarded-for": "6.6.6.6, 2.2.2.2"
+   },
+   "out": "2.2.2.2"
+  },
+  {
+   "headers": {
+    "x-forwarded-for": "6.6.6.6,  3.3.3.3  "
+   },
+   "out": "3.3.3.3"
+  },
+  {
+   "headers": {
+    "x-forwarded-for": "4.4.4.4, "
+   },
+   "out": "local"
+  },
+  {
+   "headers": {
+    "x-forwarded-for": "",
+    "x-real-ip": "5.5.5.5"
+   },
+   "out": "5.5.5.5"
+  },
+  {
+   "headers": {
+    "x-real-ip": " 7.7.7.7 "
+   },
+   "out": "7.7.7.7"
+  },
+  {
+   "headers": {
+    "x-real-ip": "  "
+   },
+   "out": "local"
+  },
+  {
+   "headers": {
+    "x-forwarded-for": " ",
+    "x-real-ip": "8.8.8.8"
+   },
+   "out": "8.8.8.8"
+  }
+ ],
+ "hosts": [
+  {
+   "url": "https://onlycase.fr",
+   "host": "onlycase.fr"
+  },
+  {
+   "url": "https://onlycase.fr:443",
+   "host": "onlycase.fr"
+  },
+  {
+   "url": "http://onlycase.fr:443",
+   "host": "onlycase.fr:443"
+  },
+  {
+   "url": "http://localhost:3000",
+   "host": "localhost:3000"
+  },
+  {
+   "url": "HTTPS://OnlyCase.FR/x",
+   "host": "onlycase.fr"
+  },
+  {
+   "url": "null",
+   "host": null
+  },
+  {
+   "url": "",
+   "host": null
+  },
+  {
+   "url": "not a url",
+   "host": null
+  },
+  {
+   "url": "mailto:a@b.c",
+   "host": ""
+  },
+  {
+   "url": "http://[::1]:8080",
+   "host": "[::1]:8080"
+  },
+  {
+   "url": "https://user:pw@host.test:8443/p?q",
+   "host": "host.test:8443"
+  },
+  {
+   "url": "file:///tmp/x",
+   "host": ""
+  }
+ ],
+ "numberStrings": [
+  {
+   "n": 0,
+   "s": "0"
+  },
+  {
+   "n": 0,
+   "s": "0"
+  },
+  {
+   "n": 1,
+   "s": "1"
+  },
+  {
+   "n": -1,
+   "s": "-1"
+  },
+  {
+   "n": 2.5,
+   "s": "2.5"
+  },
+  {
+   "n": 0.30000000000000004,
+   "s": "0.30000000000000004"
+  },
+  {
+   "n": 1e+21,
+   "s": "1e+21"
+  },
+  {
+   "n": 1.5e+21,
+   "s": "1.5e+21"
+  },
+  {
+   "n": 123456789012345680000,
+   "s": "123456789012345680000"
+  },
+  {
+   "n": 0.000001,
+   "s": "0.000001"
+  },
+  {
+   "n": 1e-7,
+   "s": "1e-7"
+  },
+  {
+   "n": 1.5e-7,
+   "s": "1.5e-7"
+  },
+  {
+   "n": 100,
+   "s": "100"
+  },
+  {
+   "n": 9007199254740992,
+   "s": "9007199254740992"
+  },
+  {
+   "n": 0.000001234,
+   "s": "0.000001234"
+  },
+  {
+   "n": "NaN",
+   "s": "NaN"
+  },
+  {
+   "n": "Infinity",
+   "s": "Infinity"
+  },
+  {
+   "n": "-Infinity",
+   "s": "-Infinity"
+  },
+  {
+   "n": 5e-324,
+   "s": "5e-324"
+  }
+ ]
+}

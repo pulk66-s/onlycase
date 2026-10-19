@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+draw-engine = { path = "crates/draw-engine" }
+economy = { path = "crates/economy" }
+platform = { path = "crates/platform" }
+mail = { path = "crates/mail" }
+catalog = { path = "crates/catalog" }
+moderation = { path = "crates/moderation" }
+messaging = { path = "crates/messaging" }
+engagement = { path = "crates/engagement" }
+identity = { path = "crates/identity" }
+demo = { path = "crates/demo" }
+test-support = { path = "crates/test-support" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+uuid = { version = "1", features = ["v4"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "chrono", "json", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+url = "2"
+http-body-util = "0.1"
+scrypt = { version = "0.11", default-features = false }
+base64 = "0.22"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+
+# Dependencies optimised even in debug builds: image decoding, scrypt and SVG rendering are slow otherwise (tests).
+[profile.dev.package."*"]
+opt-level = 2

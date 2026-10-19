@@ -1,0 +1,166 @@
+//! Feature flags (`src/lib/flags.ts`, `src/server/flags.ts`): switches an admin flips live, no deploy needed.
+//! A flag with no row in `FeatureFlag` keeps its default.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use chrono::NaiveDateTime;
+use serde::Serialize;
+use sqlx::PgPool;
+
+use crate::error::{Error, ErrorCode, Result};
+
+/// Flags are re-read from the database at most every few seconds, so a switch reaches every instance almost instantly.
+const TTL: Duration = Duration::from_secs(3);
+
+macro_rules! flags {
+    ($(($variant:ident, $key:literal, $default:literal, $label:literal, $description:literal)),* $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Flag { $($variant),* }
+
+        impl Flag {
+            /// Every flag, in the order of `FLAG_KEYS`.
+            pub const ALL: &'static [Flag] = &[$(Flag::$variant),*];
+            pub fn key(self) -> &'static str { match self { $(Flag::$variant => $key),* } }
+            pub fn default_enabled(self) -> bool { match self { $(Flag::$variant => $default),* } }
+            pub fn label(self) -> &'static str { match self { $(Flag::$variant => $label),* } }
+            pub fn description(self) -> &'static str { match self { $(Flag::$variant => $description),* } }
+            /// `isFlagKey`.
+            pub fn from_key(key: &str) -> Option<Flag> { Flag::ALL.iter().copied().find(|f| f.key() == key) }
+        }
+    };
+}
+
+flags! {
+    (Signups, "signups", true, "New sign-ups", "Anyone can create an account."),
+    (Beta, "beta", true, "Private beta", "Sign-up becomes an access request: you approve each one, and the person gets an email link to create their account."),
+    (Feedback, "feedback", true, "Beta feedback", "A button in the app lets members report a problem or suggest an idea."),
+    (FeatureRequests, "featureRequests", true, "Feature requests", "Members suggest features (with images or a zip) and follow on a public board whether each one is accepted, turned down or in development. You get an email for every new request."),
+    (BetaScore, "betaScore", true, "Beta score", "Members earn points for the bug reports and ideas you rate and for their accepted feature requests; the beta page shows their score and a leaderboard (for the beta contest)."),
+    (Quests, "quests", true, "Beta quests", "Daily and weekly quests (open cases, trade, check in, report a bug…) earn small amounts of beta points, with levels and a points menu in the top bar. Needs the beta score."),
+    (Purchases, "purchases", true, "Case openings", "Buying and opening cases (when off, the catalogue stays browsable)."),
+    (Craft, "craft", true, "Crafting", "Spending shards to open a case for free."),
+    (Decraft, "decraft", true, "Decrafting", "Turning spare copies (duplicates) back into shards, from the collection or right after an opening."),
+    (Messaging, "messaging", true, "Messaging", "Private messages between members and creators."),
+    (Studio, "studio", true, "Creator studio", "Becoming a creator and creating new collections."),
+    (AgeVerification, "ageVerification", true, "Age verification", "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in."),
+    (KycVerification, "kycVerification", true, "Identity verification", "Creators must have a verified identity (KYC) to submit a collection for review. Turn off while no identity provider is plugged in."),
+    (Trading, "trading", true, "Trading", "Members swap their spare copies with each other (photos for photos, never money)."),
+    (Referrals, "referrals", true, "Referrals", "Members share a referral link; each account created through it and verified earns them a credit that opens any case for free."),
+    (Streaks, "streaks", true, "Streaks", "Members check in on a creator's page every day; creators reward streaks with free cases."),
+}
+
+/// One line of the admin listing (`listFlags`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FlagInfo {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+    pub enabled: bool,
+    pub default: bool,
+}
+
+pub struct Flags {
+    pool: PgPool,
+    cache: Mutex<Option<(Instant, HashMap<String, bool>)>>,
+}
+
+impl Flags {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool, cache: Mutex::new(None) }
+    }
+
+    async fn rows(&self) -> Result<HashMap<String, bool>> {
+        if let Some((at, rows)) = self.cache.lock().unwrap().as_ref() {
+            if at.elapsed() < TTL {
+                return Ok(rows.clone());
+            }
+        }
+        let rows: HashMap<String, bool> =
+            sqlx::query_as::<_, (String, bool)>(r#"SELECT "key", "enabled" FROM "FeatureFlag""#).fetch_all(&self.pool).await?.into_iter().collect();
+        *self.cache.lock().unwrap() = Some((Instant::now(), rows.clone()));
+        Ok(rows)
+    }
+
+    /// Forgets the cached state (after a switch, or between tests: `resetFlagCache`).
+    pub fn reset(&self) {
+        *self.cache.lock().unwrap() = None;
+    }
+
+    /// `getFlags()`: every flag with its current state, in the order of `FLAG_KEYS`.
+    pub async fn state(&self) -> Result<Vec<(Flag, bool)>> {
+        let rows = self.rows().await?;
+        Ok(Flag::ALL.iter().map(|f| (*f, rows.get(f.key()).copied().unwrap_or(f.default_enabled()))).collect())
+    }
+
+    /// `getFlags()` as the JSON object `{ key: enabled }` of `GET /api/flags`.
+    pub async fn state_json(&self) -> Result<serde_json::Value> {
+        let mut map = serde_json::Map::new();
+        for (f, on) in self.state().await? {
+            map.insert(f.key().to_string(), serde_json::Value::Bool(on));
+        }
+        Ok(serde_json::Value::Object(map))
+    }
+
+    pub async fn is_enabled(&self, flag: Flag) -> Result<bool> {
+        Ok(self.rows().await?.get(flag.key()).copied().unwrap_or(flag.default_enabled()))
+    }
+
+    /// `requireFlag`: refuses the request while the feature is switched off.
+    pub async fn require(&self, flag: Flag) -> Result<()> {
+        if self.is_enabled(flag).await? {
+            Ok(())
+        } else {
+            Err(Error::msg(ErrorCode::FEATURE_DISABLED, "This feature is temporarily unavailable."))
+        }
+    }
+
+    /// `assertAgeVerified`: refuses a member whose age isn't verified, unless the `ageVerification` flag is off.
+    pub async fn assert_age_verified(&self, age_verified_at: Option<NaiveDateTime>) -> Result<()> {
+        self.assert_age_verified_with(age_verified_at, None).await
+    }
+
+    /// Same, with a custom message (`assertAgeVerified(at, message)`).
+    pub async fn assert_age_verified_with(&self, age_verified_at: Option<NaiveDateTime>, message: Option<&str>) -> Result<()> {
+        if age_verified_at.is_none() && self.is_enabled(Flag::AgeVerification).await? {
+            return Err(match message {
+                Some(m) => Error::msg(ErrorCode::AGE_NOT_VERIFIED, m),
+                None => Error::app(ErrorCode::AGE_NOT_VERIFIED),
+            });
+        }
+        Ok(())
+    }
+
+    /// `setFlag`: switches a flag (journaled when it changes). Takes effect at once on this instance.
+    pub async fn set(&self, admin_id: &str, flag: Flag, enabled: bool, now: NaiveDateTime) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let before: Option<bool> = sqlx::query_scalar(r#"SELECT "enabled" FROM "FeatureFlag" WHERE "key" = $1"#).bind(flag.key()).fetch_optional(&mut *tx).await?;
+        let before = before.unwrap_or(flag.default_enabled());
+        sqlx::query(
+            r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ($1, $2, $3)
+               ON CONFLICT ("key") DO UPDATE SET "enabled" = $2, "updatedAt" = $3"#,
+        )
+        .bind(flag.key())
+        .bind(enabled)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        if before != enabled {
+            crate::audit::log(&mut tx, Some(admin_id), "TOGGLE_FLAG", "flag", flag.key(), flag.label(), Some(if enabled { "on" } else { "off" }), now).await?;
+        }
+        tx.commit().await?;
+        self.reset();
+        Ok(())
+    }
+
+    /// `listFlags`: the admin listing.
+    pub async fn list(&self) -> Result<Vec<FlagInfo>> {
+        Ok(self
+            .state()
+            .await?
+            .into_iter()
+            .map(|(f, enabled)| FlagInfo { key: f.key(), label: f.label(), description: f.description(), enabled, default: f.default_enabled() })
+            .collect())
+    }
+}

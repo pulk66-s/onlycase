@@ -1,0 +1,226 @@
+# Tests du catalogue et du studio créateur (`catalog`)
+
+Ces tests vérifient le **studio créateur** (mode créateur, collections, photos, raretés, drops, publication), le
+**stockage privé des médias** (images réencodées, vidéos, miniatures, teasers floutés, pièces jointes), la
+**découverte** (recherche de créateurs, pages publiques, recommandations), le **tableau de bord des ventes**, et toutes
+les **routes HTTP** correspondantes. Ils reprennent tous les tests de `creator.test.ts`, `creator-search.test.ts`,
+`public-creators.test.ts`, `recommendations.test.ts`, `storage.test.ts`, `dashboard.test.ts` (partie créateur),
+`src/lib/dashboard.test.ts` et `src/lib/opening-fx.test.ts`, puis couvrent chaque refus et chaque route.
+
+```bash
+npm run db:start                         # le Postgres de dev
+cargo test -p catalog                    # tout (95 tests)
+cargo test -p catalog --test creator     # un seul fichier
+npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
+```
+
+## Comment ça marche
+
+- **Une base par test** (`test-support`) et un **`STORAGE_DIR` temporaire** par test.
+- **Point de départ** (`common::setup`, le `beforeEach` de `creator.test.ts`) : `KYC_VERIFICATION=mock` comme dans
+  `.env.test`, une créatrice « lea » (mode créateur activé par le code testé, handle `lea_x`) et un acheteur, tous deux
+  avec âge vérifié, rétractation renoncée et graine client.
+- **Validation par un modérateur** : c'est le rôle du futur service de modération, donc elle est simulée en SQL
+  (`common::approve` passe la collection de `IN_REVIEW` à `LIVE`).
+- **Achats réels** via le service économie, **images réelles** générées avec la crate `image`, état relu en SQL.
+- **HTTP** : le vrai routeur avec les couches communes (origine, traduction des erreurs), corps JSON et multipart
+  construits dans le test.
+- `common/mod.rs` ne contient que ces fixtures, lectures et le harnais HTTP.
+
+---
+
+## `golden.rs`, la parité avec le TypeScript
+
+**Fonctionnalité.** Les règles pures du catalogue calculent exactement ce que calcule le TypeScript.
+
+**Méthode.** `golden.json` est produit par le code TS lui-même (`rust/tools/catalog-golden.ts` importe `src/lib/*` et
+`src/server/creator.ts`, et demande à sharp les vraies dimensions de sortie). Les nombres sont comparés exactement, les
+erreurs par code, gabarit anglais et valeurs.
+
+| Test | Comportement attendu |
+|---|---|
+| `default_rates_match` | `defaultRates(n)` de 1 à 8 raretés, au dernier bit |
+| `tier_keys_match` | `tierKey` : accents, espaces, vide, trop long, non latin, clés déjà prises |
+| `suggested_configs_match` | `suggestedConfig` pour toutes les combinaisons de raretés présentes, de 2 à 7 raretés (252 cas) |
+| `built_draw_configs_match` | `buildDrawConfig` : même configuration ou même erreur sur 370 saisies |
+| `case_issues_match` | `caseIssues` : mêmes phrases, même ordre |
+| `price_errors_match` | `priceError` : bornes, lot entre 5 et 10 unités, montants non entiers |
+| `plan_issues_match` | `planIssue` : prix (gratuit ou 0,99 à 199,99 €), fréquence, cases par période |
+| `opening_effects_match` | `readOpeningFx`, `isDefaultFx`, `customizedSteps` sur 53 valeurs (valides, invalides, partielles, chaque thème) |
+| `dashboard_helpers_match` | `fillDays` (jours UTC, trous à 0, 29 février) et `trend` |
+| `recommendation_scores_and_picks_match` | `scoreCandidate` (score au bit près, raison) et `pickRecommendations` (ordre, 2 par créateur, limite) |
+| `placeholders_match` | Image de remplacement d'une photo (40 numéros × légendaire ou non) et teinte de la couverture |
+| `to_fixed_matches` | `toFixed`, égalités exactes comprises (0,125 → "0.13", 1,005 → "1.00") |
+| `resized_dimensions_match_sharp` | Dimensions de sortie identiques à sharp pour photo, couverture, miniature, teaser, pièce jointe |
+
+## `creator.rs`, le studio créateur
+
+**Fonctionnalité.** Un membre à l'âge vérifié active le mode créateur (CGU acceptées, handle unique). Il crée des
+collections, y ajoute des photos (60 au plus, un seul bonus, jusqu'à 6 teasers), définit ses raretés et ses drops
+(prix entre 0,99 et 99,99 €, lot de 10 entre 5 et 10 unités, cotes suggérées ou saisies, pity configurable), puis
+soumet la collection à validation. Il faut alors avoir certifié les droits, être KYC (sauf flag coupé), avoir 5 photos
+et un drop, sans incohérence de cotes. Une fois soumise, photos et raretés sont figées. Une fois qu'un drop a vendu, ses
+cotes sont figées, mais le prix, le nom, la disponibilité, les teasers et les effets restent modifiables. Couper le
+mode créateur retire tout de la vente sans toucher à ce que possèdent les acheteurs.
+
+| Test | Comportement attendu |
+|---|---|
+| `creator_mode_is_enabled_with_terms_and_disabled_without_touching_collections` | CGU, handle valide et libre, âge vérifié ; rôle CREATOR ; désactivation : marketplace vide, rôle USER, achats refusés, collection de l'acheteur intacte ; réactivation avec le même handle, drops toujours inactifs |
+| `enabling_normalises_handle_name_and_bio` | Handle en minuscules sans espaces, nom de 2 à 40 caractères, bio coupée à 300, bio vide = null |
+| `kyc_is_only_mocked_in_development_and_admins_keep_their_role` | KYC simulé seulement avec `KYC_VERIFICATION=mock` hors production ; un ADMIN garde son rôle |
+| `the_age_check_follows_the_age_verification_flag` | Flag `ageVerification` coupé : un membre non vérifié peut devenir créateur |
+| `disabling_withdraws_plans_and_is_a_no_op_for_non_creators` | La désactivation retire aussi les abonnements ; sans effet pour un non-créateur |
+| `validates_prices` | < 0,99 €, > 99,99 €, lot > 10 unités ou < 5 unités, centimes non entiers : `INVALID_PRICE` avec le bon message |
+| `publishing_requires_photos_a_drop_and_the_attestation_then_freezes` | 5 photos puis un drop puis l'attestation ; ensuite rareté et ajout de photo refusés, titre modifiable |
+| `submission_goes_in_review_and_clears_the_review_note` | Soumise : `IN_REVIEW`, hors vente, figée ; renvoyée en brouillon, la note du modérateur s'affiche puis est effacée à la nouvelle soumission |
+| `submission_needs_kyc_unless_the_flag_is_off` | Sans KYC : `KYC_REQUIRED`, sauf flag `kycVerification` coupé |
+| `rejects_files_that_are_not_images` | Fichier non image ou vide : `INVALID_IMAGE`, aucune photo créée |
+| `a_creator_only_touches_their_own_items` | Photos, drops et collections d'un autre créateur : `NOT_FOUND` ; non-créateur : `CREATOR_REQUIRED` |
+| `collection_titles_and_descriptions` | Titre de 2 à 60 caractères, description coupée à 500, `null` l'efface, slug sans accents ou « serie » |
+| `deleting_a_collection` | Un brouillon sans achat est supprimé avec photos, drops et fichiers ; avec un achat : `SERIES_LOCKED` |
+| `setting_a_cover_replaces_the_old_file` | La nouvelle couverture remplace l'ancien fichier ; un fichier invalide est refusé |
+| `adding_photos` | Numérotation 1, 2, 3 ; titre vide = « Photo n » ; rareté par défaut la plus commune ; bonus sur la plus rare ; un seul bonus ; rareté inconnue refusée avant tout stockage ; 60 photos au plus |
+| `concurrent_uploads_get_distinct_numbers` | 4 envois simultanés obtiennent les numéros 1 à 4 (conflit relancé) |
+| `editing_and_deleting_photos` | Titre vide = ancien titre ; le bonus passe sur la plus rare et reste unique ; la rareté d'un bonus ne change pas ; suppression en brouillon seulement |
+| `teasers_are_limited_but_stay_editable_after_publication` | 6 teasers au plus, modifiables après publication ; non-créateur refusé |
+| `rarities_are_defined_by_the_creator_and_photos_follow` | Les photos d'une rareté supprimée doivent être réaffectées ; nouvelles clés, shards recalculés ; noms en double refusés |
+| `changing_the_layout_of_rarities_resets_the_odds` | Changer le nombre ou l'ordre des raretés réinitialise les cotes ; renommer seulement les garde |
+| `rarity_keys_and_bounds` | Clé gardée si valide et libre, sinon générée depuis le nom ; 2 à 7 raretés ; couleur et shards validés ; brouillon seulement |
+| `free_rates_per_drop` | Total de 100 % ; cotes enregistrées ; aucune photo sous 0,1 % sur une collection en ligne ; cotes figées après un achat, prix toujours modifiable |
+| `publication_refuses_odds_that_no_longer_match_the_photos` | Une photo ajoutée sans cote bloque la publication (message préfixé du nom du drop) ; corrigé avec les cotes suggérées |
+| `a_drop_added_to_a_live_collection_must_be_consistent` | Un drop créé sur une collection en ligne doit être cohérent dès sa création |
+| `configurable_pity_guarantees_the_top_rarity_at_n` | Pity à 12 : légendaire au plus tard à la 12ᵉ ouverture |
+| `typed_in_odds_are_validated` | Une cote par rareté, cotes positives, garanties dans leurs bornes, cotes et pity envoyées ensemble |
+| `drop_names_availability_and_deletion` | Nom de 2 à 60 caractères ; désactivation ; prix seul contrôlé contre le lot stocké ; pas de suppression si un abonnement donne ce drop |
+| `several_drops_per_collection_and_sales_figures` | Plusieurs drops par collection ; pas d'achat de son propre drop ; chiffres de vente (achats, ouvertures, brut, part créateur 80 %) |
+| `draw_verification_works_on_a_creator_collection` | La vérification du tirage passe sur une collection de créateur |
+| `simple_flow_resyncs_the_suggested_odds` | Prix d'abord, photos ensuite : renvoyer les cotes suggérées permet la publication |
+| `opening_effects_are_saved_validated_and_reset` | Effets enregistrés, validés, modifiables après vente ; effets par défaut stockés comme null ; une valeur stockée cassée se lit « sans effets » |
+| `opening_effects_cannot_be_changed_on_another_creators_drop` | Drop d'un autre créateur : `NOT_FOUND` |
+| `the_studio` | Studio vide pour un non-créateur ; collections de la plus récente à la plus ancienne ; photos masquées signalées ; cotes suggérées |
+| `the_marketplace` | Seuls les drops actifs des collections en ligne de créateurs actifs, avec le nombre de photos par rareté |
+| `a_creators_shop` | Boutique d'un créateur actif (handle sans casse) ; l'id interne n'est jamais envoyé |
+| `my_collections` | Une ligne par collection avec au moins une photo (bonus exclus), la plus récente d'abord |
+| `an_added_photo_joins_an_existing_rarity_and_stays_editable_while_pending` | Après publication, une photo ne rejoint qu'une rareté qui a déjà des photos, jamais comme bonus ; en attente, elle peut changer de rareté (parmi celles-là) ou être supprimée, mais pas devenir un aperçu ; le studio la montre en attente ; les photos déjà publiées restent verrouillées |
+| `a_pending_photo_does_not_count_anywhere_public` | Une photo en attente ne change ni la vitrine, ni les contrôles de cotes des drops |
+| `a_collection_in_review_can_be_withdrawn` | Une collection en relecture refuse les ajouts, peut être retirée en brouillon puis modifiée ; la retirer une seconde fois est refusé (« This collection is not being reviewed. ») |
+| `submissions_email_the_moderators` | Soumettre une collection prévient les modérateurs (SERIES_SUBMITTED, lien vers l'onglet de relecture) ; ajouter des photos à une collection publiée les prévient une fois par lot (PHOTOS_SUBMITTED) et efface le motif d'un refus précédent |
+
+## `storage.rs`, le stockage privé des médias
+
+**Fonctionnalité.** Les fichiers sont rangés hors de tout dossier servi, sous des clés imprévisibles. Les images sont
+réencodées en WebP (sans métadonnées EXIF/GPS) et réduites à leur cadre, jamais agrandies. Les GIF/WebP animés
+restent animés ; les vidéos sont gardées à l'octet près et lues par plages ; les couvertures n'acceptent que des
+images fixes. Chaque photo a une miniature et un teaser dont le bas est flouté avant l'encodage. Les pièces jointes
+sont des images (réencodées) ou des zips (gardés tels quels, jamais ouverts). Fichiers en mode 0600.
+
+| Test | Comportement attendu |
+|---|---|
+| `video_byte_ranges_are_clamped_to_the_end_of_the_file` | Une vidéo est stockée telle quelle ; plage lue exactement, coupée à la fin du fichier |
+| `keys_outside_the_store_are_refused` | Remontée de dossier, mauvais espace de clés, clé mal formée : `NOT_FOUND` |
+| `animated_gifs_stay_animated_and_videos_are_photos_only` | GIF animé → WebP animé (2 images), miniature = première image ; WebM accepté ; vidéo refusée en couverture ; GIF d'une image = image fixe |
+| `images_are_reencoded_and_shrunk_to_their_box` | Photo dans 1600×2400, couverture dans 1400×1400, miniature dans 420×560, jamais agrandie ; JPEG accepté |
+| `exif_orientation_is_applied` | Un JPEG marqué « rotation 90° » sort en portrait |
+| `size_limits` | Vide ou > 12 Mo : refusé ; vidéo > 50 Mo : refusée ; vidéo de 13 Mo acceptée |
+| `the_pixel_limit_is_enforced` | Plus de 50 millions de pixels : refusé |
+| `the_teaser_is_small_with_its_bottom_blurred` | Teaser ≤ 360×480, haut net (contraste > 80), bas flou (contraste 4 fois moindre), construit une seule fois |
+| `missing_thumbnails_are_rebuilt` | Une miniature manquante est reconstruite et gardée |
+| `files_are_private_and_deleted_with_their_derivatives` | Mode 0600 ; la suppression retire original, miniature et teaser ; clés inconnues ignorées |
+| `feature_request_attachments` | Zip gardé (50 Mo max, archive vide acceptée) ; image réencodée dans 2400×2400 ; autre fichier refusé ; GIF animé gardé animé ; suppression |
+
+## `discovery.rs`, trouver des créateurs et des drops
+
+**Fonctionnalité.** La recherche porte sur le handle (`@handle`) ou le nom, sans casse. Elle ne montre que les
+créateurs actifs ayant une collection publiée, 20 au plus. Les pages publiques (sans compte) exigent une boutique
+ouverte, une page activée, un compte en règle et une collection en vente. Elles ne montrent que du texte, et les
+créateurs de démo y sont signalés. Les recommandations proposent d'abord les collections entamées, puis les créateurs
+qu'on ouvre souvent, puis les tendances (membres payants sur 30 jours) et les nouveautés, jamais ses propres drops.
+
+**Méthode.** Les ouvertures gratuites (crédits de parrainage, pas encore portés) sont simulées par un achat
+« referral » à 0 € distribué par le service économie, comme `openWithReferralCredits`.
+
+| Test | Comportement attendu |
+|---|---|
+| `search_finds_by_handle_or_name_ignoring_case_and_the_at_sign` | `LUNARIVERA`, `@rivera`, `luna r` trouvent lunarivera |
+| `search_hides_creators_without_published_collections_or_disabled` | Brouillon seul : caché ; collection archivée : visible ; créateur désactivé : caché |
+| `search_without_a_term_lists_visible_creators_by_name` | Sans terme : tous les visibles, 20 au plus, triés par nom ; rien si aucun résultat |
+| `a_public_page_shows_collections_rarities_and_drops_never_a_storage_key` | Collections, raretés, drops, prix « à partir de », jamais de clé de stockage, d'id utilisateur ni d'e-mail |
+| `no_page_without_a_collection_on_sale` | Brouillon, créateur inconnu, aucun drop actif : `NOT_FOUND` |
+| `the_page_disappears_when_switched_off_closed_banned_or_deleted` | Page coupée, compte banni ou supprimé, boutique fermée : plus de page |
+| `demo_creators_are_flagged_and_verified_ones_come_first` | Créateurs « [Bot] » signalés ; créateurs vérifiés listés d'abord |
+| `recommendations_for_a_new_member_then_continue_after_a_first_opening` | Un nouveau membre a des suggestions ; après une ouverture, « continuer » cette collection arrive en premier |
+| `trending_counts_paying_members_not_free_openings` | Deux payeurs > une baleine qui ouvre 3 fois > trois ouvertures gratuites (aucun score) |
+| `own_drops_and_finished_collections_are_never_recommended` | Jamais ses propres drops, jamais une collection terminée |
+
+## `dashboard.rs`, le tableau de bord des ventes
+
+**Fonctionnalité.** Sur N jours comparés aux N précédents : chiffre d'affaires (achats payés seulement), part du
+créateur, achats, ouvertures, panier moyen, audience (acheteurs, nouveaux, taux de réachat, collections complétées),
+courbe journalière complète et 5 meilleures ventes. Réservé aux créateurs.
+
+| Test | Comportement attendu |
+|---|---|
+| `sums_paid_sales_with_share_audience_and_a_zero_filled_curve` | 3 achats, CA, part à 80 %, 12 ouvertures, 2 acheteurs dont 50 % de réachat, courbe de 30 jours avec tout aujourd'hui, pas de tendance sans période précédente |
+| `is_for_creators_only` | Non-créateur : `CREATOR_REQUIRED` |
+| `previous_period_trends_free_openings_and_completions` | Période précédente → tendances ; un craft compte en ouverture mais pas en vente ; un ancien acheteur n'est pas « nouveau » ; complétions comptées ; fenêtre de 7 jours |
+| `best_sellers_by_revenue_five_at_most` | Classées par CA, 5 au plus, nommées « collection · drop » |
+
+## `rules.rs`, petites règles partagées
+
+| Test | Comportement attendu |
+|---|---|
+| `handles` | Handle de 3 à 24 caractères a-z, 0-9, _ |
+| `price_and_plan_problems_are_translated` | Problèmes de prix et d'abonnement traduits ; abonnement gratuit accepté |
+| `media_kinds` | `.mp4`/`.webm` = vidéo (sensible à la casse), le reste = image |
+| `slugs` | Sans accents, minuscules, 40 caractères, « serie » à défaut, suffixe aléatoire de 6 caractères hexa |
+| `emoji_particles` | Seulement des emojis (16 unités UTF-16 au plus), rien de lisible |
+| `javascript_numbers` | `Math.round` (demi vers +∞) et `String(nombre)` |
+
+## `api_studio.rs`, le studio en HTTP
+
+**Fonctionnalité.** Mêmes chemins, corps, statuts et JSON que Next : `{ ok: true }`, `{ id, slug }`, `{ id, number }`,
+`{ ratesReset }`. Ordre des vérifications : flag `studio`, puis session, puis limite d'envois (120 par heure), puis
+corps, puis règles. Les messages d'erreur sont dans la langue du membre.
+
+| Test | Comportement attendu |
+|---|---|
+| `every_studio_route_needs_a_session` | Les 16 routes du studio : 401 sans session |
+| `the_studio_flag_closes_enabling_and_new_collections` | Flag `studio` coupé : 503 sur l'activation et la création de collection, avant la session ; le reste fonctionne |
+| `enabling_creator_mode` | Corps validé (400) ; corps non JSON : 500 ; message traduit en français ; activation puis désactivation |
+| `collections_over_http` | Création `{ id, slug }`, renommage, `description: null` efface, `title: null` refusé, suppression, puis 404 ; non-créateur : 403 |
+| `photos_over_http` | Multipart : fichier requis, titre ≤ 60, `isBonus` "true"/"false", fichier non image refusé, corps non multipart : 500 ; modification et suppression |
+| `uploads_are_rate_limited` | Photos et couvertures partagent 120 envois par heure : le 121ᵉ reçoit 429 |
+| `drops_over_http` | Création avec ou sans cotes et pity, validation de l'objet pity, prix invalide (400), effets puis `openingFx: null`, suppression |
+| `rarities_publication_public_page_and_dashboard_over_http` | `{ ratesReset }`, validation des raretés, publication (`attestRights`), page publique, tableau de bord (30 jours), 403 pour un non-créateur |
+| `withdrawing_from_review_over_http` | `DELETE /api/creator/series/{id}/publish` : `{ ok: true }`, puis 400 avec le motif si la collection n'est plus en relecture ; un non-créateur reçoit 403 |
+
+## `api_catalog.rs`, catalogue et médias en HTTP
+
+**Fonctionnalité.** Recherche, marketplace, recommandations et « mes collections » sont réservés aux membres
+connectés. L'image d'une photo n'est servie qu'à ses propriétaires et à son créateur (les modérateurs voient tout).
+Les vidéos sont servies par plages ; le teaser n'est servi que si la collection est en vente ; la couverture d'un
+brouillon n'est visible que par son créateur ; une collection suspendue montre l'image de remplacement.
+
+| Test | Comportement attendu |
+|---|---|
+| `catalogue_routes_need_a_session` | 401 sans session sur les 7 routes |
+| `search_marketplace_recommendations_and_my_collections` | Formes JSON exactes ; `?first=1` ajoute la collection la plus récente |
+| `photo_images_are_served_to_owners_and_the_creator_only` | Créateur et propriétaires seulement, en-têtes de cache privés, miniature ; photo masquée : modérateurs seulement |
+| `videos_are_served_by_byte_ranges` | 206 exact, plage ouverte = 1 Mo, plage suffixe, 416 hors limites, plage vide ou d'une autre unité = fichier entier |
+| `seeded_photos_get_a_placeholder` | Photo de démo sans fichier : SVG de remplacement, `no-store` |
+| `teasers_are_served_for_collections_on_sale` | Photo marquée teaser, collection en vente ou la sienne, jamais masquée ni en attente de validation ; modérateurs ; SVG pour la démo |
+| `collection_covers` | Brouillon : son créateur seulement ; couverture stockée ; suspendue : remplacement pour les membres, vraie couverture pour le créateur et les modérateurs |
+
+## Écarts connus
+
+1. **Octets des images.** sharp n'a pas d'équivalent Rust : décodage, redimensionnement (Lanczos 3) et flou passent
+   par la crate `image`, l'encodage WebP par libwebp (l'encodeur qu'utilise aussi sharp) avec les mêmes qualités (82,
+   72, 55, 85). Les **dimensions sont identiques** à sharp (vérifiées dans `golden.rs`), les octets ne le sont pas.
+   Une animation réencodée boucle à l'infini avec les durées d'images d'origine.
+2. **`GET /api/creator` et `GET /api/creators/{handle}` ne sont pas servies ici.** Elles ajoutent les abonnements et
+   la série du membre, qui relèvent du service engagement : il les composera avec `creator::get_studio` et
+   `creator::get_creator_public`.
+3. **`FX_THEMES`** (thèmes prêts à l'emploi de l'éditeur d'effets) n'est pas porté : seul le navigateur s'en sert. Les
+   tests utilisent les thèmes exportés du TypeScript.
+4. **Multipart** : analysé par `multer` (Node utilise undici) ; seuls les cas d'usage du front sont couverts (champ
+   `file` avec nom de fichier, champs texte).
