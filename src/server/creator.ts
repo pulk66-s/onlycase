@@ -6,6 +6,7 @@ import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_T
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
+import { releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
@@ -134,29 +135,64 @@ export async function setCover(userId: string, seriesId: string, image: Buffer) 
 
 /* ---------- Photos ---------- */
 
+/**
+ * A photo added to a live collection joins a rarity that already has photos: the drops' odds per rarity stay the same
+ * (the photo only shares its rarity's chance), so they don't need to change and stay verifiable.
+ */
+async function assertAddableRarity(seriesId: string, rarity: string) {
+  if ((await prisma.photo.count({ where: { seriesId, rarity, isBonus: false, ...releasedPhoto } })) === 0) {
+    throw new AppError("INVALID_INPUT", "After publication, a photo can only join a rarity that already has photos (the drop odds are locked).");
+  }
+}
+
 export async function addPhoto(userId: string, seriesId: string, image: Buffer, meta: { title?: string; rarity?: string; isBonus?: boolean }) {
-  const { series } = await ownedSeries(userId, seriesId);
-  requireDraft(series.status);
+  const { creator, series } = await ownedSeries(userId, seriesId);
+  // Live collection: the photo waits for a moderator before members can see or draw it.
+  const afterPublication = series.status === "LIVE";
+  if (series.status === "IN_REVIEW") throw new AppError("SERIES_LOCKED", "This collection is being reviewed: withdraw it from review to change it.");
+  if (!afterPublication) requireDraft(series.status);
   const count = await prisma.photo.count({ where: { seriesId } });
   if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", "A collection can hold at most {max} photos.", { max: MAX_PHOTOS_PER_SERIES });
   const isBonus = meta.isBonus ?? false;
+  if (isBonus && afterPublication) throw new AppError("INVALID_INPUT", "The bonus photo can't change after publication.");
   if (isBonus && (await prisma.photo.count({ where: { seriesId, isBonus: true } })) > 0) {
     throw new AppError("INVALID_INPUT", "There can only be one bonus photo per collection.");
   }
   const tiers = parseTiers(series.rarities);
   if (meta.rarity !== undefined && !tiers.some((t) => t.key === meta.rarity)) throw new AppError("INVALID_INPUT", "Unknown rarity for this collection.");
+  if (afterPublication) await assertAddableRarity(seriesId, meta.rarity ?? tiers[0].key);
+  const alreadyPending = afterPublication && (await prisma.photo.count({ where: { seriesId, pendingAt: { not: null } } })) > 0;
   const key = await saveImage(image, "photo");
   const title = (meta.title ?? "").trim().slice(0, 60) || `Photo ${count + 1}`;
   // Numbering is unique per collection; on a race, we retry with the next number.
   for (let attempt = 0; attempt < 5; attempt++) {
     const last = await prisma.photo.aggregate({ where: { seriesId }, _max: { number: true } });
+    let photo;
     try {
-      return await prisma.photo.create({
-        data: { seriesId, number: (last._max.number ?? 0) + 1, title, rarity: isBonus ? tiers[tiers.length - 1].key : (meta.rarity ?? tiers[0].key), storageKey: key, isBonus },
+      photo = await prisma.photo.create({
+        data: {
+          seriesId, number: (last._max.number ?? 0) + 1, title, rarity: isBonus ? tiers[tiers.length - 1].key : (meta.rarity ?? tiers[0].key), storageKey: key, isBonus,
+          pendingAt: afterPublication ? new Date() : null,
+        },
       });
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) { await deleteImage(key); throw e; }
+      continue;
     }
+    if (afterPublication) {
+      // A new photo replaces the reason a previous one was refused for.
+      if (series.reviewNote) await prisma.series.update({ where: { id: seriesId }, data: { reviewNote: null } });
+      // One email per batch: only the first photo waiting in this collection alerts the moderators.
+      if (!alreadyPending) {
+        void notifyReview({
+          kind: "PHOTOS_SUBMITTED",
+          section: "review",
+          subject: (t) => t("New photos to review: {title}", { title: series.title }),
+          lines: (t) => [t("{creator} (@{handle}) added photos to the live collection \"{title}\".", { creator: creator.displayName, handle: creator.handle, title: series.title })],
+        });
+      }
+    }
+    return photo;
   }
   await deleteImage(key);
   throw new AppError("INVALID_INPUT", "Could not add the photo, try again.");
@@ -175,12 +211,21 @@ export async function updatePhoto(userId: string, photoId: string, input: { titl
   if (input.title !== undefined) data.title = input.title.trim().slice(0, 60) || photo.title;
   // The teaser doesn't affect the draw, so it stays editable after publication.
   if (input.isPreview !== undefined && input.isPreview !== photo.isPreview) {
+    if (input.isPreview && photo.pendingAt) throw new AppError("INVALID_INPUT", "A photo waiting for review can't be a teaser yet.");
     if (input.isPreview && (await prisma.photo.count({ where: { seriesId: photo.seriesId, isPreview: true } })) >= MAX_PREVIEWS_PER_SERIES) {
       throw new AppError("INVALID_INPUT", "At most {max} photos can be used as a preview.", { max: MAX_PREVIEWS_PER_SERIES });
     }
     data.isPreview = input.isPreview;
   }
-  if (input.rarity !== undefined || input.isBonus !== undefined) {
+  if (photo.pendingAt && (input.rarity !== undefined || input.isBonus !== undefined)) {
+    // Not in the draw yet: its rarity can still change, among those that already have photos.
+    if (input.isBonus) throw new AppError("INVALID_INPUT", "The bonus photo can't change after publication.");
+    if (input.rarity !== undefined && input.rarity !== photo.rarity) {
+      if (!parseTiers(photo.series.rarities).some((t) => t.key === input.rarity)) throw new AppError("INVALID_INPUT", "Unknown rarity for this collection.");
+      await assertAddableRarity(photo.seriesId, input.rarity);
+      data.rarity = input.rarity;
+    }
+  } else if (input.rarity !== undefined || input.isBonus !== undefined) {
     requireDraft(photo.series.status);
     if (input.isBonus !== undefined && input.isBonus !== photo.isBonus) {
       if (input.isBonus && (await prisma.photo.count({ where: { seriesId: photo.seriesId, isBonus: true } })) > 0) {
@@ -199,7 +244,8 @@ export async function updatePhoto(userId: string, photoId: string, input: { titl
 
 export async function deletePhoto(userId: string, photoId: string) {
   const photo = await ownedPhoto(userId, photoId);
-  requireDraft(photo.series.status);
+  // A photo waiting for review was never drawn: it can go.
+  if (!photo.pendingAt) requireDraft(photo.series.status);
   await prisma.photo.delete({ where: { id: photoId } });
   await deleteImage(photo.storageKey);
 }
@@ -333,7 +379,7 @@ function caseIssuesRaw(tiers: readonly Tier[], photoCounts: Record<string, numbe
 }
 
 async function photoCountsBy(seriesId: string) {
-  const rows = await prisma.photo.groupBy({ by: ["rarity"], where: { seriesId, isBonus: false }, _count: { _all: true } });
+  const rows = await prisma.photo.groupBy({ by: ["rarity"], where: { seriesId, isBonus: false, ...releasedPhoto }, _count: { _all: true } });
   return Object.fromEntries(rows.map((r) => [r.rarity, r._count._all])) as Record<string, number>;
 }
 
@@ -450,6 +496,13 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
   });
 }
 
+/** Takes a collection back from review to draft, to change it before resubmitting. */
+export async function withdrawSeries(userId: string, seriesId: string) {
+  const { series } = await ownedSeries(userId, seriesId);
+  if (series.status !== "IN_REVIEW") throw new AppError("INVALID_INPUT", "This collection is not being reviewed.");
+  await prisma.series.update({ where: { id: seriesId, status: "IN_REVIEW" }, data: { status: "DRAFT" } });
+}
+
 /* ---------- Reading ---------- */
 
 /** Everything the creator studio needs: profile, collections with photos and draws, sales. */
@@ -481,21 +534,21 @@ export async function getStudio(userId: string) {
       tiers: parseTiers(s.rarities),
       suggested: (() => {
         const counts: Record<string, number> = {};
-        for (const p of s.photos) if (!p.isBonus) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
+        for (const p of s.photos) if (!p.isBonus && !p.pendingAt) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
         const c = suggestedConfig(parseTiers(s.rarities), counts);
         return {
           ratesPercent: c.rates.map((r) => Math.round(r * 10_000) / 100),
           pity: { topHard: c.pity.hard >= PITY_DISABLED ? null : c.pity.hard, guaranteeEvery: c.pity.rareEvery >= PITY_DISABLED ? null : c.pity.rareEvery, guaranteeFrom: rareFromOf(c) },
         };
       })(),
-      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, isPreview: p.isPreview, hidden: p.hiddenAt !== null, imageUrl: `/api/photos/${p.id}/image`, kind: mediaKindOf(p.storageKey) })),
+      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, isPreview: p.isPreview, hidden: p.hiddenAt !== null, pending: p.pendingAt !== null, imageUrl: `/api/photos/${p.id}/image`, kind: mediaKindOf(p.storageKey) })),
       cases: s.cases.map((c) => {
         const sale = salesBy.get(c.id);
         const gross = sale?._sum.amountCents ?? 0;
         const cfg = drawConfigSchema.parse(c.drawConfig);
         const tiers = parseTiers(s.rarities);
         const counts: Record<string, number> = {};
-        for (const p of s.photos) if (!p.isBonus) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
+        for (const p of s.photos) if (!p.isBonus && !p.pendingAt) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
         return {
           id: c.id, slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents, active: c.active,
           ratesPercent: cfg.rates.map((r) => Math.round(r * 10_000) / 100),
@@ -520,7 +573,7 @@ export async function listMarketplace() {
   const cases = await prisma.case.findMany({
     where: { active: true, series: { status: "LIVE", creator: { active: true } } },
     orderBy: { createdAt: "desc" },
-    include: { series: { include: { creator: true, photos: { where: { isBonus: false }, select: { rarity: true } } } } },
+    include: { series: { include: { creator: true, photos: { where: { isBonus: false, ...releasedPhoto }, select: { rarity: true } } } } },
   });
   return cases.map((c) => ({
     slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
@@ -551,7 +604,7 @@ export async function listMyCollections(userId: string) {
   if (owned.length === 0) return [];
   const series = await prisma.series.findMany({
     where: { id: { in: owned.map((o) => o.seriesId) } },
-    select: { id: true, slug: true, title: true, coverKey: true, creator: { select: { displayName: true, handle: true } }, _count: { select: { photos: { where: { isBonus: false } } } } },
+    select: { id: true, slug: true, title: true, coverKey: true, creator: { select: { displayName: true, handle: true } }, _count: { select: { photos: { where: { isBonus: false, ...releasedPhoto } } } } },
   });
   const byId = new Map(series.map((s) => [s.id, s]));
   return owned.flatMap((o) => {

@@ -9,14 +9,14 @@ import { parseDrawConfig } from "@/lib/draw/config";
 import { parseTiers } from "@/lib/rarity";
 import {
   addPhoto, createCase, createSeries, deleteCase, disableCreator, enableCreator, getStudio, listMarketplace, publishSeries,
-  setRarities, updateCase, updatePhoto,
+  deletePhoto, setRarities, updateCase, updatePhoto, withdrawSeries,
 } from "./creator";
 import { mediaKindOf } from "@/lib/media";
 import { emptyOpeningFx, FX_THEMES } from "@/lib/opening-fx";
 import { getCollection } from "./collection";
 import { prisma } from "./db";
 import { setFlag } from "./flags";
-import { approveSeries, rejectSeries } from "./moderation";
+import { approvePhoto, approveSeries, listPendingPhotos, rejectPhoto, rejectSeries } from "./moderation";
 import { readImage, saveImage } from "./storage";
 import { confirmPayment, createPurchase } from "./purchases";
 import { rotateSeed, setClientSeed, verifySeed } from "./seeds";
@@ -109,7 +109,8 @@ describe("collection, prices and publication", () => {
 
     const photo = await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } });
     await expect(updatePhoto(creatorId, photo.id, { rarity: "LEGENDARY" })).rejects.toMatchObject({ code: "SERIES_LOCKED" });
-    await expect(addPhoto(creatorId, s.id, await png(9), {})).rejects.toMatchObject({ code: "SERIES_LOCKED" });
+    // A photo added after publication waits for a moderator (see "photos added after publication").
+    expect((await addPhoto(creatorId, s.id, await png(9), {})).pendingAt).not.toBeNull();
     await updatePhoto(creatorId, photo.id, { title: "New title" }); // the title stays editable
   });
 
@@ -412,5 +413,77 @@ describe("opening effects", () => {
     const other = await newUser("o@test.local", "other");
     await enableCreator(other, { handle: "other_x", displayName: "Other", acceptTerms: true });
     await expect(updateCase(other, c.id, { openingFx: FX_THEMES[0].build() })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("photos added after publication", () => {
+  async function liveSeries() {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "RARE", "EPIC"]);
+    const c = await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
+    await publishLive(s.id);
+    const admin = await createUser({ email: "mod@test.local", username: "mod" });
+    return { s, c, adminId: admin.id };
+  }
+
+  it("only joins a rarity that already has photos, never as a bonus, and can be changed or deleted while pending", async () => {
+    const { s } = await liveSeries();
+    await expect(addPhoto(creatorId, s.id, await png(20), { rarity: "LEGENDARY" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(addPhoto(creatorId, s.id, await png(21), { isBonus: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const p = await addPhoto(creatorId, s.id, await png(22), { title: "New", rarity: "COMMON" });
+    expect(p.pendingAt).not.toBeNull();
+    await expect(updatePhoto(creatorId, p.id, { rarity: "UNCOMMON" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(updatePhoto(creatorId, p.id, { isPreview: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await updatePhoto(creatorId, p.id, { rarity: "RARE" });
+    expect((await getStudio(creatorId)).series[0].photos.find((x) => x.id === p.id)).toMatchObject({ rarity: "RARE", pending: true });
+    await deletePhoto(creatorId, p.id);
+    // Released photos stay locked.
+    const old = await prisma.photo.findFirstOrThrow({ where: { seriesId: s.id } });
+    await expect(deletePhoto(creatorId, old.id)).rejects.toMatchObject({ code: "SERIES_LOCKED" });
+  });
+
+  it("stays out of the draw and the collection until approved, then the draws stay verifiable", async () => {
+    const { s, c, adminId } = await liveSeries();
+    const p = await addPhoto(creatorId, s.id, await png(30), { title: "Fresh", rarity: "COMMON" });
+    expect(await listPendingPhotos()).toMatchObject([{ id: s.id, photos: [{ id: p.id, title: "Fresh" }] }]);
+
+    const before = await getCollection(buyerId, s.slug);
+    expect(before.photos.some((x) => x.id === p.id)).toBe(false);
+    for (let i = 0; i < 3; i++) await open(10, c.slug);
+    expect(await prisma.opening.count({ where: { photoId: p.id } })).toBe(0);
+
+    await approvePhoto(adminId, p.id);
+    expect(await listPendingPhotos()).toEqual([]);
+    expect((await getCollection(buyerId, s.slug)).photos.some((x) => x.id === p.id)).toBe(true);
+    // The buyer already owns every common photo: the first new common draw is the added one.
+    for (let i = 0; i < 3; i++) await open(10, c.slug);
+    expect(await prisma.opening.count({ where: { photoId: p.id } })).toBeGreaterThan(0);
+
+    const report = await rotateSeed(buyerId);
+    expect(report.checked).toBe(60);
+    expect(report.mismatches).toEqual([]);
+    expect(report.photoMismatches).toEqual([]);
+    expect(await prisma.moderationLog.count({ where: { action: "APPROVE_PHOTO", targetId: p.id } })).toBe(1);
+  });
+
+  it("a refused photo is deleted and the reason reaches the creator", async () => {
+    const { s, adminId } = await liveSeries();
+    const p = await addPhoto(creatorId, s.id, await png(40), { title: "Nope", rarity: "RARE" });
+    await expect(rejectPhoto(adminId, p.id, " ")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await rejectPhoto(adminId, p.id, "Blurry");
+    expect(await prisma.photo.findUnique({ where: { id: p.id } })).toBeNull();
+    expect((await getStudio(creatorId)).series[0].reviewNote).toBe(`#${p.number} Nope: Blurry`);
+    await addPhoto(creatorId, s.id, await png(41), { rarity: "RARE" });
+    expect((await getStudio(creatorId)).series[0].reviewNote).toBeNull();
+  });
+
+  it("a collection in review can be withdrawn back to draft and changed", async () => {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "RARE"]);
+    await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
+    await publishSeries(creatorId, s.id, true);
+    await expect(addPhoto(creatorId, s.id, await png(50), {})).rejects.toMatchObject({ code: "SERIES_LOCKED" });
+    await withdrawSeries(creatorId, s.id);
+    expect((await getStudio(creatorId)).series[0].status).toBe("DRAFT");
+    expect((await addPhoto(creatorId, s.id, await png(51), { rarity: "LEGENDARY" })).pendingAt).toBeNull();
+    await expect(withdrawSeries(creatorId, s.id)).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 });

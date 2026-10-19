@@ -371,7 +371,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
-          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onExplore={() => { setTab("explore"); backToList(); }} />}
+          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
@@ -392,7 +392,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         )}
         <nav className="tabbar">
           {navItems.map((n) => (
-            <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); }}>
+            <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
               <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
             </button>
           ))}

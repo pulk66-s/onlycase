@@ -3,7 +3,7 @@ import { caseCraftCost, parseDrawConfig, parseShardConfig } from "@/lib/draw/con
 import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
-import { completeSeriesIfDone, photoImageUrl } from "./collection";
+import { completeSeriesIfDone, photoImageUrl, releasedPhoto } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { lockActiveSeed } from "./seeds";
@@ -72,7 +72,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   const { userId, caseId } = purchase;
   const kase = await tx.case.findUniqueOrThrow({
     where: { id: caseId },
-    include: { series: { include: { photos: { where: { isBonus: false }, orderBy: { number: "asc" } } } } },
+    include: { series: { include: { photos: { where: { isBonus: false, ...releasedPhoto }, orderBy: { number: "asc" } } } } },
   });
   const drawCfg = parseDrawConfig(kase.drawConfig);
   const shardCfg = parseShardConfig(kase.series.shardConfig);

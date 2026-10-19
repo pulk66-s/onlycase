@@ -499,6 +499,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .peek .rtag { left: 6px; top: 6px; }
 .peek .lock { position: absolute; right: 8px; bottom: 8px; font-size: 18px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
 .peek-cta { margin-top: 14px; width: 100%; }
+.pending-tag { position: absolute; left: 6px; top: 6px; background: #d97706; color: #fff; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 99px; }
 .removed-tag { position: absolute; left: 6px; top: 6px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 99px; }
 .admin .report-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 10px; }
 .admin .report-img { flex: none; width: 96px; aspect-ratio: 3/4; border-radius: 10px; overflow: hidden; background: var(--bg-2); } .admin .report-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -565,6 +566,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .admin .ctx-msg { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: var(--bg-2); } .admin .ctx-msg.reported { align-self: flex-start; } .admin .ctx-msg.reporter { align-self: flex-end; background: var(--accent-soft); }
 .admin .ctx-msg.flagged { outline: 2px solid #ef4444; } .admin .ctx-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .admin .ctx-msg small { color: var(--muted); font-size: 11px; }
 .admin .review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 10px 0; } .admin .review-grid img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; }
+.admin .added-photo { align-items: flex-start; flex-wrap: nowrap; margin-top: 12px; } .admin .added-photo img { width: 72px; aspect-ratio: 3/4; object-fit: cover; border-radius: 8px; display: block; } .admin .added-photo-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
 select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 14px; font-size: 13px; font-weight: 700; cursor: pointer; appearance: none; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center; } .auth-locale { position: absolute; top: 12px; right: 12px; z-index: 5; } .legal-top .locale-switch { margin-left: auto; margin-right: 12px; }
 .auth-form textarea { font-size: 16px; padding: 11px 12px; resize: none; }
 /* Phones and tablets: the language switch sits above the card instead of over the logo. */

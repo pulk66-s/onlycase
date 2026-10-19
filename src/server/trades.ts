@@ -23,7 +23,7 @@ export const MAX_PENDING_SENT = 10;
 /** Collections whose photos can change hands (a suspended, draft or in-review collection can't). */
 const TRADABLE_SERIES = ["LIVE", "ARCHIVED"] as const;
 
-const tradablePhoto = { isBonus: false, hiddenAt: null, series: { status: { in: [...TRADABLE_SERIES] } } } satisfies Prisma.PhotoWhereInput;
+const tradablePhoto = { isBonus: false, hiddenAt: null, pendingAt: null, series: { status: { in: [...TRADABLE_SERIES] } } } satisfies Prisma.PhotoWhereInput;
 /** Members who can take part in a trade right now (verified age only while the `ageVerification` flag is on). */
 async function activeTrader(): Promise<Prisma.UserWhereInput> {
   const base = { tradingOptInAt: { not: null }, bannedAt: null, deletedAt: null } satisfies Prisma.UserWhereInput;

@@ -4,6 +4,7 @@ import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
+import { deleteImage } from "./storage";
 import { closeOpenTrades } from "./trades";
 
 export const REPORT_REASONS = ["MINOR", "NON_CONSENSUAL", "COPYRIGHT", "ILLEGAL", "OTHER"] as const satisfies readonly ReportReason[];
@@ -108,15 +109,16 @@ export async function listReportQueue(view: "open" | "done") {
 }
 
 export async function moderationCounts() {
-  const [photos, hidden, suspended, banned, messages, pending] = await Promise.all([
+  const [photos, hidden, suspended, banned, messages, pending, pendingPhotos] = await Promise.all([
     prisma.photo.count({ where: { reports: { some: { status: "OPEN" } } } }),
     prisma.photo.count({ where: { hiddenAt: { not: null } } }),
     prisma.series.count({ where: { status: "SUSPENDED" } }),
     prisma.user.count({ where: { bannedAt: { not: null } } }),
     prisma.messageReport.count({ where: { status: "OPEN" } }),
     prisma.series.count({ where: { status: "IN_REVIEW" } }),
+    prisma.photo.count({ where: { pendingAt: { not: null } } }),
   ]);
-  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages, pendingSeries: pending };
+  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages, pendingSeries: pending, pendingPhotos };
 }
 
 /* ---------- Decisions on a reported photo ---------- */
@@ -228,6 +230,52 @@ export async function rejectSeries(adminId: string, seriesId: string, rawNote?: 
     await tx.series.update({ where: { id: seriesId }, data: { status: "DRAFT", reviewNote: reason } });
     await log(tx, adminId, "REJECT_SERIES", "series", seriesId, s.title, reason);
   });
+}
+
+/* ---------- Photos added to a published collection ---------- */
+
+/** Photos added to live collections and waiting for a moderator, grouped by collection, oldest first. */
+export async function listPendingPhotos() {
+  const rows = await prisma.photo.findMany({
+    where: { pendingAt: { not: null } },
+    orderBy: { pendingAt: "asc" },
+    select: {
+      id: true, number: true, title: true, rarity: true, pendingAt: true,
+      series: { select: { id: true, title: true, slug: true, rarities: true, creator: { select: { handle: true, displayName: true } } } },
+    },
+  });
+  const bySeries = new Map<string, { id: string; title: string; creator: string; creatorName: string; photos: { id: string; number: number; title: string; rarity: string; addedAt: Date; imageUrl: string }[] }>();
+  for (const p of rows) {
+    const s = bySeries.get(p.series.id) ?? { id: p.series.id, title: p.series.title, creator: p.series.creator.handle, creatorName: p.series.creator.displayName, photos: [] };
+    const label = (p.series.rarities as { key: string; label: string }[]).find((t) => t.key === p.rarity)?.label ?? p.rarity;
+    s.photos.push({ id: p.id, number: p.number, title: p.title, rarity: label, addedAt: p.pendingAt!, imageUrl: `/api/photos/${p.id}/image?size=thumb` });
+    bySeries.set(p.series.id, s);
+  }
+  return [...bySeries.values()];
+}
+
+/** The photo enters the draw from now on (fairness verification counts it from `releasedAt`). */
+export async function approvePhoto(adminId: string, photoId: string, rawNote?: string | null) {
+  await prisma.$transaction(async (tx) => {
+    const p = await tx.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
+    if (!p || !p.pendingAt) throw new AppError("NOT_FOUND");
+    await tx.photo.update({ where: { id: photoId }, data: { pendingAt: null, releasedAt: new Date() } });
+    await log(tx, adminId, "APPROVE_PHOTO", "photo", photoId, `#${p.number} ${p.title} (${p.series.title})`, rawNote);
+  });
+}
+
+/** Deletes a refused photo (nobody ever drew it); the reason is shown to the creator in their studio. */
+export async function rejectPhoto(adminId: string, photoId: string, rawNote?: string | null) {
+  const reason = note(rawNote);
+  if (!reason) throw new AppError("INVALID_INPUT", "Give the creator a reason.");
+  const p = await prisma.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
+  if (!p || !p.pendingAt) throw new AppError("NOT_FOUND");
+  await prisma.$transaction(async (tx) => {
+    await tx.photo.delete({ where: { id: photoId, pendingAt: { not: null } } });
+    await tx.series.update({ where: { id: p.seriesId }, data: { reviewNote: `#${p.number} ${p.title}: ${reason}` } });
+    await log(tx, adminId, "REJECT_PHOTO", "photo", photoId, `#${p.number} ${p.title} (${p.series.title})`, reason);
+  });
+  await deleteImage(p.storageKey);
 }
 
 export async function restorePhoto(adminId: string, photoId: string, rawNote?: string | null) {

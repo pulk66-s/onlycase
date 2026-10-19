@@ -33,9 +33,15 @@ type PendingSeries = {
   id: string; title: string; description: string | null; submittedAt: string | null; creator: string; creatorName: string; kycVerified: boolean;
   cases: { name: string; priceCents: number }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string }[];
 };
+/** Photos added to a live collection, waiting for a moderator before entering the draw. */
+type PendingPhotos = {
+  id: string; title: string; creator: string; creatorName: string;
+  photos: { id: string; number: number; title: string; rarity: string; addedAt: string; imageUrl: string }[];
+};
 type Overview = {
-  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
+  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
   pendingSeries: PendingSeries[];
+  pendingPhotos: PendingPhotos[];
   /** The viewer is the super admin and TEST_BUDGET is on: they decide the budget requests. */
   budgets: boolean;
   /** The viewer is the super admin: they can email the members. */
@@ -62,7 +68,7 @@ const fmtDate = (locale: Locale, iso: string) =>
   new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
-  RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
+  RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", APPROVE_PHOTO: "Added photo approved", REJECT_PHOTO: "Added photo refused", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
   SEND_BROADCAST: "Email sent to members",
 };
@@ -85,7 +91,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["overview", t("Overview"), undefined], ["review", t("To review"), c?.pendingSeries], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback], ["leaderboard", t("Leaderboard"), undefined],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
     ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
@@ -105,7 +111,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "access" && <AccessRequests key={version} run={run} />}
       {section === "feedback" && <FeedbackList key={version} run={run} />}
       {section === "leaderboard" && <BetaLeaderboard key={version} />}
-      {section === "review" && <ReviewQueue items={overview?.pendingSeries ?? null} run={run} />}
+      {section === "review" && <ReviewQueue items={overview?.pendingSeries ?? null} photos={overview?.pendingPhotos ?? []} run={run} />}
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
@@ -187,11 +193,41 @@ function Overview({ go, run, beta }: { go: (s: Section) => void; run: Run; beta:
   );
 }
 
-function ReviewQueue({ items, run }: { items: PendingSeries[] | null; run: Run }) {
+function ReviewQueue({ items, photos, run }: { items: PendingSeries[] | null; photos: PendingPhotos[]; run: Run }) {
   const t = useT();
   if (!items) return <p className="section note">{t("Loading…")}</p>;
-  if (items.length === 0) return <p className="section note">{t("No collection waiting for review 🎉")}</p>;
-  return <>{items.map((s) => <ReviewCard key={s.id} s={s} run={run} />)}</>;
+  if (items.length === 0 && photos.length === 0) return <p className="section note">{t("No collection waiting for review 🎉")}</p>;
+  return <>{items.map((s) => <ReviewCard key={s.id} s={s} run={run} />)}{photos.map((s) => <AddedPhotosCard key={s.id} s={s} run={run} />)}</>;
+}
+
+/** Photos a creator added to a live collection: each one is approved (it enters the draw) or refused with a reason. */
+function AddedPhotosCard({ s, run }: { s: PendingPhotos; run: Run }) {
+  const t = useT();
+  const locale = useLocale();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  return (
+    <section className="section report">
+      <h3>{t("New photos in “{title}”", { title: s.title })}</h3>
+      <p className="note">{t("by @{handle} ({name})", { handle: s.creator, name: s.creatorName })} · {t("live collection: an approved photo enters the draw within its rarity, the drop odds don't change.")}</p>
+      {s.photos.map((p) => {
+        const note = notes[p.id] ?? "";
+        return (
+          <div key={p.id} className="row added-photo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <a href={p.imageUrl.replace("?size=thumb", "")} target="_blank" rel="noreferrer"><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
+            <div className="added-photo-body">
+              <p className="note"><b>#{p.number} {p.title}</b> · {p.rarity} · {t("added {date}", { date: fmtDate(locale, p.addedAt) })}</p>
+              <input type="text" value={note} maxLength={MAX_NOTE_LEN} onChange={(e) => setNotes((n) => ({ ...n, [p.id]: e.target.value }))} placeholder={t("Note (required to refuse, shown to the creator)")} aria-label={t("Review note")} />
+              <div className="row">
+                <button className="btn btn-primary btn-sm" onClick={() => void run(() => post(`/api/admin/photos/${p.id}`, { action: "approve", note: note.trim() || null }), t("Photo approved ✓"))}>{t("Approve")}</button>
+                <button className="btn btn-outline btn-sm danger" disabled={!note.trim()} onClick={() => void run(() => post(`/api/admin/photos/${p.id}`, { action: "reject", note: note.trim() }), t("Photo refused"))}>{t("Refuse")}</button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {

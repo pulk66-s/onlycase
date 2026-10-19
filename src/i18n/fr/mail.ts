@@ -69,5 +69,9 @@ const dict: Record<string, string> = {
   "{creator} (@{handle}) submitted the collection \"{title}\" ({n} photos).": "{creator} (@{handle}) a soumis la collection « {title} » ({n} photos).",
   "Test budget request from @{user}: {amount}": "Demande de budget de test de @{user} : {amount}",
   "@{user} asks for a test budget of {amount}:": "@{user} demande un budget de test de {amount} :",
+
+  // photos added after publication, creator form
+  "New photos to review: {title}": "Nouvelles photos à examiner : {title}",
+  "{creator} (@{handle}) added photos to the live collection \"{title}\".": "{creator} (@{handle}) a ajouté des photos à la collection en ligne « {title} ».",
 };
 export default dict;

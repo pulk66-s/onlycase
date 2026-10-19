@@ -195,5 +195,12 @@ const dict: Record<string, string> = {
   "Not enough referral credits left.": "Il ne vous reste pas assez de crédits de parrainage.",
   "You can't open your own drops with referral credits.": "Vous ne pouvez pas ouvrir vos propres drops avec des crédits de parrainage.",
   "Couldn't create your referral link, try again.": "Impossible de créer votre lien de parrainage, réessayez.",
+
+  // photos added after publication, creator form
+  "After publication, a photo can only join a rarity that already has photos (the drop odds are locked).": "Après publication, une photo ne peut rejoindre qu'une rareté qui a déjà des photos (les probabilités des tirages sont figées).",
+  "This collection is being reviewed: withdraw it from review to change it.": "Cette collection est en cours de revue : retirez-la de la revue pour la modifier.",
+  "The bonus photo can't change after publication.": "La photo bonus ne peut plus changer après publication.",
+  "A photo waiting for review can't be a teaser yet.": "Une photo en attente de validation ne peut pas encore servir d'aperçu.",
+  "This collection is not being reviewed.": "Cette collection n'est pas en cours de revue.",
 };
 export default dict;

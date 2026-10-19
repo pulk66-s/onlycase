@@ -20,7 +20,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
   const [kase, user] = await Promise.all([
     prisma.case.findUnique({
       where: { slug },
-      include: { series: { include: { creator: true, photos: { select: { id: true, number: true, title: true, rarity: true, isBonus: true, isPreview: true, hiddenAt: true }, orderBy: { number: "asc" } } } } },
+      include: { series: { include: { creator: true, photos: { where: { pendingAt: null }, select: { id: true, number: true, title: true, rarity: true, isBonus: true, isPreview: true, hiddenAt: true }, orderBy: { number: "asc" } } } } },
     }),
     getCurrentUser(),
   ]);

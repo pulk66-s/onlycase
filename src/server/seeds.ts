@@ -104,8 +104,8 @@ export async function rotateSeed(userId: string) {
 /**
  * Recomputes every opening made with a revealed seed: the rarity (seed + pity) AND the photo
  * (number u2 + the rarity's photos + the user's collection at that moment).
- * Assumption: a case's drawConfig and a series' photos no longer change once openings have started
- * (a photo added later does not enter the computation of earlier draws).
+ * Assumption: a case's drawConfig and a series' photos no longer change once openings have started, except for photos added
+ * after publication, which enter the computation only from their approval (`releasedAt`).
  */
 export async function verifySeed(userId: string, seedId: string) {
   const seed = await prisma.serverSeed.findFirst({ where: { id: seedId, userId } });
@@ -138,7 +138,7 @@ export async function verifySeed(userId: string, seedId: string) {
     if (!history.has(sid)) history.set(sid, await loadSeriesHistory(userId, sid));
     const h = history.get(sid)!;
 
-    const poolAt = h.photos.filter((p) => p.rarity === o.rarity && p.createdAt <= o.createdAt);
+    const poolAt = h.photos.filter((p) => p.rarity === o.rarity && p.releasedAt <= o.createdAt);
     const before = h.openings.filter((x) => x.createdAt < o.createdAt || (x.createdAt.getTime() === o.createdAt.getTime() && x.purchaseId === o.purchaseId && x.index < o.index));
     const ownedBase = new Set(before.map((x) => x.photoId));
     for (const c of h.crafts) if (c.createdAt < o.createdAt) ownedBase.add(c.photoId);
@@ -172,7 +172,7 @@ export async function verifySeed(userId: string, seedId: string) {
 
 async function loadSeriesHistory(userId: string, seriesId: string) {
   const [photos, openings, crafts] = await Promise.all([
-    prisma.photo.findMany({ where: { seriesId, isBonus: false }, orderBy: { number: "asc" }, select: { id: true, rarity: true, createdAt: true } }),
+    prisma.photo.findMany({ where: { seriesId, isBonus: false, pendingAt: null }, orderBy: { number: "asc" }, select: { id: true, rarity: true, releasedAt: true } }),
     prisma.opening.findMany({ where: { userId, case: { seriesId } }, select: { photoId: true, purchaseId: true, index: true, createdAt: true } }),
     prisma.shardTransaction.findMany({ where: { userId, seriesId, reason: "CRAFT", photoId: { not: null } }, select: { photoId: true, createdAt: true } }),
   ]);

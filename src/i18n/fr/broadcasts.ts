@@ -68,6 +68,9 @@ const dict: Record<string, string> = {
   "Preview": "Aperçu",
   "Paste a complete HTML email: it is sent as written, with its own design and footer. The plain-text version is made from it.":
     "Collez un e-mail HTML complet : il part tel quel, avec sa propre mise en page et son pied de page. La version texte est générée à partir de lui.",
+
+  // photos added after publication, creator form
+  "Photos to review": "Photos à examiner",
 };
 
 export default dict;
