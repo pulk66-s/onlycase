@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { isFreePlan, planIssue } from "@/lib/creator-rules";
+import { isFreePlan, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, planIssue, priceError } from "@/lib/creator-rules";
 import { DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
 import { DEFAULT_TIERS } from "@/lib/rarity";
 import { goalIssue } from "@/lib/streak";
 import { resetDb } from "../../test/db";
 import { prisma } from "./db";
-import { caseSlug, DEMO_CREATORS, DEMO_PERKS, seedPerks } from "./demo-creators";
+import { caseIssues } from "./creator";
+import { caseSlug, DEMO_CREATORS, DEMO_PERKS, drawConfigFor, seedPerks, tiersOf } from "./demo-creators";
 import { createUser } from "./users";
 
 describe("seedPerks", () => {
@@ -60,6 +61,36 @@ describe("demo perks", () => {
       const perks = DEMO_PERKS[c.handle];
       expect(perks?.plans.some((p) => isFreePlan({ priceCents: p.price })), c.handle).toBe(true);
       expect(perks?.goals.length, c.handle).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("demo collections", () => {
+  const all = DEMO_CREATORS.flatMap((c) => c.series);
+
+  it("have unique slugs and publishable photo counts", () => {
+    expect(new Set(all.map((s) => s.slug)).size).toBe(all.length);
+    expect(new Set(DEMO_CREATORS.map((c) => c.handle)).size).toBe(DEMO_CREATORS.length);
+    for (const s of all) {
+      const n = s.photos.flat().length;
+      expect(n >= MIN_PHOTOS_TO_PUBLISH && n <= MAX_PHOTOS_PER_SERIES, s.slug).toBe(true);
+    }
+  });
+
+  it("only have cases that a creator could publish", () => {
+    for (const s of all) {
+      const tiers = tiersOf(s);
+      const counts = Object.fromEntries(s.photos.map((p, i) => [tiers[i].key, p.length]));
+      for (const c of s.cases) {
+        expect([s.slug, c.name, priceError(c.price, c.bundle ?? c.price * 9)]).toEqual([s.slug, c.name, null]);
+        expect([s.slug, c.name, caseIssues(tiers, counts, drawConfigFor(tiers.length, c, s.steep))]).toEqual([s.slug, c.name, []]);
+      }
+    }
+  });
+
+  it("make the top rarity of the steep collections a 0.2% draw or less", () => {
+    for (const s of all.filter((x) => x.steep && x.tiers.length >= 6)) {
+      expect(drawConfigFor(s.tiers.length, { name: "x", price: 199 }, s.steep).rates.at(-1), s.slug).toBeLessThanOrEqual(0.002);
     }
   });
 });
