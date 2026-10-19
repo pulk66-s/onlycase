@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { drawConfigSchema, type DrawConfig } from "@/lib/draw/config";
+import { drawConfigSchema, PITY_DISABLED, type DrawConfig } from "@/lib/draw/config";
 import { planIssue, priceError } from "@/lib/creator-rules";
 import { goalIssue } from "@/lib/streak";
 import { TERMS_VERSION } from "@/lib/legal/company";
@@ -15,8 +15,11 @@ import { createUser } from "./users";
 
 export { BOT_PREFIX };
 
-/** Price, odds and pity of one demo case. `boost` > 1 shifts the odds towards the rare tiers, < 1 towards the common ones. */
-type CaseSpec = { name: string; price: number; bundle?: number; boost?: number; softStart?: number; hard?: number; rareEvery?: number };
+/**
+ * Price, odds and pity of one demo case. `boost` > 1 shifts the odds towards the rare tiers, < 1 towards the common ones.
+ * `noPity` removes every guarantee: only luck decides.
+ */
+type CaseSpec = { name: string; price: number; bundle?: number; boost?: number; softStart?: number; hard?: number; rareEvery?: number; noPity?: boolean };
 /** A photo: its title, and the (English) Wikimedia Commons search its picture comes from. */
 type PhotoSpec = [title: string, query: string];
 type SeriesSpec = {
@@ -29,6 +32,8 @@ type SeriesSpec = {
   tiers: string[];
   photos: PhotoSpec[][];
   bonus?: PhotoSpec;
+  /** How much rarer each tier is than the previous one (0.4 by default); lower values make the top tiers brutally hard to get. */
+  steep?: number;
   status?: "LIVE" | "IN_REVIEW" | "DRAFT" | "ARCHIVED";
   cases: CaseSpec[];
 };
@@ -37,6 +42,10 @@ type CreatorSpec = { handle: string; displayName: string; bio: string; series: S
 const STANDARD: CaseSpec = { name: "Standard", price: 199 };
 const PREMIUM: CaseSpec = { name: "Premium", price: 499, boost: 1.6, softStart: 40, hard: 55, rareEvery: 5 };
 const BUDGET: CaseSpec = { name: "Fond de tiroir", price: 99, bundle: 790, boost: 0.7, softStart: 90, hard: 120, rareEvery: 15 };
+/** For the steep collections: the top tier is still guaranteed, but only after a very long run. */
+const MARATHON: CaseSpec = { name: "Marathon", price: 199, softStart: 250, hard: 300, rareEvery: 12 };
+const SANS_FILET: CaseSpec = { name: "Sans filet", price: 149, bundle: 1190, noPity: true };
+const ABYSSE: CaseSpec = { name: "Abysse", price: 999, bundle: 8990, boost: 0.6, softStart: 600, hard: 750, rareEvery: 30 };
 
 
 /** Development only: absurd creators whose collections exercise every screen (several collections, several cases, custom rarities). */
@@ -90,6 +99,38 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         status: "IN_REVIEW",
         cases: [STANDARD],
       },
+      {
+        slug: "lampes-de-chevet",
+        title: "Lampes de chevet",
+        description: "Elles ont tout vu, tout entendu, et n'ont jamais rien dit. Sauf la lampe à lave.",
+        query: "bedside lamp",
+        tiers: ["Ampoule nue", "Abat-jour", "Halogène", "Lampe à lave", "Tiffany", "Lampe magique"],
+        photos: [
+          [["Ampoule qui pendouille", "bare light bulb"], ["Lampe de bureau articulée", "desk lamp"], ["Veilleuse en forme de lune", "night light"], ["Lampe IKEA de l'étudiant", "table lamp"], ["Lampe frontale oubliée", "headlamp"], ["Guirlande de Noël en juillet", "fairy lights"]],
+          [["Abat-jour plissé de mamie", "lampshade"], ["Lampe de piano", "piano lamp"], ["Lampe champignon", "mushroom lamp"], ["Lampe de banquier verte", "banker's lamp"]],
+          [["Halogène des années 90", "torchiere lamp"], ["Lampe de chantier", "work light"], ["Lampe à pétrole", "kerosene lamp"]],
+          [["Lampe à lave orange", "lava lamp"], ["Boule disco du salon", "disco ball"]],
+          [["Lampe Tiffany authentique", "Tiffany lamp"]],
+          [["La lampe d'Aladin (sans le génie)", "oil lamp antique"]],
+        ],
+        bonus: ["Le génie, finalement", "genie lamp"],
+        steep: 0.3,
+        cases: [STANDARD, MARATHON, SANS_FILET],
+      },
+      {
+        slug: "canapes-defonces",
+        title: "Canapés défoncés",
+        description: "Ceux qu'on trouve sur le trottoir, ceux qu'on ne quitte plus, et le canapé de la coloc.",
+        query: "sofa",
+        tiers: ["Trottoir", "Clic-clac", "Chesterfield", "Canapé du siècle"],
+        photos: [
+          [["Canapé sur le trottoir", "discarded sofa"], ["Clic-clac coincé", "sofa bed"], ["Pouf poire affaissé", "bean bag chair"], ["Canapé couvert de poils", "dog on sofa"], ["Futon de la coloc", "futon"]],
+          [["Canapé d'angle géant", "sectional sofa"], ["Méridienne de salon", "chaise longue"], ["Canapé en velours côtelé", "velvet sofa"]],
+          [["Chesterfield en cuir", "Chesterfield sofa"], ["Canapé Louis XVI", "antique sofa"]],
+          [["Le canapé de Friends (presque)", "orange couch"]],
+        ],
+        cases: [STANDARD, BUDGET],
+      },
     ],
   },
   {
@@ -124,6 +165,36 @@ export const DEMO_CREATORS: CreatorSpec[] = [
           [["Chaussette mérinos", "hiking socks"], ["Chaussette de compression", "compression stockings"]],
           [["Chaussette chauffante", "knitted socks"]],
           [["La chaussette orpheline", "single sock"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+      {
+        slug: "refuges-perdus",
+        title: "Refuges perdus",
+        description: "Quatre murs, un poêle, et une soupe à 12 €. Le paradis du randonneur.",
+        query: "mountain hut",
+        tiers: ["Cabane", "Bivouac", "Refuge gardé", "Refuge mythique", "Refuge fantôme"],
+        photos: [
+          [["Cabane de berger", "shepherd hut"], ["Abri sous roche", "rock shelter"], ["Toilettes sèches avec vue", "outhouse mountains"], ["Tente détrempée", "tent rain"], ["Cabane en tôle", "metal shelter mountain"]],
+          [["Bivouac au bord du lac", "bivouac lake"], ["Hamac entre deux sapins", "hammock forest"], ["Feu de camp qui fume", "campfire"], ["Dortoir de 40 personnes", "dormitory mountain hut"]],
+          [["Refuge avec terrasse", "alpine hut terrace"], ["Soupe du gardien", "soup bowl"], ["Chaussons du refuge", "slippers"]],
+          [["Refuge suspendu", "Refuge Vallot"], ["Cabane perchée", "mountain hut on cliff"]],
+          [["Le refuge qui n'existe sur aucune carte", "abandoned mountain hut fog"]],
+        ],
+        bonus: ["Le livre d'or du refuge", "guest book"],
+        cases: [STANDARD, PREMIUM, { name: "Nuit au refuge", price: 349, boost: 1.2 }],
+      },
+      {
+        slug: "boussoles-et-cartes",
+        title: "Boussoles et cartes",
+        description: "Pour ne jamais se perdre. Sauf quand la carte est à l'envers.",
+        query: "compass map",
+        tiers: ["Perdu", "Orienté", "Cartographe", "Explorateur"],
+        photos: [
+          [["Carte IGN déchirée", "topographic map"], ["Boussole de poche", "pocket compass"], ["Panneau de randonnée illisible", "hiking signpost"], ["Balisage effacé", "trail marker"], ["GPS sans batterie", "GPS device"]],
+          [["Boussole de plaque", "orienteering compass"], ["Carte pliée correctement (rare)", "folded map"], ["Altimètre de poignet", "altimeter watch"]],
+          [["Sextant de grand-père", "sextant"], ["Carte au trésor", "treasure map"]],
+          [["Le globe de l'explorateur", "antique globe"]],
         ],
         cases: [BUDGET, STANDARD],
       },
@@ -179,6 +250,39 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         status: "ARCHIVED",
         cases: [STANDARD],
       },
+      {
+        slug: "canards-en-plastique",
+        title: "Canards en plastique",
+        description: "Du canard de baignoire au mythique canard d'or. Personne ne l'a jamais vu. Ou presque.",
+        query: "rubber duck",
+        tiers: ["Baignoire", "Bain moussant", "Jacuzzi", "Lagon", "Océan", "Abysses", "Canard d'or"],
+        photos: [
+          [["Canard jaune classique", "rubber duck"], ["Canard qui a perdu sa couleur", "old rubber duck"], ["Canard dans le bain", "rubber duck bath"], ["Canard qui couine plus", "squeaky toy"], ["Canard en rang d'oignons", "rubber ducks row"], ["Canard de fête foraine", "duck pond fairground"], ["Canard sur le bord du lavabo", "bathroom sink"], ["Canard en mousse", "bath foam"]],
+          [["Canard pirate", "pirate rubber duck"], ["Canard avec lunettes", "rubber duck sunglasses"], ["Canard géant gonflable", "giant rubber duck"], ["Canard qui flotte à l'envers", "floating toy"], ["Famille canard", "rubber duck family"]],
+          [["Canard surfeur", "surfing"], ["Canard en jacuzzi", "hot tub"], ["Canard en croisière", "cruise ship"], ["Canard des Jeux olympiques", "olympic pool"]],
+          [["Canard naufragé sur la plage", "beach debris"], ["Canard lagon turquoise", "lagoon"], ["Canard tropical", "tropical beach"]],
+          [["Les canards du Pacifique (1992)", "Friendly Floatees"], ["Canard en pleine tempête", "stormy sea"]],
+          [["Canard des abysses", "deep sea"]],
+          [["Le canard d'or", "golden duck"]],
+        ],
+        bonus: ["Le canard de Hong Kong", "Rubber Duck Hong Kong"],
+        steep: 0.25,
+        cases: [MARATHON, SANS_FILET, ABYSSE],
+      },
+      {
+        slug: "lunettes-de-piscine",
+        title: "Lunettes de piscine",
+        description: "Elles laissent des marques autour des yeux pendant trois heures. Ça vaut le coup.",
+        query: "swimming goggles",
+        tiers: ["Embuées", "Étanches", "Miroir", "Olympiques"],
+        photos: [
+          [["Lunettes embuées", "swim goggles"], ["Lunettes trop serrées", "goggles"], ["Lunettes pour enfant", "kids swimming"], ["Lunettes au fond du bassin", "pool bottom"], ["Marques de lunettes", "swimmer face"]],
+          [["Lunettes suédoises", "swedish goggles"], ["Masque de plongée", "diving mask"], ["Tuba de vacances", "snorkel"]],
+          [["Lunettes miroir", "mirrored goggles"], ["Lunettes de compétition", "competitive swimming"]],
+          [["Les lunettes du record du monde", "swimming world record"]],
+        ],
+        cases: [STANDARD, { name: "Ligne d'eau", price: 249, boost: 1.15 }],
+      },
     ],
   },
   {
@@ -230,6 +334,39 @@ export const DEMO_CREATORS: CreatorSpec[] = [
         status: "DRAFT",
         cases: [STANDARD],
       },
+      {
+        slug: "cables-emmeles",
+        title: "Câbles emmêlés",
+        description: "Le tiroir à câbles de chaque bureau. Personne ne sait à quoi sert la moitié.",
+        query: "tangled cables",
+        tiers: ["USB", "HDMI", "Ethernet", "Fibre", "Câble propriétaire", "Câble qui marche"],
+        photos: [
+          [["Tiroir à câbles", "tangled cables"], ["Chargeur de Nokia", "Nokia charger"], ["Câble USB tordu", "USB cable"], ["Rallonge multiprise en cascade", "power strip"], ["Adaptateur d'adaptateur", "adapter"], ["Câble VGA", "VGA connector"]],
+          [["Câble HDMI de 15 m", "HDMI cable"], ["Câble de souris à boule", "ball mouse"], ["Casque filaire emmêlé", "earphones tangled"], ["Câble péritel", "SCART connector"]],
+          [["Baie de brassage en vrac", "messy server rack"], ["Câble Ethernet jaune", "ethernet cable"], ["Switch qui clignote", "network switch"]],
+          [["Fibre optique lumineuse", "optical fiber"], ["Câble sous-marin", "submarine cable"]],
+          [["Le câble Lightning de 2012", "Apple Lightning connector"]],
+          [["Le câble qui marche du premier coup", "USB-C"]],
+        ],
+        steep: 0.3,
+        cases: [STANDARD, MARATHON, BUDGET],
+      },
+      {
+        slug: "machines-a-cafe",
+        title: "Machines à café du bureau",
+        description: "Le vrai centre névralgique de l'entreprise. Toutes les décisions se prennent ici.",
+        query: "coffee machine office",
+        tiers: ["Lyophilisé", "Filtre", "Capsule", "Espresso", "Barista"],
+        photos: [
+          [["Cafetière filtre tiède", "drip coffee maker"], ["Gobelet en plastique", "plastic cup coffee"], ["Distributeur en panne", "vending machine"], ["Touillette orpheline", "coffee stirrer"], ["Pot de café soluble", "instant coffee"]],
+          [["Bouilloire du 3e étage", "electric kettle"], ["Mug « Meilleur manager »", "coffee mug"], ["Machine à capsules", "Nespresso"]],
+          [["Percolateur de la cantine", "coffee urn"], ["Cafetière italienne", "moka pot"]],
+          [["Machine espresso chromée", "espresso machine"]],
+          [["Le latte art du stagiaire", "latte art"]],
+        ],
+        bonus: ["Le planning des courses de café", "office kitchen"],
+        cases: [STANDARD, PREMIUM, { name: "Pause café", price: 129, bundle: 990, boost: 0.8 }],
+      },
     ],
   },
   {
@@ -263,6 +400,39 @@ export const DEMO_CREATORS: CreatorSpec[] = [
           [["Pare-brise mouillé", "rain windshield"], ["Flaque piège", "puddle"], ["Parapluie retourné", "broken umbrella"], ["Vitre embuée", "raindrops window"]],
           [["Averse soudaine", "heavy rain"], ["Bus sous la pluie", "bus in the rain"]],
           [["Rue inondée", "flooded street"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+      {
+        slug: "aurores-et-phenomenes",
+        title: "Aurores et phénomènes",
+        description: "Le ciel quand il se donne vraiment du mal. L'aurore violette, on l'attend encore.",
+        query: "aurora borealis",
+        tiers: ["Crépuscule", "Halo", "Arc-en-ciel lunaire", "Aurore verte", "Aurore rouge", "Rayon vert", "Aurore violette"],
+        photos: [
+          [["Crépuscule sur le périph", "dusk city"], ["Ciel rose du soir", "pink sky sunset"], ["Lune montante", "moonrise"], ["Ciel étoilé pollué", "light pollution"], ["Étoile filante floue", "meteor shower"], ["Nuit noire", "night sky stars"], ["Coucher de soleil sur la mer", "sunset sea"]],
+          [["Halo solaire", "sun halo"], ["Parhélie", "sun dog"], ["Pilier lumineux", "light pillar"], ["Gloire", "glory optical phenomenon"], ["Rayons crépusculaires", "crepuscular rays"]],
+          [["Arc-en-ciel de lune", "moonbow"], ["Nuages nacrés", "nacreous clouds"], ["Arc circumhorizontal", "circumhorizontal arc"], ["Nuages noctulescents", "noctilucent clouds"]],
+          [["Aurore verte en Islande", "aurora Iceland"], ["Aurore au-dessus d'une cabane", "aurora borealis cabin"]],
+          [["Aurore rouge", "red aurora"], ["Couronne aurorale", "aurora corona"]],
+          [["Le rayon vert", "green flash"]],
+          [["L'aurore violette", "purple aurora"]],
+        ],
+        bonus: ["STEVE", "STEVE atmospheric phenomenon"],
+        steep: 0.25,
+        cases: [MARATHON, PREMIUM, ABYSSE],
+      },
+      {
+        slug: "couchers-de-soleil",
+        title: "Couchers de soleil",
+        description: "Pris depuis un parking, un balcon, ou la fenêtre du bus. Aucun filtre (ou si peu).",
+        query: "sunset",
+        tiers: ["Orangé", "Rose", "Pourpre", "Embrasé"],
+        photos: [
+          [["Coucher de soleil derrière un lampadaire", "sunset street lamp"], ["Coucher de soleil au supermarché", "sunset parking lot"], ["Soleil couchant flou", "blurry sunset"], ["Coucher de soleil sur l'autoroute", "sunset highway"], ["Coucher de soleil derrière une grue", "sunset crane"]],
+          [["Coucher de soleil rose bonbon", "pink sunset"], ["Coucher de soleil sur la plage", "beach sunset"], ["Coucher de soleil en montagne", "mountain sunset"]],
+          [["Ciel pourpre", "purple sunset"], ["Coucher de soleil sur la ville", "city skyline sunset"]],
+          [["Le ciel en feu", "fiery sunset"]],
         ],
         cases: [BUDGET, STANDARD],
       },
@@ -300,6 +470,353 @@ export const DEMO_CREATORS: CreatorSpec[] = [
           [["Le roi du parking de la plage", "great black-backed gull"]],
         ],
         cases: [STANDARD, { name: "Sandwich offert", price: 299, boost: 1.25 }],
+      },
+      {
+        slug: "ecureuils-effrontes",
+        title: "Écureuils effrontés",
+        description: "Ils volent les noisettes, les graines pour oiseaux et parfois votre dignité.",
+        query: "squirrel",
+        tiers: ["Timide", "Gourmand", "Acrobate", "Voleur", "Écureuil albinos"],
+        photos: [
+          [["Écureuil sur un tronc", "squirrel tree"], ["Écureuil qui grignote", "squirrel eating"], ["Écureuil dans la neige", "squirrel snow"], ["Écureuil roux", "red squirrel"], ["Écureuil qui fixe l'objectif", "squirrel portrait"], ["Écureuil gris", "grey squirrel"]],
+          [["Écureuil aux joues pleines", "chipmunk cheeks"], ["Écureuil et noisette", "squirrel nut"], ["Écureuil dans la mangeoire", "squirrel bird feeder"], ["Tamia", "chipmunk"]],
+          [["Écureuil en plein saut", "squirrel jumping"], ["Écureuil volant", "flying squirrel"], ["Écureuil sur un fil", "squirrel on wire"]],
+          [["Écureuil qui vole un sandwich", "squirrel stealing"], ["Écureuil dans la poubelle", "squirrel trash can"]],
+          [["L'écureuil albinos", "albino squirrel"]],
+        ],
+        bonus: ["L'écureuil de Central Park", "Central Park squirrel"],
+        cases: [STANDARD, PREMIUM, BUDGET],
+      },
+      {
+        slug: "corneilles-geniales",
+        title: "Corneilles géniales",
+        description: "Elles reconnaissent votre visage et s'en souviendront. Soyez gentils.",
+        query: "crow",
+        tiers: ["Corbeau", "Corneille", "Pie", "Grand corbeau", "Corbeau blanc", "Oracle"],
+        photos: [
+          [["Corneille sur un poteau", "crow on pole"], ["Corneille dans le champ", "carrion crow"], ["Corneille qui marche", "crow walking"], ["Choucas", "jackdaw"], ["Freux", "rook bird"], ["Corneille sous la pluie", "crow rain"]],
+          [["Corneille et noix", "crow walnut"], ["Corneille sur une antenne", "crow antenna"], ["Corneille mantelée", "hooded crow"], ["Geai des chênes", "Eurasian jay"]],
+          [["Pie bavarde", "Eurasian magpie"], ["Pie qui vole une bague", "magpie shiny"], ["Pie bleue", "azure-winged magpie"]],
+          [["Grand corbeau de la Tour de Londres", "Tower of London ravens"], ["Grand corbeau en vol", "common raven flight"]],
+          [["Corbeau blanc", "white crow leucistic"]],
+          [["L'oracle à plumes", "raven portrait"]],
+        ],
+        steep: 0.28,
+        cases: [MARATHON, SANS_FILET],
+      },
+    ],
+  },
+  {
+    handle: "mamie_tricot",
+    displayName: "Mamie Tricot",
+    bio: "87 ans, 4 000 pulls tricotés, 0 pull porté de plein gré par mes petits-enfants.",
+    series: [
+      {
+        slug: "pulls-de-noel-moches",
+        title: "Pulls de Noël moches",
+        description: "Rennes qui louchent, sapins clignotants et le pull interdit, que personne n'a jamais eu.",
+        query: "christmas sweater",
+        tiers: ["Gratte", "Clignote", "Fait mal aux yeux", "Pull de tonton", "Pull du Grinch", "Pull maudit", "Pull interdit"],
+        photos: [
+          [["Pull rouge à flocons", "Christmas jumper"], ["Pull vert sapin", "green sweater"], ["Pull qui gratte", "wool sweater"], ["Pull trop grand", "oversized sweater"], ["Pull à pompon", "pompom"], ["Pull de la photo de famille", "family christmas photo"], ["Pull rétréci au lavage", "shrunken sweater"], ["Pull jacquard", "Fair Isle sweater"]],
+          [["Pull à guirlande intégrée", "christmas lights"], ["Pull renne en 3D", "reindeer"], ["Pull bonhomme de neige", "snowman"], ["Pull à clochettes", "jingle bells"], ["Pull pingouin", "penguin"]],
+          [["Pull fluo de Noël", "ugly christmas sweater"], ["Pull à paillettes", "sequins"], ["Pull sapin qui clignote", "christmas tree lights"], ["Pull assorti au chien", "dog sweater"]],
+          [["Le pull de tonton Michel", "ugly sweater party"], ["Pull jumeaux en couple", "matching sweaters"]],
+          [["Pull du Grinch", "Grinch"], ["Pull à capuche de lutin", "christmas elf"]],
+          [["Le pull maudit (ne pas laver)", "haunted"]],
+          [["Le pull interdit", "Christmas sweater knitting pattern"]],
+        ],
+        bonus: ["Le patron du pull interdit", "knitting pattern"],
+        steep: 0.22,
+        cases: [MARATHON, SANS_FILET, ABYSSE, { name: "Veillée de Noël", price: 299, boost: 1.3, softStart: 150, hard: 200, rareEvery: 8 }],
+      },
+      {
+        slug: "pelotes-de-laine",
+        title: "Pelotes de laine",
+        description: "Mohair, alpaga, acrylique de supermarché : toutes les pelotes, même celles que le chat a eues.",
+        query: "ball of yarn",
+        tiers: ["Acrylique", "Laine", "Mohair", "Cachemire"],
+        photos: [
+          [["Pelote emmêlée par le chat", "cat playing yarn"], ["Pelote rouge", "red yarn"], ["Panier de pelotes", "yarn basket"], ["Pelote déroulée", "unravelled yarn"], ["Aiguilles à tricoter", "knitting needles"]],
+          [["Écheveau de laine brute", "skein wool"], ["Laine teinte à la main", "hand dyed yarn"], ["Rouet de mamie", "spinning wheel"]],
+          [["Mohair tout doux", "mohair"], ["Alpaga qui juge", "alpaca"]],
+          [["La pelote de cachemire", "cashmere goat"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "chef_rate",
+    displayName: "Chef Raté",
+    bio: "Cuisinier autodidacte. Mes recettes marchent une fois sur dix, et c'est celle-là que je photographie.",
+    series: [
+      {
+        slug: "gratins-rates",
+        title: "Gratins ratés",
+        description: "Brûlés, crus au milieu, ou les deux à la fois. Le gratin parfait reste une légende.",
+        query: "gratin",
+        tiers: ["Cramé", "Pas cuit", "Mangeable", "Délicieux", "Gratin parfait"],
+        photos: [
+          [["Gratin carbonisé", "burnt food"], ["Plat collé au fond", "baking dish"], ["Croûte de béton", "crust"], ["Gratin qui a débordé", "oven spill"], ["Fumée dans la cuisine", "smoke kitchen"], ["Alarme incendie", "smoke detector"]],
+          [["Pommes de terre croquantes (pas exprès)", "sliced potatoes"], ["Béchamel en grumeaux", "béchamel sauce"], ["Fromage pas fondu", "grated cheese"], ["Gratin de courgettes aqueux", "zucchini"]],
+          [["Gratin dauphinois honnête", "gratin dauphinois"], ["Lasagnes un peu sèches", "lasagna"], ["Hachis parmentier", "shepherd's pie"]],
+          [["Tartiflette", "tartiflette"], ["Gratin de macaronis", "macaroni and cheese"]],
+          [["Le gratin parfait", "potato gratin"]],
+        ],
+        bonus: ["Le gratin de mamie (imbattable)", "casserole dish"],
+        cases: [STANDARD, PREMIUM, BUDGET],
+      },
+      {
+        slug: "baguettes-de-france",
+        title: "Baguettes de France",
+        description: "Pas assez cuite, bien cuite, et le croûton qu'on mange en rentrant de la boulangerie.",
+        query: "baguette",
+        tiers: ["Pas cuite", "Bien cuite", "Tradition", "Croûton", "Baguette d'or"],
+        photos: [
+          [["Baguette pâle", "baguette"], ["Baguette sous le bras", "man with baguette"], ["Baguette rassise", "stale bread"], ["Baguette dans le sac de courses", "bread bag"], ["Baguette coupée en quatre", "sliced baguette"]],
+          [["Baguette bien dorée", "french bread"], ["Ficelle", "ficelle bread"], ["Pain de campagne", "country bread"], ["Vitrine de boulangerie", "boulangerie"]],
+          [["Baguette tradition", "baguette tradition"], ["Four à pain", "bread oven"], ["Fournil à 4 h du matin", "baker"]],
+          [["Le croûton du retour", "bread crust"], ["Épi de blé", "pain d'épi"]],
+          [["La baguette d'or du concours", "Grand Prix de la baguette"]],
+        ],
+        steep: 0.32,
+        cases: [BUDGET, STANDARD, SANS_FILET],
+      },
+    ],
+  },
+  {
+    handle: "chat_de_gouttiere",
+    displayName: "Chat de gouttière",
+    bio: "Je photographie les chats du quartier. Ils me méprisent tous, c'est notre accord.",
+    series: [
+      {
+        slug: "chats-qui-jugent",
+        title: "Chats qui jugent",
+        description: "Ils vous regardent. Ils vous jugent. Ils ont raison.",
+        query: "cat staring",
+        tiers: ["Indifférent", "Blasé", "Méprisant", "Juge suprême", "Chat cosmique", "Chat de Schrödinger"],
+        photos: [
+          [["Chat sur le canapé", "cat on sofa"], ["Chat qui dort", "sleeping cat"], ["Chat dans la fenêtre", "cat window"], ["Chat tigré", "tabby cat"], ["Chat sur le clavier", "cat keyboard"], ["Chat noir", "black cat"], ["Chat roulé en boule", "cat curled up"]],
+          [["Chat qui bâille", "cat yawning"], ["Chat sur le frigo", "cat on refrigerator"], ["Chat qui fixe le mur", "cat staring"], ["Chat persan", "Persian cat"], ["Chat dans le lavabo", "cat in sink"]],
+          [["Chat qui pousse un verre", "cat glass"], ["Chat grincheux", "grumpy cat"], ["Chat sphynx", "Sphynx cat"], ["Chat au regard noir", "cat glare"]],
+          [["Chat en majesté", "Maine Coon"], ["Chat sur le trône", "cat throne"]],
+          [["Chat cosmique", "cat galaxy"], ["Chat aux yeux vairons", "odd-eyed cat"]],
+          [["Le chat de Schrödinger (peut-être)", "cat in box"]],
+        ],
+        bonus: ["Chat qui a fait tomber le sapin", "cat christmas tree"],
+        steep: 0.27,
+        cases: [STANDARD, MARATHON, SANS_FILET],
+      },
+      {
+        slug: "chats-dans-des-cartons",
+        title: "Chats dans des cartons",
+        description: "If it fits, I sits. Le carton coûte 0 €, le jouet à 40 € reste dans son emballage.",
+        query: "cat in box",
+        tiers: ["Carton", "Boîte à chaussures", "Valise", "Bocal"],
+        photos: [
+          [["Chat dans un carton Amazon", "cat cardboard box"], ["Chat dans un panier", "cat basket"], ["Chat dans un sac", "cat in bag"], ["Chat dans un tiroir", "cat drawer"], ["Chat dans le linge", "cat laundry"]],
+          [["Chat dans une boîte à chaussures", "cat shoe box"], ["Chat dans un saladier", "cat bowl"], ["Chat dans un pot de fleurs", "cat flower pot"]],
+          [["Chat dans la valise", "cat suitcase"], ["Chat dans la machine à laver (éteinte)", "cat washing machine"]],
+          [["Chat dans un bocal", "cat in jar"]],
+        ],
+        cases: [BUDGET, STANDARD, PREMIUM],
+      },
+    ],
+  },
+  {
+    handle: "garage_dede",
+    displayName: "Garage Dédé",
+    bio: "Mécanicien depuis 1979. Je répare tout, sauf les voitures récentes.",
+    series: [
+      {
+        slug: "voitures-de-campagne",
+        title: "Voitures de campagne",
+        description: "Elles ont 400 000 km, une portière d'une autre couleur et démarrent au quart de tour. Enfin, souvent.",
+        query: "old car",
+        tiers: ["Épave", "Diesel", "Youngtimer", "Collection", "Introuvable"],
+        photos: [
+          [["Épave dans le champ", "abandoned car field"], ["Voiture sur cales", "car on blocks"], ["Portière dépareillée", "rusty car"], ["Voiture sans permis", "microcar"], ["Break familial", "station wagon"], ["Voiture de l'auto-école", "driving school car"]],
+          [["Renault 4", "Renault 4"], ["Peugeot 205", "Peugeot 205"], ["Citroën 2CV", "Citroen 2CV"], ["Fourgonnette de boulanger", "Citroen H Van"]],
+          [["Renault 5 Turbo", "Renault 5 Turbo"], ["Citroën DS", "Citroen DS"], ["Peugeot 504", "Peugeot 504"]],
+          [["Alpine A110", "Alpine A110"], ["Coccinelle restaurée", "Volkswagen Beetle"]],
+          [["La Bugatti de la grange", "Bugatti barn find"]],
+        ],
+        bonus: ["Dédé sous le capot", "car mechanic"],
+        cases: [STANDARD, PREMIUM, { name: "Contrôle technique", price: 399, boost: 1.4, softStart: 50, hard: 65, rareEvery: 6 }],
+      },
+      {
+        slug: "tracteurs",
+        title: "Tracteurs",
+        description: "Rouges, verts, oranges. Et celui de 1952 qui marche encore mieux que les neufs.",
+        query: "tractor",
+        tiers: ["Motoculteur", "Tracteur", "Moissonneuse", "Vieux Lanz", "Tracteur en or"],
+        photos: [
+          [["Motoculteur", "two-wheel tractor"], ["Tondeuse autoportée", "riding mower"], ["Tracteur dans la boue", "tractor mud"], ["Remorque à foin", "hay wagon"], ["Tracteur sur la route", "tractor road"]],
+          [["Tracteur rouge", "red tractor"], ["Tracteur vert", "John Deere tractor"], ["Tracteur au labour", "plowing"], ["Botteleuse", "baler"]],
+          [["Moissonneuse-batteuse", "combine harvester"], ["Ensileuse", "forage harvester"]],
+          [["Lanz Bulldog", "Lanz Bulldog"], ["Petit gris Ferguson", "Ferguson TE20"]],
+          [["Le tracteur du comice agricole", "tractor show"]],
+        ],
+        steep: 0.3,
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "astro_amateur",
+    displayName: "Astronome amateur",
+    bio: "Un télescope d'occasion, un balcon en ville, et beaucoup de nuages. Mais quand ça s'ouvre…",
+    series: [
+      {
+        slug: "systeme-solaire",
+        title: "Système solaire",
+        description: "Huit planètes, quelques lunes, et Pluton, qu'on n'a jamais vraiment oubliée.",
+        query: "planet",
+        tiers: ["Astéroïde", "Lune", "Planète", "Géante gazeuse", "Soleil", "Comète", "Pluton"],
+        photos: [
+          [["Astéroïde quelconque", "asteroid"], ["Ceinture d'astéroïdes", "asteroid belt"], ["Cratère lunaire", "lunar crater"], ["Météore", "meteor"], ["Poussière d'étoile", "cosmic dust"], ["Météorite au musée", "meteorite"], ["Lune gibbeuse", "gibbous moon"]],
+          [["Pleine lune", "full moon"], ["Phobos", "Phobos moon"], ["Europe", "Europa moon"], ["Io", "Io moon"], ["Titan", "Titan moon"]],
+          [["Mars", "Mars planet"], ["Vénus", "Venus planet"], ["Mercure", "Mercury planet"], ["La Terre vue de la Lune", "Earthrise"]],
+          [["Jupiter", "Jupiter"], ["Saturne", "Saturn"], ["Neptune", "Neptune planet"]],
+          [["Éruption solaire", "solar flare"], ["Éclipse totale", "total solar eclipse"]],
+          [["Comète de Halley", "Halley's Comet"]],
+          [["Pluton (toujours une planète dans nos cœurs)", "Pluto New Horizons"]],
+        ],
+        bonus: ["Pale Blue Dot", "Pale Blue Dot"],
+        steep: 0.24,
+        cases: [MARATHON, PREMIUM, SANS_FILET, ABYSSE],
+      },
+      {
+        slug: "ciel-profond",
+        title: "Ciel profond",
+        description: "Nébuleuses, galaxies et amas. Il a fallu 400 heures de pose. Et un ciel sans nuages.",
+        query: "nebula",
+        tiers: ["Amas", "Nébuleuse", "Galaxie", "Trou noir"],
+        photos: [
+          [["Les Pléiades", "Pleiades"], ["Amas globulaire", "globular cluster"], ["Voie lactée", "Milky Way"], ["Étoile double", "double star"], ["Amas de la Ruche", "Beehive Cluster"]],
+          [["Nébuleuse d'Orion", "Orion Nebula"], ["Nébuleuse de la Tête de cheval", "Horsehead Nebula"], ["Piliers de la création", "Pillars of Creation"], ["Nébuleuse du Crabe", "Crab Nebula"]],
+          [["Galaxie d'Andromède", "Andromeda Galaxy"], ["Galaxie du Tourbillon", "Whirlpool Galaxy"]],
+          [["Le trou noir de M87", "M87 black hole"]],
+        ],
+        cases: [STANDARD, BUDGET],
+      },
+    ],
+  },
+  {
+    handle: "musee_du_caillou",
+    displayName: "Musée du caillou",
+    bio: "Conservateur bénévole d'une collection de 12 000 cailloux. Entrée libre, sortie aussi.",
+    series: [
+      {
+        slug: "cailloux-remarquables",
+        title: "Cailloux remarquables",
+        description: "Ramassés sur la plage, au bord du chemin, ou dans la chaussure. Chacun a sa personnalité.",
+        query: "pebbles",
+        tiers: ["Gravier", "Galet", "Caillou plat", "Caillou en forme de cœur"],
+        photos: [
+          [["Gravier de l'allée", "gravel"], ["Caillou dans la chaussure", "small stone"], ["Tas de cailloux", "pile of stones"], ["Caillou mouillé", "wet pebble"], ["Caillou gris", "grey stone"]],
+          [["Galet de Normandie", "pebble beach"], ["Galet rayé", "striped pebble"], ["Pierre empilée", "stacked stones"], ["Caillou peint", "painted rock"]],
+          [["Le caillou parfait pour les ricochets", "skipping stone"], ["Pierre à trou", "hag stone"]],
+          [["Le caillou en forme de cœur", "heart shaped stone"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+      {
+        slug: "mineraux-qui-brillent",
+        title: "Minéraux qui brillent",
+        description: "Du quartz de boutique de souvenirs au diamant brut. Le dernier, on ne l'a jamais trouvé.",
+        query: "mineral crystal",
+        tiers: ["Quartz", "Améthyste", "Pyrite", "Opale", "Émeraude", "Rubis", "Diamant"],
+        photos: [
+          [["Quartz de la boutique souvenir", "quartz crystal"], ["Géode coupée", "geode"], ["Mica feuilleté", "mica"], ["Calcite", "calcite"], ["Feldspath", "feldspar"], ["Halite", "halite"], ["Gypse", "gypsum crystal"], ["Fluorine", "fluorite"]],
+          [["Améthyste violette", "amethyst"], ["Citrine", "citrine"], ["Quartz rose", "rose quartz"], ["Agate", "agate"], ["Malachite", "malachite"]],
+          [["Pyrite (l'or des fous)", "pyrite"], ["Bismuth", "bismuth crystal"], ["Azurite", "azurite"], ["Labradorite", "labradorite"]],
+          [["Opale de feu", "fire opal"], ["Turquoise", "turquoise mineral"], ["Lapis-lazuli", "lapis lazuli"]],
+          [["Émeraude brute", "emerald crystal"], ["Saphir", "sapphire"]],
+          [["Rubis", "ruby mineral"]],
+          [["Le diamant brut", "rough diamond"]],
+        ],
+        bonus: ["La pépite d'or", "gold nugget"],
+        steep: 0.2,
+        cases: [MARATHON, SANS_FILET, ABYSSE, { name: "Filon", price: 599, bundle: 4990, boost: 1.5, softStart: 120, hard: 160, rareEvery: 6 }],
+      },
+    ],
+  },
+  {
+    handle: "fromager_fou",
+    displayName: "Fromager fou",
+    bio: "Un fromage par jour depuis 1998. Il en reste encore 600 à goûter.",
+    series: [
+      {
+        slug: "fromages-qui-sentent",
+        title: "Fromages qui sentent",
+        description: "Classés par puissance olfactive. Le dernier niveau est interdit dans les transports en commun.",
+        query: "cheese",
+        tiers: ["Doux", "Fruité", "Corsé", "Puissant", "Interdit dans le métro", "Arme chimique"],
+        photos: [
+          [["Emmental troué", "Emmental"], ["Comté jeune", "Comté cheese"], ["Fromage blanc", "fromage blanc"], ["Mozzarella", "mozzarella"], ["Babybel", "Babybel"], ["Raclette", "raclette cheese"]],
+          [["Brie de Meaux", "Brie de Meaux"], ["Camembert", "Camembert"], ["Saint-Nectaire", "Saint-Nectaire"], ["Tomme de Savoie", "Tomme de Savoie"], ["Reblochon", "Reblochon"]],
+          [["Roquefort", "Roquefort"], ["Munster", "Munster cheese"], ["Pont-l'Évêque", "Pont-l'Évêque cheese"], ["Bleu d'Auvergne", "Bleu d'Auvergne"]],
+          [["Maroilles", "Maroilles"], ["Époisses", "Époisses"]],
+          [["Vieux-Boulogne", "Vieux-Boulogne"]],
+          [["Casu marzu", "Casu marzu"]],
+        ],
+        bonus: ["Le plateau de fromages du dimanche", "cheese platter"],
+        steep: 0.28,
+        cases: [STANDARD, MARATHON, { name: "Plateau", price: 449, boost: 1.4, softStart: 100, hard: 140, rareEvery: 6 }],
+      },
+      {
+        slug: "tour-de-france-des-fromages",
+        title: "Tour de France des fromages",
+        description: "Une région, un fromage. Ou dix. La France en compte plus de mille.",
+        query: "french cheese",
+        tiers: ["Supermarché", "Marché", "Fromagerie", "AOP"],
+        photos: [
+          [["Rayon fromages du supermarché", "cheese supermarket"], ["Fromage râpé en sachet", "shredded cheese"], ["Fromage à tartiner", "cream cheese"], ["Croque-monsieur", "croque monsieur"], ["Fondue savoyarde", "cheese fondue"]],
+          [["Étal du marché", "cheese market stall"], ["Chèvre cendré", "goat cheese"], ["Cantal", "Cantal cheese"], ["Morbier", "Morbier"]],
+          [["Cave d'affinage", "cheese cave"], ["Meules de comté", "cheese wheels"]],
+          [["Beaufort d'alpage", "Beaufort cheese"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "ronds_points_fr",
+    displayName: "Ronds-points de France",
+    bio: "Le patrimoine français le plus sous-estimé. 30 000 ronds-points, 30 000 chefs-d'œuvre.",
+    series: [
+      {
+        slug: "ronds-points-decores",
+        title: "Ronds-points décorés",
+        description: "Une vache géante, un bateau, une sculpture abstraite à 200 000 €. Chaque commune a son trésor.",
+        query: "roundabout",
+        tiers: ["Pelouse", "Massif de fleurs", "Sculpture", "Œuvre d'art", "Monument", "Rond-point légendaire"],
+        photos: [
+          [["Rond-point en gazon", "roundabout grass"], ["Rond-point avec un arbre", "roundabout tree"], ["Mini rond-point peint", "mini roundabout"], ["Rond-point de zone commerciale", "roundabout shopping"], ["Rond-point la nuit", "roundabout night"], ["Rond-point vu du ciel", "roundabout aerial"]],
+          [["Rond-point fleuri", "roundabout flowers"], ["Rond-point aux lavandes", "lavender"], ["Rond-point jardiné", "roundabout garden"], ["Rond-point à cailloux blancs", "roundabout stones"]],
+          [["Rond-point à la vache", "cow sculpture"], ["Rond-point au bateau", "boat roundabout"], ["Rond-point à l'avion", "airplane monument"]],
+          [["Rond-point sculpture géante", "roundabout sculpture"], ["Rond-point fontaine", "roundabout fountain"]],
+          [["L'Arc de Triomphe (le plus grand rond-point)", "Arc de Triomphe roundabout"]],
+          [["Le Magic Roundabout de Swindon", "Magic Roundabout Swindon"]],
+        ],
+        steep: 0.27,
+        cases: [STANDARD, SANS_FILET, MARATHON],
+      },
+      {
+        slug: "panneaux-absurdes",
+        title: "Panneaux absurdes",
+        description: "Des panneaux qui ne servent à rien, se contredisent ou indiquent des villages au nom improbable.",
+        query: "road sign",
+        tiers: ["Banal", "Bizarre", "Absurde", "Inexplicable"],
+        photos: [
+          [["Panneau rouillé", "rusty road sign"], ["Panneau tagué", "graffiti sign"], ["Panneau penché", "leaning sign"], ["Forêt de panneaux", "many road signs"], ["Panneau de chantier oublié", "road works sign"]],
+          [["Panneau attention vaches", "cattle warning sign"], ["Panneau attention canards", "duck crossing sign"], ["Panneau sens interdit dans les deux sens", "no entry sign"]],
+          [["Panneau de village au nom improbable", "town sign France"], ["Panneau attention kangourous", "kangaroo sign"]],
+          [["Le panneau qui indique nulle part", "signpost middle of nowhere"]],
+        ],
+        cases: [BUDGET, STANDARD, PREMIUM],
       },
     ],
   },
@@ -354,22 +871,75 @@ export const DEMO_PERKS: Record<string, { plans: PlanSpec[]; goals: GoalSpec[] }
       { series: "goelands-agressifs", caseName: "Sandwich offert", days: 10, cases: 3 },
     ],
   },
+  mamie_tricot: {
+    plans: [
+      { series: "pelotes-de-laine", caseName: "Fond de tiroir", name: "Pelote du dimanche", description: "Une pelote offerte chaque semaine, à tricoter soi-même.", price: 0, every: 7, cases: 1 },
+      { series: "pulls-de-noel-moches", caseName: "Veillée de Noël", name: "Club du tricot", price: 1299, every: 30, cases: 4 },
+    ],
+    goals: [
+      { series: "pulls-de-noel-moches", caseName: "Marathon", days: 5, cases: 2, repeat: true },
+      { series: "pulls-de-noel-moches", caseName: "Abysse", days: 30, cases: 1 },
+    ],
+  },
+  chef_rate: {
+    plans: [{ series: "baguettes-de-france", caseName: "Fond de tiroir", name: "Baguette du matin", description: "Une baguette par jour. Pas garantie bien cuite.", price: 0, every: 1, cases: 1 }],
+    goals: [{ series: "gratins-rates", caseName: "Standard", days: 3, cases: 1, repeat: true }],
+  },
+  chat_de_gouttiere: {
+    plans: [
+      { series: "chats-dans-des-cartons", caseName: "Fond de tiroir", name: "Croquettes gratuites", description: "Un carton offert chaque semaine. Le chat dedans aussi.", price: 0, every: 7, cases: 1 },
+      { series: "chats-qui-jugent", caseName: "Marathon", name: "Serviteur du chat", price: 699, every: 14, cases: 3 },
+    ],
+    goals: [{ series: "chats-qui-jugent", caseName: "Standard", days: 4, cases: 2 }],
+  },
+  garage_dede: {
+    plans: [{ series: "tracteurs", caseName: "Fond de tiroir", name: "Vidange offerte", description: "Un tracteur toutes les deux semaines, plein fait.", price: 0, every: 14, cases: 1 }],
+    goals: [
+      { series: "voitures-de-campagne", caseName: "Standard", days: 3, cases: 1, repeat: true },
+      { series: "voitures-de-campagne", caseName: "Contrôle technique", days: 12, cases: 2 },
+    ],
+  },
+  astro_amateur: {
+    plans: [
+      { series: "ciel-profond", caseName: "Fond de tiroir", name: "Nuit étoilée", description: "Une observation offerte chaque semaine, si la météo le permet.", price: 0, every: 7, cases: 1 },
+      { series: "systeme-solaire", caseName: "Premium", name: "Télescope partagé", price: 1499, every: 30, cases: 3 },
+    ],
+    goals: [{ series: "systeme-solaire", caseName: "Marathon", days: 7, cases: 3, repeat: true }],
+  },
+  musee_du_caillou: {
+    plans: [{ series: "cailloux-remarquables", caseName: "Fond de tiroir", name: "Caillou du jour", description: "Un caillou par jour. Tous différents (on vous le jure).", price: 0, every: 1, cases: 1 }],
+    goals: [
+      { series: "mineraux-qui-brillent", caseName: "Marathon", days: 5, cases: 2, repeat: true },
+      { series: "mineraux-qui-brillent", caseName: "Filon", days: 21, cases: 3 },
+    ],
+  },
+  fromager_fou: {
+    plans: [
+      { series: "tour-de-france-des-fromages", caseName: "Fond de tiroir", name: "Dégustation gratuite", description: "Un fromage offert chaque semaine. Prévoir du pain.", price: 0, every: 7, cases: 1 },
+      { series: "fromages-qui-sentent", caseName: "Plateau", name: "Abonnement affineur", price: 999, every: 30, cases: 2 },
+    ],
+    goals: [{ series: "fromages-qui-sentent", caseName: "Standard", days: 6, cases: 2 }],
+  },
+  ronds_points_fr: {
+    plans: [{ series: "panneaux-absurdes", caseName: "Fond de tiroir", name: "Tour de rond-point", description: "Un panneau offert tous les trois jours. Prenez la deuxième sortie.", price: 0, every: 3, cases: 1 }],
+    goals: [{ series: "ronds-points-decores", caseName: "Standard", days: 4, cases: 1, repeat: true }],
+  },
 };
 
-/** Odds for n rarities: each tier ~2.5x rarer than the previous one (times `boost`), in per-mille so every tier gets ≥ 0.1% and the sum is exactly 1. */
-function ratesFor(n: number, boost: number): number[] {
-  const w = Array.from({ length: n }, (_, i) => (0.4 * boost) ** i);
+/** Odds for n rarities: each tier `steep` times as frequent as the previous one (times `boost`), in per-mille so every tier gets ≥ 0.1% and the sum is exactly 1. */
+function ratesFor(n: number, boost: number, steep = 0.4): number[] {
+  const w = Array.from({ length: n }, (_, i) => (steep * boost) ** i);
   const total = w.reduce((a, b) => a + b, 0);
   const permille = w.map((x) => Math.max(1, Math.round((x / total) * 1000)));
   permille[0] += 1000 - permille.reduce((a, b) => a + b, 0);
   return permille.map((p) => p / 1000);
 }
 
-function drawConfigFor(n: number, c: CaseSpec): DrawConfig {
-  return drawConfigSchema.parse({
-    rates: ratesFor(n, c.boost ?? 1),
-    pity: { softStart: c.softStart ?? 60, softStep: 0.06, hard: c.hard ?? 80, rareEvery: c.rareEvery ?? 10, rareFrom: Math.min(2, n - 2) || 1 },
-  });
+export function drawConfigFor(n: number, c: CaseSpec, steep?: number): DrawConfig {
+  const pity = c.noPity
+    ? { softStart: PITY_DISABLED - 2, hard: PITY_DISABLED, rareEvery: PITY_DISABLED }
+    : { softStart: c.softStart ?? 60, hard: c.hard ?? 80, rareEvery: c.rareEvery ?? 10 };
+  return drawConfigSchema.parse({ rates: ratesFor(n, c.boost ?? 1, steep), pity: { ...pity, softStep: 0.06, rareFrom: Math.min(2, n - 2) || 1 } });
 }
 
 /* ---------- Pictures: Wikimedia Commons search results, with a caption (gradient when offline) ---------- */
@@ -464,7 +1034,7 @@ async function artwork(o: { picture: Buffer | null; w: number; h: number; title:
 
 /* ---------- Seeding ---------- */
 
-function tiersOf(spec: SeriesSpec): Tier[] {
+export function tiersOf(spec: SeriesSpec): Tier[] {
   if (spec.photos.length !== spec.tiers.length) throw new Error(`${spec.slug}: one photo list per rarity is required.`);
   const tiers: Tier[] = [];
   spec.tiers.forEach((label, i) => tiers.push({ key: tierKey(label, tiers.map((t) => t.key)), label, color: TIER_PALETTE[i], shards: SHARD_LADDER[i] }));
@@ -531,7 +1101,7 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
   const counts = Object.fromEntries(spec.photos.map((p, i) => [tiers[i].key, p.length]));
   const cases = spec.cases.map((c) => {
     const bundle = c.bundle ?? c.price * 9;
-    const cfg = drawConfigFor(tiers.length, c);
+    const cfg = drawConfigFor(tiers.length, c, spec.steep);
     const problem = priceError(c.price, bundle) ?? caseIssues(tiers, counts, cfg)[0];
     if (problem) throw new Error(`${spec.slug} / ${c.name}: ${problem}`);
     return { slug: caseSlug(spec.slug, c.name), name: `${spec.title} — ${c.name}`, priceCents: c.price, bundlePriceCents: bundle, drawConfig: cfg };
@@ -578,22 +1148,36 @@ async function refreshSeriesArt(handle: string, spec: SeriesSpec) {
 
 /**
  * Development only: creates the DEMO_CREATORS (who can sign in with `password`) with their collections, pictures and cases.
- * Creators already present (same handle) are skipped, or only get their pictures redrawn with `refreshArt`. Returns the handles touched.
+ * Creators already present (same handle) only get their missing collections and perks, and their pictures redrawn with `refreshArt`.
+ * Returns the handles touched.
  */
 export async function seedDemoCreators(password: string, opts: { refreshArt?: boolean; log?: (msg: string) => void } = {}): Promise<string[]> {
   if (process.env.NODE_ENV === "production") throw new Error("Demo creators are reserved for development.");
   const passwordHash = await hashPassword(password);
   const touched: string[] = [];
   for (const spec of DEMO_CREATORS) {
-    const existing = await prisma.creator.findUnique({ where: { handle: spec.handle } });
+    const existing = await prisma.creator.findUnique({ where: { handle: spec.handle }, include: { user: { select: { email: true } } } });
     if (existing) {
+      // A real member who took the handle is never touched: demo creators all sign in with <handle>@onlycase.local.
+      if (existing.user.email !== `${spec.handle}@onlycase.local`) {
+        opts.log?.(`${spec.handle}: taken by a real member, skipped`);
+        continue;
+      }
       if (existing.displayName !== BOT_PREFIX + spec.displayName) {
         await prisma.creator.update({ where: { id: existing.id }, data: { displayName: BOT_PREFIX + spec.displayName } });
         touched.push(spec.handle);
       }
+      const created = new Set<string>();
+      for (const s of spec.series) {
+        if (await prisma.series.findUnique({ where: { slug: s.slug }, select: { id: true } })) continue;
+        opts.log?.(`${spec.handle} / ${s.title} (new)…`);
+        await createSeries(existing.id, spec.handle, s);
+        created.add(s.slug);
+        if (!touched.includes(spec.handle)) touched.push(spec.handle);
+      }
       if ((await seedPerks(existing.id, spec.handle)) > 0 && !touched.includes(spec.handle)) touched.push(spec.handle);
       if (!opts.refreshArt) continue;
-      for (const s of spec.series) {
+      for (const s of spec.series.filter((x) => !created.has(x.slug))) {
         opts.log?.(`${spec.handle} / ${s.title}…`);
         await refreshSeriesArt(spec.handle, s);
       }
