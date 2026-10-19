@@ -64,7 +64,7 @@ const dict: Record<string, string> = {
   "Subscription saved ✓": "Abonnement enregistré ✓",
   "Subscription created ✓": "Abonnement créé ✓",
   "+ New subscription": "+ Nouvel abonnement",
-  "e.g. Weekly fan": "ex. Fan de la semaine",
+  "e.g. Weekly collector": "ex. Collectionneur de la semaine",
   "Drop": "Tirage",
   "Choose a drop": "Choisissez un tirage",
   "Price per period (€)": "Prix par période (€)",

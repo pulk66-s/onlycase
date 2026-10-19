@@ -420,7 +420,7 @@ const FR: Record<string, HelpText> = {
   "creator-offers": {
     title: "Abonnements et objectifs", keywords: "creer abonnement objectif serie fideliser",
     card: "Proposer des abonnements et récompenser les séries.",
-    lede: "Fidélisez vos fans avec des cases livrées régulièrement et des récompenses pour leur assiduité.",
+    lede: "Fidélisez vos membres avec des cases livrées régulièrement et des récompenses pour leur assiduité.",
     where: "Onglet **Studio**",
     sections: [
       { h: "Créer un abonnement", steps: [
@@ -437,14 +437,14 @@ const FR: Record<string, HelpText> = {
     ],
   },
   sales: {
-    title: "Page publique et ventes", keywords: "tableau de bord chiffre affaires page publique fans ventes",
+    title: "Page publique et ventes", keywords: "tableau de bord chiffre affaires page publique membres ventes",
     card: "Votre vitrine et votre tableau de bord des ventes.",
-    lede: "Suivez ce qui se vend, et soignez la page que vos fans voient.",
+    lede: "Suivez ce qui se vend, et soignez la page que vos membres voient.",
     where: "Onglet **Studio**",
     sections: [
       { h: "Votre page publique", facts: [
         "[[Ma page publique]] montre votre page telle que les membres la voient : bio, tirages, abonnements, séries.",
-        "Les fans vous écrivent depuis cette page. Leurs messages arrivent dans l'onglet Messages.",
+        "Les membres vous écrivent depuis cette page. Leurs messages arrivent dans l'onglet Messages.",
       ] },
       { h: "Tableau de bord des ventes", facts: [
         "Les 30 derniers jours, comparés aux 30 précédents.",
@@ -866,7 +866,7 @@ const EN: Record<string, HelpText> = {
   "creator-offers": {
     title: "Subscriptions and goals", keywords: "create subscription streak goal loyalty",
     card: "Offer subscriptions and reward streaks.",
-    lede: "Keep your fans coming back with cases delivered on a schedule and rewards for showing up.",
+    lede: "Keep your members coming back with cases delivered on a schedule and rewards for showing up.",
     where: "**Studio** tab",
     sections: [
       { h: "Create a subscription", steps: [
@@ -883,14 +883,14 @@ const EN: Record<string, HelpText> = {
     ],
   },
   sales: {
-    title: "Public page and sales", keywords: "dashboard revenue public page fans sales",
+    title: "Public page and sales", keywords: "dashboard revenue public page members sales",
     card: "Your shop window and your sales dashboard.",
-    lede: "Follow what sells, and take care of the page your fans see.",
+    lede: "Follow what sells, and take care of the page your members see.",
     where: "**Studio** tab",
     sections: [
       { h: "Your public page", facts: [
         "[[My public page]] shows your page as members see it: bio, drops, subscriptions, streaks.",
-        "Fans write to you from this page. Their messages arrive in the Messages tab.",
+        "Members write to you from this page. Their messages arrive in the Messages tab.",
       ] },
       { h: "Sales dashboard", facts: [
         "The last 30 days, compared with the 30 before.",

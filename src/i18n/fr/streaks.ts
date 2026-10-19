@@ -29,7 +29,7 @@ const dict: Record<string, string> = {
   // studio
   "Streaks": "Séries",
   "Members check in on a creator's page every day; creators reward streaks with free cases.": "Les membres pointent chaque jour sur la page d'un créateur ; les créateurs récompensent les séries avec des cases offertes.",
-  "Reward loyal fans: members check in on your page every day, and reaching a goal gives them free cases of one of your drops.": "Récompensez vos fans fidèles : les membres pointent chaque jour sur votre page, et atteindre un objectif leur offre des cases d'un de vos tirages.",
+  "Reward your most loyal members: they check in on your page every day, and reaching a goal gives them free cases of one of your drops.": "Récompensez vos membres les plus fidèles : ils pointent chaque jour sur votre page, et atteindre un objectif leur offre des cases d'un de vos tirages.",
   "{n} member on a streak right now": "{n} membre en série en ce moment",
   "{n} members on a streak right now": "{n} membres en série en ce moment",
   "Reward: cases of": "Récompense : cases de",

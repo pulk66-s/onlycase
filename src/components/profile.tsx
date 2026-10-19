@@ -7,6 +7,7 @@ import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
 import { useFlags } from "./flags";
 import { TestBudgetSection } from "./test-budget";
+import { AppearanceSection } from "./theme-picker";
 import { ReferralSection } from "./referrals";
 import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
@@ -83,6 +84,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
       </section>
 
       <AccountSection p={p} toast={toast} onChanged={refresh} />
+      <AppearanceSection />
 
       <section className="section wide">
         <div className="kpis">

@@ -155,7 +155,7 @@ function PlanForm({ initial, drops, editing, onSubmit, onCancel }: {
   const err = planError({ priceCents: toCents(d.price), intervalDays: d.intervalDays, casesPerInterval: d.cases }, t);
   return (
     <form className="auth-form plan-form" onSubmit={(e) => { e.preventDefault(); if (!err) onSubmit(d); }}>
-      <label>{t("Name")}<input type="text" required minLength={2} maxLength={60} placeholder={t("e.g. Weekly fan")} value={d.name} onChange={(e) => set({ name: e.target.value })} /></label>
+      <label>{t("Name")}<input type="text" required minLength={2} maxLength={60} placeholder={t("e.g. Weekly collector")} value={d.name} onChange={(e) => set({ name: e.target.value })} /></label>
       {!editing && (
         <label>{t("Drop")}
           <select required value={d.caseId} onChange={(e) => set({ caseId: e.target.value })}>
