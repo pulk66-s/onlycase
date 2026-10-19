@@ -28,14 +28,15 @@ export type StageCtx = {
   preview?: boolean;
 };
 
-type CardVM = { photoId: string; tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number };
+type CardVM = { photoId: string; tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number; foil: boolean };
 type Badge = { key: string; text: string; cls: string };
 
 const toVM = (o: Opening): CardVM => ({
-  photoId: o.photo.id, tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: o.shardsGained,
+  photoId: o.photo.id, tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: o.shardsGained, foil: o.foil,
 });
 const LEGEND_CONFETTI = ["#f5b301", "#ffd966", "#fff3c4", "#ff9f1c"];
 const EPIC_CONFETTI = ["#a855f7", "#d8b4fe", "#ffffff"];
+const FOIL_CONFETTI = ["#ff9de2", "#9df6ff", "#fff59d", "#b8ffb0", "#ffffff"];
 const CANCEL = Symbol("cancel");
 /** Stand-in for `sfx` when the creator muted or replaced a step's sounds. */
 const MUTED = Object.fromEntries(Object.keys(sfx).map((k) => [k, () => {}])) as unknown as typeof sfx;
@@ -102,7 +103,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const [recapList, setRecapList] = useState<CardVM[]>([]);
   /** Revealed cards opened full size (tap on one), browsable. */
   const [zoom, setZoom] = useState<{ cards: ZoomCard[]; start: number } | null>(null);
-  const zoomCard = (vm: CardVM, i: number): ZoomCard => ({ ...vm, key: String(i), badge: vm.isNew ? t("NEW") : undefined });
+  const zoomCard = (vm: CardVM, i: number): ZoomCard => ({ ...vm, key: String(i), badge: vm.isNew ? t("NEW") : undefined, foil: vm.foil });
   /** Duplicates of this opening already turned into shards (indexes in `multi`, or 0 for a single card). */
   const [decrafted, setDecrafted] = useState<Set<number>>(new Set());
   const [decrafting, setDecrafting] = useState(false);
@@ -385,7 +386,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
     s.flip(); setSingle((v) => v && { ...v, flipped: true });
     cardRef.current?.animate([{ scale: 1 }, { scale: 1.16, offset: 0.4 }, { scale: 1 }], { duration: 800, easing: "ease-out" });
     await sleep(450);
-    setSingle((v) => v && { ...v, blur: false, holo: r >= 2 });
+    setSingle((v) => v && { ...v, blur: false, holo: r >= 2 || vm.foil });
     const { x, y } = center(cardRef.current);
     s.sparkle();
     if (kv) {
@@ -411,6 +412,10 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         for (const d of [150, 450, 800]) setTimeout(() => rings(x, y, "#ffd966", 4, 19), d);
         for (const d of [450, 950, 1500, 2100]) setTimeout(() => { fxRef.current?.fountain(x, y + 40, LEGEND_CONFETTI, 55, 15); fxRef.current?.confetti(LEGEND_CONFETTI, 60); }, d);
       }
+    }
+    if (vm.foil) {
+      s.sparkle();
+      if (kv) { fxRef.current?.confetti(FOIL_CONFETTI, 70); rings(x, y, "#9df6ff", 2, 15); }
     }
     runCustom("reveal", r, x, y, vm.tier.color);
     setTitle({ label: label ?? vm.tier.label, sub: `#${vm.number} · ${vm.title}`, big: r >= 3 });
@@ -447,6 +452,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           await atMost(loaded, 1800);
           await tear(best, bestOp.tier.color);
           await revealSingle(toVM(o), undefined, true);
+          if (o.foil) addBadge(t("FOIL!"), "foil");
           if (o.isNew) { addBadge(t("NEW!"), "new"); sfx.ding(); }
           else await countUp(o.shardsGained, (v) => t("Duplicate · +{n} ✦", { n: v }), "shards", "shard");
           await showProgress(newCount);
@@ -467,6 +473,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         await sleep(700);
         setHint(""); setRevealAll(false); setRecapList(sorted);
         setTitle({ label: t("Recap"), sub: t("Best pull: {label}", { label: bestOp.tier.label }), big: false });
+        const foilCount = ops.filter((o) => o.foil).length;
+        if (foilCount) addBadge(foilCount === 1 ? t("FOIL!") : t("{n} foils!", { n: foilCount }), "foil");
         if (newCount) addBadge(t("{n} new!", { n: newCount }), "new");
         if (shardTotal) await countUp(shardTotal, (v) => t("+{n} ✦ shards", { n: v }), "shards", "shard");
         await showProgress(newCount);
@@ -503,6 +511,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         for (const d of [400, 900]) setTimeout(() => fxRef.current?.confetti(LEGEND_CONFETTI, 80), d);
       }
     }
+    if (vm.foil) { s.sparkle(); if (kv) fxRef.current?.burst(x, y, "#9df6ff", 30, 4); }
     runCustom("reveal", r, x, y, col);
     if (next.size === multi.length) flipResolve.current?.();
   };
@@ -563,7 +572,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const shownCards = isMulti ? multi : single ? [single.vm] : [];
   const canDecraft = flags.decraft && !ctx.preview && phase === "done";
   /** Duplicates of this opening still to decraft, by index. */
-  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (!vm.isNew && !decrafted.has(i) ? [i] : [])) : [];
+  // A foil copy is never decrafted (the server would take a regular copy instead).
+  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (!vm.isNew && !vm.foil && !decrafted.has(i) ? [i] : [])) : [];
   const decraftCards = async (idxs: number[]) => {
     if (decrafting || idxs.length === 0) return;
     setDecrafting(true);
@@ -628,7 +638,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         )}
 
         {single && (
-          <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}${single.vm.tier.level >= 3 ? " aura-on" : ""}${single.vm.tier.level === 4 ? " legend" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
+          <div ref={cardRef} className={`card3d${single.flipped ? " flipped" : ""}${single.holo ? " holo-on" : ""}${single.vm.foil && single.flipped ? " foil" : ""}${single.vm.tier.level >= 3 ? " aura-on" : ""}${single.vm.tier.level === 4 ? " legend" : ""}`} style={{ "--rc": single.vm.tier.color } as CSSProperties}>
             <div className="aura" />
             {single.vm.tier.level === 4 && <div className="lg-sun" />}
             <div className="tilt" ref={tiltRef} onClick={single.flipped && !single.blur ? () => setZoom({ cards: [zoomCard(single.vm, 0)], start: 0 }) : undefined}
@@ -642,8 +652,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           <div className="multi">
             {multi.map((vm, i) => (
               <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": vm.tier.color, animationDelay: `${i * 60}ms` } as CSSProperties}
-                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}`} onClick={() => (flipped.has(i) ? openMulti(i) : flipMini(i))}>
+                className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}${vm.foil && flipped.has(i) ? " foil" : ""}`} onClick={() => (flipped.has(i) ? openMulti(i) : flipMini(i))}>
                 {flipped.has(i) && (vm.isNew ? <span className="tag">{t("NEW")}</span> : <span className="tag shard">+{vm.shards}✦</span>)}
+                {flipped.has(i) && vm.foil && <span className="tag foil-tag">{t("Foil")}</span>}
                 <CardFaces vm={vm} mini />
               </div>
             ))}
@@ -712,6 +723,7 @@ function CardFaces({ vm, blur, mini }: { vm: CardVM; blur?: boolean; mini?: bool
       <div className="face front">
         <Media src={vm.imageUrl} kind={vm.kind} alt={vm.title} className={blur ? "blur" : ""} />
         <div className="holo" />
+        {vm.foil && !blur && <i className="foil-sheen" aria-hidden="true" />}
         <div className="meta"><span>#{vm.number}</span><span>{mini ? "" : vm.tier.label}</span></div>
       </div>
     </div>

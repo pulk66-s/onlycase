@@ -1,5 +1,6 @@
 "use client";
 
+import { spareRegular } from "@/lib/draw/foil";
 import { useT } from "@/i18n/provider";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { useFlags } from "./flags";
@@ -23,10 +24,12 @@ export function CollectionView({ coll, onCraft, onChange }: {
   const [decraftMsg, setDecraftMsg] = useState<string | null>(null);
   /** Shards a spare copy of `p` gives when decrafted. */
   const decraftValue = (p: Photo) => coll.tiers.find((x) => x.key === p.rarity)?.shards ?? 0;
-  const spares = coll.photos.filter((p) => !p.isBonus && p.quantity > 1);
-  const sparesValue = spares.reduce((a, p) => a + (p.quantity - 1) * decraftValue(p), 0);
+  /** Copies that can go: all but one, never a foil. */
+  const spareOf = (p: Photo) => (p.isBonus ? 0 : spareRegular(p.quantity, p.foils));
+  const spares = coll.photos.filter((p) => spareOf(p) > 0);
+  const sparesValue = spares.reduce((a, p) => a + spareOf(p) * decraftValue(p), 0);
   /** Every spare copy, one entry each. */
-  const spareIds = spares.flatMap((p) => Array<string>(p.quantity - 1).fill(p.id));
+  const spareIds = spares.flatMap((p) => Array<string>(spareOf(p)).fill(p.id));
   /** Turns spare copies into shards: one copy per entry of `photoIds`. */
   async function decraft(photoIds: string[]) {
     setDecrafting(true);
@@ -45,13 +48,14 @@ export function CollectionView({ coll, onCraft, onChange }: {
     }
   }
   const decraftAll = () => {
-    if (window.confirm(t("Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.", { n: spareIds.length, shards: sparesValue }))) {
+    if (window.confirm(t("Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo, and all your foils.", { n: spareIds.length, shards: sparesValue }))) {
       void decraft(spareIds);
     }
   };
   const photos = coll.photos.filter((p) => filter === "all" || (filter === "owned" ? p.quantity > 0 : p.quantity === 0));
   const viewable: ZoomCard[] = photos.flatMap((p) => p.quantity > 0 && p.imageUrl
-    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.isBonus ? { label: t("Bonus"), color: tierOf(coll.tiers, p.rarity).color } : tierOf(coll.tiers, p.rarity), badge: t("Owned ×{n}", { n: p.quantity }) }]
+    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.isBonus ? { label: t("Bonus"), color: tierOf(coll.tiers, p.rarity).color } : tierOf(coll.tiers, p.rarity),
+        badge: p.foils > 0 ? t("Owned ×{n}, {foils} foil", { n: p.quantity, foils: p.foils }) : t("Owned ×{n}", { n: p.quantity }), foil: p.foils > 0 }]
     : []);
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
   return (
@@ -62,6 +66,7 @@ export function CollectionView({ coll, onCraft, onChange }: {
         <p className="note">
           {coll.completedAt ? t("Series complete — bonus photo unlocked 🎉") : t("{n} to go to unlock the bonus photo.", { n: coll.total - coll.owned })}
           {dupes > 0 && ` · ${dupes === 1 ? t("{n} duplicate", { n: dupes }) : t("{n} duplicates", { n: dupes })}`}
+          {coll.foils > 0 && ` · ${coll.foils === 1 ? t("{n} foil", { n: coll.foils }) : t("{n} foils", { n: coll.foils })}`}
         </p>
         {flags.decraft && sparesValue > 0 && (
           <div className="decraftbar">
@@ -97,9 +102,10 @@ export function CollectionView({ coll, onCraft, onChange }: {
           const owned = p.quantity > 0;
           const tier = tierOf(coll.tiers, p.rarity);
           return (
-            <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}`} style={{ "--c": tier.color } as CSSProperties}
+            <div key={p.id} className={`tile${owned ? "" : " locked"}${p.isBonus ? " bonus" : ""}${p.foils > 0 ? " foil" : ""}`} style={{ "--c": tier.color } as CSSProperties}
               onClick={() => { const i = viewable.findIndex((v) => v.key === p.id); if (i >= 0) setZoom(i); }} role={owned && p.imageUrl ? "button" : undefined}>
               {owned && p.imageUrl && <Media src={p.thumbUrl ?? p.imageUrl} kind={p.kind} alt={p.title} thumb />}
+              {p.foils > 0 && <><i className="foil-sheen" aria-hidden="true" /><span className="foil-tag">{p.foils > 1 ? `${t("Foil")} ×${p.foils}` : t("Foil")}</span></>}
               <span className="rtag">{p.isBonus ? t("Bonus") : tier.label}</span>
               {p.quantity > 1 && <span className="count">×{p.quantity}</span>}
               {p.removed && <span className="removed-tag" title={t("Taken down by a moderator")}>{t("Removed")}</span>}
@@ -116,7 +122,7 @@ export function CollectionView({ coll, onCraft, onChange }: {
       {zoom !== null && viewable.length > 0 && <CardZoom cards={viewable} start={zoom} onClose={() => setZoom(null)} onReport={(c) => setReporting(c.key)}
         actions={(c) => {
           const p = coll.photos.find((x) => x.id === c.key);
-          if (!flags.decraft || !p || p.isBonus || p.quantity < 2) return null;
+          if (!flags.decraft || !p || spareOf(p) === 0) return null;
           return <button className="btn btn-ghost btn-sm" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
         }} />}
       {reporting && <ReportDialog photoId={reporting} onClose={() => setReporting(null)} />}

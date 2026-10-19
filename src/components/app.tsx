@@ -20,6 +20,7 @@ import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import type { OpeningFx } from "@/lib/opening-fx";
 import { isFreePlan } from "@/lib/creator-rules";
+import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { StudioView } from "./studio";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
 import { TradesView } from "./trades";
@@ -607,6 +608,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
             </div>
           ))}
         </div>
+        <p className="note"><span className="foil-text">{t("Foil")}</span> · {t("every draw also has a {pct} chance of being foil, a shiny version of the photo, whatever its rarity.", { pct: pct(FOIL_CHANCE) })}</p>
       </section>
 
       <section className="section pity-sec"><h2>{t("Pity")}</h2><PityBlock data={data} /></section>
@@ -656,8 +658,8 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
   }
   async function rotate() {
     try {
-      const r = await api<{ checked: number; mismatches: unknown[]; photoMismatches: unknown[] }>("/api/fairness/rotate", { method: "POST" });
-      const bad = r.mismatches.length + r.photoMismatches.length;
+      const r = await api<{ checked: number; mismatches: unknown[]; photoMismatches: unknown[]; foilMismatches: unknown[] }>("/api/fairness/rotate", { method: "POST" });
+      const bad = r.mismatches.length + r.photoMismatches.length + r.foilMismatches.length;
       toast(bad ? (bad === 1 ? t("{n} inconsistent draw!", { n: bad }) : t("{n} inconsistent draws!", { n: bad })) : (r.checked === 1 ? t("Seed revealed: {n} draw verified ✓ (rarity and photo)", { n: r.checked }) : t("Seed revealed: {n} draws verified ✓ (rarity and photo)", { n: r.checked }))); setSeed(""); await onChange();
     } catch (e) { toast((e as Error).message); }
   }

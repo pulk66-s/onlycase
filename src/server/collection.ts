@@ -54,6 +54,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
     prisma.seriesCompletion.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
+  const foilsOf = new Map(items.map((i) => [i.photoId, i.foils]));
   const tiers = parseTiers(series.rarities);
   const { perDuplicate } = parseShardConfig(series.shardConfig);
 
@@ -66,6 +67,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
       rarity: p.rarity,
       isBonus: p.isBonus,
       quantity,
+      /** How many of these copies are foil. */
+      foils: foilsOf.get(p.id) ?? 0,
       removed: p.hiddenAt !== null,
       imageUrl: quantity > 0 && !p.hiddenAt ? photoImageUrl(p.id) : null,
       kind: mediaKindOf(p.storageKey),
@@ -83,6 +86,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
     tiers: tiers.map(({ key, label, color }, i) => ({ key, label, color, shards: perDuplicate[i] ?? 0 })),
     owned: drawable.filter((p) => p.quantity > 0).length,
     total: drawable.length,
+    /** Photos owned in foil at least once. */
+    foils: photos.filter((p) => p.foils > 0).length,
     shardBalance: balance?.balance ?? 0,
     completedAt: completion?.completedAt ?? null,
     craftCases,

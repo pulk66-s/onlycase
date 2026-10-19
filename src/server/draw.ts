@@ -3,6 +3,7 @@ import { caseCraftCost, parseDrawConfig, parseShardConfig } from "@/lib/draw/con
 import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
+import { FOIL_CHANCE, isFoil } from "@/lib/draw/foil";
 import { completeSeriesIfDone, photoImageUrl, releasedPhoto } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
@@ -16,6 +17,8 @@ export type DrawResult = {
   tier: TierInfo;
   photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   isNew: boolean;
+  /** Shiny version of the photo. */
+  foil: boolean;
   shardsGained: number;
 };
 
@@ -106,7 +109,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   const draws = [];
   for (let index = 0; index < purchase.quantity; index++) {
     const nonce = seed.nextNonce + index;
-    const [u1, u2] = drawFloats(seed.seed, clientSeed, nonce);
+    const [u1, u2, u3] = drawFloats(seed.seed, clientSeed, nonce);
     const rarity = rollRarity(u1, pity, drawCfg);
     const pool = kase.series.photos.filter((p) => p.rarity === tiers[rarity].key);
     if (pool.length === 0) throw new Error(`Series ${seriesId} has no ${tiers[rarity].key} photo`);
@@ -119,6 +122,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       rarity: tiers[rarity].key,
       photo,
       isNew,
+      foil: isFoil(u3, FOIL_CHANCE),
       shardsGained: isNew ? 0 : shardCfg.perDuplicate[rarity],
       pityBefore: pity,
     });
@@ -139,6 +143,8 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       rarity: d.rarity,
       photoId: d.photo.id,
       isNew: d.isNew,
+      foil: d.foil,
+      foilChance: FOIL_CHANCE,
       shardsGained: d.shardsGained,
       pityLegendaryBefore: d.pityBefore.sinceLegendary,
       pityRareBefore: d.pityBefore.sinceRare,
@@ -148,13 +154,16 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   });
   const openingIdByIndex = new Map(created.map((o) => [o.index, o.id]));
 
-  const perPhoto = new Map<string, number>();
-  for (const d of draws) perPhoto.set(d.photo.id, (perPhoto.get(d.photo.id) ?? 0) + 1);
-  for (const [photoId, count] of perPhoto) {
+  const perPhoto = new Map<string, { count: number; foils: number }>();
+  for (const d of draws) {
+    const c = perPhoto.get(d.photo.id) ?? { count: 0, foils: 0 };
+    perPhoto.set(d.photo.id, { count: c.count + 1, foils: c.foils + (d.foil ? 1 : 0) });
+  }
+  for (const [photoId, { count, foils }] of perPhoto) {
     await tx.inventoryItem.upsert({
       where: { userId_photoId: { userId, photoId } },
-      create: { userId, photoId, quantity: count, source: "DRAW", firstObtainedAt: now },
-      update: { quantity: { increment: count } },
+      create: { userId, photoId, quantity: count, foils, source: "DRAW", firstObtainedAt: now },
+      update: { quantity: { increment: count }, foils: { increment: foils } },
     });
   }
 
@@ -194,6 +203,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       tier: tierInfo(tiers, d.rarity),
       photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: photoImageUrl(d.photo.id), kind: mediaKindOf(d.photo.storageKey) },
       isNew: d.isNew,
+      foil: d.foil,
       shardsGained: d.shardsGained,
     })),
     pity,
@@ -234,6 +244,7 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
       tier: tierInfo(tiers, o.rarity),
       photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: photoImageUrl(o.photo.id), kind: mediaKindOf(o.photo.storageKey) },
       isNew: o.isNew,
+      foil: o.foil,
       shardsGained: o.shardsGained,
     })),
     pity: { sinceLegendary: pity.sinceLegendary, sinceRare: pity.sinceRare },

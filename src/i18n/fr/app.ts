@@ -190,12 +190,21 @@ const dict: Record<string, string> = {
   "{n} series": "{n} série(s)",
   // Decrafting
   "Turn duplicates into shards (+{n} ✦)": "Transformer les doublons en éclats (+{n} ✦)",
-  "Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.": "Transformer vos {n} doublons en {shards} ✦ éclats ? Vous gardez un exemplaire de chaque photo.",
+  "Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo, and all your foils.": "Transformer vos {n} doublons en {shards} ✦ éclats ? Vous gardez un exemplaire de chaque photo, et toutes vos foils.",
   "Turn a copy into shards (+{n} ✦)": "Transformer un doublon en éclats (+{n} ✦)",
   "Turn the duplicate into shards (+{n} ✦)": "Transformer le doublon en éclats (+{n} ✦)",
   "Turn the {count} duplicates into shards (+{n} ✦)": "Transformer les {count} doublons en éclats (+{n} ✦)",
   "Turn into shards (+{n} ✦)": "Transformer en éclats (+{n} ✦)",
   "Turned into shards": "Transformé en éclats",
   "Turned into shards · +{n} ✦": "Transformé en éclats · +{n} ✦",
+
+  // foil cards
+  "Foil": "Foil",
+  "FOIL!": "FOIL !",
+  "{n} foils!": "{n} foils !",
+  "Owned ×{n}, {foils} foil": "Possédée ×{n}, dont {foils} foil",
+  "{n} foil": "{n} foil",
+  "{n} foils": "{n} foils",
+  "every draw also has a {pct} chance of being foil, a shiny version of the photo, whatever its rarity.": "chaque tirage a aussi {pct} de chances d'être foil : une version brillante de la photo, quelle que soit sa rareté.",
 };
 export default dict;

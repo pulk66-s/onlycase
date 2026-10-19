@@ -12,8 +12,8 @@ export const deriveServerSeed = (masterKey: string, salt: string) =>
   createHmac("sha256", masterKey).update(`onlycase-server-seed:${salt}`).digest("hex");
 export const hashSeed = (seed: string) => createHash("sha256").update(seed).digest("hex");
 
-/** Two uniform numbers in [0, 1): u1 for the rarity, u2 for the photo. */
-export function drawFloats(serverSeed: string, clientSeed: string, nonce: number): [number, number] {
+/** Three uniform numbers in [0, 1): u1 for the rarity, u2 for the photo, u3 for the foil (see foil.ts). */
+export function drawFloats(serverSeed: string, clientSeed: string, nonce: number): [number, number, number] {
   const h = createHmac("sha256", serverSeed).update(`${clientSeed}:${nonce}`).digest();
-  return [h.readUInt32BE(0) / 2 ** 32, h.readUInt32BE(4) / 2 ** 32];
+  return [h.readUInt32BE(0) / 2 ** 32, h.readUInt32BE(4) / 2 ** 32, h.readUInt32BE(8) / 2 ** 32];
 }

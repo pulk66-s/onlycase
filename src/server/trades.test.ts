@@ -164,3 +164,30 @@ describe("trading", () => {
     expect(data.trades).toMatchObject([{ with: "alice", sentByMe: false, status: "ACCEPTED", gave: [{ number: 2 }], got: [{ number: 1 }] }]);
   });
 });
+
+describe("trading foils", () => {
+  const holding = (userId: string, photoId: string) => prisma.inventoryItem.findUnique({ where: { userId_photoId: { userId, photoId } }, select: { quantity: true, foils: true } });
+  const setFoils = (userId: string, photoId: string, foils: number) => prisma.inventoryItem.update({ where: { userId_photoId: { userId, photoId } }, data: { foils } });
+
+  it("a foil copy changes hands as a foil, and the giver keeps one copy", async () => {
+    await setFoils(alice, p[0], 1); // 3 copies, 1 foil
+    const partners = await findPartners(bob, slug);
+    expect(partners.partners[0].theirSpares.filter((c) => c.id === p[0]).map((c) => c.foil).sort()).toEqual([false, true]);
+
+    const { id } = await createOffer(alice, { to: "bob", give: [`${p[0]}:foil`], take: [p[1]] });
+    expect((await listTrades(bob)).received[0]).toMatchObject({ available: true, get: [{ id: p[0], foil: true, key: `${p[0]}:foil` }] });
+    await acceptOffer(bob, id);
+    expect(await holding(alice, p[0])).toEqual({ quantity: 2, foils: 0 });
+    expect(await holding(bob, p[0])).toEqual({ quantity: 1, foils: 1 });
+  });
+
+  it("keeps a regular spare only when the foils stay covered", async () => {
+    await give(alice, p[0], 2);
+    await setFoils(alice, p[0], 2); // both copies foil: no regular spare, one foil spare
+    await expect(createOffer(alice, { to: "bob", give: [p[0]], take: [p[1]] })).rejects.toMatchObject({ code: "TRADE_UNAVAILABLE" });
+    await expect(createOffer(alice, { to: "bob", give: [p[0], `${p[0]}:foil`], take: [p[1]] })).rejects.toMatchObject({ code: "TRADE_UNAVAILABLE" });
+    const { id } = await createOffer(alice, { to: "bob", give: [`${p[0]}:foil`], take: [p[1]] });
+    await acceptOffer(bob, id);
+    expect(await holding(alice, p[0])).toEqual({ quantity: 1, foils: 1 });
+  });
+});
