@@ -1,7 +1,8 @@
 import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { V } from "./content";
-import { Odds } from "./odds";
+import { FOIL_CHANCE } from "@/lib/draw/foil";
+import { FoilOdds, Odds } from "./odds";
 
 /** French versions of: cookies, jeu-responsable, conditions-createurs, signalement. */
 export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
@@ -44,6 +45,10 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
       <p>
         <b>Pitié :</b> au sein d&apos;une rareté tirée, les photos que vous ne possédez pas encore sont prioritaires. Les statistiques observées sont publiques dans l&apos;onglet « Équité ».
       </p>
+      <Suspense fallback={null}><FoilOdds><p>
+        <b>Foil :</b> indépendamment de la rareté, chaque ouverture a {FOIL_CHANCE * 100} % de chances de donner la version foil
+        (brillante) de la photo. Elle fait partie du même tirage vérifiable.
+      </p></FoilOdds></Suspense>
       <h2>Tirage vérifiable</h2>
       <p>
         Avant vos tirages, nous publions l&apos;empreinte (hash) de notre graine secrète. Chaque tirage est calculé avec celle-ci et votre graine

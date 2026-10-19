@@ -8,6 +8,7 @@ import { api, decraftCopies, PITY_DISABLED, tierOf, type CaseData, type Collecti
 import { eur, pct } from "../lab/shared";
 import { Icon } from "./icons";
 import { cabOf, fileOf, MenuBar, Progress, quickOpen, Status, Tabs, useOs, variantOf, who, Window, type MenuItem, type Win } from "./wm";
+import { spareRegular } from "@/lib/draw/foil";
 
 type Common = {
   win: Win; active: boolean; onFocus: () => void; onClose: () => void; onMin: () => void; onMax: () => void;
@@ -528,9 +529,10 @@ export function Trash() {
   useEffect(() => {
     api<{ collections: MyCollection[] }>("/api/me/collections")
       .then((r) => Promise.all(r.collections.map((c) => api<Collection>(`/api/series/${c.slug}/collection`).catch(() => null))))
-      .then((cols) => setSpares(cols.flatMap((c) => !c ? [] : c.photos.filter((p) => p.quantity > 1 && !p.removed).map((p) => {
+      .then((cols) => setSpares(cols.flatMap((c) => !c ? [] : c.photos.filter((p) => spareRegular(p.quantity, p.foils) > 0 && !p.removed).map((p) => {
         const t = c.tiers.find((x) => x.key === p.rarity);
-        return { photo: p, series: c.series.title, spare: p.quantity - 1, shards: (t?.shards ?? 0) * (p.quantity - 1), tier: t ?? tierOf(c.tiers, p.rarity) };
+        const spare = spareRegular(p.quantity, p.foils); // foils never go
+        return { photo: p, series: c.series.title, spare, shards: (t?.shards ?? 0) * spare, tier: t ?? tierOf(c.tiers, p.rarity) };
       }))))
       .catch(() => setSpares([]));
   }, [os.version]);

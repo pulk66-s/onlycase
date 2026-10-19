@@ -1,6 +1,6 @@
 //! # Feature: kill switches (feature flags)
 //!
-//! Admins switch features on and off live. The 17 flags of `src/lib/flags.ts` are on by default (but `mcp`); a row of
+//! Admins switch features on and off live. The 18 flags of `src/lib/flags.ts` are on by default (but `mcp`); a row of
 //! `FeatureFlag` overrides the default; unknown rows are ignored. The state is cached 3 seconds per instance. Switching
 //! a flag is journaled (`TOGGLE_FLAG`, label of the flag, note on/off) only when it really changes, and takes effect at
 //! once on this instance. Buying, crafting… require a verified age unless the `ageVerification` flag is off.
@@ -18,13 +18,13 @@ use common::platform;
 use platform::{ErrorCode, Flag, Settings};
 use test_support::now;
 
-/// The 17 flags of TypeScript, in the same order, all on by default but `mcp`, with their labels; `from_key` knows only them.
+/// The 18 flags of TypeScript, in the same order, all on by default but `mcp`, with their labels; `from_key` knows only them.
 #[test]
 fn the_flags_are_those_of_typescript() {
     let keys: Vec<&str> = Flag::ALL.iter().map(|f| f.key()).collect();
     assert_eq!(keys, vec![
         "signups", "beta", "feedback", "featureRequests", "betaScore", "quests", "purchases", "craft", "decraft", "messaging",
-        "studio", "ageVerification", "kycVerification", "trading", "referrals", "streaks", "mcp",
+        "studio", "ageVerification", "kycVerification", "trading", "referrals", "streaks", "foils", "mcp",
     ]);
     assert!(Flag::ALL.iter().all(|f| f.default_enabled() == (*f != Flag::Mcp)));
     assert_eq!(Flag::Purchases.label(), "Case openings");
@@ -44,7 +44,7 @@ async fn rows_override_the_defaults() {
     assert!(!p.flags.is_enabled(Flag::Craft).await.unwrap());
     assert!(p.flags.is_enabled(Flag::Decraft).await.unwrap());
     let json = p.flags.state_json().await.unwrap();
-    assert_eq!(json.as_object().unwrap().len(), 17);
+    assert_eq!(json.as_object().unwrap().len(), 18);
     assert_eq!((json["craft"].clone(), json["decraft"].clone()), (serde_json::json!(false), serde_json::json!(true)));
     assert!(json.get("ghost").is_none());
 }
@@ -120,7 +120,7 @@ async fn list_gives_the_admin_listing() {
     let (db, p) = platform(Settings::development()).await;
     sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('streaks', false, now())"#).execute(&db.pool).await.unwrap();
     let list = p.flags.list().await.unwrap();
-    assert_eq!(list.len(), 17);
+    assert_eq!(list.len(), 18);
     let streaks = list.iter().find(|f| f.key == "streaks").unwrap();
     assert_eq!((streaks.label, streaks.enabled, streaks.default), ("Streaks", false, true));
     let json = serde_json::to_value(streaks).unwrap();

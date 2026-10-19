@@ -457,6 +457,10 @@ model Opening {
   photoId             String
   photo               Photo      @relation(fields: [photoId], references: [id])
   isNew               Boolean
+  /// Shiny version of the photo, drawn with the third number of the fair draw (see src/lib/draw/foil.ts).
+  foil                Boolean    @default(false)
+  /// Foil chance this opening was drawn with; null for openings made before foils existed (no foil roll to verify).
+  foilChance          Float?
   shardsGained        Int
   pityLegendaryBefore Int
   pityRareBefore      Int
@@ -488,6 +492,8 @@ model InventoryItem {
   photoId         String
   photo           Photo      @relation(fields: [photoId], references: [id])
   quantity        Int
+  /// How many of these copies are foil (0..quantity). Foil copies are never decrafted.
+  foils           Int        @default(0)
   /// How the photo was obtained the first time.
   source          ItemSource
   firstObtainedAt DateTime   @default(now())
@@ -781,8 +787,10 @@ model TradeItem {
   photoId    String
   photo      Photo      @relation(fields: [photoId], references: [id])
   fromSender Boolean
+  /// A foil copy changes hands instead of a regular one.
+  foil       Boolean    @default(false)
 
-  @@unique([tradeId, photoId])
+  @@unique([tradeId, photoId, foil])
 }
 
 enum AccessRequestStatus {

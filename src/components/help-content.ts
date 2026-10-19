@@ -1,5 +1,6 @@
 import type { Locale } from "@/i18n/config";
 import type { FlagKey } from "@/lib/flags";
+import { FOIL_CHANCE } from "@/lib/draw/foil";
 
 /**
  * The in-app help guide: one page per feature, written per locale (like the legal pages) rather than through the
@@ -17,6 +18,8 @@ export type HelpSection = {
   after?: string;
   facts?: string[];
   table?: { head: string[]; rows: { color: string; cells: string[] }[] };
+  /** Shown only while these features are on. */
+  flags?: FlagKey[];
 };
 export type HelpText = { title: string; keywords: string; card: string; lede: string; where: string; sections: HelpSection[]; note?: string };
 export type HelpMeta = {
@@ -65,6 +68,8 @@ const RARITY_ROWS = (names: string[]) => [
   { color: C.legendary, cells: [names[4], "1 %", "1,8 %", "100"] },
 ];
 const RARITIES = ["Common", "Uncommon", "Rare", "Epic", "Legendary"];
+/** The foil chance, in % (src/lib/draw/foil.ts). */
+const FOIL_PCT = Math.round(FOIL_CHANCE * 100);
 
 const FR: Record<string, HelpText> = {
   basics: {
@@ -130,6 +135,7 @@ const FR: Record<string, HelpText> = {
         "Legendary garantie au plus tard à la 90ᵉ ouverture.",
         "Dans la rareté tirée, les photos qui vous manquent sortent en priorité.",
       ] },
+      { h: "Les foils", flags: ["foils"], facts: [`En plus, chaque tirage a ${FOIL_PCT} % de chances d'être foil, quelle que soit sa rareté.`] },
     ],
     note: "Un créateur peut définir ses propres raretés et garanties. Chaque tirage affiche toujours les siennes, avant l'achat.",
   },
@@ -143,7 +149,13 @@ const FR: Record<string, HelpText> = {
         ["Ouvrez l'onglet [[Collection]] : la collection la plus récente s'affiche. Sur ordinateur, toutes vos collections sont listées dans le menu de gauche, sous Collection ; sur téléphone, touchez le titre de la série (▾) pour ouvrir la liste.", "La liste a une recherche (série ou créateur) et range les séries En cours, puis Complètes, avec leur avancement. Collection vide ? [[Explorer les tirages]] vous emmène aux cases."],
         ["L'en-tête montre votre progression (photos possédées / total), vos doublons et vos éclats ✦.", "La barre passe au vert quand la série est complète."],
         ["Les photos possédées viennent d'abord, de la plus rare à la plus commune, puis les manquantes (hachurées, avec leur numéro) ; filtrez avec [[Toutes]], [[Possédées]] ou [[Manquantes]], et par rareté.", "×2 signale un doublon. La photo bonus reste verrouillée tant que la série n'est pas complète."],
-        ["Touchez une photo pour la voir en grand.", "Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran."],
+        ["Touchez une photo pour la voir en grand.", "Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran. Bougez la souris ou glissez le doigt de haut en bas pour incliner la carte."],
+      ] },
+      { h: "Les foils", flags: ["foils"], facts: [
+        `Chaque tirage a ${FOIL_PCT} % de chances de donner la version foil de la photo : brillante, avec un reflet arc-en-ciel qui suit l'inclinaison de la carte.`,
+        "Ça ne dépend pas de la rareté : une Common peut sortir en foil.",
+        "Une foil est rangée avec les autres exemplaires de la photo, avec le badge [[Foil]].",
+        "Une foil n'est jamais transformée en éclats. Elle s'échange comme un doublon, et reste foil chez son nouveau propriétaire.",
       ] },
       { h: "Compléter la collection", steps: [
         ["Sur ordinateur, le panneau [[Compléter la collection]] est à droite des photos : Acheter (×1 et ×10), Fabriquer, Doublons. Sur téléphone, une barre au-dessus des onglets garde ×1 et ×10 à portée ; [[Fabriquer · Doublons]] ouvre le panneau complet.", "[[Voir les probabilités]] ouvre la page de la case avec ses taux. Une fois la série complète, le panneau se replie."],
@@ -298,7 +310,7 @@ const FR: Record<string, HelpText> = {
       { h: "Vérifier ses tirages", steps: [
         ["Dans [[Équité]], modifiez si vous le souhaitez [[Votre graine client]] puis [[Enregistrer]]."],
         ["Ouvrez quelques cases normalement."],
-        ["Touchez [[Révéler et renouveler la graine]].", "La graine est dévoilée et tous ses tirages sont recalculés : rareté et photo."],
+        ["Touchez [[Révéler et renouveler la graine]].", "La graine est dévoilée et tous ses tirages sont recalculés : rareté, photo et foil."],
         ["Sous [[Graines révélées]], [[Vérifier]] relance la vérification d'une ancienne graine à tout moment."],
       ] },
       { h: "Statistiques publiques", facts: [
@@ -581,6 +593,7 @@ const EN: Record<string, HelpText> = {
         "Legendary guaranteed by the 90th opening at the latest.",
         "Within the rarity drawn, the photos you are missing come out first.",
       ] },
+      { h: "Foils", flags: ["foils"], facts: [`On top of that, every draw has a ${FOIL_PCT}% chance of being foil, whatever its rarity.`] },
     ],
     note: "A creator can set their own rarities and guarantees. Every drop always shows its own, before you buy.",
   },
@@ -594,7 +607,13 @@ const EN: Record<string, HelpText> = {
         ["Open the [[Collection]] tab: your most recent collection shows. On a computer, all your collections are listed in the left menu, under Collection; on a phone, tap the series title (▾) to open the list.", "The list has a search (series or creator) and sorts the series In progress, then Complete, with their progress. Empty collection? [[Explore drops]] takes you to the cases."],
         ["The header shows your progress (photos owned / total), your duplicates and your shards ✦.", "The bar turns green once the series is complete."],
         ["Owned photos come first, rarest first, then the missing ones (striped, with their number); filter with [[All]], [[Owned]] or [[Missing]], and by rarity.", "×2 marks a duplicate. The bonus photo stays locked until the series is complete."],
-        ["Tap a photo to see it full size.", "Arrows, swipe or mouse wheel to move to the next one, and a full-screen button."],
+        ["Tap a photo to see it full size.", "Arrows, swipe or mouse wheel to move to the next one, and a full-screen button. Move the mouse, or drag a finger up and down, to tilt the card."],
+      ] },
+      { h: "Foils", flags: ["foils"], facts: [
+        `Every draw has a ${FOIL_PCT}% chance of giving the foil version of the photo: shiny, with a rainbow sheen that follows the card as it tilts.`,
+        "It doesn't depend on the rarity: a Common can come out foil.",
+        "A foil sits with the other copies of the photo, with the [[Foil]] badge.",
+        "A foil is never turned into shards. It can be traded like a duplicate, and stays foil for its new owner.",
       ] },
       { h: "Completing the collection", steps: [
         ["On a computer, the [[Complete the collection]] panel sits right of the photos: Buy (×1 and ×10), Craft, Duplicates. On a phone, a bar above the tabs keeps ×1 and ×10 within reach; [[Craft · Duplicates]] opens the full panel.", "[[See the odds]] opens the case's page with its rates. Once the series is complete, the panel folds away."],
@@ -749,7 +768,7 @@ const EN: Record<string, HelpText> = {
       { h: "Verify your draws", steps: [
         ["In [[Fairness]], change [[Your client seed]] if you like, then [[Save]]."],
         ["Open a few cases as usual."],
-        ["Tap [[Reveal and renew the seed]].", "The seed is disclosed and all its draws are recomputed: rarity and photo."],
+        ["Tap [[Reveal and renew the seed]].", "The seed is disclosed and all its draws are recomputed: rarity, photo and foil."],
         ["Under [[Revealed seeds]], [[Verify]] reruns the check of an old seed at any time."],
       ] },
       { h: "Public statistics", facts: [

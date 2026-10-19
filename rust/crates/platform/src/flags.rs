@@ -49,6 +49,7 @@ flags! {
     (Trading, "trading", true, "Trading", "Members swap their spare copies with each other (photos for photos, never money)."),
     (Referrals, "referrals", true, "Referrals", "Members share a referral link; each account created through it and verified earns them a credit that opens any case for free."),
     (Streaks, "streaks", true, "Streaks", "Members check in on a creator's page every day; creators reward streaks with free cases."),
+    (Foils, "foils", true, "Foil cards", "Every draw has a 1 in 20 chance of giving the shiny (foil) version of its photo. When off, new draws are never foil; foils already owned stay foil, can still be traded and are never decrafted."),
     (Mcp, "mcp", false, "AI assistants (MCP)", "Assistants such as Claude read their own account (collections, history, draws, catalogue) and, for you, the beta queues, through /api/mcp with a token made by npm run mcp:token. Read-only. Off by default."),
 }
 

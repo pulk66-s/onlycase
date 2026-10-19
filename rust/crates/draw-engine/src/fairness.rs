@@ -30,9 +30,9 @@ pub fn hash_seed(seed: &str) -> String {
     hex::encode(Sha256::digest(seed.as_bytes()))
 }
 
-/// Two uniform numbers in [0, 1): u1 for the rarity, u2 for the photo.
-pub fn draw_floats(server_seed: &str, client_seed: &str, nonce: i64) -> (f64, f64) {
+/// Three uniform numbers in [0, 1): u1 for the rarity, u2 for the photo, u3 for the foil (see `foil.rs`).
+pub fn draw_floats(server_seed: &str, client_seed: &str, nonce: i64) -> (f64, f64, f64) {
     let h = hmac(server_seed, &format!("{client_seed}:{nonce}"));
     let word = |i: usize| f64::from(u32::from_be_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]));
-    (word(0) / 4294967296.0, word(4) / 4294967296.0)
+    (word(0) / 4294967296.0, word(4) / 4294967296.0, word(8) / 4294967296.0)
 }

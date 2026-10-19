@@ -97,7 +97,8 @@ L'égalité exacte avec le `crypto` de Node est vérifiée dans `golden.rs`.
 
 | Test | Comportement attendu |
 |---|---|
-| `draw_floats_is_deterministic_and_depends_on_every_input` | Mêmes entrées, mêmes nombres ; changer la graine serveur, la graine client ou le nonce les change ; les deux sont dans [0, 1[ |
+| `draw_floats_is_deterministic_and_depends_on_every_input` | Mêmes entrées, mêmes nombres ; changer la graine serveur, la graine client ou le nonce les change ; les trois sont dans [0, 1[ |
+| `foil_roll_and_spare_copies` | Un tirage sur 20 est foil (u3 < 0,05) ; un membre garde un exemplaire et toutes ses foils quand il cède des copies normales, et un exemplaire quand il cède des foils |
 | `hash_seed_is_sha256_in_hexadecimal` | Le hash publié est le SHA-256 en hexadécimal minuscule (vecteur officiel pour « abc ») |
 | `salts_are_64_hex_characters_and_random` | Un sel fait 64 caractères hexadécimaux et change à chaque fois |
 | `server_seeds_depend_on_the_master_key_and_the_salt` | La graine serveur dépend de la clé maître et du sel |
@@ -112,11 +113,12 @@ tolérance. Il faut régénérer le fichier si le moteur TypeScript change.
 
 | Test | Comportement attendu |
 |---|---|
-| `draw_floats_match_the_typescript_hmac` | Mêmes u1 / u2 que Node pour 3 graines serveur × 3 graines client × 8 nonces |
+| `draw_floats_match_the_typescript_hmac` | Mêmes u1 / u2 / u3 que Node pour 3 graines serveur × 3 graines client × 8 nonces |
 | `server_seeds_and_hashes_match` | Même graine dérivée et même hash que Node |
 | `legendary_chances_and_rarities_match` | 3 796 cas (4 configurations × 13 états de pity × 73 valeurs de `u`) : même chance au dernier bit, même rareté |
 | `craft_costs_match` | Même coût de craft pour 4 cotes × 4 configurations de shards |
-| `whole_draw_sequences_replay_identically` | 420 tirages enchaînés comme en production (rareté, photo, « nouvelle », pity avant chaque tirage) : identiques |
+| `whole_draw_sequences_replay_identically` | 420 tirages enchaînés comme en production (rareté, photo, « nouvelle », foil, pity avant chaque tirage) : identiques |
 | `simulations_give_the_same_counts` | 200 000 tirages : même nombre par rareté, mêmes écarts entre légendaires |
 | `config_validation_accepts_and_rejects_the_same_configs` | zod et le Rust acceptent et refusent exactement les mêmes configurations |
 | `effects_levels_match` | Même niveau d'effets pour chaque position, de 1 à 7 raretés |
+| `foil_chance_and_spares_match` | Même chance de foil, mêmes copies cessibles (normales et foil) que le TypeScript pour chaque détention jusqu'à 6 exemplaires |

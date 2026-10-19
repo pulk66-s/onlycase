@@ -10,8 +10,10 @@ pub mod engine;
 pub mod js;
 pub mod opening_fx;
 pub mod fairness;
+pub mod foil;
 pub mod rarity;
 
 pub use config::{case_craft_cost, ConfigError, DrawConfig, PityConfig, ShardConfig};
+pub use foil::{is_foil, spare_foils, spare_regular, FOIL_CHANCE};
 pub use engine::{legendary_chance, next_pity, pick_photo, roll_rarity, simulate, Pity, Simulation};
 pub use rarity::{tier_info, Tier, TierInfo};

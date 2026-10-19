@@ -3,6 +3,7 @@ import { parseDrawConfig } from "@/lib/draw/config";
 import { parseTiers } from "@/lib/rarity";
 import { pickPhoto, rollRarity } from "@/lib/draw/engine";
 import { deriveServerSeed, drawFloats, hashSeed, newSalt } from "@/lib/draw/fairness";
+import { isFoil } from "@/lib/draw/foil";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 
@@ -121,11 +122,15 @@ export async function verifySeed(userId: string, seedId: string) {
   const mismatches: { openingId: string; nonce: number; expected: string; actual: string }[] = [];
   const photoMismatches: { openingId: string; nonce: number; reason: string }[] = [];
   const photoUnverifiable: { openingId: string; nonce: number }[] = [];
+  const foilMismatches: { openingId: string; nonce: number; expected: boolean; actual: boolean }[] = [];
 
   // Collection history per series, to reconstruct what the user owned at each draw.
   const history = new Map<string, Awaited<ReturnType<typeof loadSeriesHistory>>>();
   for (const o of openings) {
-    const [u1, u2] = drawFloats(seed.seed, o.clientSeed, o.nonce);
+    const [u1, u2, u3] = drawFloats(seed.seed, o.clientSeed, o.nonce);
+    // The foil roll is independent of the rest of the draw. Openings made before foils existed have none (foilChance null).
+    const expectedFoil = o.foilChance !== null && isFoil(u3, o.foilChance);
+    if (expectedFoil !== o.foil) foilMismatches.push({ openingId: o.id, nonce: o.nonce, expected: expectedFoil, actual: o.foil });
     const pity = { sinceLegendary: o.pityLegendaryBefore, sinceRare: o.pityRareBefore };
     const tiers = parseTiers(o.case.series.rarities);
     const expected = rollRarity(u1, pity, parseDrawConfig(o.case.drawConfig));
@@ -167,6 +172,7 @@ export async function verifySeed(userId: string, seedId: string) {
     mismatches,
     photoMismatches,
     photoUnverifiable,
+    foilMismatches,
   };
 }
 

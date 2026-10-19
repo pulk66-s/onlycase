@@ -9,7 +9,8 @@ import { api, type MyCollection } from "./types";
 
 /** `imageUrl`/`thumbUrl`: only for photos the viewer owns. */
 type TradePhoto = {
-  id: string; number: number; title: string; kind: MediaKind; rarity: { label: string; color: string }; series: { slug: string; title: string };
+  /** `key` identifies the copy in an offer: a foil copy and a regular one of the same photo are two entries. */
+  id: string; key: string; foil: boolean; number: number; title: string; kind: MediaKind; rarity: { label: string; color: string }; series: { slug: string; title: string };
   thumbUrl: string | null; imageUrl: string | null;
 };
 type Offer = {
@@ -132,13 +133,13 @@ function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew
   /** Full-size view: browses the photos of this group the viewer owns, from `zoom`. */
   const [zoom, setZoom] = useState<number | null>(null);
   const viewable: ZoomCard[] = photos.flatMap((p) => p.imageUrl
-    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.rarity, badge: p.series.title }]
+    ? [{ key: p.key, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.rarity, badge: p.series.title, foil: p.foil }]
     : []);
   const view = (id: string) => { const i = viewable.findIndex((v) => v.key === id); if (i >= 0) setZoom(i); };
   return (
     <div className="ptiles">
       {photos.map((p) => {
-        const on = picked?.has(p.id);
+        const on = picked?.has(p.key);
         const body = (
           <>
             <span className="ptile-img">
@@ -146,23 +147,25 @@ function Tiles({ photos, picked, onPick, flag }: { photos: (TradePhoto & { isNew
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={p.thumbUrl} alt="" loading="lazy" draggable={false} />
                 : p.imageUrl && p.kind === "video" ? <Media src={p.imageUrl} kind="video" alt="" thumb /> : <span aria-hidden>#{p.number}</span>}
+              {p.foil && <i className="foil-sheen" aria-hidden="true" />}
               {(p.isNew || flag?.(p)) && <span className="ptile-new">{t("New")}</span>}
             </span>
             <span className="ptile-name">#{p.number} {p.title}</span>
-            <span className="ptile-rarity">{p.rarity.label}</span>
+            <span className="ptile-rarity">{p.rarity.label}{p.foil && <> · <b className="foil-text">{t("Foil")}</b></>}</span>
           </>
         );
         const style = { "--c": p.rarity.color } as CSSProperties;
         const zoomable = p.imageUrl !== null;
+        const foil = p.foil ? " foil" : "";
         if (!onPick) {
           return zoomable
-            ? <button key={p.id} type="button" className="ptile zoomable" style={style} aria-label={t("View full size")} onClick={() => view(p.id)}>{body}</button>
-            : <span key={p.id} className="ptile" style={style}>{body}</span>;
+            ? <button key={p.key} type="button" className={`ptile zoomable${foil}`} style={style} aria-label={t("View full size")} onClick={() => view(p.key)}>{body}</button>
+            : <span key={p.key} className={`ptile${foil}`} style={style}>{body}</span>;
         }
         return (
-          <span key={p.id} className="ptile-wrap">
-            <button type="button" className={`ptile pick${on ? " on" : ""}`} style={style} aria-pressed={on} onClick={() => onPick(p.id)}>{body}</button>
-            {zoomable && <button type="button" className="ptile-zoom" aria-label={t("View full size")} title={t("View full size")} onClick={() => view(p.id)}>⤢</button>}
+          <span key={p.key} className="ptile-wrap">
+            <button type="button" className={`ptile pick${on ? " on" : ""}${foil}`} style={style} aria-pressed={on} onClick={() => onPick(p.key)}>{body}</button>
+            {zoomable && <button type="button" className="ptile-zoom" aria-label={t("View full size")} title={t("View full size")} onClick={() => view(p.key)}>⤢</button>}
           </span>
         );
       })}

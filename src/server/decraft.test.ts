@@ -104,3 +104,16 @@ describe("decraft", () => {
     expect(coll.tiers.map((t) => t.shards)).toEqual(DEFAULT_SHARD_CONFIG.perDuplicate);
   });
 });
+
+describe("decraft and foils", () => {
+  it("never decrafts a foil copy, nor the last copy", async () => {
+    await give(common, 4);
+    await prisma.inventoryItem.update({ where: { userId_photoId: { userId, photoId: common } }, data: { foils: 2 } });
+    // 4 copies, 2 of them foil: 2 regular copies can go, not 3.
+    await expect(decraft(userId, [{ photoId: common, count: 3 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    await decraft(userId, [{ photoId: common, count: 2 }]);
+    expect(await prisma.inventoryItem.findUniqueOrThrow({ where: { userId_photoId: { userId, photoId: common } } })).toMatchObject({ quantity: 2, foils: 2 });
+    await expect(decraft(userId, [{ photoId: common, count: 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    expect((await getCollection(userId, seriesSlug)).photos.find((x) => x.id === common)).toMatchObject({ quantity: 2, foils: 2 });
+  });
+});
