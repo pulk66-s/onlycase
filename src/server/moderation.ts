@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { rateLimit } from "./ratelimit";
+import { notifyReview } from "./review-alerts";
 import { closeOpenTrades } from "./trades";
 
 export const REPORT_REASONS = ["MINOR", "NON_CONSENSUAL", "COPYRIGHT", "ILLEGAL", "OTHER"] as const satisfies readonly ReportReason[];
@@ -43,11 +44,35 @@ export async function reportPhoto(userId: string, photoId: string, input: { reas
     throw e;
   }
 
+  const result = await hideIfWarranted(photo, input.reason);
+  const reporter = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+  const urgent = URGENT.has(input.reason);
+  void notifyReview({
+    kind: "PHOTO_REPORTED",
+    section: "reports",
+    subject: (t) => (urgent ? t("Urgent photo report: {photo}", { photo: photo.title }) : t("Photo reported: {photo}", { photo: photo.title })),
+    lines: (t) => [
+      t("@{user} reported photo #{number} \"{photo}\" ({series}).", { user: reporter?.username ?? "?", number: photo.number, photo: photo.title, series: photo.series.title }),
+      t("Reason: {reason}", { reason: t(PHOTO_REASON_LABEL[input.reason]) }),
+      details ? `« ${details} »` : null,
+      result.hidden ? t("The photo is hidden until you review it.") : null,
+    ],
+  });
+  return result;
+}
+
+const PHOTO_REASON_LABEL: Record<ReportReason, string> = {
+  MINOR: "A person who looks under 18", NON_CONSENSUAL: "Shared without the person's consent", ILLEGAL: "Illegal content",
+  COPYRIGHT: "Stolen or copyrighted image", OTHER: "Something else",
+};
+
+/** Hides the photo when the report is serious or when enough members agree. */
+async function hideIfWarranted(photo: { id: string; number: number; title: string; hiddenAt: Date | null; series: { title: string } }, reason: ReportReason) {
   if (photo.hiddenAt) return { hidden: true };
-  const open = await prisma.report.count({ where: { photoId, status: "OPEN" } });
-  if (!URGENT.has(input.reason) && open < AUTO_HIDE_THRESHOLD) return { hidden: false };
-  const hidden = await prisma.photo.updateMany({ where: { id: photoId, hiddenAt: null }, data: { hiddenAt: new Date() } });
-  if (hidden.count > 0) await log(prisma, null, "HIDE_PHOTO", "photo", photoId, `#${photo.number} ${photo.title} (${photo.series.title})`, URGENT.has(input.reason) ? "Automatic: serious report" : `Automatic: ${open} reports`);
+  const open = await prisma.report.count({ where: { photoId: photo.id, status: "OPEN" } });
+  if (!URGENT.has(reason) && open < AUTO_HIDE_THRESHOLD) return { hidden: false };
+  const hidden = await prisma.photo.updateMany({ where: { id: photo.id, hiddenAt: null }, data: { hiddenAt: new Date() } });
+  if (hidden.count > 0) await log(prisma, null, "HIDE_PHOTO", "photo", photo.id, `#${photo.number} ${photo.title} (${photo.series.title})`, URGENT.has(reason) ? "Automatic: serious report" : `Automatic: ${open} reports`);
   return { hidden: true };
 }
 

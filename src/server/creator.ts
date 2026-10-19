@@ -10,6 +10,7 @@ import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
+import { notifyReview } from "./review-alerts";
 import { deleteImage, saveImage } from "./storage";
 
 /**
@@ -441,6 +442,12 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
     }
   }
   await prisma.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: new Date(), reviewNote: null } });
+  void notifyReview({
+    kind: "SERIES_SUBMITTED",
+    section: "review",
+    subject: (t) => t("Collection to review: {title}", { title: series.title }),
+    lines: (t) => [t("{creator} (@{handle}) submitted the collection \"{title}\" ({n} photos).", { creator: creator.displayName, handle: creator.handle, title: series.title, n: r.photoCount })],
+  });
 }
 
 /* ---------- Reading ---------- */

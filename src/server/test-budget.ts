@@ -1,6 +1,7 @@
 import type { BudgetRequestStatus } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { notifyReview } from "./review-alerts";
 
 /**
  * Feature flag TEST_BUDGET=1 (off by default): the mock payment provider stops being unlimited money. Each account pays its mock
@@ -57,14 +58,22 @@ export async function requestTestBudget(userId: string, amountCents: number, jus
   if (text.length < MIN_JUSTIFICATION || text.length > MAX_JUSTIFICATION) {
     throw new AppError("INVALID_INPUT", "Explain why you need this budget ({min} to {max} characters).", { min: MIN_JUSTIFICATION, max: MAX_JUSTIFICATION });
   }
-  return prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     // User lock: two simultaneous requests can't both go through.
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
     if (await tx.budgetRequest.findFirst({ where: { userId, status: "PENDING" }, select: { id: true } })) {
       throw new AppError("BUDGET_REQUEST_PENDING", "You already have a pending budget request.");
     }
-    return tx.budgetRequest.create({ data: { userId, amountCents, justification: text } });
+    return tx.budgetRequest.create({ data: { userId, amountCents, justification: text }, include: { user: { select: { username: true } } } });
   });
+  const vars = { user: created.user.username, amount: new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(amountCents / 100) };
+  void notifyReview({
+    kind: "BUDGET_REQUESTED",
+    section: "budgets",
+    subject: (t) => t("Test budget request from @{user}: {amount}", vars),
+    lines: (t) => [t("@{user} asks for a test budget of {amount}:", vars), `« ${text} »`],
+  });
+  return created;
 }
 
 export async function listBudgetRequests(status: BudgetRequestStatus) {

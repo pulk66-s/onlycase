@@ -55,7 +55,8 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-type Section = "overview" | "review" | "reports" | "messages" | "done" | "takedowns" | "users" | "access" | "feedback" | "leaderboard" | "budgets" | "mail" | "sent" | "log";
+const SECTIONS = ["overview", "review", "reports", "messages", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
+type Section = (typeof SECTIONS)[number];
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
   new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -68,9 +69,9 @@ const ACTION_LABEL: Record<string, string> = {
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** Moderation panel (moderators only; every endpoint is also checked on the server). */
-export function AdminView({ toast }: { toast: (m: string) => void }) {
+export function AdminView({ toast, initialSection }: { toast: (m: string) => void; initialSection?: string | null }) {
   const t = useT();
-  const [section, setSection] = useState<Section>("overview");
+  const [section, setSection] = useState<Section>(SECTIONS.includes(initialSection as Section) ? initialSection as Section : "overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [version, setVersion] = useState(0);
   const loadOverview = useCallback(() => {

@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { banUserTx, log } from "./moderation";
 import { rateLimit } from "./ratelimit";
+import { notifyReview } from "./review-alerts";
 
 export const MESSAGE_REPORT_REASONS = ["HARASSMENT", "SEXUAL_SOLICITATION", "THREAT", "SPAM", "MINOR", "OTHER"] as const satisfies readonly MessageReportReason[];
 export const MAX_REPORT_DETAILS = 500;
@@ -62,6 +63,20 @@ export async function reportMessage(
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("INVALID_INPUT", "You already reported this message.");
     throw e;
   }
+  const users = new Map((await prisma.user.findMany({ where: { id: { in: [me, reportedUserId] } }, select: { id: true, username: true } })).map((u) => [u.id, u.username]));
+  const vars = { reporter: users.get(me) ?? "?", reported: users.get(reportedUserId) ?? "?" };
+  const serious = SERIOUS.has(input.reason);
+  void notifyReview({
+    kind: "MESSAGE_REPORTED",
+    section: "messages",
+    subject: (t) => (serious ? t("Urgent message report against @{reported}", vars) : t("Message report against @{reported}", vars)),
+    lines: (t) => [
+      bodySnapshot !== null ? t("@{reporter} reported a message from @{reported}:", vars) : t("@{reporter} reported their conversation with @{reported}.", vars),
+      bodySnapshot !== null ? `« ${bodySnapshot} »` : null,
+      t("Reason: {reason}", { reason: t(MESSAGE_REASON_LABEL[input.reason]) }),
+      details ? `« ${details} »` : null,
+    ],
+  });
   return { reported: true };
 }
 
@@ -76,6 +91,10 @@ export async function unblockUser(me: string, other: string) {
 
 /* ---------- Moderation (admins only; the routes check the role) ---------- */
 
+const MESSAGE_REASON_LABEL: Record<MessageReportReason, string> = {
+  HARASSMENT: "Harassment or insults", SEXUAL_SOLICITATION: "Unwanted sexual content or requests", THREAT: "Threats",
+  SPAM: "Spam or scam", MINOR: "Involves a minor", OTHER: "Something else",
+};
 const SERIOUS: ReadonlySet<MessageReportReason> = new Set(["THREAT", "MINOR"]);
 const CONTEXT_MESSAGES = 5;
 

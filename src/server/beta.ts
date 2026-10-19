@@ -2,6 +2,7 @@ import type { FeedbackKind, FeedbackStatus } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { feedbackPoints } from "./beta-score";
 import { AppError } from "./errors";
+import { notifyReview } from "./review-alerts";
 
 /* Beta feedback. The closed-beta access requests and invitations live in src/server/access-requests.ts. */
 
@@ -14,8 +15,20 @@ export async function sendFeedback(userId: string, input: { kind: FeedbackKind; 
   const message = input.message.trim();
   if (!message) throw new AppError("INVALID_INPUT", "Describe the problem or the idea.");
   if (message.length > MAX_FEEDBACK) throw new AppError("INVALID_INPUT", "At most {max} characters.", { max: MAX_FEEDBACK });
-  await prisma.feedback.create({
+  const f = await prisma.feedback.create({
     data: { userId, kind: input.kind, message, page: input.page?.slice(0, 200) || null, userAgent: input.userAgent?.slice(0, 300) || null },
+    include: { user: { select: { username: true } } },
+  });
+  void notifyReview({
+    kind: "FEEDBACK_RECEIVED",
+    section: "feedback",
+    subject: (t) => (f.kind === "BUG" ? t("Bug report from @{user}", { user: f.user.username }) : f.kind === "IDEA" ? t("Idea from @{user}", { user: f.user.username }) : t("Feedback from @{user}", { user: f.user.username })),
+    lines: (t) => [
+      `« ${f.message} »`,
+      "",
+      f.page ? t("Page: {page}", { page: f.page }) : null,
+      f.userAgent ? t("Browser: {ua}", { ua: f.userAgent }) : null,
+    ],
   });
 }
 

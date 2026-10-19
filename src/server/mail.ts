@@ -7,6 +7,7 @@ import { accessRequestedHtml, esc, type RequestInfo } from "./access-email";
 import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "./beta-welcome-email";
 import { broadcastFooter, broadcastHtml, htmlToText, personalize } from "./broadcast-email";
 import { recordEmail } from "./email-log";
+import type { ReviewAlert } from "./review-alerts";
 import { AppError } from "./errors";
 
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -108,6 +109,16 @@ export const mails = {
         req.files.length ? `${t("Attachments:")}\n${req.files.map((f) => `- ${f}`).join("\n")}\n` : null,
         t("Accept it, turn it down or update its progress on the board:\n{link}", { link }),
       ].filter(Boolean).join("\n"),
+    };
+  },
+  /** Something new to moderate (feedback, report, submitted collection…), with a link to its tab in the moderation panel. */
+  toReview: (to: string, alert: ReviewAlert, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      kind: alert.kind,
+      subject: alert.subject(t),
+      text: [...alert.lines(t).filter((l) => l !== null), "", t("Review it in the moderation panel:\n{link}", { link })].join("\n"),
     };
   },
   reset: (to: string, link: string, locale: Locale = "en"): Mail => {

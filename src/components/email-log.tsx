@@ -12,6 +12,8 @@ const KIND_LABEL: Record<string, string> = {
   VERIFY: "Address confirmation", RESET: "Password reset", BROADCAST: "Email to members", BROADCAST_TEST: "Test email",
   ACCESS_GRANTED: "Beta access granted", ACCESS_APPROVED: "Beta access granted", ACCESS_REJECTED: "Beta access turned down",
   ACCESS_REQUESTED: "New access request", FEATURE_REQUESTED: "New feature request", BETA_WELCOME: "Beta welcome",
+  FEEDBACK_RECEIVED: "New beta feedback", PHOTO_REPORTED: "Photo reported", MESSAGE_REPORTED: "Message reported",
+  SERIES_SUBMITTED: "Collection to review", BUDGET_REQUESTED: "Test budget request",
   SELF_EXCLUSION: "Self-exclusion", RECEIPT: "Invoice", SPEND_ALERT: "Spending alert",
 };
 

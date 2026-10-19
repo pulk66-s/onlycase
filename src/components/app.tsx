@@ -96,11 +96,19 @@ export function App({ onLogout }: { onLogout: () => void }) {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
   }, []);
   useEffect(() => { setSoundEnabled(sound); }, [sound]);
+  // Moderation emails link to a tab of the panel (#admin=feedback, #admin=reports…).
+  const [adminSection, setAdminSection] = useState<string | null>(null);
   // Links to the help guide (#help), the beta space (#beta), straight to its quest tree (#quests) or its feature board (#features, from the feature request emails).
   useEffect(() => {
     const hash = window.location.hash;
     if (hash === "#help") {
       queueMicrotask(() => setTab("help"));
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      return;
+    }
+    const admin = /^#admin=([a-z]+)$/.exec(hash)?.[1];
+    if (admin) {
+      queueMicrotask(() => { setAdminSection(admin); setTab("admin"); });
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
@@ -367,7 +375,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
-          {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} />}
+          {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} initialSection={adminSection} />}
           {tab === "beta" && <BetaHub key={betaSection} section={betaSection} toast={toast} admin={me?.role === "ADMIN"} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
           {tab === "help" && <HelpView toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}

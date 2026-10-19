@@ -4,8 +4,9 @@ import { dropFeatureRequestPoints, syncFeatureRequestPoints } from "./beta-score
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { appUrl, mails, sendMail } from "./mail";
+import { reviewRecipients } from "./review-alerts";
 import { attachmentIsImage, deleteAttachment, saveAttachment } from "./storage";
-import { mayModerate, superAdminEmail } from "./super-admin";
+import { mayModerate } from "./super-admin";
 
 /* Beta feature requests: members suggest features, the admin answers on a board every member can read. */
 
@@ -55,10 +56,7 @@ export async function createFeatureRequest(userId: string, input: { title: strin
 /** Emails the super admin (SUPER_ADMIN_EMAIL), or every admin when it isn't set. */
 export async function notifyAdmins(req: { title: string; description: string; author: string; files: string[] }) {
   try {
-    const only = superAdminEmail();
-    const admins = await prisma.user.findMany({ where: only ? { email: only } : { role: "ADMIN", deletedAt: null }, select: { email: true, locale: true } });
-    const to = admins.length ? admins : only ? [{ email: only, locale: "fr" }] : [];
-    for (const a of to) await sendMail(mails.featureRequested(a.email, req, `${appUrl()}/#features`, asLocale(a.locale)));
+    for (const a of await reviewRecipients()) await sendMail(mails.featureRequested(a.email, req, `${appUrl()}/#features`, asLocale(a.locale)));
   } catch (e) {
     console.error("feature request notification failed", e);
   }
