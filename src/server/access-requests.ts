@@ -45,7 +45,8 @@ export async function requestAccess(input: {
 }) {
   const email = normalize(input.email);
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return;
-  const referrerId = (await referrerByCode(input.referralCode))?.id ?? null;
+  const referrer = await referrerByCode(input.referralCode);
+  const referrerId = referrer?.id ?? null;
   const data = { name: input.name.trim(), creator: input.creator, message: input.message?.trim() || null, locale: input.locale ?? "en", ...(referrerId && { referrerId }) };
   const existing = await prisma.accessRequest.findUnique({ where: { email }, select: { status: true } });
   // A pending request is refreshed; a decided one stays as it is.
@@ -61,7 +62,7 @@ export async function requestAccess(input: {
     throw e;
   }
   // Not awaited: the answer must not take longer (or fail) depending on the mail server.
-  void notifySuperAdmin(created);
+  void notifySuperAdmin({ ...created, referrer: referrer?.username ?? null });
 }
 
 /** Emails the super admin about a new request (when SUPER_ADMIN_EMAIL is set). */

@@ -40,6 +40,13 @@ describe("signed decision links", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).toContain('href="http://app.test/a?t=1&amp;x=2"');
   });
+
+  it("shows who referred the person, only when someone did", () => {
+    const links = { panel: "http://app.test", approve: null, reject: null };
+    const req = { email: "a@b.c", name: "Ana", creator: false, message: null };
+    expect(accessRequestedHtml({ ...req, referrer: "max" }, links, "fr")).toContain("Parrainé·e par</td><td style=\"padding:6px 0\">@max<");
+    expect(accessRequestedHtml(req, links, "fr")).not.toContain("Parrainé");
+  });
 });
 
 describe("decide route", () => {

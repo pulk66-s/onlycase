@@ -89,6 +89,7 @@ export const mails = {
       text: [
         t("{name} ({email}) asked to join the beta.", { name: req.name, email: req.email }),
         req.creator ? t("They would like to publish collections as a creator.") : null,
+        req.referrer ? t("Referred by @{username}.", { username: req.referrer }) : null,
         req.message ? `\n« ${req.message} »\n` : null,
         links.approve && links.reject ? `${t("Accept")}: ${links.approve}\n${t("Decline")}: ${links.reject}\n` : null,
         t("Approve or decline it in the moderation panel, \"Beta access\" tab:\n{link}", { link: links.panel }),

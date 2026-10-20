@@ -75,6 +75,9 @@ pub fn access_requested(to: &str, req: &RequestInfo, links: &AccessLinks, locale
     if req.creator {
         lines.push(t(locale, "They would like to publish collections as a creator."));
     }
+    if let Some(r) = req.referrer.as_deref().filter(|r| !r.is_empty()) {
+        lines.push(translate(locale, "Referred by @{username}.", &vars! { "username" => r }));
+    }
     if let Some(m) = req.message.as_deref().filter(|m| !m.is_empty()) {
         lines.push(format!("\n« {m} »\n"));
     }

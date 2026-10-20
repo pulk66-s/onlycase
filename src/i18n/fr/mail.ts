@@ -25,6 +25,8 @@ const dict: Record<string, string> = {
   "Profile": "Profil",
   "Creator: wants to publish collections": "Créateur·rice : souhaite publier des collections",
   "Collector": "Collectionneur·euse",
+  "Referred by": "Parrainé·e par",
+  "Referred by @{username}.": "Parrainé·e par @{username}.",
   "Sent on": "Envoyée le",
   "Message": "Message",
   "No message": "Aucun message",

@@ -75,7 +75,8 @@ pub async fn request_access(p: &AppState, input: AccessInput<'_>) -> Result<()> 
     if exists.is_some() {
         return Ok(());
     }
-    let referrer_id = engagement::referrals::referrer_by_code(p, input.referral_code).await?.map(|r| r.id);
+    let referrer = engagement::referrals::referrer_by_code(p, input.referral_code).await?;
+    let referrer_id = referrer.as_ref().map(|r| r.id.clone());
     let name = js_trim(input.name).to_string();
     let message = input.message.map(|m| js_trim(m).to_string()).filter(|m| !m.is_empty());
     let locale = input.locale.unwrap_or_default().as_str();
@@ -125,7 +126,7 @@ pub async fn request_access(p: &AppState, input: AccessInput<'_>) -> Result<()> 
     // Not awaited: the answer must not take longer (or fail) depending on the mail server.
     let p = p.clone();
     tokio::spawn(async move {
-        let info = RequestInfo { email: created.email, name: created.name, creator: created.creator, message: created.message, created_at: Some(created.created_at) };
+        let info = RequestInfo { email: created.email, name: created.name, creator: created.creator, message: created.message, created_at: Some(created.created_at), referrer: referrer.map(|r| r.username) };
         notify_super_admin(&p, &created.id, &info).await;
     });
     Ok(())

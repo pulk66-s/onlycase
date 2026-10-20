@@ -130,6 +130,7 @@ struct DecideRow {
     message: Option<String>,
     status: String,
     created_at: chrono::NaiveDateTime,
+    referrer: Option<String>,
 }
 
 /// Accept / decline buttons of the "new access request" email. GET only shows a confirmation page (mail scanners
@@ -142,14 +143,15 @@ async fn decide_respond(p: &AppState, method: &Method, headers: &HeaderMap, toke
             assert_same_origin(method, headers, p.settings.var("APP_URL"))?;
         }
         let (id, action) = verify_access_action(&p.settings, token.as_deref().unwrap_or(""), p.clock.now_millis())?;
-        let r: Option<DecideRow> = sqlx::query_as(r#"SELECT "email", "name", "creator", "message", "status"::text AS "status", "createdAt" FROM "AccessRequest" WHERE "id" = $1"#)
+        let r: Option<DecideRow> = sqlx::query_as(r#"SELECT r."email", r."name", r."creator", r."message", r."status"::text AS "status", r."createdAt", u."username" AS "referrer"
+               FROM "AccessRequest" r LEFT JOIN "User" u ON u."id" = r."referrerId" WHERE r."id" = $1"#)
             .bind(&id)
             .fetch_optional(&p.pool)
             .await?;
         let Some(r) = r else {
             return Ok(page(decision_page_html(locale, &DecisionPage { title: t(locale, "This request no longer exists"), info: None, note: None, form: None, home: home.clone() }), StatusCode::NOT_FOUND));
         };
-        let info = RequestInfo { email: r.email.clone(), name: r.name.clone(), creator: r.creator, message: r.message.clone(), created_at: Some(r.created_at) };
+        let info = RequestInfo { email: r.email.clone(), name: r.name.clone(), creator: r.creator, message: r.message.clone(), created_at: Some(r.created_at), referrer: r.referrer.clone() };
         let approve = action == AccessAction::Approve;
         let target = if approve { "APPROVED" } else { "REJECTED" };
         let decision = |title: String, note: Option<String>, form: Option<DecisionForm>| DecisionPage { title, info: Some(info.clone()), note, form, home: home.clone() };

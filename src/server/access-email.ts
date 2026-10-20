@@ -44,7 +44,8 @@ export function verifyAccessAction(token: string, now = Date.now()): { id: strin
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export type RequestInfo = { email: string; name: string; creator: boolean; message: string | null; createdAt?: Date };
+/** `referrer`: username of the member whose referral link the person came through, if any. */
+export type RequestInfo = { email: string; name: string; creator: boolean; message: string | null; createdAt?: Date; referrer?: string | null };
 
 const button = (href: string, label: string, color: string) =>
   `<a href="${esc(href)}" style="display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:${color};color:#fff;font-weight:700;text-decoration:none">${esc(label)}</a>`;
@@ -56,6 +57,7 @@ function infoRows(req: RequestInfo, locale: Locale) {
 ${row(t("Name"), esc(req.name))}
 ${row(t("Email"), `<a href="mailto:${esc(req.email)}" style="color:#0a84c6">${esc(req.email)}</a>`)}
 ${row(t("Profile"), esc(req.creator ? t("Creator: wants to publish collections") : t("Collector")))}
+${req.referrer ? row(t("Referred by"), esc(`@${req.referrer}`)) : ""}
 ${req.createdAt ? row(t("Sent on"), esc(new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(req.createdAt))) : ""}
 ${row(t("Message"), req.message ? esc(req.message).replace(/\n/g, "<br>") : `<i style="color:#889">${esc(t("No message"))}</i>`)}
 </table>`;

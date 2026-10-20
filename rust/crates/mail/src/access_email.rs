@@ -135,6 +135,9 @@ pub struct RequestInfo {
     pub message: Option<String>,
     #[serde(default, with = "opt_millis")]
     pub created_at: Option<NaiveDateTime>,
+    /// Username of the member whose referral link the person came through, if any.
+    #[serde(default)]
+    pub referrer: Option<String>,
 }
 
 /// Deserializes an optional date given in milliseconds (golden vectors and JSON inputs).
@@ -175,15 +178,20 @@ fn info_rows(req: &RequestInfo, locale: Locale) -> String {
         }
         None => String::new(),
     };
+    let referrer = match &req.referrer {
+        Some(r) if !r.is_empty() => row(&t(locale, "Referred by"), &esc(&format!("@{r}"))),
+        _ => String::new(),
+    };
     let message = match &req.message {
         Some(m) if !m.is_empty() => esc(m).replace('\n', "<br>"),
         _ => format!(r#"<i style="color:#889">{}</i>"#, esc(&t(locale, "No message"))),
     };
     format!(
-        "<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n{}\n{}\n{}\n{}\n{}\n</table>",
+        "<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n{}\n{}\n{}\n{}\n{}\n{}\n</table>",
         row(&t(locale, "Name"), &esc(&req.name)),
         row(&t(locale, "Email"), &format!(r#"<a href="mailto:{}" style="color:#0a84c6">{}</a>"#, esc(&req.email), esc(&req.email))),
         row(&t(locale, "Profile"), &esc(&profile)),
+        referrer,
         sent_on,
         row(&t(locale, "Message"), &message),
     )

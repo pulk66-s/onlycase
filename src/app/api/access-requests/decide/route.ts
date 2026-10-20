@@ -22,8 +22,9 @@ async function respond(req: Request, token: string | null, confirm: boolean) {
   try {
     if (confirm) assertSameOrigin(req);
     const { id, action } = verifyAccessAction(token ?? "");
-    const r = await prisma.accessRequest.findUnique({ where: { id } });
-    if (!r) return page(decisionPageHtml(locale, { title: t("This request no longer exists"), home }), 404);
+    const found = await prisma.accessRequest.findUnique({ where: { id }, include: { referrer: { select: { username: true } } } });
+    if (!found) return page(decisionPageHtml(locale, { title: t("This request no longer exists"), home }), 404);
+    const r = { ...found, referrer: found.referrer?.username ?? null };
     const target = action === "approve" ? "APPROVED" : "REJECTED";
     if (r.status === target) {
       return page(decisionPageHtml(locale, { title: action === "approve" ? t("Already accepted") : t("Already declined"), info: r, home }));
