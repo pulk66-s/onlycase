@@ -59,6 +59,7 @@ const dict: Record<string, string> = {
   "Beta welcome": "Bienvenue beta",
   "New beta feedback": "Nouveau retour beta",
   "Photo reported": "Photo signalée",
+  "Collection reported": "Collection signalée",
   "Message reported": "Message signalé",
   "Collection to review": "Collection à examiner",
   "Test budget request": "Demande de budget de test",

@@ -17,8 +17,8 @@ export async function adminDashboard() {
   const paid = { status: "FULFILLED" as const, provider: { notIn: FREE_PROVIDERS } };
 
   const [
-    pendingSeries, openPhotoReports, urgentPhotoReports, oldestPhoto, openMessageReports, oldestMessage,
-    resolvedPhoto, resolvedMessage, actionsByType, banned, hiddenPhotos, suspendedSeries,
+    pendingSeries, openPhotoReports, urgentPhotoReports, oldestPhoto, openSeriesReports, urgentSeriesReports, oldestSeries, openMessageReports, oldestMessage,
+    resolvedPhoto, resolvedSeries, resolvedMessage, actionsByType, banned, hiddenPhotos, suspendedSeries,
     users, newUsers7, newUsers14, creators, liveSeries, rev7, rev14, openings7, openings14,
     dailyUsers, dailyRevenue, dailyOpenings, accessRequests, oldestAccess, pendingPhotos,
   ] = await Promise.all([
@@ -26,9 +26,13 @@ export async function adminDashboard() {
     prisma.report.groupBy({ by: ["photoId"], where: { status: "OPEN" } }),
     prisma.report.groupBy({ by: ["photoId"], where: { status: "OPEN", reason: { in: [...URGENT] } } }),
     prisma.report.findFirst({ where: { status: "OPEN" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    prisma.seriesReport.groupBy({ by: ["seriesId"], where: { status: "OPEN" } }),
+    prisma.seriesReport.groupBy({ by: ["seriesId"], where: { status: "OPEN", reason: { in: [...URGENT] } } }),
+    prisma.seriesReport.findFirst({ where: { status: "OPEN" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     prisma.messageReport.count({ where: { status: "OPEN" } }),
     prisma.messageReport.findFirst({ where: { status: "OPEN" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     prisma.report.findMany({ where: { resolvedAt: { gte: d30 } }, select: { createdAt: true, resolvedAt: true } }),
+    prisma.seriesReport.findMany({ where: { resolvedAt: { gte: d30 } }, select: { createdAt: true, resolvedAt: true } }),
     prisma.messageReport.findMany({ where: { resolvedAt: { gte: d30 } }, select: { createdAt: true, resolvedAt: true } }),
     prisma.moderationLog.groupBy({ by: ["action"], where: { createdAt: { gte: d7 } }, _count: { _all: true } }),
     prisma.user.count({ where: { bannedAt: { not: null } } }),
@@ -66,12 +70,13 @@ export async function adminDashboard() {
     queues: {
       pendingSeries: pendingSeries.length + pendingPhotos.length, pendingSeriesOldestDays: ageDays(submitted[0]),
       photoReports: openPhotoReports.length, urgentPhotoReports: urgentPhotoReports.length, photoReportsOldestDays: ageDays(oldestPhoto?.createdAt),
+      seriesReports: openSeriesReports.length, urgentSeriesReports: urgentSeriesReports.length, seriesReportsOldestDays: ageDays(oldestSeries?.createdAt),
       messageReports: openMessageReports, messageReportsOldestDays: ageDays(oldestMessage?.createdAt),
       accessRequests, accessRequestsOldestDays: ageDays(oldestAccess?.createdAt),
     },
     moderation: {
-      avgPhotoResolutionHours: hours(resolvedPhoto), avgMessageResolutionHours: hours(resolvedMessage),
-      handledLast30Days: resolvedPhoto.length + resolvedMessage.length,
+      avgPhotoResolutionHours: hours(resolvedPhoto), avgSeriesResolutionHours: hours(resolvedSeries), avgMessageResolutionHours: hours(resolvedMessage),
+      handledLast30Days: resolvedPhoto.length + resolvedSeries.length + resolvedMessage.length,
       actionsLast7Days: Object.fromEntries(actionsByType.map((a) => [a.action, a._count._all])),
       banned, hiddenPhotos, suspendedSeries,
     },

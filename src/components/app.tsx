@@ -16,6 +16,7 @@ import { BetaHub, type BetaSection } from "./beta";
 import { PointsMenu, refreshQuests, useQuestBoard } from "./quests";
 import { useFlags } from "./flags";
 import { Pack } from "./pack";
+import { ReportDialog } from "./report";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import type { OpeningFx } from "@/lib/opening-fx";
@@ -513,6 +514,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
   const locale = useLocale();
   const save = Math.round((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
   const missing = coll.total - coll.owned;
+  const [reporting, setReporting] = useState(false);
   return (
     <div className="case-page">
       <section className="section hero-sec">
@@ -573,7 +575,9 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         {data.me?.selfExcludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(data.me.selfExcludedUntil).toLocaleDateString(locale) })}</p>}
         {buyable && data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
         {buyable && <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>}
+        {data.series.canReport && <button className="auth-link report-link" onClick={() => setReporting(true)}>{t("⚑ Report this collection")}</button>}
       </section>
+      {reporting && <ReportDialog target={{ seriesSlug: data.series.slug }} onClose={() => setReporting(false)} />}
 
       <div className="case-col">
       {data.previews.length > 0 && (

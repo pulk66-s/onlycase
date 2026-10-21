@@ -119,7 +119,7 @@ export function CollectionView({ coll, onCraft, onChange }: {
           if (!flags.decraft || !p || p.isBonus || p.quantity < 2) return null;
           return <button className="btn btn-ghost btn-sm" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
         }} />}
-      {reporting && <ReportDialog photoId={reporting} onClose={() => setReporting(null)} />}
+      {reporting && <ReportDialog target={{ photoId: reporting }} onClose={() => setReporting(null)} />}
     </>
   );
 }

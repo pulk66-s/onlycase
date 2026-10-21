@@ -2,13 +2,13 @@
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
-`/api/flags` et `/api/photos/{id}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
+`/api/flags`, `/api/photos/{id}/report` et `/api/series/{slug}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
 chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (73 tests)
+cargo test -p moderation                    # tout (81 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -56,6 +56,24 @@ anciennes) et tranchent tous les signalements ouverts d'une photo d'un coup.
 | `a_failing_decision_rolls_everything_back` | Une suspension impossible (brouillon) annule toute la décision : signalements ouverts, photo visible, journal vide |
 | `a_report_emails_the_moderators` | Chaque signalement prévient les modérateurs en tâche de fond (PHOTO_REPORTED, lien vers l'onglet des signalements) : « urgent » dans l'objet pour un motif grave ; le texte nomme le membre, la photo et la collection, le motif, les détails, et précise si la photo est masquée |
 | `reason_labels` | Les libellés des motifs dans l'e-mail (`PHOTO_REASON_LABEL`) |
+
+## `series_reports.rs`, les signalements de collections et les décisions
+
+**Fonctionnalité.** Tout membre qui voit une collection (LIVE ou ARCHIVED) peut la signaler, qu'il en possède des
+photos ou non, une seule fois, avec un motif ; « OTHER » exige des détails ; sa créatrice ne le peut pas. Un signalement
+ne retire jamais la collection tout seul, même pour un motif grave : un modérateur décide. La file liste une entrée par
+collection (graves d'abord, puis les plus anciennes) ; une décision tranche tous ses signalements ouverts d'un coup.
+
+| Test | Comportement attendu |
+|---|---|
+| `is_open_to_any_member_who_can_see_it_owner_or_not_once_but_not_to_its_creator` | Créatrice : `INVALID_INPUT` « You cannot report your own collection. » ; slug inconnu : `NOT_FOUND` ; OTHER sans détails ou motif inconnu : `INVALID_INPUT` ; un membre sans photo peut signaler, détails sans espaces autour ; second signalement : `ALREADY_REPORTED` |
+| `refuses_a_collection_that_is_not_on_public_view` | SUSPENDED, DRAFT, IN_REVIEW : `NOT_FOUND` ; ARCHIVED reste signalable |
+| `reports_are_rate_limited_per_member` | Même limite de 10 par heure que les photos (clé `report:<id>`) : `RATE_LIMITED` |
+| `never_takes_the_collection_down_by_itself_even_for_a_serious_reason` | Trois MINOR : la collection reste LIVE, journal vide |
+| `lists_reported_collections_serious_first_and_settles_them` | File ouverte (grave, couverture, nombre de photos, signalements) ; compteur `openSeries` ; classer : DISMISSED avec le modérateur, collection LIVE, DISMISS_REPORTS (note sans espaces), passage en « done » ; seconde décision : « These reports were already handled. » ; collection inconnue : `NOT_FOUND` |
+| `suspends_the_collection_or_bans_its_creator` | Suspension : SUSPENDED, ACTIONED ; après restauration et nouveau signalement, bannir la créatrice suspend et bannit ; SUSPEND_SERIES et BAN_USER au journal |
+| `a_report_emails_the_moderators` | SERIES_REPORTED : objet « Collection reported: … » (« Urgent collection report: … » pour un motif grave), membre, collection, créatrice, motif, détails, lien `#admin=collections` |
+| `the_routes` | `POST /api/series/{slug}/report` (corps zod, 404 pour un slug inconnu, `{ ok: true }`), `GET /api/admin/series-reports` (404 pour un membre, `?view=done`), `POST /api/admin/series-reports/{seriesId}` (décision `remove` refusée) |
 
 ## `series.rs`, suspendre les collections et les relire avant publication
 
@@ -137,7 +155,7 @@ journaliers.
 | `trend_and_js_numbers` | `trend` : rapport d'évolution, null sans valeur précédente ; un nombre entier s'écrit `3`, pas `3.0` |
 | `fill_days_covers_every_day_of_the_window` | 14 jours UTC consécutifs finissant aujourd'hui, 0 les jours vides, les valeurs hors fenêtre ignorées |
 | `an_empty_platform` | Files à 0, âges et moyennes null, tendances null, 14 points |
-| `every_figure_of_a_busy_week` | Chaque chiffre avec des données datées par rapport à l'horloge figée : âge des files, urgences, moyennes 2 h et 4 h, actions par type, membres supprimés exclus, tendance 1,5, revenu 2,99 € contre 1,00 € (tendance 1,99), crafts exclus, points journaliers |
+| `every_figure_of_a_busy_week` | Chaque chiffre avec des données datées par rapport à l'horloge figée : âge des files, urgences, signalements de collections (une collection, âge 6 j), moyennes 2 h, 8 h et 4 h, actions par type, membres supprimés exclus, tendance 1,5, revenu 2,99 € contre 1,00 € (tendance 1,99), crafts exclus, points journaliers |
 
 ## `broadcasts.rs`, les e-mails du super admin aux membres
 

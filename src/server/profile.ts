@@ -176,7 +176,7 @@ export async function changePassword(userId: string, input: { current?: string; 
 
 /** Export of personal data (right to portability). */
 export async function exportUserData(userId: string) {
-  const [user, purchases, openings, inventory, shards, shardTx, seeds, conversations, blocks, photoReports, messageReports, invoices, creator] = await Promise.all([
+  const [user, purchases, openings, inventory, shards, shardTx, seeds, conversations, blocks, photoReports, seriesReports, messageReports, invoices, creator] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, weeklySpendLimitCents: true, tradingOptInAt: true, referralCode: true, referralCredits: true, referredBy: { select: { username: true } } },
@@ -198,6 +198,7 @@ export async function exportUserData(userId: string) {
     }),
     prisma.userBlock.findMany({ where: { blockerId: userId }, select: { createdAt: true, blocked: { select: { username: true } } } }),
     prisma.report.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, createdAt: true, photo: { select: { number: true, title: true } } } }),
+    prisma.seriesReport.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, createdAt: true, series: { select: { title: true } } } }),
     prisma.messageReport.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, bodySnapshot: true, createdAt: true } }),
     prisma.invoice.findMany({ where: { userId }, orderBy: { issuedAt: "asc" }, select: { number: true, issuedAt: true, description: true, quantity: true, totalCents: true, netCents: true, vatCents: true, vatRateBps: true, currency: true } }),
     prisma.creator.findUnique({
@@ -239,7 +240,7 @@ export async function exportUserData(userId: string) {
       messages: c.messages.map((m) => ({ from: m.senderId === userId ? "me" : "them", body: m.body, at: m.createdAt })),
     })),
     blockedUsers: blocks.map((b) => ({ username: b.blocked.username, at: b.createdAt })),
-    reportsFiled: { photos: photoReports, messages: messageReports },
+    reportsFiled: { photos: photoReports, collections: seriesReports, messages: messageReports },
     invoices,
     creator,
     betaAccessRequest: accessRequest,

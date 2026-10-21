@@ -77,6 +77,42 @@ async function hideIfWarranted(photo: { id: string; number: number; title: strin
   return { hidden: true };
 }
 
+/** A member reports a whole collection: anyone who can see it, owner or not. Never takes it down by itself, a moderator decides. */
+export async function reportSeries(userId: string, slug: string, input: { reason: ReportReason; details?: string | null }) {
+  if (!REPORT_REASONS.includes(input.reason)) throw new AppError("INVALID_INPUT", "Pick a reason.");
+  const details = input.details?.trim().slice(0, MAX_REPORT_DETAILS) || null;
+  if (input.reason === "OTHER" && !details) throw new AppError("INVALID_INPUT", "Tell us what is wrong with this collection.");
+  // Only collections on public view can be reported (same answer as "does not exist" otherwise).
+  const series = await prisma.series.findFirst({
+    where: { slug, status: { in: ["LIVE", "ARCHIVED"] } },
+    select: { id: true, title: true, creator: { select: { userId: true, handle: true } } },
+  });
+  if (!series) throw new AppError("NOT_FOUND");
+  if (series.creator.userId === userId) throw new AppError("INVALID_INPUT", "You cannot report your own collection.");
+  await rateLimit(`report:${userId}`, 10, 3_600_000);
+
+  try {
+    await prisma.seriesReport.create({ data: { reporterId: userId, seriesId: series.id, reason: input.reason, details } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new AppError("ALREADY_REPORTED", "You already reported this collection.");
+    throw e;
+  }
+
+  const reporter = await prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+  const urgent = URGENT.has(input.reason);
+  void notifyReview({
+    kind: "SERIES_REPORTED",
+    section: "collections",
+    subject: (t) => (urgent ? t("Urgent collection report: {series}", { series: series.title }) : t("Collection reported: {series}", { series: series.title })),
+    lines: (t) => [
+      t("@{user} reported the collection \"{series}\" by @{handle}.", { user: reporter?.username ?? "?", series: series.title, handle: series.creator.handle }),
+      t("Reason: {reason}", { reason: t(PHOTO_REASON_LABEL[input.reason]) }),
+      details ? `« ${details} »` : null,
+    ],
+  });
+  return { ok: true };
+}
+
 /* ---------- Queue ---------- */
 
 export type ReportQueueItem = Awaited<ReturnType<typeof listReportQueue>>[number];
@@ -108,9 +144,39 @@ export async function listReportQueue(view: "open" | "done") {
   return items;
 }
 
+export type SeriesReportQueueItem = Awaited<ReturnType<typeof listSeriesReportQueue>>[number];
+
+/** One entry per reported collection, with all its reports. Same views and order as the photo queue. */
+export async function listSeriesReportQueue(view: "open" | "done") {
+  const rows = await prisma.series.findMany({
+    where: view === "open" ? { reports: { some: { status: "OPEN" } } } : { reports: { some: {} }, NOT: { reports: { some: { status: "OPEN" } } } },
+    take: 100,
+    orderBy: view === "open" ? { createdAt: "asc" } : { createdAt: "desc" },
+    select: {
+      id: true, slug: true, title: true, status: true,
+      reports: { orderBy: { createdAt: "asc" }, include: { reporter: { select: { username: true } } } },
+      creator: { select: { handle: true, displayName: true, user: { select: { id: true, bannedAt: true } } } },
+      _count: { select: { photos: true } },
+    },
+  });
+  const items = rows.map((s) => {
+    const reports = s.reports.filter((r) => (view === "open" ? r.status === "OPEN" : true));
+    return {
+      series: { id: s.id, slug: s.slug, title: s.title, status: s.status, photoCount: s._count.photos, coverUrl: `/api/series/${s.slug}/cover` },
+      creator: { handle: s.creator.handle, displayName: s.creator.displayName, userId: s.creator.user.id, banned: s.creator.user.bannedAt !== null },
+      urgent: reports.some((r) => URGENT.has(r.reason)),
+      lastReportAt: reports.at(-1)?.createdAt.toISOString() ?? "",
+      reports: reports.map((r) => ({ id: r.id, reason: r.reason, details: r.details, status: r.status, reporter: r.reporter.username, createdAt: r.createdAt.toISOString() })),
+    };
+  });
+  if (view === "open") items.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.lastReportAt.localeCompare(b.lastReportAt));
+  return items;
+}
+
 export async function moderationCounts() {
-  const [photos, hidden, suspended, banned, messages, pending, pendingPhotos] = await Promise.all([
+  const [photos, collections, hidden, suspended, banned, messages, pending, pendingPhotos] = await Promise.all([
     prisma.photo.count({ where: { reports: { some: { status: "OPEN" } } } }),
+    prisma.series.count({ where: { reports: { some: { status: "OPEN" } } } }),
     prisma.photo.count({ where: { hiddenAt: { not: null } } }),
     prisma.series.count({ where: { status: "SUSPENDED" } }),
     prisma.user.count({ where: { bannedAt: { not: null } } }),
@@ -118,7 +184,7 @@ export async function moderationCounts() {
     prisma.series.count({ where: { status: "IN_REVIEW" } }),
     prisma.photo.count({ where: { pendingAt: { not: null } } }),
   ]);
-  return { openPhotos: photos, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages, pendingSeries: pending, pendingPhotos };
+  return { openPhotos: photos, openSeries: collections, hiddenPhotos: hidden, suspendedSeries: suspended, bannedUsers: banned, openMessages: messages, pendingSeries: pending, pendingPhotos };
 }
 
 /* ---------- Decisions on a reported photo ---------- */
@@ -161,6 +227,34 @@ export async function decideOnPhoto(adminId: string, photoId: string, decision: 
     if (decision === "remove") return;
     await suspendSeriesTx(tx, adminId, photo.series.id, rawNote);
     if (decision === "ban_creator") await banUserTx(tx, adminId, photo.series.creator.userId, rawNote);
+  });
+}
+
+export type SeriesDecision = "dismiss" | "suspend_series" | "ban_creator";
+
+/**
+ * Settles the open reports of a collection.
+ *  - dismiss: the collection is fine;
+ *  - suspend_series: the collection is taken down (off sale, restorable from "Taken down");
+ *  - ban_creator: suspend_series + the creator's account is banned.
+ */
+export async function decideOnSeries(adminId: string, seriesId: string, decision: SeriesDecision, rawNote?: string | null) {
+  const series = await prisma.series.findUnique({ where: { id: seriesId }, select: { id: true, title: true, creator: { select: { userId: true } } } });
+  if (!series) throw new AppError("NOT_FOUND");
+
+  await prisma.$transaction(async (tx) => {
+    const settled = await tx.seriesReport.updateMany({
+      where: { seriesId, status: "OPEN" },
+      data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: new Date() },
+    });
+    if (settled.count === 0) throw new AppError("NOT_FOUND", "These reports were already handled.");
+
+    if (decision === "dismiss") {
+      await log(tx, adminId, "DISMISS_REPORTS", "series", seriesId, series.title, rawNote);
+      return;
+    }
+    await suspendSeriesTx(tx, adminId, seriesId, rawNote);
+    if (decision === "ban_creator") await banUserTx(tx, adminId, series.creator.userId, rawNote);
   });
 }
 
@@ -342,7 +436,7 @@ export async function searchUsers(query: string, opts: { banned?: boolean; skip?
       select: {
         id: true, username: true, email: true, role: true, bannedAt: true, banReason: true, emailVerifiedAt: true, deletedAt: true, createdAt: true,
         creator: { select: { handle: true, series: { where: { status: { not: "DRAFT" } }, select: { id: true, slug: true, title: true, status: true } } } },
-        _count: { select: { reports: true } },
+        _count: { select: { reports: true, seriesReports: true } },
       },
     }),
     prisma.user.count({ where }),
@@ -351,7 +445,7 @@ export async function searchUsers(query: string, opts: { banned?: boolean; skip?
     users: users.map((u) => ({
       id: u.id, username: u.username, email: u.email, role: u.role, banned: u.bannedAt !== null, banReason: u.banReason,
       verified: u.emailVerifiedAt !== null, deleted: u.deletedAt !== null, demo: u.email.endsWith("@onlycase.local"), createdAt: u.createdAt,
-      reportsMade: u._count.reports, creator: u.creator ? { handle: u.creator.handle, series: u.creator.series } : null,
+      reportsMade: u._count.reports + u._count.seriesReports, creator: u.creator ? { handle: u.creator.handle, series: u.creator.series } : null,
     })),
     total,
   };

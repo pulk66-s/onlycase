@@ -91,7 +91,6 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   if (mode === "requested") {
     return (
       <Shell>
-        <div className="auth-icon">🎟️</div>
         <h2>{t("Request received")}</h2>
         <p className="auth-lead">{t("Thanks! OnlyCase is in closed beta. As soon as a place opens up for you, we'll write to")} <b>{email}</b> {t("with a link to create your account.")}</p>
         <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>
@@ -102,7 +101,6 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   if (mode === "sent") {
     return (
       <Shell>
-        <div className="auth-icon">✉️</div>
         <h2>{t("Check your inbox")}</h2>
         <p className="auth-lead">{t("We sent a confirmation link to")} <b>{email}</b>. {t("Your account will be active as soon as you open it (valid for 24 h).")}</p>
         {msg && <p className={`auth-msg ${msg.kind}`} role="status">{t(msg.text)}</p>}
@@ -211,12 +209,14 @@ function Shell({ children }: { children: React.ReactNode }) {
       <aside className="auth-brand desktop-only">
         <div className="logo">Only<b>Case</b></div>
         <h2>{t("Open a case.")}<br />{t("Collect the photo.")}</h2>
-        <ul>
-          <li><b>{t("Creators")}</b><span>{t("Each one publishes their collections and sets their own rarities and prices.")}</span></li>
-          <li><b>{t("Verifiable draws")}</b><span>{t("Results are provable: seed published before, revealed after.")}</span></li>
-          <li><b>{t("Useful duplicates")}</b><span>{t("They turn into shards ✦ to craft free case openings.")}</span></li>
-        </ul>
-        <p className="note">{t("Adults only · Adjustable spending limit · Responsible gaming")}</p>
+        <div className="auth-brand-foot">
+          <ul>
+            <li><b>{t("Creators")}</b><span>{t("Each one publishes their collections and sets their own rarities and prices.")}</span></li>
+            <li><b>{t("Verifiable draws")}</b><span>{t("Results are provable: seed published before, revealed after.")}</span></li>
+            <li><b>{t("Useful duplicates")}</b><span>{t("They turn into shards ✦ to craft free case openings.")}</span></li>
+          </ul>
+          <p className="note">{t("Adults only · Adjustable spending limit · Responsible gaming")}</p>
+        </div>
       </aside>
       <div className="auth-card" id="auth">
         <div className="logo center mobile-only">Only<b>Case</b></div>

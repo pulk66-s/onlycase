@@ -4,7 +4,8 @@
 //! (photo count, cover), its creator, each rarity with its base and real (pity included) rate and photo count, the teaser
 //! photos (never hidden ones), the pity rules, the top and guaranteed tiers, and the open plans. A signed-in viewer also
 //! gets their pity and spending, a summary of their collection, their subscriptions and streak rewards with credits on
-//! this drop, and their referral credits (0 on their own drop). A draft collection is not found.
+//! this drop, their referral credits (0 on their own drop), and whether they may report the collection (on public view
+//! and not theirs). A draft collection is not found.
 //!
 //! ## What is tested
 //! `case_page::case_page` (src/case_page.rs), the composition of `src/app/api/cases/[slug]/route.ts`.
@@ -25,7 +26,7 @@ async fn signed_out_the_page_shows_the_drop_and_its_odds() {
     let ctx = setup().await;
     let page = case_page(&ctx.p, &ctx.demo.case_slug, None).await.unwrap();
     assert_eq!(page["case"], json!({ "slug": "golden-hour", "name": "Case Golden Hour", "active": true, "priceCents": 299, "bundlePriceCents": 2690, "currency": "EUR", "openingFx": null }));
-    assert_eq!(page["series"], json!({ "slug": "golden-hour", "title": "Golden Hour", "description": null, "photoCount": 18, "coverUrl": null }));
+    assert_eq!(page["series"], json!({ "slug": "golden-hour", "title": "Golden Hour", "description": null, "photoCount": 18, "coverUrl": null, "canReport": false }));
     assert_eq!(page["creator"], json!({ "handle": "lunarivera", "displayName": "[Bot] Luna Rivera" }));
     let rarities = page["rarities"].as_array().unwrap();
     assert_eq!(rarities.iter().map(|r| r["photoCount"].as_i64().unwrap()).collect::<Vec<_>>(), vec![7, 5, 3, 2, 1]);
@@ -57,10 +58,16 @@ async fn signed_in_the_page_adds_the_viewer_state() {
     assert_eq!(page["collection"]["series"]["slug"], json!("golden-hour"));
     assert_eq!(page["collection"]["completedAt"], Value::Null);
     assert_eq!(page["referralCredits"], json!(2));
+    assert_eq!(page["series"]["canReport"], json!(true));
     // On their own drop, a creator's referral credits don't apply.
     ctx.exec(&format!(r#"UPDATE "User" SET "referralCredits" = 4 WHERE "id" = '{}'"#, ctx.demo.creator_user_id)).await;
     let own = case_page(&ctx.p, &ctx.demo.case_slug, Some(&user(&ctx, &ctx.demo.creator_user_id).await)).await.unwrap();
     assert_eq!(own["referralCredits"], json!(0));
+    // Nor can they report their own collection; nobody can report a suspended one.
+    assert_eq!(own["series"]["canReport"], json!(false));
+    ctx.exec(&format!(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "id" = '{}'"#, ctx.demo.series_id)).await;
+    let suspended = case_page(&ctx.p, &ctx.demo.case_slug, Some(&user(&ctx, &ctx.fan).await)).await.unwrap();
+    assert_eq!(suspended["series"]["canReport"], json!(false));
 }
 
 /// Hidden teasers are left out; an unavailable drop says so; opening effects are normalised (invalid → null); a draft

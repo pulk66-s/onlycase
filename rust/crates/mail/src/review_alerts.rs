@@ -1,5 +1,5 @@
-//! Emails to the moderators about something new to review (`src/server/review-alerts.ts`): beta feedback, photo and
-//! message reports, collections or photos submitted for review, test budget requests.
+//! Emails to the moderators about something new to review (`src/server/review-alerts.ts`): beta feedback, photo,
+//! collection and message reports, collections or photos submitted for review, test budget requests.
 
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use crate::{app_url, mails, send_mail};
 pub enum ReviewSection {
     Review,
     Reports,
+    Collections,
     Messages,
     Feedback,
     Budgets,
@@ -22,6 +23,7 @@ impl ReviewSection {
         match self {
             Self::Review => "review",
             Self::Reports => "reports",
+            Self::Collections => "collections",
             Self::Messages => "messages",
             Self::Feedback => "feedback",
             Self::Budgets => "budgets",
@@ -35,7 +37,7 @@ type Lines = Box<dyn Fn(Locale) -> Vec<Option<String>> + Send + Sync>;
 /// Something new for a moderator to look at. The text is built per recipient, in their language (`subject(t)`,
 /// `lines(t)` in the TS: here the closures receive the locale and translate with it).
 pub struct ReviewAlert {
-    /// Template name in the email log: FEEDBACK_RECEIVED, PHOTO_REPORTED, MESSAGE_REPORTED, SERIES_SUBMITTED,
+    /// Template name in the email log: FEEDBACK_RECEIVED, PHOTO_REPORTED, SERIES_REPORTED, MESSAGE_REPORTED, SERIES_SUBMITTED,
     /// PHOTOS_SUBMITTED or BUDGET_REQUESTED.
     pub kind: &'static str,
     pub section: ReviewSection,

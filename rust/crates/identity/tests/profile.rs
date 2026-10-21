@@ -225,6 +225,7 @@ async fn the_export_has_the_shape_of_the_node_export() {
     assert!(v["openings"][0]["photo"]["number"].as_i64().is_some());
     assert!(v["exportedAt"].as_str().unwrap().ends_with('Z'));
     assert_eq!(v["creator"], serde_json::Value::Null);
+    assert!(text.contains(r#""reportsFiled":{"photos":[],"collections":[],"messages":[]}"#), "{text}");
 }
 
 /// The history paginates (5 per page minimum), filters bundles, searches by photo number and title, and by date.

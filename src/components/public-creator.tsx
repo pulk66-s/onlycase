@@ -10,7 +10,7 @@ const hue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 
 /** Generated art standing in for images, which stay behind sign-in. */
 export const art = (seed: string): CSSProperties => {
   const h = hue(seed);
-  return { background: `linear-gradient(135deg, hsl(${h} 70% 60%), hsl(${(h + 70) % 360} 60% 28%))` };
+  return { background: `hsl(${h} 32% 40%)` };
 };
 const initials = (name: string) => name.replace(/^\[Bot\]\s*/, "").slice(0, 2).toUpperCase();
 const json = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");

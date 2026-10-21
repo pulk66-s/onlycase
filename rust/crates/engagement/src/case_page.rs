@@ -147,6 +147,8 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
         "series": {
             "slug": kase.series_slug, "title": kase.series_title, "description": kase.series_description, "photoCount": drawable.len(),
             "coverUrl": cover_url(&kase.series_slug, kase.cover_key.as_deref()),
+            // The viewer may report the collection: on public view and not theirs (see reportSeries).
+            "canReport": viewer.is_some_and(|u| kase.creator_user_id != u.id) && (kase.series_status == "LIVE" || kase.series_status == "ARCHIVED"),
         },
         "creator": { "handle": kase.handle, "displayName": kase.display_name },
         "rarities": tiers.iter().enumerate().map(|(i, t)| json!({

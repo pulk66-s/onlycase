@@ -79,11 +79,18 @@ pub async fn admin_dashboard(p: &Platform) -> Result<Value> {
         sqlx::query_scalar(r#"SELECT count(DISTINCT "photoId") FROM "Report" WHERE "status" = 'OPEN' AND "reason"::text = ANY($1)"#).bind(&urgent).fetch_one(pool).await?;
     let oldest_photo: Option<NaiveDateTime> =
         sqlx::query_scalar(r#"SELECT "createdAt" FROM "Report" WHERE "status" = 'OPEN' ORDER BY "createdAt" ASC LIMIT 1"#).fetch_optional(pool).await?;
+    let open_series_reports: i64 = sqlx::query_scalar(r#"SELECT count(DISTINCT "seriesId") FROM "SeriesReport" WHERE "status" = 'OPEN'"#).fetch_one(pool).await?;
+    let urgent_series_reports: i64 =
+        sqlx::query_scalar(r#"SELECT count(DISTINCT "seriesId") FROM "SeriesReport" WHERE "status" = 'OPEN' AND "reason"::text = ANY($1)"#).bind(&urgent).fetch_one(pool).await?;
+    let oldest_series: Option<NaiveDateTime> =
+        sqlx::query_scalar(r#"SELECT "createdAt" FROM "SeriesReport" WHERE "status" = 'OPEN' ORDER BY "createdAt" ASC LIMIT 1"#).fetch_optional(pool).await?;
     let open_message_reports: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "MessageReport" WHERE "status" = 'OPEN'"#).fetch_one(pool).await?;
     let oldest_message: Option<NaiveDateTime> =
         sqlx::query_scalar(r#"SELECT "createdAt" FROM "MessageReport" WHERE "status" = 'OPEN' ORDER BY "createdAt" ASC LIMIT 1"#).fetch_optional(pool).await?;
     let resolved_photo: Vec<(NaiveDateTime, Option<NaiveDateTime>)> =
         sqlx::query_as(r#"SELECT "createdAt", "resolvedAt" FROM "Report" WHERE "resolvedAt" >= $1"#).bind(d30).fetch_all(pool).await?;
+    let resolved_series: Vec<(NaiveDateTime, Option<NaiveDateTime>)> =
+        sqlx::query_as(r#"SELECT "createdAt", "resolvedAt" FROM "SeriesReport" WHERE "resolvedAt" >= $1"#).bind(d30).fetch_all(pool).await?;
     let resolved_message: Vec<(NaiveDateTime, Option<NaiveDateTime>)> =
         sqlx::query_as(r#"SELECT "createdAt", "resolvedAt" FROM "MessageReport" WHERE "resolvedAt" >= $1"#).bind(d30).fetch_all(pool).await?;
     let actions_by_type: Vec<(String, i64)> =
@@ -154,12 +161,14 @@ pub async fn admin_dashboard(p: &Platform) -> Result<Value> {
         "queues": {
             "pendingSeries": pending_series.len() + pending_photos.len(), "pendingSeriesOldestDays": age_days(submitted.first().copied()),
             "photoReports": open_photo_reports, "urgentPhotoReports": urgent_photo_reports, "photoReportsOldestDays": age_days(oldest_photo),
+            "seriesReports": open_series_reports, "urgentSeriesReports": urgent_series_reports, "seriesReportsOldestDays": age_days(oldest_series),
             "messageReports": open_message_reports, "messageReportsOldestDays": age_days(oldest_message),
             "accessRequests": access_requests, "accessRequestsOldestDays": age_days(oldest_access),
         },
         "moderation": {
-            "avgPhotoResolutionHours": js_opt(hours(&resolved_photo)), "avgMessageResolutionHours": js_opt(hours(&resolved_message)),
-            "handledLast30Days": resolved_photo.len() + resolved_message.len(),
+            "avgPhotoResolutionHours": js_opt(hours(&resolved_photo)), "avgSeriesResolutionHours": js_opt(hours(&resolved_series)),
+            "avgMessageResolutionHours": js_opt(hours(&resolved_message)),
+            "handledLast30Days": resolved_photo.len() + resolved_series.len() + resolved_message.len(),
             "actionsLast7Days": actions,
             "banned": banned, "hiddenPhotos": hidden_photos, "suspendedSeries": suspended_series,
         },

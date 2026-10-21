@@ -168,6 +168,22 @@ pub struct ExportPhotoReport {
     pub photo: PhotoNumberTitle,
 }
 
+#[derive(Serialize)]
+pub struct SeriesTitle {
+    pub title: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSeriesReport {
+    pub reason: String,
+    pub details: Option<String>,
+    pub status: String,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+    pub series: SeriesTitle,
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 #[sqlx(rename_all = "camelCase")]
@@ -183,6 +199,7 @@ pub struct ExportMessageReport {
 #[derive(Serialize)]
 pub struct ReportsFiled {
     pub photos: Vec<ExportPhotoReport>,
+    pub collections: Vec<ExportSeriesReport>,
     pub messages: Vec<ExportMessageReport>,
 }
 
@@ -466,6 +483,17 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         .into_iter()
         .map(|(reason, details, status, created_at, number, title)| ExportPhotoReport { reason, details, status, created_at, photo: PhotoNumberTitle { number, title } })
         .collect();
+    let series_reports: Vec<(String, Option<String>, String, NaiveDateTime, String)> = sqlx::query_as(
+        r#"SELECT r."reason"::text, r."details", r."status"::text, r."createdAt", s."title" FROM "SeriesReport" r JOIN "Series" s ON s."id" = r."seriesId"
+           WHERE r."reporterId" = $1 ORDER BY r."id""#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let collections = series_reports
+        .into_iter()
+        .map(|(reason, details, status, created_at, title)| ExportSeriesReport { reason, details, status, created_at, series: SeriesTitle { title } })
+        .collect();
     let message_reports: Vec<ExportMessageReport> = sqlx::query_as(
         r#"SELECT "reason"::text AS "reason", "details", "status"::text AS "status", "bodySnapshot", "createdAt" FROM "MessageReport" WHERE "reporterId" = $1 ORDER BY "id""#,
     )
@@ -587,7 +615,7 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         fairness_seeds,
         conversations,
         blocked_users,
-        reports_filed: ReportsFiled { photos, messages: message_reports },
+        reports_filed: ReportsFiled { photos, collections, messages: message_reports },
         invoices,
         creator,
         beta_access_request,

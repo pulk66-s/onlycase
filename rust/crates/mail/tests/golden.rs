@@ -116,6 +116,7 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
     let section = match a["section"].as_str().unwrap() {
         "feedback" => mail::review_alerts::ReviewSection::Feedback,
         "reports" => mail::review_alerts::ReviewSection::Reports,
+        "collections" => mail::review_alerts::ReviewSection::Collections,
         "messages" => mail::review_alerts::ReviewSection::Messages,
         "budgets" => mail::review_alerts::ReviewSection::Budgets,
         _ => mail::review_alerts::ReviewSection::Review,
@@ -141,13 +142,13 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
     }
 }
 
-/// Every template, in both languages and with several inputs (55 emails): same `to`, `kind`, `subject`, `text`, `html`.
+/// Every template, in both languages and with several inputs (57 emails): same `to`, `kind`, `subject`, `text`, `html`.
 #[tokio::test]
 async fn every_template_matches_the_typescript_email() {
     let g = golden();
     assert_eq!((g["tz"].as_str(), g["appUrl"].as_str()), (Some("Europe/Paris"), Some("https://onlycase.fr")));
     let templates = g["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 55);
+    assert_eq!(templates.len(), 57);
     for t in templates {
         let name = s(t, "name");
         let loc = t["locale"].as_str().map(|l| Locale::parse(l).unwrap());

@@ -37,7 +37,7 @@ export type CaseCollection = { series: { id: string; slug: string; title: string
 
 export type CaseData = {
   case: { slug: string; name: string; active: boolean; priceCents: number; bundlePriceCents: number; openingFx: OpeningFx | null };
-  series: { slug: string; title: string; description: string | null; photoCount: number; coverUrl: string | null };
+  series: { slug: string; title: string; description: string | null; photoCount: number; coverUrl: string | null; canReport: boolean };
   creator: { handle: string; displayName: string };
   rarities: (TierRef & { baseRate: number; consolidatedRate: number; photoCount: number })[];
   /** Teasers chosen by the creator: blurred server-side, safe to show to anyone. */

@@ -51,9 +51,11 @@ async fn an_empty_platform() {
     let d = admin_dashboard(&ctx.p).await.unwrap();
     assert_eq!(d["queues"], json!({
         "pendingSeries": 0, "pendingSeriesOldestDays": null, "photoReports": 0, "urgentPhotoReports": 0, "photoReportsOldestDays": null,
+        "seriesReports": 0, "urgentSeriesReports": 0, "seriesReportsOldestDays": null,
         "messageReports": 0, "messageReportsOldestDays": null, "accessRequests": 0, "accessRequestsOldestDays": null,
     }));
     assert_eq!(d["moderation"]["avgPhotoResolutionHours"], Value::Null);
+    assert_eq!(d["moderation"]["avgSeriesResolutionHours"], Value::Null);
     assert_eq!(d["moderation"]["handledLast30Days"], 0);
     assert_eq!(d["moderation"]["actionsLast7Days"], json!({}));
     // admin, 3 fans and the creator signed up "today".
@@ -84,6 +86,11 @@ async fn every_figure_of_a_busy_week() {
     set(pool, &format!(r#"INSERT INTO "Report" ("id", "reporterId", "photoId", "reason", "status", "createdAt", "resolvedAt") VALUES ('r4', '{f1}', '{other}', 'COPYRIGHT', 'ACTIONED', {}, {})"#, at(Duration::hours(12)), at(Duration::hours(10)))).await;
     let f2 = &ctx.fans[2];
     set(pool, &format!(r#"INSERT INTO "Report" ("id", "reporterId", "photoId", "reason", "status", "createdAt", "resolvedAt") VALUES ('r5', '{f2}', '{other}', 'COPYRIGHT', 'DISMISSED', {}, {})"#, at(Duration::days(41)), at(Duration::days(40)))).await;
+    // Collection reports: two open on the same collection (one urgent, oldest 6 days), one resolved in 8 h.
+    let series = &ctx.demo.series_id;
+    set(pool, &format!(r#"INSERT INTO "SeriesReport" ("id", "reporterId", "seriesId", "reason", "createdAt") VALUES ('s1', '{f0}', '{series}', 'ILLEGAL', {})"#, at(Duration::days(6)))).await;
+    set(pool, &format!(r#"INSERT INTO "SeriesReport" ("id", "reporterId", "seriesId", "reason", "createdAt") VALUES ('s2', '{f1}', '{series}', 'COPYRIGHT', {})"#, at(Duration::days(1)))).await;
+    set(pool, &format!(r#"INSERT INTO "SeriesReport" ("id", "reporterId", "seriesId", "reason", "status", "createdAt", "resolvedAt") VALUES ('s3', '{f2}', '{series}', 'OTHER', 'DISMISSED', {}, {})"#, at(Duration::hours(9)), at(Duration::hours(1)))).await;
     let creator_id = &ctx.demo.creator_id;
     set(pool, &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('c1', '{f0}', '{creator_id}')"#)).await;
     let reported = &ctx.demo.creator_user_id;
@@ -123,11 +130,13 @@ async fn every_figure_of_a_busy_week() {
     let d = admin_dashboard(&ctx.p).await.unwrap();
     assert_eq!(d["queues"], json!({
         "pendingSeries": 1, "pendingSeriesOldestDays": 3, "photoReports": 2, "urgentPhotoReports": 1, "photoReportsOldestDays": 5,
+        "seriesReports": 1, "urgentSeriesReports": 1, "seriesReportsOldestDays": 6,
         "messageReports": 1, "messageReportsOldestDays": 2, "accessRequests": 1, "accessRequestsOldestDays": 4,
     }));
     assert_eq!(d["moderation"]["avgPhotoResolutionHours"], json!(2));
+    assert_eq!(d["moderation"]["avgSeriesResolutionHours"], json!(8));
     assert_eq!(d["moderation"]["avgMessageResolutionHours"], json!(4));
-    assert_eq!(d["moderation"]["handledLast30Days"], 2);
+    assert_eq!(d["moderation"]["handledLast30Days"], 3);
     assert_eq!(d["moderation"]["actionsLast7Days"], json!({ "HIDE_PHOTO": 2, "BAN_USER": 1 }));
     assert_eq!((d["moderation"]["banned"].clone(), d["moderation"]["hiddenPhotos"].clone(), d["moderation"]["suspendedSeries"].clone()), (json!(1), json!(1), json!(0)));
     let pl = &d["platform"];

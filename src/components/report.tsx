@@ -17,9 +17,13 @@ export const reasonLabel = (key: string, t?: TFunction) => {
   return t ? t(label) : label;
 };
 
-/** Report dialog for a photo the member owns. Serious reasons hide the photo for everyone straight away, pending review. */
-export function ReportDialog({ photoId, onClose }: { photoId: string; onClose: () => void }) {
+/**
+ * Report dialog for a photo the member owns, or for a whole collection (owned or not).
+ * For a photo, serious reasons hide it for everyone straight away, pending review; a collection stays up until a moderator decides.
+ */
+export function ReportDialog({ target, onClose }: { target: { photoId: string } | { seriesSlug: string }; onClose: () => void }) {
   const t = useT();
+  const series = "seriesSlug" in target;
   const [reason, setReason] = useState<string>("COPYRIGHT");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,19 +32,20 @@ export function ReportDialog({ photoId, onClose }: { photoId: string; onClose: (
   async function send() {
     setBusy(true);
     try {
-      await api(`/api/photos/${photoId}/report`, {
+      await api(series ? `/api/series/${target.seriesSlug}/report` : `/api/photos/${target.photoId}/report`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason, details: details.trim() || null }),
       });
-      setMsg({ kind: "ok", text: t("Thank you. Our moderators will review this photo.") });
+      setMsg({ kind: "ok", text: series ? t("Thank you. Our moderators will review this collection.") : t("Thank you. Our moderators will review this photo.") });
     } catch (e) { setMsg({ kind: "error", text: (e as Error).message }); }
     setBusy(false);
   }
 
+  const title = series ? t("Report this collection") : t("Report this photo");
   return (
-    <div className="modal-back" role="dialog" aria-modal="true" aria-label={t("Report this photo")} onClick={onClose}>
+    <div className="modal-back" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{t("Report this photo")}</h2>
+        <h2>{title}</h2>
         {msg?.kind === "ok" ? (
           <>
             <p className="auth-msg ok" role="status">{msg.text}</p>

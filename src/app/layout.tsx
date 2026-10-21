@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { Suspense } from "react";
 import { LocaleScope } from "@/i18n/server";
 import { HOME_SEO, OPEN_GRAPH, SITE_NAME, SITE_URL, TWITTER } from "@/lib/site";
 import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// A news-press grotesk rather than the framework default, so the interface has a voice of its own.
+const uiSans = Schibsted_Grotesk({
+  variable: "--font-ui",
   subsets: ["latin"],
 });
 
@@ -39,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // The theme boot script sets the colour variables and data-theme on <html> before hydration.
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${uiSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       {/* A plain inline script (next/script defers it to the runtime): it must run before the first paint. */}

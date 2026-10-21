@@ -1,5 +1,5 @@
 //! HTTP routes of moderation, with the same contract as the Next.js routes (`src/app/api/admin/**`, `src/app/api/flags`,
-//! `src/app/api/photos/[id]/report`). Each handler checks in the order of its Next.js twin: session/role first, then
+//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`). Each handler checks in the order of its Next.js twin: session/role first, then
 //! the body.
 
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ use platform::{AppState, Error, ErrorCode, Flag, Platform};
 use serde_json::{json, Map, Value};
 
 use crate::broadcasts::{self, parse_broadcast_body, Recipient};
-use crate::moderation::{self as m, PhotoDecision, MAX_NOTE, MAX_REPORT_DETAILS, REPORT_REASONS};
+use crate::moderation::{self as m, PhotoDecision, SeriesDecision, MAX_NOTE, MAX_REPORT_DETAILS, REPORT_REASONS};
 
 type ApiResult = Result<Response, Error>;
 
@@ -25,6 +25,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/admin/reports", get(report_queue))
         .route("/api/admin/reports/{photoId}", post(decide_on_photo))
+        .route("/api/admin/series-reports", get(series_report_queue))
+        .route("/api/admin/series-reports/{seriesId}", post(decide_on_series))
         .route("/api/admin/photos/{id}", post(decide_on_pending_photo).delete(restore_photo))
         .route("/api/admin/series/{id}", post(series_action))
         .route("/api/admin/users", get(search_users))
@@ -35,6 +37,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/flags", get(list_flags).put(set_flag))
         .route("/api/flags", get(public_flags))
         .route("/api/photos/{id}/report", post(report_photo))
+        .route("/api/series/{slug}/report", post(report_series))
         .route("/api/admin/broadcasts", get(list_broadcasts).post(create_broadcast))
         .route("/api/admin/broadcasts/recipients", get(search_recipients))
         .route("/api/admin/broadcasts/test", post(test_broadcast))
@@ -82,6 +85,24 @@ async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>
     let decision = one_of(obj, "decision", &["dismiss", "remove", "suspend_series", "ban_creator"])?;
     let note = nullish_string(obj, "note", MAX_NOTE)?;
     m::decide_on_photo(&p, &admin.id, &photo_id, PhotoDecision::parse(decision).expect("validated"), note.as_deref()).await?;
+    Ok(ok())
+}
+
+/// `{ items }`: the collection reports; `?view=done` for the handled ones, anything else is the open queue.
+async fn series_report_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let open = q.get("view").map(String::as_str) != Some("done");
+    Ok(Json(json!({ "items": m::list_series_report_queue(&p, open).await? })).into_response())
+}
+
+/// Settles all the open reports of a collection.
+async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let decision = one_of(obj, "decision", &["dismiss", "suspend_series", "ban_creator"])?;
+    let note = nullish_string(obj, "note", MAX_NOTE)?;
+    m::decide_on_series(&p, &admin.id, &series_id, SeriesDecision::parse(decision).expect("validated"), note.as_deref()).await?;
     Ok(ok())
 }
 
@@ -239,6 +260,16 @@ async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers
     let reason = one_of(obj, "reason", &REPORT_REASONS)?.to_string();
     let details = nullish_string(obj, "details", MAX_REPORT_DETAILS)?;
     Ok(Json(m::report_photo(&p, &user.id, &id, &reason, details.as_deref()).await?).into_response())
+}
+
+/// A member reports a whole collection, owned or not.
+async fn report_series(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let reason = one_of(obj, "reason", &REPORT_REASONS)?.to_string();
+    let details = nullish_string(obj, "details", MAX_REPORT_DETAILS)?;
+    Ok(Json(m::report_series(&p, &user.id, &slug, &reason, details.as_deref()).await?).into_response())
 }
 
 /// History of the emails sent to members, and how many members each audience reaches. Super admin only.

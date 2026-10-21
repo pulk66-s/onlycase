@@ -9,7 +9,8 @@ import { createDemoSeries } from "./demo";
 import { login } from "./accounts";
 import { createSession, findSessionUser } from "./session";
 import {
-  AUTO_HIDE_THRESHOLD, banUser, decideOnPhoto, listModerationLog, listReportQueue, moderationCounts, reportPhoto, restorePhoto, restoreSeries, searchUsers, unbanUser,
+  AUTO_HIDE_THRESHOLD, banUser, decideOnPhoto, decideOnSeries, listModerationLog, listReportQueue, listSeriesReportQueue, moderationCounts, reportPhoto, reportSeries,
+  restorePhoto, restoreSeries, searchUsers, unbanUser,
 } from "./moderation";
 import { hashPassword } from "./password";
 import { createUser } from "./users";
@@ -69,6 +70,61 @@ describe("reporting a photo", () => {
     await reportPhoto(fans[0], photoId, { reason: "ILLEGAL" });
     const coll = await getCollection(fans[0], "golden-hour");
     expect(coll.photos.find((p) => p.id === photoId)).toMatchObject({ quantity: 1, removed: true, imageUrl: null, thumbUrl: null });
+  });
+});
+
+const seriesStatus = async () => (await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status;
+
+describe("reporting a collection", () => {
+  it("is open to any member who can see it, owner or not, once, but not to its creator", async () => {
+    const stranger = await newUser("stranger");
+    await expect(reportSeries(creatorUserId, "golden-hour", { reason: "COPYRIGHT" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(reportSeries(stranger, "nope", { reason: "COPYRIGHT" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(reportSeries(stranger, "golden-hour", { reason: "OTHER" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await reportSeries(stranger, "golden-hour", { reason: "OTHER", details: "  fake creator " });
+    await reportSeries(fans[0], "golden-hour", { reason: "COPYRIGHT" });
+    await expect(reportSeries(stranger, "golden-hour", { reason: "COPYRIGHT" })).rejects.toMatchObject({ code: "ALREADY_REPORTED" });
+    expect((await prisma.seriesReport.findFirstOrThrow({ where: { reporterId: stranger } })).details).toBe("fake creator");
+  });
+
+  it("refuses a collection that is not on public view", async () => {
+    await prisma.series.update({ where: { id: seriesId }, data: { status: "SUSPENDED" } });
+    await expect(reportSeries(fans[0], "golden-hour", { reason: "MINOR" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("never takes the collection down by itself, even for a serious reason", async () => {
+    for (const fan of fans) await reportSeries(fan, "golden-hour", { reason: "MINOR" });
+    expect(await seriesStatus()).toBe("LIVE");
+    expect(await listModerationLog()).toEqual([]);
+  });
+
+  it("lists reported collections serious first, and settles them", async () => {
+    await reportSeries(fans[0], "golden-hour", { reason: "NON_CONSENSUAL", details: "no consent" });
+    const queue = await listSeriesReportQueue("open");
+    expect(queue.map((q) => [q.series.id, q.urgent])).toEqual([[seriesId, true]]);
+    expect(queue[0].reports[0]).toMatchObject({ reason: "NON_CONSENSUAL", reporter: "fan0", details: "no consent" });
+    expect(await moderationCounts()).toMatchObject({ openSeries: 1, openPhotos: 0 });
+
+    await decideOnSeries(adminId, seriesId, "dismiss", "fine");
+    expect(await seriesStatus()).toBe("LIVE");
+    expect((await prisma.seriesReport.findFirstOrThrow()).status).toBe("DISMISSED");
+    expect(await listSeriesReportQueue("open")).toEqual([]);
+    expect((await listSeriesReportQueue("done"))[0].series.id).toBe(seriesId);
+    await expect(decideOnSeries(adminId, seriesId, "dismiss")).rejects.toMatchObject({ code: "NOT_FOUND" }); // already handled
+  });
+
+  it("suspends the collection, or bans its creator", async () => {
+    await reportSeries(fans[0], "golden-hour", { reason: "COPYRIGHT" });
+    await decideOnSeries(adminId, seriesId, "suspend_series");
+    expect(await seriesStatus()).toBe("SUSPENDED");
+    expect((await prisma.seriesReport.findFirstOrThrow()).status).toBe("ACTIONED");
+
+    await restoreSeries(adminId, seriesId);
+    await reportSeries(fans[1], "golden-hour", { reason: "ILLEGAL" });
+    await decideOnSeries(adminId, seriesId, "ban_creator", "repeat offender");
+    expect(await seriesStatus()).toBe("SUSPENDED");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: creatorUserId } })).bannedAt).not.toBeNull();
+    expect((await listModerationLog()).map((l) => l.action)).toEqual(expect.arrayContaining(["SUSPEND_SERIES", "BAN_USER"]));
   });
 });
 

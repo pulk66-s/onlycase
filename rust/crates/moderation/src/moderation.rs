@@ -1,5 +1,5 @@
-//! Moderation (`src/server/moderation.ts`): photo reports and their automatic hiding, the review queue, decisions on a
-//! reported photo, suspended collections, review before publication, bans, admin lookups and the journal.
+//! Moderation (`src/server/moderation.ts`): photo reports and their automatic hiding, collection reports, the review
+//! queues, decisions on a reported photo or collection, suspended collections, review before publication, bans, admin lookups and the journal.
 //!
 //! The journal itself is written by [`platform::audit::log`] (the `log()` of the TS file).
 
@@ -159,6 +159,96 @@ async fn hide_if_warranted(p: &Platform, photo_id: &str, photo: &ReportablePhoto
     Ok(ReportOutcome { hidden: true })
 }
 
+/// `{ ok: true }`, the answer to a collection report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReportReceived {
+    pub ok: bool,
+}
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct ReportableSeries {
+    id: String,
+    title: String,
+    creator_user_id: String,
+    handle: String,
+}
+
+/// `reportSeries`: a member reports a whole collection: anyone who can see it, owner or not. Never takes it down by
+/// itself, a moderator decides.
+pub async fn report_series(p: &AppState, user_id: &str, slug: &str, reason: &str, details: Option<&str>) -> Result<ReportReceived> {
+    if !REPORT_REASONS.contains(&reason) {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "Pick a reason."));
+    }
+    let details = note(details, MAX_REPORT_DETAILS);
+    if reason == "OTHER" && details.is_none() {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "Tell us what is wrong with this collection."));
+    }
+    // Only collections on public view can be reported (same answer as "does not exist" otherwise).
+    let series: Option<ReportableSeries> = sqlx::query_as(
+        r#"SELECT s."id", s."title", c."userId" AS "creatorUserId", c."handle"
+           FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId"
+           WHERE s."slug" = $1 AND s."status" IN ('LIVE', 'ARCHIVED') ORDER BY s."id" LIMIT 1"#,
+    )
+    .bind(slug)
+    .fetch_optional(&p.pool)
+    .await?;
+    let series = series.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    if series.creator_user_id == user_id {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "You cannot report your own collection."));
+    }
+    rate_limit(p, &format!("report:{user_id}"), 10, std::time::Duration::from_millis(3_600_000)).await?;
+
+    let created = sqlx::query(
+        r#"INSERT INTO "SeriesReport" ("id", "reporterId", "seriesId", "reason", "details", "createdAt") VALUES ($1, $2, $3, $4::"ReportReason", $5, $6)"#,
+    )
+    .bind(new_id())
+    .bind(user_id)
+    .bind(&series.id)
+    .bind(reason)
+    .bind(&details)
+    .bind(p.now())
+    .execute(&p.pool)
+    .await
+    .map_err(Error::from);
+    if let Err(e) = created {
+        if e.is_unique_violation() {
+            return Err(Error::msg(ErrorCode::ALREADY_REPORTED, "You already reported this collection."));
+        }
+        return Err(e);
+    }
+
+    let reporter: Option<String> = sqlx::query_scalar(r#"SELECT "username" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
+    let urgent = is_urgent(reason);
+    let (title, handle) = (series.title, series.handle);
+    let subject_title = title.clone();
+    let label = photo_reason_label(reason);
+    let reporter = reporter.unwrap_or_else(|| "?".into());
+    mail::review_alerts::spawn_notify_review(
+        p,
+        mail::review_alerts::ReviewAlert {
+            kind: "SERIES_REPORTED",
+            section: mail::review_alerts::ReviewSection::Collections,
+            subject: Box::new(move |l| {
+                let template = if urgent { "Urgent collection report: {series}" } else { "Collection reported: {series}" };
+                translate(l, template, &vars! { "series" => &subject_title })
+            }),
+            lines: Box::new(move |l| {
+                vec![
+                    Some(translate(
+                        l,
+                        "@{user} reported the collection \"{series}\" by @{handle}.",
+                        &vars! { "user" => &reporter, "series" => &title, "handle" => &handle },
+                    )),
+                    Some(translate(l, "Reason: {reason}", &vars! { "reason" => platform::i18n::t(l, label) })),
+                    details.as_ref().map(|d| format!("« {d} »")),
+                ]
+            }),
+        },
+    );
+    Ok(ReportReceived { ok: true })
+}
+
 /* ---------- Queue ---------- */
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -300,8 +390,113 @@ pub async fn list_report_queue(p: &Platform, open_view: bool) -> Result<Vec<Repo
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SeriesQueueSeries {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+    pub status: String,
+    pub photo_count: i64,
+    pub cover_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesReportQueueItem {
+    pub series: SeriesQueueSeries,
+    pub creator: QueueCreator,
+    pub urgent: bool,
+    pub last_report_at: String,
+    pub reports: Vec<QueueReport>,
+}
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct SeriesQueueRow {
+    id: String,
+    slug: String,
+    title: String,
+    status: String,
+    photo_count: i64,
+    handle: String,
+    display_name: String,
+    creator_user_id: String,
+    creator_banned_at: Option<NaiveDateTime>,
+}
+
+#[derive(sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+struct SeriesReportRow {
+    id: String,
+    series_id: String,
+    reason: String,
+    details: Option<String>,
+    status: String,
+    reporter: String,
+    created_at: NaiveDateTime,
+}
+
+/// `listSeriesReportQueue`: one entry per reported collection, with all its reports. Same views and order as the
+/// photo queue.
+pub async fn list_series_report_queue(p: &Platform, open_view: bool) -> Result<Vec<SeriesReportQueueItem>> {
+    let (filter, order) = if open_view {
+        (r#"EXISTS (SELECT 1 FROM "SeriesReport" r WHERE r."seriesId" = s."id" AND r."status" = 'OPEN')"#, "ASC")
+    } else {
+        (
+            r#"EXISTS (SELECT 1 FROM "SeriesReport" r WHERE r."seriesId" = s."id") AND NOT EXISTS (SELECT 1 FROM "SeriesReport" r WHERE r."seriesId" = s."id" AND r."status" = 'OPEN')"#,
+            "DESC",
+        )
+    };
+    let rows: Vec<SeriesQueueRow> = sqlx::query_as(&format!(
+        r#"SELECT s."id", s."slug", s."title", s."status"::text AS "status", (SELECT count(*) FROM "Photo" ph WHERE ph."seriesId" = s."id") AS "photoCount",
+                  c."handle", c."displayName", u."id" AS "creatorUserId", u."bannedAt" AS "creatorBannedAt"
+           FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" JOIN "User" u ON u."id" = c."userId"
+           WHERE {filter} ORDER BY s."createdAt" {order} LIMIT 100"#
+    ))
+    .fetch_all(&p.pool)
+    .await?;
+    let ids: Vec<String> = rows.iter().map(|s| s.id.clone()).collect();
+    let reports: Vec<SeriesReportRow> = sqlx::query_as(
+        r#"SELECT r."id", r."seriesId", r."reason"::text AS "reason", r."details", r."status"::text AS "status", u."username" AS "reporter", r."createdAt"
+           FROM "SeriesReport" r JOIN "User" u ON u."id" = r."reporterId" WHERE r."seriesId" = ANY($1) ORDER BY r."createdAt" ASC"#,
+    )
+    .bind(&ids)
+    .fetch_all(&p.pool)
+    .await?;
+
+    let mut items: Vec<SeriesReportQueueItem> = rows
+        .into_iter()
+        .map(|s| {
+            let reports: Vec<&SeriesReportRow> = reports.iter().filter(|r| r.series_id == s.id && (!open_view || r.status == "OPEN")).collect();
+            SeriesReportQueueItem {
+                urgent: reports.iter().any(|r| is_urgent(&r.reason)),
+                last_report_at: reports.last().map(|r| iso::format(&r.created_at)).unwrap_or_default(),
+                reports: reports
+                    .iter()
+                    .map(|r| QueueReport {
+                        id: r.id.clone(),
+                        reason: r.reason.clone(),
+                        details: r.details.clone(),
+                        status: r.status.clone(),
+                        reporter: r.reporter.clone(),
+                        created_at: iso::format(&r.created_at),
+                    })
+                    .collect(),
+                series: SeriesQueueSeries { cover_url: format!("/api/series/{}/cover", s.slug), id: s.id, slug: s.slug, title: s.title, status: s.status, photo_count: s.photo_count },
+                creator: QueueCreator { handle: s.handle, display_name: s.display_name, user_id: s.creator_user_id, banned: s.creator_banned_at.is_some() },
+            }
+        })
+        .collect();
+    if open_view {
+        items.sort_by(|a, b| b.urgent.cmp(&a.urgent).then_with(|| a.last_report_at.cmp(&b.last_report_at)));
+    }
+    Ok(items)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ModerationCounts {
     pub open_photos: i64,
+    pub open_series: i64,
     pub hidden_photos: i64,
     pub suspended_series: i64,
     pub banned_users: i64,
@@ -314,9 +509,10 @@ pub struct ModerationCounts {
 /// `moderationCounts`.
 pub async fn moderation_counts(p: &Platform) -> Result<ModerationCounts> {
     #[allow(clippy::type_complexity)]
-    let (open_photos, hidden_photos, suspended_series, banned_users, open_messages, pending_series, pending_photos): (i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+    let (open_photos, open_series, hidden_photos, suspended_series, banned_users, open_messages, pending_series, pending_photos): (i64, i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
         r#"SELECT
              (SELECT count(*) FROM "Photo" p WHERE EXISTS (SELECT 1 FROM "Report" r WHERE r."photoId" = p."id" AND r."status" = 'OPEN')),
+             (SELECT count(*) FROM "Series" s WHERE EXISTS (SELECT 1 FROM "SeriesReport" r WHERE r."seriesId" = s."id" AND r."status" = 'OPEN')),
              (SELECT count(*) FROM "Photo" WHERE "hiddenAt" IS NOT NULL),
              (SELECT count(*) FROM "Series" WHERE "status" = 'SUSPENDED'),
              (SELECT count(*) FROM "User" WHERE "bannedAt" IS NOT NULL),
@@ -326,7 +522,7 @@ pub async fn moderation_counts(p: &Platform) -> Result<ModerationCounts> {
     )
     .fetch_one(&p.pool)
     .await?;
-    Ok(ModerationCounts { open_photos, hidden_photos, suspended_series, banned_users, open_messages, pending_series, pending_photos })
+    Ok(ModerationCounts { open_photos, open_series, hidden_photos, suspended_series, banned_users, open_messages, pending_series, pending_photos })
 }
 
 /* ---------- Decisions on a reported photo ---------- */
@@ -413,6 +609,67 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
         if decision == PhotoDecision::BanCreator {
             ban_user_tx(&mut tx, admin_id, &photo.creator_user_id, raw_note, now).await?;
         }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// `SeriesDecision`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeriesDecision {
+    /// The collection is fine.
+    Dismiss,
+    /// The collection is taken down (off sale, restorable from "Taken down").
+    SuspendSeries,
+    /// Suspend + the creator's account is banned.
+    BanCreator,
+}
+
+impl SeriesDecision {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "dismiss" => Self::Dismiss,
+            "suspend_series" => Self::SuspendSeries,
+            "ban_creator" => Self::BanCreator,
+            _ => return None,
+        })
+    }
+}
+
+/// `decideOnSeries`: settles the open reports of a collection.
+pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, decision: SeriesDecision, raw_note: Option<&str>) -> Result<()> {
+    let series: Option<(String, String)> = sqlx::query_as(
+        r#"SELECT s."title", c."userId" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."id" = $1"#,
+    )
+    .bind(series_id)
+    .fetch_optional(&p.pool)
+    .await?;
+    let (title, creator_user_id) = series.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let now = p.now();
+
+    let mut tx = p.pool.begin().await?;
+    let status = if decision == SeriesDecision::Dismiss { "DISMISSED" } else { "ACTIONED" };
+    let settled = sqlx::query(
+        r#"UPDATE "SeriesReport" SET "status" = $2::"ReportStatus", "resolvedById" = $3, "resolvedAt" = $4 WHERE "seriesId" = $1 AND "status" = 'OPEN'"#,
+    )
+    .bind(series_id)
+    .bind(status)
+    .bind(admin_id)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    if settled.rows_affected() == 0 {
+        return Err(Error::msg(ErrorCode::NOT_FOUND, "These reports were already handled."));
+    }
+
+    if decision == SeriesDecision::Dismiss {
+        log(&mut tx, Some(admin_id), "DISMISS_REPORTS", "series", series_id, &title, raw_note, now).await?;
+        tx.commit().await?;
+        return Ok(());
+    }
+    suspend_series_tx(&mut tx, admin_id, series_id, raw_note, now).await?;
+    if decision == SeriesDecision::BanCreator {
+        ban_user_tx(&mut tx, admin_id, &creator_user_id, raw_note, now).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -851,7 +1108,8 @@ pub async fn search_users(p: &Platform, query: &str, banned: bool, skip: i64) ->
     let order = if banned { r#"u."bannedAt" DESC, u."id""# } else { r#"u."createdAt" DESC, u."id""# };
     let rows: Vec<FoundRow> = sqlx::query_as(&format!(
         r#"SELECT u."id", u."username", u."email", u."role"::text AS "role", u."bannedAt", u."banReason", u."emailVerifiedAt", u."deletedAt", u."createdAt",
-                  (SELECT count(*) FROM "Report" r WHERE r."reporterId" = u."id") AS "reportsMade", c."id" AS "creatorId", c."handle"
+                  (SELECT count(*) FROM "Report" r WHERE r."reporterId" = u."id")
+                    + (SELECT count(*) FROM "SeriesReport" r WHERE r."reporterId" = u."id") AS "reportsMade", c."id" AS "creatorId", c."handle"
            FROM "User" u LEFT JOIN "Creator" c ON c."userId" = u."id"
            WHERE {filter} AND ($1::text IS NOT NULL) ORDER BY {order} OFFSET $2 LIMIT $3"#
     ))

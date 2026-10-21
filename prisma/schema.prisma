@@ -171,6 +171,7 @@ model User {
   conversations     Conversation[]
   messages          Message[]
   reports           Report[]           @relation("Reporter")
+  seriesReports     SeriesReport[]
   moderationLog     ModerationLog[]
   broadcasts        Broadcast[]
   messageReports    MessageReport[]    @relation("MessageReporter")
@@ -272,6 +273,7 @@ model Series {
   shardBalances     ShardBalance[]
   shardTransactions ShardTransaction[]
   completions       SeriesCompletion[]
+  reports           SeriesReport[]
 }
 
 model Photo {
@@ -535,6 +537,27 @@ model Report {
   @@unique([reporterId, photoId])
   @@index([status, createdAt])
   @@index([photoId])
+}
+
+/// A member's report about a whole collection. Unlike a photo report, any member who can see the collection may send one,
+/// owner or not, and it never takes the collection down on its own: a moderator decides. One per member and collection.
+model SeriesReport {
+  id           String       @id @default(cuid())
+  reporterId   String
+  reporter     User         @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  seriesId     String
+  series       Series       @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  reason       ReportReason
+  details      String?
+  status       ReportStatus @default(OPEN)
+  /// Moderator who handled it, and when.
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  @@unique([reporterId, seriesId])
+  @@index([status, createdAt])
+  @@index([seriesId])
 }
 
 /// Audit trail of every moderator action. Append-only.

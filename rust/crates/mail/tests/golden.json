@@ -1169,6 +1169,47 @@
   },
   {
    "name": "toReview",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "SERIES_REPORTED",
+     "section": "collections",
+     "subject": {
+      "key": "Collection reported: {series}",
+      "vars": {
+       "series": "Golden Hour"
+      }
+     },
+     "lines": [
+      {
+       "key": "@{user} reported the collection \"{series}\" by @{handle}.",
+       "vars": {
+        "user": "fan",
+        "series": "Golden Hour",
+        "handle": "lea"
+       }
+      },
+      {
+       "key": "Reason: {reason}",
+       "vars": {
+        "reason": "Stolen or copyrighted image"
+       }
+      },
+      null
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=collections"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "SERIES_REPORTED",
+    "subject": "Collection reported: Golden Hour",
+    "text": "@fan reported the collection \"Golden Hour\" by @lea.\nReason: Stolen or copyrighted image\n\nReview it in the moderation panel:\nhttps://onlycase.fr/#admin=collections"
+   }
+  },
+  {
+   "name": "toReview",
    "locale": "fr",
    "input": {
     "to": "boss@x.fr",
@@ -1248,6 +1289,47 @@
     "kind": "PHOTO_REPORTED",
     "subject": "Signalement urgent d'une photo : Sunset",
     "text": "@fan a signalé la photo n°3 « Sunset » (Golden Hour).\nMotif : Illegal content\nLa photo est masquée en attendant votre examen.\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=reports"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "SERIES_REPORTED",
+     "section": "collections",
+     "subject": {
+      "key": "Collection reported: {series}",
+      "vars": {
+       "series": "Golden Hour"
+      }
+     },
+     "lines": [
+      {
+       "key": "@{user} reported the collection \"{series}\" by @{handle}.",
+       "vars": {
+        "user": "fan",
+        "series": "Golden Hour",
+        "handle": "lea"
+       }
+      },
+      {
+       "key": "Reason: {reason}",
+       "vars": {
+        "reason": "Stolen or copyrighted image"
+       }
+      },
+      null
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=collections"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "SERIES_REPORTED",
+    "subject": "Collection signalée : Golden Hour",
+    "text": "@fan a signalé la collection « Golden Hour » de @lea.\nMotif : Stolen or copyrighted image\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=collections"
    }
   },
   {

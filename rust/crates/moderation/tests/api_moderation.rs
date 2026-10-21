@@ -176,7 +176,7 @@ async fn the_overview_of_the_panel() {
     let (status, o, _) = send(&ctx.p, "GET", "/api/admin/overview", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(o["counts"], json!({
-        "openPhotos": 0, "hiddenPhotos": 0, "suspendedSeries": 0, "bannedUsers": 0, "openMessages": 0, "pendingSeries": 1, "pendingPhotos": 1,
+        "openPhotos": 0, "openSeries": 0, "hiddenPhotos": 0, "suspendedSeries": 0, "bannedUsers": 0, "openMessages": 0, "pendingSeries": 1, "pendingPhotos": 1,
         "accessRequests": 1, "feedback": 1, "pendingAccess": 1, "pendingBudget": null,
     }));
     assert_eq!((o["budgets"].clone(), o["superAdmin"].clone()), (json!(false), json!(false)));

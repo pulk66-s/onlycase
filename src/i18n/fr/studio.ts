@@ -160,6 +160,8 @@ const dict: Record<string, string> = {
   // admin
   "To review": "À examiner",
   "Photo reports": "Signalements de photos",
+  "Collection reports": "Signalements de collections",
+  "No collection report to review 🎉": "Aucun signalement de collection à examiner 🎉",
   "Messages": "Messages",
   "Handled photos": "Photos traitées",
   "Taken down": "Retirés",
@@ -192,6 +194,7 @@ const dict: Record<string, string> = {
   "Note for the journal (optional)": "Note pour le journal (facultatif)",
   "Reports dismissed": "Signalements classés",
   "Dismiss (photo is fine)": "Classer (la photo est conforme)",
+  "Dismiss (collection is fine)": "Classer (la collection est conforme)",
   "Photo removed": "Photo retirée",
   "Remove photo": "Retirer la photo",
   "Suspend “{title}”? It goes off sale for everyone.": "Suspendre « {title} » ? Elle sera retirée de la vente pour tout le monde.",

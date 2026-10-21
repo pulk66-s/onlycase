@@ -88,6 +88,14 @@ const alerts: AlertSpec[] = [
       { key: "The photo is hidden until you review it." },
     ],
   },
+  {
+    kind: "SERIES_REPORTED", section: "collections", subject: { key: "Collection reported: {series}", vars: { series: "Golden Hour" } },
+    lines: [
+      { key: "@{user} reported the collection \"{series}\" by @{handle}.", vars: { user: "fan", series: "Golden Hour", handle: "lea" } },
+      { key: "Reason: {reason}", vars: { reason: "Stolen or copyrighted image" } },
+      null,
+    ],
+  },
 ];
 for (const locale of LOCALES) {
   for (const a of alerts) {

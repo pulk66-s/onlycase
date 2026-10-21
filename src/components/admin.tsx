@@ -20,6 +20,12 @@ type QueueItem = {
   urgent: boolean;
   reports: { id: string; reason: string; details: string | null; status: string; reporter: string; createdAt: string }[];
 };
+type SeriesQueueItem = {
+  series: { id: string; slug: string; title: string; status: string; photoCount: number; coverUrl: string };
+  creator: { handle: string; displayName: string; userId: string; banned: boolean };
+  urgent: boolean;
+  reports: QueueItem["reports"];
+};
 type MessageReportItem = {
   id: string; reason: string; details: string | null; status: string; createdAt: string; reporter: string;
   reported: { id: string; username: string; banned: boolean }; message: string | null; serious: boolean; openAgainstUser: number;
@@ -39,7 +45,7 @@ type PendingPhotos = {
   photos: { id: string; number: number; title: string; rarity: string; addedAt: string; imageUrl: string }[];
 };
 type Overview = {
-  counts: { openPhotos: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
+  counts: { openPhotos: number; openSeries: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
   pendingSeries: PendingSeries[];
   pendingPhotos: PendingPhotos[];
   /** The viewer is the super admin and TEST_BUDGET is on: they decide the budget requests. */
@@ -61,7 +67,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-const SECTIONS = ["overview", "review", "reports", "messages", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
+const SECTIONS = ["overview", "review", "reports", "collections", "messages", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
 type Section = (typeof SECTIONS)[number];
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
@@ -91,7 +97,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback], ["leaderboard", t("Leaderboard"), undefined],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
     ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
@@ -113,6 +119,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "leaderboard" && <BetaLeaderboard key={version} />}
       {section === "review" && <ReviewQueue items={overview?.pendingSeries ?? null} photos={overview?.pendingPhotos ?? []} run={run} />}
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
+      {section === "collections" && <SeriesReports key={version} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
@@ -128,8 +135,8 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
 type Run = (fn: () => Promise<unknown>, ok: string | (() => string)) => Promise<void>;
 
 type AdminDashboard = {
-  queues: { pendingSeries: number; pendingSeriesOldestDays: number | null; photoReports: number; urgentPhotoReports: number; photoReportsOldestDays: number | null; messageReports: number; messageReportsOldestDays: number | null; accessRequests: number; accessRequestsOldestDays: number | null };
-  moderation: { avgPhotoResolutionHours: number | null; avgMessageResolutionHours: number | null; handledLast30Days: number; actionsLast7Days: Record<string, number>; banned: number; hiddenPhotos: number; suspendedSeries: number };
+  queues: { pendingSeries: number; pendingSeriesOldestDays: number | null; photoReports: number; urgentPhotoReports: number; photoReportsOldestDays: number | null; seriesReports: number; urgentSeriesReports: number; seriesReportsOldestDays: number | null; messageReports: number; messageReportsOldestDays: number | null; accessRequests: number; accessRequestsOldestDays: number | null };
+  moderation: { avgPhotoResolutionHours: number | null; avgSeriesResolutionHours: number | null; avgMessageResolutionHours: number | null; handledLast30Days: number; actionsLast7Days: Record<string, number>; banned: number; hiddenPhotos: number; suspendedSeries: number };
   platform: { users: number; creators: number; liveSeries: number; newUsers7: number; newUsersTrend: number | null; revenue7Cents: number; revenueTrend: number | null; purchases7: number; openings7: number; openingsTrend: number | null };
   daily: { newUsers: DayPoint[]; revenueCents: DayPoint[]; openings: DayPoint[] };
 };
@@ -156,6 +163,7 @@ function Overview({ go, run, beta }: { go: (s: Section) => void; run: Run; beta:
         <div className="kpis">
           {queue("review", q.pendingSeries, t("collections to review"), q.pendingSeriesOldestDays)}
           {queue("reports", q.photoReports, t("photos reported"), q.photoReportsOldestDays, q.urgentPhotoReports)}
+          {queue("collections", q.seriesReports, t("collections reported"), q.seriesReportsOldestDays, q.urgentSeriesReports)}
           {queue("messages", q.messageReports, t("messages reported"), q.messageReportsOldestDays)}
           {queue("access", q.accessRequests, t("beta access requests"), q.accessRequestsOldestDays)}
           {beta && queue("feedback", beta.feedback, t("beta feedback to read"), null)}
@@ -166,6 +174,7 @@ function Overview({ go, run, beta }: { go: (s: Section) => void; run: Run; beta:
         <div className="kpis">
           <div className="kpi"><b>{m.handledLast30Days}</b><span>{t("reports handled in 30 days")}</span></div>
           <div className="kpi"><b>{hours(m.avgPhotoResolutionHours)}</b><span>{t("average time, photo reports")}</span></div>
+          <div className="kpi"><b>{hours(m.avgSeriesResolutionHours)}</b><span>{t("average time, collection reports")}</span></div>
           <div className="kpi"><b>{hours(m.avgMessageResolutionHours)}</b><span>{t("average time, message reports")}</span></div>
           <div className="kpi"><b>{m.banned + m.hiddenPhotos + m.suspendedSeries}</b><span>{t("{banned} banned · {photos} photos hidden · {series} collections suspended", { banned: m.banned, photos: m.hiddenPhotos, series: m.suspendedSeries })}</span></div>
         </div>
@@ -305,6 +314,75 @@ function ReportCard({ it, view, run }: { it: QueueItem; view: "open" | "done"; r
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Reports dismissed"))}>{t("Dismiss (photo is fine)")}</button>
             <button className="btn btn-primary btn-sm" onClick={() => decide("remove", t("Photo removed"))}>{t("Remove photo")}</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
+            <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Reports about whole collections: open queue and handled ones. */
+function SeriesReports({ run }: { run: Run }) {
+  const t = useT();
+  const [view, setView] = useState<"open" | "done">("open");
+  const [items, setItems] = useState<SeriesQueueItem[] | null>(null);
+  useEffect(() => {
+    api<{ items: SeriesQueueItem[] }>(`/api/admin/series-reports?view=${view}`).then((r) => setItems(r.items)).catch(() => setItems([]));
+  }, [view]);
+  return (
+    <>
+      <section className="section">
+        <div className="filters">
+          <button className={`fchip${view === "open" ? " on" : ""}`} onClick={() => { setItems(null); setView("open"); }}>{t("To review")}</button>
+          <button className={`fchip${view === "done" ? " on" : ""}`} onClick={() => { setItems(null); setView("done"); }}>{t("Handled")}</button>
+        </div>
+      </section>
+      {!items ? <p className="section note">{t("Loading…")}</p>
+        : items.length === 0 ? <p className="section note">{view === "open" ? t("No collection report to review 🎉") : t("No handled report yet.")}</p>
+        : items.map((it) => <SeriesReportCard key={it.series.id} it={it} view={view} run={run} />)}
+    </>
+  );
+}
+
+function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open" | "done"; run: Run }) {
+  const t = useT();
+  const locale = useLocale();
+  const [note, setNote] = useState("");
+  const decide = (decision: "dismiss" | "suspend_series" | "ban_creator", ok: string, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
+    void run(() => post(`/api/admin/series-reports/${it.series.id}`, { decision, note: note.trim() || null }), ok);
+  };
+  return (
+    <section className={`section report${it.urgent ? " urgent" : ""}`}>
+      <div className="report-head">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <a href={it.series.coverUrl} target="_blank" rel="noreferrer" className="report-img"><img src={it.series.coverUrl} alt={it.series.title} loading="lazy" /></a>
+        <div>
+          <b>{it.series.title}</b>
+          <p className="note">{t("by {name} (@{handle})", { name: it.creator.displayName, handle: it.creator.handle })} · {it.series.photoCount === 1 ? t("{n} photo", { n: 1 }) : t("{n} photos", { n: it.series.photoCount })}</p>
+          <div>
+            {it.urgent && <span className="status ko">{t("Serious")}</span>}{" "}
+            {it.series.status === "SUSPENDED" && <span className="status ko">{t("Collection suspended")}</span>} {it.creator.banned && <span className="status ko">{t("Creator banned")}</span>}
+          </div>
+        </div>
+      </div>
+      <ul className="report-list">
+        {it.reports.map((r) => (
+          <li key={r.id}>
+            <b>{t(reasonLabel(r.reason))}</b> <small>· {r.reporter} · {fmtDate(locale, r.createdAt)}{view === "done" ? ` · ${t(r.status.toLowerCase())}` : ""}</small>
+            {r.details && <p className="note">“{r.details}”</p>}
+          </li>
+        ))}
+      </ul>
+      {view === "open" && (
+        <>
+          <label className="inline-label">{t("Note for the journal (optional)")}
+            <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
+          </label>
+          <div className="actions">
+            <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Reports dismissed"))}>{t("Dismiss (collection is fine)")}</button>
+            <button className="btn btn-primary btn-sm" onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
           </div>
         </>

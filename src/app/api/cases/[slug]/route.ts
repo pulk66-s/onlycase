@@ -64,6 +64,8 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     series: {
       slug: kase.series.slug, title: kase.series.title, description: kase.series.description, photoCount: drawable.length,
       coverUrl: kase.series.coverKey ? `/api/series/${kase.series.slug}/cover` : null,
+      /** The viewer may report the collection: on public view and not theirs (see reportSeries). */
+      canReport: !!user && kase.series.creator.userId !== user.id && (kase.series.status === "LIVE" || kase.series.status === "ARCHIVED"),
     },
     creator: { handle: kase.series.creator.handle, displayName: kase.series.creator.displayName },
     rarities: tiers.map((t, i) => ({
