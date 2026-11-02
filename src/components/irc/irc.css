@@ -1,0 +1,343 @@
+/* OnlyCase Relay Chat: the whole member experience as an IRC client.
+   Two skins on the same DOM: "mirc" (grey windows, white buffers, the 16 classic colours) and "irssi" (a terminal, blue status bars). */
+
+.irc {
+  --irc-mono: var(--irc-font), "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --irc-lh: 1.38;
+  position: relative;
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  font-size: 13px;
+  -webkit-font-smoothing: auto;
+}
+.irc *, .irc *::before, .irc *::after { box-sizing: border-box; }
+/* Resets at zero specificity, so every component rule below wins over them (and over globals.css). */
+.irc :where(a) { color: inherit; }
+.irc :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+.irc :where(button:disabled) { cursor: default; }
+.irc :where(ul) { list-style: none; margin: 0; padding: 0; }
+.irc :where(p) { margin: 0; }
+.irc :focus-visible { outline: 1px dotted currentColor; outline-offset: 1px; }
+.irc table { width: auto; border-collapse: collapse; font-size: inherit; }
+.irc th, .irc td { padding: 0 2ch 0 0; border: 0; text-align: left !important; white-space: nowrap; font-size: inherit; font-weight: inherit; text-transform: none; letter-spacing: normal; color: inherit; background: none; vertical-align: top; }
+.irc-loading { background: #008080; }
+
+/* ---------- Skin tokens ---------- */
+
+.irc.theme-mirc {
+  --irc-desk: #008080; --irc-face: #c0c0c0; --irc-hi: #fff; --irc-lo: #808080; --irc-dk: #000;
+  --irc-bg: #fff; --irc-fg: #000; --irc-ts: #7f7f7f; --irc-link: #00007f; --irc-dim: #7f7f7f;
+  --irc-join: #009300; --irc-part: #7f0000; --irc-mode: #009300; --irc-topic: #009300; --irc-notice: #7f0000; --irc-act: #9c009c;
+  --irc-err: #fc0000; --irc-dcc: #00007f; --irc-split: #fc7f00; --irc-info: #00007f; --irc-ok: #009300; --irc-accent: #00007f;
+  --irc-hl: #fffbb0; --irc-sel: #000080; --irc-sel-fg: #fff;
+  --nc0: #00007f; --nc1: #009300; --nc2: #fc0000; --nc3: #7f0000; --nc4: #9c009c; --nc5: #d06a00; --nc6: #009393; --nc7: #0000fc;
+  background: var(--irc-desk);
+  color: var(--irc-fg);
+  font-family: Tahoma, Verdana, "Segoe UI", system-ui, sans-serif;
+}
+.irc.theme-irssi {
+  --irc-desk: #000; --irc-face: #000; --irc-bg: #000; --irc-fg: #c8c8c8; --irc-ts: #6c6c6c; --irc-link: #55ffff; --irc-dim: #7a7a7a;
+  --irc-join: #00aaaa; --irc-part: #aa5500; --irc-mode: #00aaaa; --irc-topic: #00aaaa; --irc-notice: #ff55ff; --irc-act: #ff55ff;
+  --irc-err: #ff5555; --irc-dcc: #55ffff; --irc-split: #ffff55; --irc-info: #5577ff; --irc-ok: #55ff55; --irc-accent: #55ffff;
+  --irc-bar: #0000aa; --irc-bar-fg: #fff; --irc-brk: #55ffff;
+  --irc-hl: #2a0d2a; --irc-sel: #55ffff; --irc-sel-fg: #000;
+  --nc0: #55ffff; --nc1: #ff55ff; --nc2: #55ff55; --nc3: #ffff55; --nc4: #8f8fff; --nc5: #ff7a7a; --nc6: #00c0c0; --nc7: #d070d0;
+  background: #000;
+  color: var(--irc-fg);
+  font-family: var(--irc-mono);
+}
+
+/* Win98 bevels, used by the classic skin. */
+.theme-mirc .irc-app, .theme-mirc .irc-dialog { box-shadow: inset -1px -1px var(--irc-dk), inset 1px 1px #dfdfdf, inset -2px -2px var(--irc-lo), inset 2px 2px var(--irc-hi); }
+.theme-mirc .irc-sunken { box-shadow: inset -1px -1px var(--irc-hi), inset 1px 1px var(--irc-lo), inset -2px -2px #dfdfdf, inset 2px 2px var(--irc-dk); }
+
+/* ---------- Frame ---------- */
+
+.irc-app { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.theme-mirc .irc-app { background: var(--irc-face); padding: 3px; }
+@media (min-width: 1100px) {
+  .theme-mirc { padding: 18px 22px 26px; }
+}
+
+.irc-title { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 2px 3px 2px 6px; flex: none; }
+.theme-mirc .irc-title { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: 700; font-size: 12px; }
+.theme-irssi .irc-title { color: var(--irc-dim); border-bottom: 1px solid #222; font-size: 12px; }
+.irc-title-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.irc-title-ctl { display: flex; gap: 2px; }
+.irc-title-ctl i { width: 16px; height: 14px; background: var(--irc-face); box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080; position: relative; }
+.irc-title-ctl i:nth-child(1)::after { content: ""; position: absolute; left: 4px; right: 5px; bottom: 3px; height: 2px; background: #000; }
+.irc-title-ctl i:nth-child(2)::after { content: ""; position: absolute; inset: 3px 4px; border: 1px solid #000; border-top-width: 2px; }
+.irc-title-ctl i:nth-child(3) { margin-left: 2px; }
+.irc-title-ctl i:nth-child(3)::before, .irc-title-ctl i:nth-child(3)::after { content: ""; position: absolute; left: 3px; right: 4px; top: 6px; height: 1.5px; background: #000; transform: rotate(45deg); }
+.irc-title-ctl i:nth-child(3)::after { transform: rotate(-45deg); }
+.theme-irssi .irc-title-ctl { display: none; }
+.irc-drawer-btn { display: none; }
+
+.irc-menu { display: flex; flex: none; gap: 0; padding: 1px 2px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.irc-menu > * { padding: 3px 8px; text-decoration: none; font-size: 12px; }
+.theme-mirc .irc-menu > *:hover, .theme-mirc .irc-menu > *:focus-visible { background: var(--irc-sel); color: var(--irc-sel-fg); outline: 0; }
+.theme-irssi .irc-menu { border-bottom: 1px solid #222; }
+.theme-irssi .irc-menu > * { color: var(--irc-dim); }
+.theme-irssi .irc-menu > *::before { content: "["; color: #3d3d3d; } .theme-irssi .irc-menu > *::after { content: "]"; color: #3d3d3d; }
+.theme-irssi .irc-menu > *:hover { color: var(--irc-link); }
+
+/* The switchbar: one button per open window. */
+.irc-switch { display: flex; flex: none; gap: 3px; padding: 3px 2px 4px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--irc-lo); border-bottom: 1px solid var(--irc-hi); }
+.irc-switch a { display: inline-flex; align-items: center; gap: 6px; min-width: 120px; max-width: 200px; padding: 3px 8px; text-decoration: none; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--irc-face); box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }
+.irc-switch a[aria-current] { font-weight: 700; background: #e3e3e3 repeating-conic-gradient(#fff 0 25%, #c0c0c0 0 50%) 0 0 / 2px 2px; box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf; }
+.irc-switch-n { font-size: 10px; color: var(--irc-dim); }
+.irc-switch a.a1 { color: #00007f; } .irc-switch a.a2 { color: #fc0000; } .irc-switch a.a3 { color: #fc0000; font-weight: 700; }
+.theme-irssi .irc-switch { display: none; }
+
+.irc-main { position: relative; flex: 1; display: flex; min-height: 0; gap: 3px; }
+.theme-irssi .irc-main { gap: 0; }
+
+/* ---------- Tree ---------- */
+
+.irc-tree { width: 200px; flex: none; overflow: auto; padding: 6px 4px; font-size: 12px; }
+.theme-mirc .irc-tree { background: var(--irc-bg); box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000; }
+.theme-irssi .irc-tree { border-right: 1px solid #2a2a2a; padding: 6px 8px; }
+.irc-tree ul ul { margin-left: 9px; padding-left: 10px; border-left: 1px dotted var(--irc-lo, #444); }
+.irc-tree li { position: relative; }
+.irc-tree ul ul li::before { content: ""; position: absolute; left: -10px; top: 50%; width: 8px; border-top: 1px dotted var(--irc-lo, #444); }
+.irc-tree a, .irc-tree button, .irc-tree-h { display: block; padding: 2px 4px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.irc-tree-srv { font-weight: 700; }
+.irc-tree a[aria-current] { background: var(--irc-sel); color: var(--irc-sel-fg); }
+.irc-tree a.a1 { color: var(--irc-info); } .irc-tree a.a2 { color: var(--irc-err); } .irc-tree a.a3 { color: var(--irc-err); font-weight: 700; }
+.irc-tree a[aria-current].a1, .irc-tree a[aria-current].a2, .irc-tree a[aria-current].a3 { color: var(--irc-sel-fg); }
+.irc-tree-add { color: var(--irc-dim); }
+.irc-tree-add:hover { color: var(--irc-link); text-decoration: underline; }
+.irc-tree-q { margin-top: 10px; }
+.irc-tree-h { color: var(--irc-dim); font-size: 11px; }
+
+/* ---------- Window ---------- */
+
+.irc-win { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.irc-wtitle { flex: none; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.theme-mirc .irc-wtitle { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; }
+.theme-mirc .irc-wtitle .irc-tier { box-shadow: 0 0 0 1px #fff; }
+.theme-irssi .irc-wtitle { background: var(--irc-bar); color: var(--irc-bar-fg); }
+.irc-wmeta { opacity: .85; }
+.irc-topic { font-weight: 400; }
+
+.irc-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 4px 5px; }
+.irc-strip-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.irc-strip .irc-fine { flex: 1 1 320px; }
+.irc-fine { font-size: 11px; line-height: 1.35; color: var(--irc-dim); }
+.irc-fine a { color: var(--irc-link); }
+.irc-fine b { color: var(--irc-err); }
+.theme-irssi .irc-strip { border-bottom: 1px solid #222; }
+
+.irc-btn { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; font-size: 12px; text-decoration: none; white-space: nowrap; }
+.irc-btn small { font-size: 11px; opacity: .8; }
+.theme-mirc .irc-btn { background: var(--irc-face); color: #000; box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }
+.theme-mirc .irc-btn:active:not(:disabled) { box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf; padding: 5px 9px 3px 11px; }
+.theme-mirc .irc-btn:disabled { color: #808080; text-shadow: 1px 1px #fff; }
+.theme-irssi .irc-btn { color: var(--irc-link); padding: 2px 4px; font-family: var(--irc-mono); }
+.theme-irssi .irc-btn::before { content: "[ "; color: #4a4a4a; } .theme-irssi .irc-btn::after { content: " ]"; color: #4a4a4a; }
+.theme-irssi .irc-btn:hover:not(:disabled) { background: #0b2a2a; }
+.theme-irssi .irc-btn:disabled { color: #4a4a4a; }
+
+.irc-panes { flex: 1; display: flex; min-height: 0; gap: 3px; }
+.theme-irssi .irc-panes { gap: 0; }
+
+/* ---------- Buffer ---------- */
+
+.irc-buf { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; background: var(--irc-bg); container-type: inline-size; overscroll-behavior: contain; font-family: var(--irc-mono); line-height: var(--irc-lh); }
+.theme-mirc .irc-buf { box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000; padding: 4px 6px; }
+.theme-irssi .irc-buf { padding: 4px 8px; }
+.irc-buf:focus-visible { outline: 0; }
+.irc-buf-in { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
+
+.irc-line { padding-left: 7ch; text-indent: -7ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.irc-line > * { text-indent: 0; }
+.irc-ts { color: var(--irc-ts); display: inline-block; width: 7ch; }
+.theme-mirc .irc-ts::before { content: "["; } .theme-mirc .irc-ts::after { content: "]"; }
+.theme-mirc .irc-ts { width: 8ch; } .theme-mirc .irc-line { padding-left: 8ch; text-indent: -8ch; }
+.irc-who { margin-right: 1ch; }
+.irc-lt { color: var(--irc-ts); }
+.theme-mirc .irc-lt { color: inherit; }
+.irc-nick { font-weight: 700; }
+.irc-nick:hover { text-decoration: underline; }
+.nc0 { color: var(--nc0); } .nc1 { color: var(--nc1); } .nc2 { color: var(--nc2); } .nc3 { color: var(--nc3); }
+.nc4 { color: var(--nc4); } .nc5 { color: var(--nc5); } .nc6 { color: var(--nc6); } .nc7 { color: var(--nc7); }
+.irc-star { color: var(--irc-act); }
+.irc-pfx { margin-right: 1ch; }
+.theme-mirc .irc-pfx::before { content: "***"; }
+.theme-irssi .irc-pfx::before { content: "-!-"; color: var(--irc-info); font-weight: 700; }
+
+.k-info { color: var(--irc-info); }
+.theme-irssi .k-info { color: var(--irc-fg); }
+.k-act, .k-act .irc-nick { color: var(--irc-act); }
+.k-notice { color: var(--irc-notice); }
+.theme-irssi .k-notice { color: var(--irc-fg); } .theme-irssi .k-notice .irc-who { color: var(--irc-notice); }
+.t-join { color: var(--irc-join) !important; } .t-part { color: var(--irc-part) !important; } .t-mode { color: var(--irc-mode) !important; }
+.t-topic { color: var(--irc-topic) !important; } .t-err { color: var(--irc-err) !important; } .t-dcc { color: var(--irc-dcc) !important; }
+.t-split { color: var(--irc-split) !important; font-weight: 700; }
+.is-hl { background: var(--irc-hl); }
+.theme-irssi .is-hl { box-shadow: inset 2px 0 #ff55ff; }
+
+.k-raw { padding: 2px 0 4px 8ch; text-indent: 0; white-space: normal; }
+.theme-irssi .k-raw { padding-left: 7ch; }
+.k-raw .irc-ts { display: none; }
+
+.irc-cmd { color: var(--irc-link) !important; text-decoration: underline; text-underline-offset: 2px; font-weight: inherit; }
+.irc-cmd:hover { background: var(--irc-sel); color: var(--irc-sel-fg) !important; text-decoration: none; }
+.irc-body a { color: var(--irc-link); }
+.irc-dim { color: var(--irc-dim); }
+.irc-new { color: var(--irc-ok); font-weight: 700; }
+.irc-loud { font-weight: 700; }
+.irc-tier { padding: 0 .6ch; font-weight: 700; white-space: nowrap; }
+.irc-mono-bar { font-family: var(--irc-mono); color: var(--irc-dim); white-space: pre; }
+.irc-spin { font-weight: 700; }
+.irc-dcc-bar { white-space: pre; }
+.irc-dcc-ok { color: var(--irc-ok); font-weight: 700; }
+
+.irc-table th { color: var(--irc-dim); border-bottom: 1px dashed var(--irc-dim); padding-bottom: 1px; margin-bottom: 2px; }
+.irc-table td { padding-top: 1px; }
+.irc-table.irc-help td:last-child, .irc-table.irc-list td:last-child, .irc-table.irc-log td:nth-child(3) { white-space: normal; }
+.irc-table.irc-list td:last-child { min-width: 24ch; }
+.irc-col tr.is-missing { color: var(--irc-dim); }
+.irc-col-x { font-weight: 700; }
+.irc-col tr:not(.is-missing) .irc-col-x { color: var(--irc-ok); }
+.irc-thumbrow { display: inline-flex; align-items: center; gap: 1ch; max-width: 34ch; }
+.irc-thumbrow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irc-thumbrow img { width: 18px; height: 18px; object-fit: cover; flex: none; image-rendering: auto; }
+.irc-thumbrow img.is-blur { filter: blur(2px) grayscale(.6); opacity: .6; }
+button.irc-thumbrow:hover span { text-decoration: underline; color: var(--irc-link); }
+button.irc-thumbrow:hover img { outline: 1px solid var(--irc-link); }
+
+/* Raw art: the ANSI preview, the block-letter banners, the file received over DCC. */
+.irc-ansi-wrap { display: flex; flex-direction: column; gap: 2px; }
+.irc-ansi { display: block; width: calc(var(--cols) * 1ch); max-width: 100%; height: auto; aspect-ratio: calc(var(--cols) * .6) / calc(var(--rows) * 1.38); image-rendering: pixelated; background: #000; }
+.irc-banner { display: block; margin: 4px 0 6px; width: min(100%, calc(var(--bcols) * 1ch)); height: auto; overflow: visible; }
+.irc-banner .sh { fill: currentColor; opacity: .28; }
+.theme-irssi .irc-banner { filter: drop-shadow(0 0 4px currentColor); }
+.irc-recv { display: inline-block; padding: 0; line-height: 0; border: 1px solid var(--irc-dim); background: var(--irc-face, #000); }
+.irc-recv img, .irc-recv video { display: block; max-width: min(240px, 60cqi); max-height: 300px; width: auto; height: auto; }
+.theme-mirc .irc-recv { border: 0; padding: 2px; box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080; }
+.irc-recv:hover { outline: 1px dotted var(--irc-link); outline-offset: 2px; }
+
+/* ---------- Nicklist ---------- */
+
+.irc-nicks { width: 200px; flex: none; overflow-y: auto; padding: 4px 6px; font-family: var(--irc-mono); font-size: 12px; background: var(--irc-bg); }
+.theme-mirc .irc-nicks { box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000; }
+.theme-irssi .irc-nicks { border-left: 1px solid #2a2a2a; }
+.irc-nicklist li > * { display: flex; align-items: center; gap: 0; width: 100%; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
+.irc-nicklist button:hover { background: var(--irc-sel); color: var(--irc-sel-fg); }
+.irc-mode { display: inline-block; width: 1.2ch; color: var(--irc-dim); }
+.irc-nicks-h { margin: 8px 0 2px; padding-top: 6px; border-top: 1px dashed var(--irc-dim); color: var(--irc-dim); font-size: 11px; }
+.irc-photos small { color: var(--irc-dim); margin-left: .5ch; }
+.irc-dot { flex: none; width: .7em; height: .7em; margin-right: .8ch; background: var(--tc); }
+.irc-photos .is-away { color: var(--irc-dim); font-style: italic; }
+.irc-photos .is-away .irc-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--tc); }
+
+/* ---------- Status bar and input ---------- */
+
+.irc-status { display: none; }
+.theme-irssi .irc-status { display: flex; flex-wrap: nowrap; gap: 1ch; padding: 0 8px; background: var(--irc-bar); color: var(--irc-bar-fg); white-space: nowrap; overflow: hidden; line-height: 1.5; }
+.theme-irssi .irc-status span { color: var(--irc-brk); }
+.theme-irssi .irc-status b { font-weight: 400; color: #fff; } .theme-irssi .irc-status b.a2 { color: #ffff55; } .theme-irssi .irc-status b.a3 { color: #ff55ff; font-weight: 700; }
+.irc-status-r { margin-left: auto; }
+
+.irc-input { flex: none; display: flex; align-items: center; gap: 6px; padding-top: 3px; }
+.irc-prompt { display: none; white-space: nowrap; }
+.irc-input input { flex: 1; min-width: 0; font-family: var(--irc-mono); font-size: 13px; line-height: 1.4; border: 0; border-radius: 0; outline: 0; padding: 4px 6px; color: var(--irc-fg); background: var(--irc-bg); }
+.theme-mirc .irc-input input { box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000; padding: 5px 7px; }
+.theme-irssi .irc-input { padding: 2px 8px 4px; }
+.theme-irssi .irc-prompt { display: inline; color: var(--irc-fg); }
+.theme-irssi .irc-input input { padding: 2px 0; caret-color: var(--irc-fg); }
+.irc-input input::placeholder { color: var(--irc-dim); opacity: .7; }
+.irc-send { display: none; }
+
+/* ---------- Dialogs ---------- */
+
+.irc-modal-wrap { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .25); }
+.theme-irssi .irc-modal-wrap { background: rgba(0, 0, 0, .6); }
+.irc-dialog { width: min(440px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; padding: 3px; }
+.irc-dialog.is-wide { width: min(720px, 100%); }
+.theme-mirc .irc-dialog { background: var(--irc-face); color: #000; font-family: Tahoma, Verdana, "Segoe UI", system-ui, sans-serif; }
+.theme-irssi .irc-dialog { background: #000; color: var(--irc-fg); border: 1px solid var(--irc-link); padding: 0; }
+.irc-dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 3px 3px 6px; font-weight: 700; font-size: 12px; }
+.theme-mirc .irc-dialog-title { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; }
+.theme-irssi .irc-dialog-title { background: var(--irc-link); color: #000; }
+.irc-dialog-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irc-x { flex: none; width: 16px; height: 14px; line-height: 11px; text-align: center !important; font-weight: 700; font-size: 11px; font-family: Tahoma, sans-serif !important; }
+.theme-mirc .irc-x { background: var(--irc-face) !important; color: #000 !important; box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080; }
+.irc-dialog-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 12px; overflow: auto; font-size: 12px; line-height: 1.45; }
+.irc-dialog-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.irc-dialog-btns .irc-btn { min-width: 84px; justify-content: center; }
+.irc-btn.is-tall { flex-direction: column; align-items: center; gap: 0; line-height: 1.25; }
+.irc-warn { display: flex; gap: 12px; align-items: flex-start; }
+.irc-warn-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #ffd800; color: #000; font-weight: 900; font-size: 18px; border: 1px solid #000; }
+.theme-irssi .irc-warn-ico { border-radius: 0; background: none; color: #ffff55; border-color: #ffff55; }
+.irc-checkline { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.irc-checkline input { margin: 2px 0 0; flex: none; width: 13px; height: 13px; accent-color: #000080; }
+.irc-checkline a, .irc-dialog .irc-fine a { color: var(--irc-link); }
+.theme-mirc .irc-dialog .irc-fine, .theme-mirc .irc-checkline a { color: #00007f; }
+.theme-mirc .irc-dialog .irc-fine { color: #404040; }
+.irc-err { color: var(--irc-err); }
+.irc-form { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
+.irc-form dt { color: var(--irc-dim); }
+.theme-mirc .irc-form dt { color: #404040; }
+.irc-form dd { margin: 0; padding: 2px 6px; font-family: var(--irc-mono); }
+.theme-mirc .irc-form dd { background: #fff; box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000; }
+.theme-irssi .irc-form dd { border-bottom: 1px solid #333; }
+.irc-viewer { display: grid; place-items: center; background: #000; min-height: 200px; }
+.irc-viewer img, .irc-viewer video { display: block; max-width: 100%; max-height: calc(100dvh - 140px); width: auto; height: auto; }
+.irc-viewer-cap { font-size: 12px; }
+
+/* ---------- The top-tier quake ---------- */
+
+.irc.is-quake .irc-app { animation: irc-quake .7s steps(2) 1; }
+.irc.is-quake .irc-buf { animation: irc-flash .9s ease-out 1; }
+@keyframes irc-quake { 0%, 100% { transform: none; } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(5px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(2px, 2px); } }
+@keyframes irc-flash { 0% { background: var(--irc-split); } 100% { background: var(--irc-bg); } }
+@media (prefers-reduced-motion: reduce) {
+  .irc.is-quake .irc-app, .irc.is-quake .irc-buf { animation: none; }
+}
+
+/* ---------- Narrow screens: tree and nicklist become drawers ---------- */
+
+.irc-scrim { display: none; }
+@media (max-width: 820px) {
+  .irc-drawer-btn { display: inline-block; flex: none; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+  .theme-mirc .irc-drawer-btn { background: var(--irc-face); color: #000; box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080; }
+  .theme-mirc .irc-drawer-btn[aria-expanded="true"] { box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080; }
+  .theme-irssi .irc-drawer-btn { color: var(--irc-link); }
+  .theme-irssi .irc-drawer-btn::before { content: "["; } .theme-irssi .irc-drawer-btn::after { content: "]"; }
+  .irc-title-ctl { display: none; }
+  .irc-title-text { font-size: 11px; }
+  .irc-switch { display: none; }
+  .irc-tree, .irc-nicks { position: absolute; top: 0; bottom: 0; z-index: 20; width: min(78vw, 280px); transition: transform .18s ease-out; }
+  .irc-tree { left: 0; transform: translateX(-105%); }
+  .irc-nicks { right: 0; transform: translateX(105%); }
+  .theme-irssi .irc-tree, .theme-irssi .irc-nicks { background: #000; border-color: var(--irc-link); }
+  .irc-tree.is-open, .irc-nicks.is-open { transform: none; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35); }
+  .theme-mirc .irc-tree.is-open { box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000, 0 0 0 100vmax rgba(0, 0, 0, .3); }
+  .theme-mirc .irc-nicks.is-open { box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #000, 0 0 0 100vmax rgba(0, 0, 0, .3); }
+  .irc-scrim { display: block; position: absolute; inset: 0; z-index: 15; background: transparent; }
+  .irc-tree a, .irc-tree button, .irc-nicklist li > * { padding-top: 5px; padding-bottom: 5px; }
+  .irc-strip { padding: 4px 2px; gap: 4px; }
+  .irc-strip-btns { width: 100%; flex-wrap: nowrap; }
+  .irc-strip-btns .irc-btn { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 0; padding: 4px 2px; line-height: 1.25; }
+  .irc-strip-btns .irc-btn small { font-size: 10.5px; white-space: nowrap; }
+  .theme-irssi .irc-strip-btns .irc-btn::before, .theme-irssi .irc-strip-btns .irc-btn::after { content: none; }
+  .theme-irssi .irc-strip-btns .irc-btn { border: 1px solid #2a4a4a; }
+  .irc-strip .irc-fine { flex-basis: 100%; font-size: 10.5px; }
+  .irc-line { padding-left: 0; text-indent: 0; }
+  .theme-mirc .irc-line { padding-left: 0; text-indent: 0; }
+  .irc-ts { width: auto; margin-right: 1ch; }
+  .theme-mirc .irc-ts { width: auto; }
+  .k-raw, .theme-irssi .k-raw { padding-left: 0; }
+  .irc-input input { font-size: 16px; }
+  .irc-send { display: inline-block; flex: none; }
+  .theme-mirc .irc-send { padding: 6px 10px; background: var(--irc-face); color: #000; box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080; }
+  .theme-irssi .irc-send { color: var(--irc-link); }
+  .theme-irssi .irc-prompt { display: none; }
+  .irc-buf { padding-bottom: 6px; }
+}
+@media (max-width: 820px) and (prefers-reduced-motion: reduce) {
+  .irc-tree, .irc-nicks { transition: none; }
+}

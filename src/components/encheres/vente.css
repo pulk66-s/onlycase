@@ -1,0 +1,413 @@
+/*
+ * Salle des ventes: redesign demo (src/app/demo/encheres). OnlyCase staged as an auction house: a printed sale catalogue
+ * on cream laid paper, a Didone, one oxblood accent, and a saleroom with its split-flap board and the hammer.
+ * Everything is scoped under .vente.
+ */
+.vente {
+  --paper: #f2ecdf; --paper-hi: #faf6ec; --ink: #17130f; --ink-2: #4a4239; --muted: #8a8072; --rule: rgba(23, 19, 15, .22); --hair: rgba(23, 19, 15, .12);
+  --blood: #6e1820; --blood-hi: #8c2029; --night: #0f0d0b; --brass: #c9a96a;
+  --gutter: clamp(18px, 5vw, 88px);
+  --serif: var(--v-serif), "Bodoni 72", Didot, "Times New Roman", serif;
+  --sans: var(--v-sans), "Helvetica Neue", Arial, sans-serif;
+  position: relative; min-height: 100dvh; display: flex; flex-direction: column;
+  color: var(--ink); font-family: var(--serif); font-size: 17px; line-height: 1.55;
+  font-feature-settings: "lnum" 0, "onum" 1;
+  /* Laid paper: fine laid lines and wider chain lines */
+  background-color: var(--paper);
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 31px, rgba(120, 100, 70, .07) 31px 32px),
+    repeating-linear-gradient(0deg, transparent 0 2px, rgba(120, 100, 70, .035) 2px 3px);
+}
+.vente *, .vente *::before, .vente *::after { box-sizing: border-box; }
+.vente a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.vente button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.vente button:disabled { cursor: not-allowed; }
+.vente :focus-visible { outline: 1px solid var(--blood); outline-offset: 4px; }
+.vente h1, .vente h2, .vente h3, .vente p, .vente figure, .vente dl, .vente dd, .vente ol, .vente ul { margin: 0; }
+.vente ol, .vente ul { list-style: none; padding: 0; }
+.vente h1, .vente h2, .vente h3 { font-weight: 400; letter-spacing: 0; }
+.vente i { font-style: italic; }
+.vente img, .vente video { display: block; }
+
+/* ---------- Type ---------- */
+.vente .v-smallcaps, .vente .v-running, .vente .v-nav, .vente .v-back, .vente .v-folio, .vente .v-btn small, .vente .v-house-sub,
+.vente .v-specs dt, .vente .v-estimates caption, .vente .v-estimates thead th, .vente .v-ledger thead th, .vente .v-tally dt, .vente .v-pv caption {
+  font-family: var(--sans); font-size: 11px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; font-feature-settings: "lnum" 1;
+}
+.vente .v-smallcaps { color: var(--ink-2); }
+.vente .v-section-title { font-size: clamp(26px, 3vw, 34px); font-style: italic; text-align: center; margin-bottom: 36px; font-variation-settings: "opsz" 28; }
+.vente .v-section-title::after { content: ""; display: block; width: 46px; height: 1px; background: var(--ink); margin: 18px auto 0; }
+.vente .v-page-title { font-size: clamp(52px, 8vw, 112px); line-height: .95; font-variation-settings: "opsz" 96; letter-spacing: -.01em; }
+.vente .v-prose { max-width: 58ch; font-size: 18px; color: var(--ink-2); hyphens: auto; }
+.vente .v-fine { font-family: var(--sans); font-size: 12px; line-height: 1.6; color: var(--muted); max-width: 64ch; }
+.vente .v-eur { font-family: var(--sans); font-style: normal; font-size: .88em; letter-spacing: -.01em; font-feature-settings: "lnum" 1; }
+.vente .v-btn small .v-eur { font-size: 1em; }
+.vente .v-tally .v-eur { font-weight: 300; font-size: .8em; letter-spacing: -.03em; }
+/* The Didone's hyphen vanishes at display sizes: a rule drawn in its place */
+.vente .v-hyphen { display: inline-block; width: .28em; height: .06em; margin: 0 .04em; background: currentColor; text-indent: 1em; vertical-align: .26em; overflow: hidden; }
+.vente .v-wait { padding: 120px 0; text-align: center; font-style: italic; color: var(--muted); }
+.vente .v-folio { text-align: center; font-size: 12px; color: var(--muted); margin-top: 64px; letter-spacing: .1em; }
+.vente .v-leader { flex: 1; min-width: 20px; border-bottom: 1px dotted var(--ink-2); transform: translateY(-5px); }
+.vente .v-swatch { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .15); }
+
+/* ---------- Buttons: engraved rules, no fills but the oxblood one ---------- */
+.vente .v-btn {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px; padding: 12px 30px;
+  background: var(--blood); color: var(--paper-hi); border: 1px solid var(--blood);
+  font-family: var(--serif); font-size: 19px; font-style: italic; text-decoration: none; transition: background .2s, color .2s;
+}
+.vente .v-btn small { color: inherit; opacity: .75; font-style: normal; font-size: 10px; }
+.vente .v-btn:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); }
+.vente .v-btn.ghost { background: transparent; color: var(--ink); border-color: var(--ink); }
+.vente .v-btn.ghost:hover:not(:disabled) { background: var(--ink); color: var(--paper-hi); }
+.vente .v-btn:disabled { opacity: .35; }
+.vente .v-btn.light { background: var(--paper-hi); color: var(--night); border-color: var(--paper-hi); }
+.vente .v-btn.light:hover:not(:disabled) { background: var(--brass); border-color: var(--brass); }
+.vente .v-btn.ghost.light { background: transparent; color: var(--paper-hi); border-color: rgba(250, 246, 236, .5); }
+.vente .v-btn.ghost.light:hover { background: var(--paper-hi); color: var(--night); }
+
+/* ---------- Frames: thin black moulding, a wide cream mat ---------- */
+.vente .v-frame {
+  display: block; position: relative; padding: clamp(14px, 2.4vw, 30px); background: var(--paper-hi);
+  border: 5px solid var(--ink); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08), 0 18px 30px -18px rgba(23, 19, 15, .55);
+}
+.vente .v-frame img, .vente .v-frame video { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
+.vente .v-frame.small { border-width: 3px; padding: 10px; }
+.vente .v-frame-void { display: block; aspect-ratio: 4 / 5; background: var(--hair); }
+
+/* ---------- Running head and bar ---------- */
+.vente .v-head { padding: 0 var(--gutter); }
+.vente .v-running { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0 12px; border-bottom: 1px solid var(--ink); color: var(--ink-2); font-size: 10px; }
+.vente .v-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; padding: 18px 0; border-bottom: 3px double var(--ink); }
+.vente .v-house { text-decoration: none; display: flex; flex-direction: column; line-height: 1; }
+.vente .v-house-name { font-size: 30px; font-style: italic; font-variation-settings: "opsz" 48; letter-spacing: -.01em; }
+.vente .v-house-sub { margin-top: 6px; color: var(--ink-2); font-size: 9.5px; }
+.vente .v-nav { display: flex; gap: 32px; }
+.vente .v-nav a { text-decoration: none; padding: 6px 0; border-bottom: 1px solid transparent; }
+.vente .v-nav a:hover { border-color: var(--ink); }
+.vente .v-nav a[aria-current="page"] { color: var(--blood); border-color: var(--blood); }
+.vente .v-paddle { justify-self: end; display: flex; align-items: center; gap: 16px; }
+.vente .v-paddle-card {
+  display: grid; place-items: center; width: 54px; height: 62px; background: var(--paper-hi); border: 1px solid var(--ink); line-height: 1;
+  transform: rotate(-4deg); box-shadow: 2px 3px 0 var(--ink);
+}
+.vente .v-paddle-card small { font-family: var(--sans); font-size: 7.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.vente .v-paddle-card b { font-family: var(--sans); font-size: 17px; font-weight: 600; font-feature-settings: "lnum" 1; }
+.vente .v-tokens { font-size: 14px; font-style: italic; color: var(--ink-2); max-width: 10ch; line-height: 1.2; }
+.vente .v-tokens b { display: block; font-style: normal; font-size: 22px; color: var(--ink); font-feature-settings: "lnum" 1; }
+
+.vente .v-main { flex: 1; padding: 0 var(--gutter); }
+
+/* ---------- Catalogue cover ---------- */
+.vente .v-cover { display: grid; grid-template-columns: 1.1fr .9fr; gap: clamp(32px, 6vw, 110px); align-items: center; padding: clamp(56px, 9vw, 130px) 0 0; position: relative; }
+.vente .v-cover .v-folio { grid-column: 1 / -1; }
+.vente .v-cover-title { font-size: clamp(76px, 13vw, 210px); line-height: .82; letter-spacing: -.035em; font-variation-settings: "opsz" 96; font-weight: 400; margin: 26px 0 30px; }
+.vente .v-cover-title i { display: block; padding-left: .5em; font-size: .62em; letter-spacing: -.02em; color: var(--blood); }
+.vente .v-cover-sub { font-size: 22px; font-style: italic; color: var(--ink-2); }
+.vente .v-cover-facts { display: flex; gap: 0; margin-top: 46px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.vente .v-cover-facts > div { flex: 1; padding: 14px 16px 14px 0; }
+.vente .v-cover-facts > div + div { padding-left: 16px; border-left: 1px solid var(--hair); }
+.vente .v-cover-facts dt { font-family: var(--sans); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.vente .v-cover-facts dd { font-size: 22px; margin-top: 2px; }
+.vente .v-cover-plate { transform: rotate(1.2deg); }
+.vente .v-cover-plate figcaption, .vente .v-spread-plate figcaption { margin-top: 14px; text-align: center; font-style: italic; font-size: 14px; color: var(--ink-2); }
+
+/* ---------- Order of sessions ---------- */
+.vente .v-order { max-width: 760px; margin: 0 auto; padding-top: clamp(80px, 10vw, 140px); }
+.vente .v-order li { display: flex; align-items: baseline; gap: 14px; padding: 12px 0; font-size: 19px; }
+.vente .v-order-n { font-family: var(--sans); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); width: 150px; flex: none; }
+.vente .v-order-name { font-style: italic; }
+.vente .v-order-lots { text-decoration: none; font-feature-settings: "lnum" 1; white-space: nowrap; }
+.vente .v-order-lots:hover { color: var(--blood); }
+
+/* ---------- Sessions and lots ---------- */
+.vente .v-session { padding-top: clamp(80px, 10vw, 140px); scroll-margin-top: 20px; }
+.vente .v-session-head { text-align: center; margin-bottom: 48px; }
+.vente .v-session-head h2 { font-size: clamp(40px, 6vw, 78px); font-style: italic; line-height: 1; margin-top: 10px; font-variation-settings: "opsz" 72; }
+.vente .v-lots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(28px, 5vw, 80px); border-top: 1px solid var(--ink); }
+.vente .v-lot { border-bottom: 1px solid var(--rule); }
+.vente .v-lot a { display: grid; grid-template-columns: auto 132px 1fr; gap: 22px; padding: 30px 0; text-decoration: none; align-items: start; }
+.vente .v-lot-n { font-size: 54px; line-height: .8; font-variation-settings: "opsz" 96; min-width: 1.4em; font-feature-settings: "lnum" 1; }
+.vente .v-lot-plate figcaption { margin-top: 8px; font-size: 12px; font-style: italic; color: var(--muted); text-align: center; }
+.vente .v-lot-notice h3 { font-size: 23px; line-height: 1.15; margin-bottom: 10px; }
+.vente .v-lot-meta { font-size: 15px; color: var(--ink-2); }
+.vente .v-lot-price { display: flex; align-items: baseline; gap: 8px; margin-top: 16px; font-size: 14px; }
+.vente .v-lot-price span:first-child { font-style: italic; color: var(--ink-2); }
+.vente .v-lot-price b { font-weight: 500; font-feature-settings: "lnum" 1; }
+.vente .v-lot a:hover h3 i { color: var(--blood); }
+.vente .v-lot a:hover .v-frame { box-shadow: 0 22px 34px -16px rgba(23, 19, 15, .7); }
+
+/* ---------- Lot spread ---------- */
+.vente .v-spread { padding-top: 34px; }
+.vente .v-back { display: inline-block; text-decoration: none; color: var(--ink-2); margin-bottom: 30px; }
+.vente .v-back::before { content: "← "; }
+.vente .v-spread-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(32px, 6vw, 110px); align-items: start; }
+.vente .v-spread-plate { position: sticky; top: 30px; }
+.vente .v-lot-big { font-size: clamp(130px, 20vw, 300px); line-height: .72; font-variation-settings: "opsz" 96; letter-spacing: -.05em; color: var(--blood); margin: 0 0 26px -.04em; font-feature-settings: "lnum" 1; }
+.vente .v-spread-title { font-size: clamp(38px, 4.6vw, 64px); line-height: 1.02; margin: 10px 0 24px; font-variation-settings: "opsz" 72; }
+.vente .v-specs { margin: 32px 0; border-top: 1px solid var(--ink); }
+.vente .v-specs > div { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.vente .v-specs dt { color: var(--muted); padding-top: 4px; }
+.vente .v-specs dd { font-size: 16.5px; }
+
+.vente .v-estimates { width: 100%; border-collapse: collapse; font-size: 16px; margin: 8px 0 18px; }
+.vente .v-estimates caption { text-align: left; color: var(--ink); padding-bottom: 10px; }
+.vente .v-estimates th, .vente .v-estimates td { padding: 9px 0; border-bottom: 1px solid var(--hair); text-align: left; white-space: normal; color: var(--ink); font-size: 16px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.vente .v-estimates thead th { color: var(--muted); border-bottom: 1px solid var(--ink); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; font-weight: 500; }
+.vente .v-estimates td:not(:first-child), .vente .v-estimates th:not(:first-child) { text-align: right; font-feature-settings: "lnum" 1; }
+.vente .v-estimates tbody th { font-style: italic; }
+.vente .v-guarantee { margin: 0 0 32px; padding: 16px 20px; border-left: 2px solid var(--blood); background: rgba(110, 24, 32, .045); font-size: 15.5px; }
+.vente .v-guarantee li + li { margin-top: 4px; }
+.vente .v-guarantee b { font-weight: 600; font-feature-settings: "lnum" 1; color: var(--blood); }
+.vente .v-bid { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0 20px; }
+.vente .v-bid .v-btn { flex: 1 1 200px; }
+
+/* ---------- Catalogue raisonné ---------- */
+.vente .v-raisonne { padding-top: clamp(80px, 10vw, 130px); max-width: 980px; margin: 0 auto; }
+.vente .v-raisonne-list { border-top: 1px solid var(--ink); }
+.vente .v-raisonne-list li { display: grid; grid-template-columns: 54px 56px 1fr auto 140px; align-items: center; gap: 18px; padding: 10px 0; border-bottom: 1px solid var(--hair); font-size: 16px; }
+.vente .v-r-n { font-size: 26px; font-variation-settings: "opsz" 72; color: var(--muted); font-feature-settings: "lnum" 1; }
+.vente .v-raisonne-list li.owned .v-r-n { color: var(--ink); }
+.vente .v-r-thumb { width: 56px; height: 70px; background: var(--hair); overflow: hidden; outline: 1px solid var(--rule); outline-offset: 3px; }
+.vente .v-r-thumb img, .vente .v-r-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.vente .v-r-thumb .blur { filter: blur(6px) grayscale(1); transform: scale(1.3); opacity: .55; }
+.vente .v-unknown { color: var(--muted); }
+.vente .v-r-tier { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+.vente .v-r-state { font-family: var(--sans); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: right; }
+.vente .v-raisonne-list li.owned .v-r-state { color: var(--blood); }
+
+/* ---------- Inventory (collection) ---------- */
+.vente .v-page-head { padding: clamp(48px, 7vw, 100px) 0 36px; }
+.vente .v-page-head .v-page-title { margin-top: 14px; }
+.vente .v-rooms { display: flex; gap: 0; overflow-x: auto; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); scrollbar-width: thin; }
+.vente .v-rooms a { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 14px 26px 14px 0; margin-right: 26px; border-right: 1px solid var(--hair); text-decoration: none; min-width: 180px; }
+.vente .v-room-n, .vente .v-room-count { font-family: var(--sans); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.vente .v-room-name { font-size: 19px; line-height: 1.2; }
+.vente .v-rooms a[aria-current="page"] .v-room-name { color: var(--blood); }
+.vente .v-rooms a[aria-current="page"] .v-room-n { color: var(--blood); }
+.vente .v-wall { padding-top: 56px; }
+.vente .v-wall-head { text-align: center; margin-bottom: 56px; }
+.vente .v-wall-head h2 { font-size: clamp(36px, 5vw, 64px); line-height: 1.05; margin-bottom: 12px; font-variation-settings: "opsz" 72; }
+/* The wall: frames of slightly different sizes hung on a common centre line */
+.vente .v-hang { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 64px clamp(28px, 4vw, 56px); align-items: center; }
+.vente .v-hang li { display: flex; flex-direction: column; gap: 16px; }
+.vente .v-hang li:nth-child(3n + 2) .v-frame { transform: scale(.92); }
+.vente .v-hang li:nth-child(4n) .v-frame { transform: scale(1.06); }
+.vente .v-hang .v-frame { width: 100%; padding: 14px; transition: transform .3s ease; }
+.vente .v-hang button.v-frame:hover { transform: translateY(-4px) scale(1.02); }
+.vente .v-frame.vacant {
+  display: grid; place-items: center; aspect-ratio: 4 / 5.6; background: transparent; border: 1px dashed var(--rule); box-shadow: none;
+}
+.vente .v-frame.vacant span { font-style: italic; color: var(--muted); font-size: 14px; }
+.vente .v-cartel { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--paper-hi); border: 1px solid var(--hair); font-size: 14px; line-height: 1.35; align-self: center; min-width: 70%; }
+.vente .v-cartel b { font-weight: 500; }
+.vente .v-cartel span { font-family: var(--sans); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.vente .v-hang li.vacant .v-cartel { background: transparent; color: var(--muted); }
+.vente .v-tokens-sale { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 80px; padding-top: 24px; border-top: 3px double var(--ink); }
+.vente .v-tokens-sale h3 { flex-basis: 100%; }
+.vente .v-viewing { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgba(15, 13, 11, .92); cursor: zoom-out; }
+.vente .v-viewing figure { width: min(520px, 90vw); }
+.vente .v-viewing figcaption { display: flex; flex-direction: column; margin-top: 18px; color: var(--paper-hi); text-align: center; }
+.vente .v-viewing figcaption b { font-weight: 400; font-size: 20px; }
+.vente .v-viewing figcaption span { font-family: var(--sans); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.vente .v-frame.big img, .vente .v-frame.big video { max-height: 70vh; object-fit: contain; background: var(--night); }
+
+.vente .v-empty { padding: 120px 0; max-width: 640px; }
+.vente .v-empty .v-prose { margin: 24px 0 36px; }
+
+/* ---------- Procès-verbaux ---------- */
+.vente .v-tally { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.vente .v-tally > div { padding: 20px 18px 20px 0; }
+.vente .v-tally > div + div { padding-left: 18px; border-left: 1px solid var(--hair); }
+.vente .v-tally dt { color: var(--muted); }
+.vente .v-tally dd { font-size: clamp(34px, 4vw, 56px); line-height: 1.1; font-variation-settings: "opsz" 72; font-feature-settings: "lnum" 1; margin-top: 6px; }
+.vente .v-tally dd small { font-size: .45em; color: var(--muted); }
+.vente .v-limit { margin: 22px 0 56px; font-size: 16px; color: var(--ink-2); }
+.vente .v-limit b { color: var(--ink); font-weight: 500; font-feature-settings: "lnum" 1; }
+.vente .v-limit a { margin-left: 6px; }
+.vente .v-ledger-wrap { overflow-x: auto; }
+.vente .v-ledger { width: 100%; border-collapse: collapse; font-size: 15px; border-top: 3px double var(--ink); }
+.vente .v-ledger th, .vente .v-ledger td { padding: 10px 14px 10px 0; text-align: left; border-bottom: 1px solid var(--hair); white-space: nowrap; color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 15px; }
+.vente .v-ledger thead th { color: var(--muted); border-bottom: 1px solid var(--ink); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; font-weight: 500; }
+.vente .v-ledger td:first-child { font-family: var(--sans); font-size: 12px; color: var(--muted); font-feature-settings: "lnum" 1, "tnum" 1; }
+.vente .v-ledger td:nth-child(2) { font-feature-settings: "lnum" 1; color: var(--ink-2); }
+.vente .v-ledger td:last-child { font-style: italic; color: var(--ink-2); }
+.vente .v-ledger small { color: var(--muted); font-size: 13px; }
+
+/* ---------- Conditions of sale (waiver) ---------- */
+.vente .v-modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(23, 19, 15, .55); }
+.vente .v-conditions { width: min(580px, 100%); max-height: 92dvh; overflow: auto; padding: clamp(28px, 5vw, 52px); background: var(--paper-hi); border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -8px; }
+.vente .v-conditions h2 { font-size: 40px; line-height: 1.05; margin: 10px 0 20px; }
+.vente .v-conditions > p:not(.v-smallcaps) { font-size: 16.5px; color: var(--ink-2); hyphens: auto; text-align: justify; }
+.vente .v-check { display: flex; gap: 12px; margin: 24px 0; font-size: 15px; cursor: pointer; }
+.vente .v-check input { accent-color: var(--blood); width: 18px; height: 18px; flex: none; margin-top: 3px; }
+.vente .v-modal-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* ---------- Door ---------- */
+.vente .v-door { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 80px var(--gutter); gap: 22px; min-height: 100dvh; }
+.vente .v-door::before { content: ""; position: absolute; inset: 22px; border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -7px; pointer-events: none; }
+.vente .v-door-title { font-size: clamp(54px, 9vw, 128px); line-height: .92; letter-spacing: -.02em; font-variation-settings: "opsz" 96; }
+.vente .v-door-title i { color: var(--blood); font-size: .7em; }
+.vente .v-door-date { font-style: italic; font-size: 20px; color: var(--ink-2); }
+.vente .v-door-actions { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+.vente .v-door-fine { font-family: var(--sans); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+/* ---------- Footer ---------- */
+.vente .v-foot { margin-top: 120px; padding: 26px var(--gutter) 34px; border-top: 3px double var(--ink); display: flex; justify-content: space-between; gap: 24px 48px; flex-wrap: wrap; }
+.vente .v-foot-legal { max-width: 62ch; font-size: 13.5px; font-style: italic; color: var(--ink-2); }
+.vente .v-foot-links { display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--sans); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.vente .v-foot-links span { color: var(--blood); font-weight: 600; }
+
+/* =================================================================== */
+/* ---------- The saleroom (an opening) ---------- */
+.vente .v-room {
+  position: fixed; inset: 0; z-index: 80; overflow-y: auto; display: flex; flex-direction: column; align-items: center;
+  padding: 0 var(--gutter) 40px; background: var(--night); color: var(--paper-hi);
+  background-image: radial-gradient(ellipse 60% 50% at 50% 0%, rgba(201, 169, 106, .16), transparent 70%);
+  animation: v-room-in .7s ease both;
+}
+@keyframes v-room-in { from { opacity: 0; } }
+.vente .v-room-head { width: 100%; display: flex; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid rgba(250, 246, 236, .2); font-family: var(--sans); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: rgba(250, 246, 236, .65); }
+.vente .v-room-head i { font-family: var(--serif); font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--paper-hi); }
+.vente .v-stage { flex: 1; width: 100%; max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 6vw, 90px); align-items: center; padding: 40px 0; }
+
+/* The rostrum: the hammer and the auctioneer's words */
+.vente .v-rostrum { display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
+.vente .v-gavel { width: clamp(160px, 22vw, 260px); overflow: visible; }
+.vente .v-gavel rect { fill: var(--brass); }
+.vente .v-gavel .ring { fill: #8d7444; }
+.vente .v-gavel .v-block { fill: #3a2e22; }
+.vente .v-gavel-arm { transform-origin: 100px 114px; transform: rotate(-24deg); transition: transform .5s ease; }
+.vente .is-encheres .v-gavel-arm { animation: v-hover 1.6s ease-in-out infinite; }
+.vente .is-fois .v-gavel-arm { transform: rotate(-38deg); transition: transform .4s cubic-bezier(.3, .6, .4, 1); }
+.vente .is-adjuge .v-gavel-arm { animation: v-strike .38s cubic-bezier(.7, 0, 1, .6) forwards; }
+.vente .is-adjuge .v-rostrum, .vente .is-adjuge .v-board { animation: v-shake .3s .3s linear; }
+@keyframes v-hover { 50% { transform: rotate(-30deg); } }
+@keyframes v-strike { from { transform: rotate(-38deg); } 85% { transform: rotate(3deg); } to { transform: rotate(0deg); } }
+@keyframes v-shake { 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -1px); } 60% { transform: translate(-2px, 1px); } 80% { transform: translate(1px, 0); } }
+.vente .v-auctioneer { min-height: 1.6em; font-size: clamp(26px, 3.4vw, 44px); line-height: 1.15; font-variation-settings: "opsz" 48; }
+.vente .v-auctioneer i { display: inline-block; animation: v-word .5s ease both; }
+@keyframes v-word { from { opacity: 0; transform: translateY(8px); } }
+/* The hammer falls: one word across the whole room, on an oxblood band */
+.vente .v-stage { position: relative; }
+.vente .v-strike {
+  position: absolute; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); top: 50%; z-index: 3; transform: translateY(-50%);
+  display: grid; place-items: center; padding: 2vw 0; background: var(--blood); overflow: hidden;
+  box-shadow: 0 0 0 1px var(--blood), 0 0 0 6px var(--night), 0 0 0 7px var(--brass);
+  animation: v-band .3s .3s cubic-bezier(.6, 0, .2, 1) both;
+}
+.vente .v-strike span {
+  font-size: clamp(96px, 19vw, 300px); line-height: .82; font-weight: 900; font-style: italic; letter-spacing: -.045em; text-transform: uppercase;
+  font-variation-settings: "opsz" 96; color: var(--paper-hi); animation: v-slam .42s .36s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.vente .top-3 .v-strike span, .vente .top-4 .v-strike span { color: var(--brass); }
+@keyframes v-band { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes v-slam { from { opacity: 0; transform: scale(2.2) rotate(-3deg); filter: blur(8px); } 60% { opacity: 1; filter: none; } }
+
+/* The board: split-flap figures, a lamp per rarity */
+.vente .v-board { padding: 22px; background: #050504; border: 1px solid #2c2620; box-shadow: inset 0 0 0 6px #14110e, 0 30px 60px -20px #000; }
+.vente .v-board-top { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; gap: 10px 18px; padding-bottom: 18px; border-bottom: 1px solid #2c2620; }
+.vente .v-board-top > span { font-family: var(--sans); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #8a7d68; }
+.vente .v-flaps { display: inline-flex; gap: 4px; }
+.vente .v-flap {
+  position: relative; display: grid; place-items: center; width: 44px; height: 62px; overflow: hidden;
+  background: linear-gradient(#1d1a16 50%, #161310 50%); border-radius: 3px; color: #f1e7cf;
+  font-family: var(--sans); font-size: 40px; font-weight: 600; font-feature-settings: "lnum" 1, "tnum" 1;
+  animation: v-flip .14s ease-out; transform-origin: 50% 50%;
+}
+.vente .v-flap::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #000; }
+@keyframes v-flip { from { transform: rotateX(80deg); filter: brightness(.5); } }
+.vente .v-board-rows { padding-top: 12px; }
+.vente .v-board-rows li { display: grid; grid-template-columns: 14px 1fr auto; gap: 14px; align-items: center; padding: 9px 0; font-family: var(--sans); font-size: 13.5px; letter-spacing: .1em; text-transform: uppercase; color: #6f6556; border-bottom: 1px dotted #2c2620; }
+.vente .v-lamp { width: 10px; height: 10px; border-radius: 50%; background: #241f19; }
+.vente .v-board-rows li.lit { color: #f1e7cf; }
+.vente .v-board-rows li.lit .v-lamp { background: var(--c); box-shadow: 0 0 12px 2px var(--c); }
+.vente .v-board-odds { font-size: 11.5px; letter-spacing: .06em; text-transform: none; font-feature-settings: "lnum" 1; }
+.vente .is-fois .v-board-rows li.lit, .vente .is-adjuge .v-board-rows li.lit { animation: v-blink .5s steps(2) 3; }
+@keyframes v-blink { 50% { color: #6f6556; } }
+
+/* The reveal */
+.vente .v-reveal { flex: 1; width: 100%; max-width: 1180px; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 40px 0; }
+.vente .v-banner {
+  padding: 10px 26px; border-top: 1px solid var(--brass); border-bottom: 1px solid var(--brass); color: var(--brass);
+  font-family: var(--sans); font-size: 12px; letter-spacing: .32em; text-transform: uppercase; animation: v-word .8s .4s ease both;
+}
+.vente .v-banner:not(.v-banner-soft) { background: var(--blood); color: var(--paper-hi); border-color: var(--blood); font-size: 14px; padding: 14px 34px; box-shadow: 0 0 0 1px var(--blood), 0 0 0 4px var(--night), 0 0 0 5px var(--brass); }
+.vente .v-plate { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.vente .v-plate .v-frame { border-color: #050504; }
+.vente .v-plate.big { width: min(430px, 78vw); animation: v-hang .9s cubic-bezier(.2, .8, .3, 1) both; }
+.vente .v-plate.big .v-frame { box-shadow: 0 0 0 1px rgba(201, 169, 106, .25), 0 40px 80px -30px #000, 0 0 120px -20px rgba(241, 231, 207, .25); }
+.vente .v-plate.big.lvl-4 .v-frame { border-color: var(--brass); box-shadow: 0 0 0 1px #8d7444, 0 40px 80px -30px #000, 0 0 160px -10px rgba(201, 169, 106, .55); }
+.vente .v-plate.big.lvl-3 .v-frame { box-shadow: 0 0 0 1px var(--c), 0 40px 80px -30px #000, 0 0 140px -20px var(--c); }
+@keyframes v-hang { from { opacity: 0; transform: translateY(-40px) rotate(-2deg); } 70% { transform: translateY(4px) rotate(.4deg); } }
+.vente .v-room .v-cartel { color: var(--ink); text-align: left; }
+.vente .v-room .v-plate.big .v-cartel { min-width: 0; width: 100%; padding: 12px 14px; font-size: 16px; }
+.vente .v-complete { font-size: 24px; color: var(--brass); }
+.vente .v-room-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.vente .v-room-error { font-family: var(--sans); color: #e7a0a0; }
+
+/* A lot of ten: small plates and the sale record */
+.vente .v-lot-reveal { width: 100%; display: grid; grid-template-columns: 1.3fr 1fr; gap: clamp(24px, 4vw, 56px); align-items: start; }
+.vente .v-plates { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 14px; }
+.vente .v-plates li { animation: v-hang .7s var(--d) cubic-bezier(.2, .8, .3, 1) both; }
+.vente .v-plates button { width: 100%; text-align: left; cursor: zoom-in; }
+.vente .v-plates .v-frame { padding: 7px; border-width: 3px; }
+.vente .v-plates .v-cartel { min-width: 0; width: 100%; padding: 4px 6px; font-size: 11px; }
+.vente .v-plates .v-cartel span { font-size: 8.5px; }
+.vente .v-plates .lvl-3 .v-frame, .vente .v-plates .lvl-4 .v-frame { border-color: var(--brass); box-shadow: 0 0 30px -4px var(--c); }
+.vente .v-pv { width: 100%; border-collapse: collapse; background: var(--paper-hi); color: var(--ink); font-size: 14px; outline: 1px solid var(--paper-hi); outline-offset: 6px; }
+.vente .v-pv caption { caption-side: top; text-align: left; color: rgba(250, 246, 236, .7); padding-bottom: 16px; }
+.vente .v-pv td { padding: 8px 10px; border-bottom: 1px solid var(--hair); white-space: normal; text-align: left; color: var(--ink); font-size: 14px; animation: v-word .4s calc(var(--d) + .3s) ease both; }
+.vente .v-pv tr td:first-child { font-family: var(--sans); font-size: 11px; color: var(--muted); width: 36px; }
+.vente .v-pv tr td:last-child { font-style: italic; color: var(--ink-2); font-size: 13px; }
+.vente .v-pv tr.best td { background: rgba(110, 24, 32, .08); }
+.vente .v-room-zoom { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(5, 5, 4, .94); cursor: zoom-out; }
+.vente .v-room-zoom .v-plate.big { animation: none; }
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 900px) {
+  .vente { font-size: 16px; }
+  .vente .v-running { font-size: 9px; letter-spacing: .1em; }
+  .vente .v-running span:nth-child(2) { display: none; }
+  .vente .v-bar { grid-template-columns: 1fr auto; gap: 14px; }
+  .vente .v-nav { grid-column: 1 / -1; grid-row: 2; gap: 0; justify-content: space-between; border-top: 1px solid var(--hair); padding-top: 10px; }
+  .vente .v-nav a { font-size: 10px; letter-spacing: .12em; }
+  .vente .v-tokens { display: none; }
+  .vente .v-house-name { font-size: 24px; }
+  .vente .v-paddle-card { width: 46px; height: 52px; }
+  .vente .v-cover { grid-template-columns: 1fr; padding-top: 44px; }
+  .vente .v-cover-plate { max-width: 360px; justify-self: center; }
+  .vente .v-cover-facts dd { font-size: 17px; }
+  .vente .v-order li { flex-wrap: wrap; gap: 2px 10px; font-size: 17px; }
+  .vente .v-order-n { width: 100%; }
+  .vente .v-lots { grid-template-columns: 1fr; }
+  .vente .v-lot a { grid-template-columns: auto 96px 1fr; gap: 14px; padding: 22px 0; }
+  .vente .v-lot-n { font-size: 36px; }
+  .vente .v-lot-notice h3 { font-size: 19px; }
+  .vente .v-spread-grid { grid-template-columns: 1fr; }
+  .vente .v-spread-plate { position: static; max-width: 380px; justify-self: center; width: 100%; }
+  .vente .v-lot-big { font-size: 120px; margin-bottom: 14px; }
+  .vente .v-specs > div { grid-template-columns: 1fr; gap: 2px; }
+  .vente .v-raisonne-list li { grid-template-columns: 34px 46px 1fr auto; gap: 12px; font-size: 15px; }
+  .vente .v-r-thumb { width: 46px; height: 58px; }
+  .vente .v-r-state { display: none; }
+  .vente .v-r-tier { font-size: 12px; }
+  .vente .v-hang { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 18px; }
+  .vente .v-hang .v-frame { padding: 8px; border-width: 3px; }
+  .vente .v-cartel { min-width: 0; font-size: 12.5px; }
+  .vente .v-tally { grid-template-columns: repeat(2, 1fr); }
+  .vente .v-tally > div:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .vente .v-tally > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
+  .vente .v-tally > div:last-child { grid-column: 1 / -1; }
+  .vente .v-stage { grid-template-columns: 1fr; padding: 20px 0; gap: 28px; }
+  .vente .v-flap { width: 36px; height: 50px; font-size: 32px; }
+  .vente .v-room-head span:last-child { display: none; }
+  .vente .v-lot-reveal { grid-template-columns: 1fr; }
+  .vente .v-plates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vente .v-room-actions .v-btn { flex: 1 1 100%; }
+  .vente .v-foot { margin-top: 80px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vente *, .vente *::before, .vente *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

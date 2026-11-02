@@ -1,0 +1,195 @@
+/* Télétexte demo: a TV set, a remote, and a 40×25 teletext page. Everything is scoped under .tt. */
+
+.tt {
+  min-height: 100vh;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: 28px;
+  padding: 24px;
+  background: #0c0c0b;
+  color: #8d8a82;
+  font: 13px/1.4 ui-monospace, Menlo, monospace;
+}
+.tt :where(button, a) { all: unset; }
+
+/* ---------- The set ---------- */
+
+.tt-set {
+  width: min(calc(100vw - 260px), calc((100vh - 120px) * 4 / 3));
+  padding: 2.4% 2.4% 1.2%;
+  background: #1b1a18;
+  border-radius: 22px;
+  box-shadow: 0 0 0 1px #2a2926, 0 30px 80px -20px #000, inset 0 1px 0 #34322e;
+}
+.tt-tube {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  border-radius: 3% / 4%;
+  overflow: hidden;
+  container-type: size;
+}
+.tt-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.3) 2px 3px);
+  box-shadow: inset 0 0 9cqh rgb(0 0 0 / 0.9);
+}
+.tt-brand {
+  margin: 1.2% 0 0;
+  display: flex;
+  justify-content: space-between;
+  font: 700 11px/1 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.3em;
+  color: #4a4842;
+}
+.tt-brand span { letter-spacing: 0.2em; color: #3a3833; }
+
+/* ---------- The 40×25 grid ---------- */
+
+.tt-grid {
+  position: absolute;
+  inset: 4% 5%;
+  display: grid;
+  grid-template-rows: repeat(25, 1fr);
+  grid-template-columns: repeat(40, 1fr);
+  font-family: var(--tt-font), monospace;
+  font-size: calc(92cqh / 25 * 1.18);
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 0.22em;
+  filter: saturate(1.15);
+}
+.tt-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(40, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.tt-seg { display: grid; min-width: 0; min-height: 0; }
+.tt-seg > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: pre;
+  transform: scaleX(1.42);
+}
+.tt-row.dh .tt-seg > span { transform: scale(1.42, 1.9); }
+
+/* The flash attribute: the characters blink, the background stays. */
+.tt-seg.fl > span { animation: tt-flash 1.3s steps(1, end) infinite; }
+@keyframes tt-flash { 66% { color: transparent; text-shadow: none; } }
+
+.tt-hot { cursor: pointer; }
+.tt-hot:hover, .tt-hot:focus-visible { background: #fff !important; }
+.tt-hot:hover > span, .tt-hot:focus-visible > span { color: #000; text-shadow: none; }
+
+/* A page comes in row by row, top to bottom. */
+.tt-row.in, .tt-gfx { animation: tt-in 1ms steps(1) both; animation-delay: calc(var(--r) * 38ms); }
+@keyframes tt-in { from { visibility: hidden; } to { visibility: visible; } }
+
+/* ---------- Graphics ---------- */
+
+.tt-gfx { position: relative; z-index: 2; min-width: 0; min-height: 0; }
+.tt-gfx > *, .tt-mosaic, .tt-mast, .tt-nosig { display: block; width: 100%; height: 100%; }
+.tt-mosaic, .tt-mast { image-rendering: pixelated; }
+.tt-mosaic { opacity: 0; }
+.tt-mosaic.on { opacity: 1; }
+.tt-mosaic.paint.on { animation: tt-paint calc(var(--rows) * 85ms) steps(var(--rows)) both; }
+@keyframes tt-paint { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.tt-nosig { background: repeating-linear-gradient(to bottom, #00f 0 33.33%, #000 33.33% 50%); }
+
+.tt-reveal { position: relative; width: 100%; height: 100%; }
+.tt-real {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: tt-tune 420ms steps(6) both;
+}
+@keyframes tt-tune {
+  0% { clip-path: inset(48% 0 48% 0); filter: brightness(3); }
+  100% { clip-path: inset(0); filter: none; }
+}
+
+.tt-thumb { display: block; width: 100%; height: 100%; cursor: pointer; }
+.tt-thumb:hover, .tt-thumb:focus-visible { outline: 0.5cqh solid #ff0; outline-offset: 0.3cqh; }
+
+/* ---------- The remote ---------- */
+
+.tt-remote {
+  width: 172px;
+  padding: 22px 16px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: #1d1c1a;
+  border-radius: 30px 30px 46px 46px;
+  box-shadow: 0 0 0 1px #2b2a27, 0 24px 60px -18px #000, inset 0 1px 0 #393732;
+}
+.tt-remote .rc-b {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 9px;
+  background: #2c2b28;
+  color: #d7d3c8;
+  font: 600 13px/1 ui-monospace, Menlo, monospace;
+  box-shadow: 0 2px 0 #0a0a09, inset 0 1px 0 #3d3b37;
+  cursor: pointer;
+  user-select: none;
+}
+.tt-remote .rc-b:active { transform: translateY(2px); box-shadow: inset 0 1px 0 #3d3b37; }
+.tt-remote .rc-b:focus-visible { outline: 2px solid #ff0; outline-offset: 2px; }
+.tt-remote .rc-small { font-size: 12px; letter-spacing: 0.08em; }
+.tt-remote .rc-b.on { color: #f33; }
+.rc-fast { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tt-remote .rc-fast .rc-b { height: 16px; border-radius: 4px; }
+.tt-remote .rc-red { background: #c8140f; }
+.tt-remote .rc-green { background: #1ea12a; }
+.tt-remote .rc-yellow { background: #e3c512; }
+.tt-remote .rc-cyan { background: #1aa6c4; }
+.rc-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.rc-pad > span { display: contents; }
+.tt-remote .rc-pad .rc-b { height: 38px; border-radius: 50%; aspect-ratio: 1; justify-self: center; font-size: 15px; }
+.rc-nav { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; align-items: center; }
+.rc-pp { display: grid; gap: 6px; }
+.rc-row { display: grid; }
+
+.tt-foot {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 22px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: #5d5a53;
+}
+.tt-foot a { cursor: pointer; color: #8d8a82; }
+.tt-foot a:hover { color: #ff0; }
+
+@media (max-width: 820px) {
+  .tt { padding: 12px 8px 24px; gap: 16px; align-content: flex-start; }
+  .tt-set { width: 100%; padding: 8px 8px 6px; border-radius: 14px; }
+  .tt-brand { font-size: 9px; margin-top: 6px; }
+  .tt-remote { width: min(100%, 380px); border-radius: 22px; padding: 16px; gap: 12px; }
+  .tt-remote .rc-fast .rc-b { height: 34px; border-radius: 8px; }
+  .rc-pad { grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .tt-remote .rc-pad .rc-b { height: 40px; width: 100%; aspect-ratio: auto; border-radius: 9px; }
+  .rc-nav { grid-template-columns: 1fr 2fr 1fr; }
+  .rc-pp { grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-seg.fl > span { animation-duration: 2.6s; }
+  .tt-row.in, .tt-gfx { animation-delay: 0ms; }
+  .tt-mosaic.paint.on, .tt-real { animation: none; }
+}
