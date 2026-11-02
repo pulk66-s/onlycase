@@ -4,7 +4,11 @@ import { Suspense } from "react";
 import { LocaleScope } from "@/i18n/server";
 import { HOME_SEO, OPEN_GRAPH, SITE_NAME, SITE_URL, TWITTER } from "@/lib/site";
 import { themeBootScript } from "@/lib/theme";
+import { uiBootScript } from "@/lib/ui-version";
+import { UiSwitcher } from "@/components/ui-switcher";
 import "./globals.css";
+// Design comparator (work in progress, labelled as such): every version rule is scoped to <html data-ui>, which only the switch sets, so V1 renders untouched by default.
+import "./ui-versions.css";
 
 // A news-press grotesk rather than the framework default, so the interface has a voice of its own.
 const uiSans = Schibsted_Grotesk({
@@ -44,8 +48,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       {/* A plain inline script (next/script defers it to the runtime): it must run before the first paint. */}
-      <head><script dangerouslySetInnerHTML={{ __html: themeBootScript() }} /></head>
-      <body className="min-h-full flex flex-col"><Suspense><LocaleScope>{children}</LocaleScope></Suspense></body>
+      <head><script dangerouslySetInnerHTML={{ __html: themeBootScript() + `;${uiBootScript()}` }} /></head>
+      <body className="min-h-full flex flex-col"><Suspense><LocaleScope>{children}</LocaleScope></Suspense><UiSwitcher /></body>
     </html>
   );
 }

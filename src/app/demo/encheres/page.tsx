@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Bodoni_Moda, Instrument_Sans } from "next/font/google";
 import { Vente } from "@/components/encheres/vente";
 import "@/components/encheres/vente.css";
@@ -10,9 +9,8 @@ const sans = Instrument_Sans({ subsets: ["latin"], variable: "--v-sans" });
 
 export const metadata: Metadata = { title: "Salle des ventes", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the member experience staged as an auction house catalogue and saleroom, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the member experience staged as an auction house catalogue and saleroom, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className={`${serif.variable} ${sans.variable}`}>
       <Vente />

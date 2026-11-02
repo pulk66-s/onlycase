@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Bowlby_One, Comic_Neue, Pixelify_Sans } from "next/font/google";
 import { Skyblog } from "@/components/skyblog/skyblog";
 import "@/components/skyblog/skyblog.css";
@@ -11,9 +10,8 @@ const fat = Bowlby_One({ subsets: ["latin"], weight: "400", variable: "--skb-fat
 
 export const metadata: Metadata = { title: "Skyblog", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the member experience as a 2006 teen blog platform, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the member experience as a 2006 teen blog platform, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className={`${comic.variable} ${pixel.variable} ${fat.variable}`}>
       <Skyblog />

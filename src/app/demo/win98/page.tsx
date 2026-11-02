@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { VT323 } from "next/font/google";
 import { Win98 } from "@/components/win98/desktop";
 import "@/components/win98/win98.css";
@@ -9,9 +8,8 @@ const vga = VT323({ subsets: ["latin", "latin-ext"], weight: "400", variable: "-
 
 export const metadata: Metadata = { title: "OnlyCase 98", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the member experience as a late-90s desktop, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the member experience as a late-90s desktop, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className={vga.variable}>
       <Win98 />

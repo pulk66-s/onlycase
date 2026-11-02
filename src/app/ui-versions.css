@@ -1,0 +1,102 @@
+/*
+ * Design versions under development, comparable in production too (src/lib/ui-version.ts). globals.css is V1, the
+ * current design and the default; each block below is a layer applied when <html data-ui="…"> names it, which only the
+ * switch does (V1 renders untouched until someone picks another version). Selectors sit under :where() so they keep the specificity of the base rule they
+ * replace, and win because this file loads after globals.css.
+ */
+
+/* ---------- Version switch (labelled as in development) ---------- */
+.ui-switch { position: fixed; left: 64px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px); z-index: 1000; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-family: system-ui, sans-serif; }
+@media (min-width: 1024px) { .ui-switch { bottom: 12px; } }
+.ui-switch-btn { border: 1px solid #000; background: #111; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.ui-switch-menu { list-style: none; margin: 0; padding: 4px; background: #111; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); width: 260px; }
+.ui-switch-menu button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; border: 0; background: none; color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.ui-switch-menu a { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; color: #fff; text-decoration: none; font-size: 13px; border-top: 1px solid #2b2b2b; }
+.ui-switch-menu button:hover, .ui-switch-menu a:hover { background: #222; } .ui-switch-menu button.on { background: #2b2b2b; }
+.ui-switch-menu small { color: #9a9a9a; font-size: 11.5px; }
+.ui-switch-warn { padding: 8px 10px 10px; color: #ffcf5a; font-size: 12px; line-height: 1.4; border-bottom: 1px solid #2b2b2b; }
+.ui-switch-warn b { display: block; color: #ffb800; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
+
+/* =====================================================================================================================
+   V2 · Plateforme — the language of creator platforms: native system font, one fixed brand blue (the random colour
+   combo is ignored), white surfaces, feed-style lists split by hairlines, pill buttons without glow.
+   ===================================================================================================================== */
+:root[data-ui="v2"] { --accent: #00aff0 !important; --accent-b: #0a8fd0 !important; --on-accent: #ffffff !important; --accent-2: #0096d1; }
+:root[data-ui="v2"]:not([data-theme="dark"]) { --bg: #ffffff; --bg-2: #f4f5f7; --line: #e8eaed; --text: #1a1c20; --text-2: #4b5059; --muted: #6f7782; }
+:root[data-ui="v2"][data-theme="dark"] { --bg: #000000; --bg-2: #16181c; --bg-app: #000000; --line: #2f3336; --text: #e7e9ea; --text-2: #b9bdc1; --muted: #8b9096; }
+@media (min-width: 1024px) { :root[data-ui="v2"]:not([data-theme="dark"]) { --bg-app: #ffffff; } }
+
+:where([data-ui="v2"]) {
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  h1, h2 { letter-spacing: -.01em; font-weight: 700; }
+  .logo { font-weight: 700; letter-spacing: -.02em; }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  th { font-size: 13px; font-weight: 500; text-transform: none; }
+
+  .btn { border-radius: 999px; padding: 12px 22px; font-weight: 600; font-size: 15px; letter-spacing: 0; text-transform: none; }
+  .btn:active:not(:disabled) { transform: none; opacity: .85; }
+  .btn-primary { box-shadow: none; }
+  .btn-gold { background: #ffb800; color: #2b1d00; box-shadow: none; }
+  .btn-outline { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .btn-sm { padding: 7px 14px; font-size: 13.5px; }
+
+  .section { border-bottom: 1px solid var(--line); }
+  .tile, .mcase, .box, .kpi { border-radius: 8px; }
+  .box h3 { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .avatar { background: var(--accent); }
+
+  .auth { background: var(--bg); }
+  .auth-body { border-radius: 8px; box-shadow: none; }
+  .auth-tabs { border-radius: 999px; }
+  .auth-tabs button { font-weight: 600; font-size: 14px; }
+  .auth-form label { font-weight: 600; }
+  .auth-form input[type=email], .auth-form input[type=password], .auth-form input[type=text] { border-radius: 8px; background: var(--bg); color: var(--text); }
+  .auth-or { text-transform: none; font-size: 13px; }
+
+  .fcol h3 { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .fbadges li { font-weight: 500; }
+
+  @media (min-width: 1024px) {
+    .btn:hover:not(:disabled) { transform: none; }
+    /* Feed layout: content sits on white, split by hairlines rather than floating cards. */
+    .rail { border-right: 1px solid var(--line); }
+    .nav-item { border-radius: 999px; font-weight: 500; }
+    .nav-item.active { background: none; color: var(--accent); font-weight: 700; }
+    .topbar { background: color-mix(in srgb, var(--bg) 92%, transparent); }
+    main { max-width: 1280px; }
+    .section { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 28px 0; margin: 0; background: none; }
+    .explore-hero { background: none; padding: 28px 0; }
+    .mcases > .section { padding: 28px 0; }
+    .mcase:hover { transform: none; box-shadow: none; border-color: var(--accent); }
+
+    .auth-body { border: 0; padding: 0; }
+    .auth-brand { justify-content: center; padding: 72px; background: var(--accent); color: #fff; }
+    .auth-brand .logo { font-size: 32px; } .auth-brand .logo b { color: #fff; opacity: .75; }
+    .auth-brand h2 { font-size: 40px; line-height: 1.15; letter-spacing: -.02em; font-weight: 600; max-width: 16ch; }
+    .auth-brand li { padding-left: 0; border-left: 0; } .auth-brand li b { font-weight: 600; }
+    .auth-brand li span { opacity: .9; }
+    .auth-brand .note { color: rgba(255,255,255,.8); }
+  }
+
+  /* Public home page: a single centred column, like a profile feed */
+  .landing { max-width: 720px; padding: 56px 20px 16px; gap: 0; }
+  .landing > section { padding: 36px 0; border-top: 1px solid var(--line); }
+  .landing > section.landing-hero { border-top: 0; padding-top: 0; }
+  .landing h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+  .landing h3 { font-size: 16px; font-weight: 600; }
+  .landing a:not(.btn) { font-weight: 600; }
+  .landing-hero h1 { font-size: clamp(30px, 5.5vw, 46px); line-height: 1.12; letter-spacing: -.02em; font-weight: 700; }
+  .landing-lead { font-size: 17px; }
+  .landing-steps, .landing-grid { grid-template-columns: 1fr; gap: 0; }
+  .landing-steps li, .landing-grid li { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 0; }
+  .landing-steps li:last-child, .landing-grid li:last-child { border-bottom: 0; }
+  .landing-steps li { display: grid; grid-template-columns: 40px 1fr; column-gap: 8px; }
+  .landing-steps li::before { grid-row: span 2; width: 28px; height: 28px; margin: 0; background: var(--accent-soft); color: var(--accent-2); font-weight: 700; font-size: 14px; }
+  .landing-table thead th { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .landing-creators { background: var(--bg-2); color: var(--text); border-radius: 12px; padding: 28px 24px; border-top: 0 !important; margin: 12px 0; }
+  .landing-creators p { color: var(--text-2); } .landing-creators a:not(.btn) { color: var(--accent); }
+  .landing-faq { gap: 0; }
+  .landing-faq details { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px 0; }
+  .landing-creator-list { grid-template-columns: 1fr; gap: 0; }
+  .landing-creator-list a { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 0; background: none; }
+}

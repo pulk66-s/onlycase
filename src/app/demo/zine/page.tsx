@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Abril_Fatface, Anton, Black_Ops_One, Bungee, Caveat_Brush, Playfair_Display, Rock_Salt, Rubik_Mono_One, Sedgwick_Ave_Display, Special_Elite, Stardos_Stencil } from "next/font/google";
 import { Zine } from "@/components/zine/zine";
 import "@/components/zine/zine.css";
@@ -19,9 +18,8 @@ const r5 = Black_Ops_One({ subsets: ["latin", "latin-ext"], weight: "400", varia
 
 export const metadata: Metadata = { title: "Fanzine", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the member experience as a photocopied punk fanzine, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the member experience as a photocopied punk fanzine, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   const fonts = [type, mono, marker, pen, stencil, tag, r1, r2, r3, r4, r5].map((f) => f.variable).join(" ");
   return (
     <div className={fonts}>

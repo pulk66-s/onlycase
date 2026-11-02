@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Anton, Archivo_Narrow, Caveat_Brush, Monoton, VT323 } from "next/font/google";
 import { Videoclub } from "@/components/videoclub/videoclub";
 import "@/components/videoclub/videoclub.css";
@@ -13,9 +12,8 @@ const hand = Caveat_Brush({ subsets: ["latin"], weight: "400", variable: "--vc-h
 
 export const metadata: Metadata = { title: "Vidéoclub", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the member experience as a 90s neighbourhood video rental store, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the member experience as a 90s neighbourhood video rental store, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className={`${display.variable} ${neon.variable} ${osd.variable} ${body.variable} ${hand.variable}`}>
       <Videoclub />

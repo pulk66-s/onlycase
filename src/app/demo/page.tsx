@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Archivo, Martian_Mono, Permanent_Marker } from "next/font/google";
 import { Lab } from "@/components/lab/lab";
 import "@/components/lab/lab.css";
@@ -11,9 +10,8 @@ const marker = Permanent_Marker({ subsets: ["latin"], weight: "400", variable: "
 
 export const metadata: Metadata = { title: "Le Labo", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the whole member experience rethought as a photo lab, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the whole member experience rethought as a photo lab, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className={`${sans.variable} ${mono.variable} ${marker.variable}`}>
       <Lab />

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Dela_Gothic_One, DotGothic16, Hachi_Maru_Pop, Zen_Maru_Gothic } from "next/font/google";
 import { Gacha } from "@/components/gacha/gacha";
 import "@/components/gacha/gacha.css";
@@ -12,9 +11,8 @@ const body = Zen_Maru_Gothic({ subsets: ["latin"], weight: ["500", "700", "900"]
 
 export const metadata: Metadata = { title: "Gachapon", robots: { index: false, follow: false } };
 
-/** Redesign demo, development only: the member experience as a late-night aisle of capsule machines, on the real API. */
+/** Redesign demo, experimental, labelled as such by the design switch: the member experience as a late-night aisle of capsule machines, on the real API. */
 export default function Page() {
-  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className={`${display.variable} ${dot.variable} ${pop.variable} ${body.variable}`}>
       <Gacha />
