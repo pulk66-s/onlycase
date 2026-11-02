@@ -390,6 +390,7 @@ export async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote
   if (user.bannedAt) return;
   await tx.user.update({ where: { id: userId }, data: { bannedAt: new Date(), banReason: note(rawNote) } });
   await tx.session.deleteMany({ where: { userId } });
+  await tx.apiToken.deleteMany({ where: { userId } });
   await closeOpenTrades(tx, userId);
   if (user.creator) {
     await tx.creator.update({ where: { id: user.creator.id }, data: { active: false } });

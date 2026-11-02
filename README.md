@@ -51,6 +51,22 @@ inbox: `npm run mail:start` (Mailpit), then `SMTP_URL="smtp://localhost:1025"` i
 Web application, authorized redirect URI `http://localhost:3000/api/auth/google/callback`, then set
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` and restart the server.
 
+## MCP (Claude and other AI assistants)
+
+`/api/mcp` is a read-only [MCP](https://modelcontextprotocol.io) server (Streamable HTTP, stateless): an assistant can read
+the account's collections, history, fairness seeds and the catalogue and, for moderators, the beta queues. Nothing in it
+spends money, opens a case or reaches an image; media URLs and e-mail addresses are stripped from every answer. Off until
+the `mcp` flag is switched on in the admin.
+
+```bash
+npm run mcp:token -- you@example.com [--admin] [--name "Claude Code"] [--days 90]   # prints the token once + the command below
+claude mcp add --transport http onlycase https://onlycase.fr/api/mcp --header "Authorization: Bearer oc_pat_…"
+npm run mcp:token -- you@example.com --list | --revoke <id>
+```
+
+Bearer token only (the session cookie is not accepted there); tokens are deleted with the sessions (ban, account deletion,
+password change or reset). Tools: `src/server/mcp/server.ts`. Plan for what comes next: `docs/MCP_PLAN.md`.
+
 ## Checks
 
 ```bash

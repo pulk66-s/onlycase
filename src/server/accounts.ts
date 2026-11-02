@@ -173,6 +173,7 @@ export async function resetPassword(token: string, password: string) {
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password), emailVerifiedAt: user.emailVerifiedAt ?? new Date() } }),
     prisma.session.deleteMany({ where: { userId } }), // signs out all devices
+    prisma.apiToken.deleteMany({ where: { userId } }),
   ]);
   if (!user.emailVerifiedAt) await rewardReferrer(userId);
 }

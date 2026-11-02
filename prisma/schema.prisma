@@ -167,6 +167,7 @@ model User {
   shardTransactions ShardTransaction[]
   completions       SeriesCompletion[]
   sessions          Session[]
+  apiTokens         ApiToken[]
   emailTokens       EmailToken[]
   conversations     Conversation[]
   messages          Message[]
@@ -207,6 +208,23 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Access token for the MCP endpoint (/api/mcp), created from the command line (npm run mcp:token). Only the hash is stored;
+/// the token is shown once. Revoked (deleted) with the sessions: ban, account deletion, password change or reset.
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  /// "read" (own data and public catalogue), "admin:read" (moderation queues and beta, re-checked against mayModerate on every call).
+  scopes     String[]
+  lastUsedAt DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
 
   @@index([userId])
 }

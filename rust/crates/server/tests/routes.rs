@@ -16,11 +16,15 @@ mod common;
 use axum::http::StatusCode;
 use common::{app, concrete, next_routes, setup, Browser, UNROUTED};
 
+/// Next.js endpoints the Rust server doesn't serve yet, on purpose. The MCP endpoint is ported last, when Rust takes over
+/// (step 7 of docs/MCP_PLAN.md); until then the reverse proxy keeps `/api/mcp` on Node.
+const NOT_PORTED_YET: &[(&str, &str)] = &[("POST", "/api/mcp")];
+
 /// All of them: the inventory finds the 140+ endpoints of the Next.js API, and each one is routed by the Rust server.
 #[tokio::test]
 async fn every_nextjs_endpoint_is_routed() {
     let ctx = setup().await;
-    let routes = next_routes();
+    let routes: Vec<_> = next_routes().into_iter().filter(|(m, p)| !NOT_PORTED_YET.contains(&(m.as_str(), p.as_str()))).collect();
     assert!(routes.len() >= 140, "{} endpoints found", routes.len());
     let mut browser = Browser::new(app(&ctx.p, server::SERVICES));
     let mut missing = Vec::new();

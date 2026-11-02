@@ -60,6 +60,8 @@ const dict: Record<string, string> = {
   "Age verification": "Vérification d'âge",
   "Buying, crafting, subscribing, trading and becoming a creator require a verified age. Turn off while no verification provider is plugged in.": "Acheter, crafter, s'abonner, échanger et devenir créateur exigent un âge vérifié. À couper tant qu'aucun prestataire de vérification n'est branché.",
   "Identity verification": "Vérification d'identité",
+  "AI assistants (MCP)": "Assistants IA (MCP)",
+  "Assistants such as Claude read their own account (collections, history, draws, catalogue) and, for you, the beta queues, through /api/mcp with a token made by npm run mcp:token. Read-only. Off by default.": "Des assistants comme Claude lisent leur propre compte (collections, historique, tirages, catalogue) et, pour vous, les files de la bêta, via /api/mcp avec un jeton créé par npm run mcp:token. Lecture seule. Désactivé par défaut.",
   "Creators must have a verified identity (KYC) to submit a collection for review. Turn off while no identity provider is plugged in.": "Les créateurs doivent avoir une identité vérifiée (KYC) pour soumettre une collection en revue. À couper tant qu'aucun prestataire d'identité n'est branché.",
   "Spending shards to open a case for free.": "Dépenser des éclats pour ouvrir un tirage gratuitement.",
   "Decrafting": "Décraft",

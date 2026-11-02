@@ -21,10 +21,12 @@
     "db:seed-perks": "tsx prisma/seed-perks.ts",
     "db:seed-fans": "tsx prisma/seed-fans.ts",
     "admin:grant": "tsx prisma/grant-admin.ts",
+    "mcp:token": "tsx prisma/mcp-token.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "next": "16.4.0",

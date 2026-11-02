@@ -171,6 +171,7 @@ export async function changePassword(userId: string, input: { current?: string; 
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(input.password) } }),
     prisma.session.deleteMany({ where: { userId } }),
+    prisma.apiToken.deleteMany({ where: { userId } }),
   ]);
 }
 
@@ -209,13 +210,14 @@ export async function exportUserData(userId: string) {
       },
     }),
   ]);
-  const [accessRequest, feedback, featureRequests] = await Promise.all([
+  const [accessRequest, feedback, featureRequests, apiTokens] = await Promise.all([
     prisma.accessRequest.findFirst({ where: { userId }, select: { name: true, email: true, creator: true, message: true, status: true, createdAt: true, reviewedAt: true, usedAt: true } }),
     prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { kind: true, message: true, page: true, status: true, createdAt: true } }),
     prisma.featureRequest.findMany({
       where: { userId }, orderBy: { createdAt: "asc" },
       select: { title: true, description: true, status: true, response: true, createdAt: true, attachments: { select: { name: true, size: true } } },
     }),
+    prisma.apiToken.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { name: true, scopes: true, createdAt: true, lastUsedAt: true, expiresAt: true } }),
   ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
@@ -246,6 +248,7 @@ export async function exportUserData(userId: string) {
     betaAccessRequest: accessRequest,
     feedback,
     featureRequests,
+    apiTokens,
     trades: trades.map((t) => {
       const sent = t.senderId === userId;
       const photo = (i: (typeof t.items)[number]) => ({ series: i.photo.series.slug, number: i.photo.number, title: i.photo.title });
