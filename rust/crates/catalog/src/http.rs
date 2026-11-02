@@ -31,6 +31,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/creator/enable", post(enable))
         .route("/api/creator/disable", post(disable))
+        .route("/api/creator/kyc", post(start_kyc))
+        .route("/api/creator/kyc/refresh", post(refresh_kyc))
+        .route("/api/kyc/webhook/{provider}", post(kyc_webhook))
         .route("/api/creator/dashboard", get(dashboard))
         .route("/api/creator/public-page", put(public_page))
         .route("/api/creator/series", post(create_series))
@@ -209,6 +212,26 @@ async fn enable(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> A
         accept_terms: req_bool(m, "acceptTerms")?,
     };
     creator::enable_creator(&p, &user.id, input).await?;
+    Ok(ok())
+}
+
+/// Starts the creator's identity verification: the browser is then sent to the provider's page (`url`).
+async fn start_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    p.flags.require(Flag::Studio).await?;
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(crate::kyc::start_kyc(&p, &user.id, platform::i18n::locale_of(&headers)).await?).into_response())
+}
+
+/// Back from the provider's page: reads the outcome of the pending verification without waiting for the webhook.
+async fn refresh_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    p.flags.require(Flag::Studio).await?;
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(crate::kyc::refresh_kyc(&p, &user.id).await?).into_response())
+}
+
+/// Called by the KYC provider when a verification changes (signed: see the provider's module).
+async fn kyc_webhook(State(p): State<AppState>, Path(provider): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    crate::kyc::handle_kyc_webhook(&p, &provider, &body, &headers).await?;
     Ok(ok())
 }
 

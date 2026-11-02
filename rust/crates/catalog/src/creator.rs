@@ -23,7 +23,8 @@ use crate::rarity::{default_rates, shard_config_from_tiers, tier_key, unique_slu
 use crate::storage::{delete_image, save_image, Kind};
 use crate::util::{js_nums, js_round, js_to_fixed, JsNum};
 
-/// Creator KYC: until a provider is plugged in, `KYC_VERIFICATION=mock` (development only) verifies identity at once.
+/// Creator KYC: `KYC_VERIFICATION=mock` (development only) verifies identity at once; otherwise the creator verifies at the
+/// configured provider (see [`crate::kyc`]).
 fn kyc_mock(p: &Platform) -> bool {
     p.settings.is("KYC_VERIFICATION", "mock") && !p.settings.production()
 }
@@ -1054,6 +1055,8 @@ pub struct StudioCreator {
     pub bio: Option<String>,
     pub active: bool,
     pub kyc_verified: bool,
+    #[serde(flatten)]
+    pub kyc: crate::kyc::KycState,
     pub revenue_share_bps: i32,
     pub public_page: bool,
 }
@@ -1291,6 +1294,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
             bio: creator.bio,
             active: creator.active,
             kyc_verified: creator.kyc_verified_at.is_some(),
+            kyc: crate::kyc::kyc_state(p, &creator.id, creator.kyc_verified_at.is_some()).await?,
             revenue_share_bps: creator.revenue_share_bps,
             public_page: creator.public_page,
         }),

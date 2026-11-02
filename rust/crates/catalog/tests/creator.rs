@@ -755,7 +755,7 @@ async fn the_studio() {
     exec(&ctx, &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{}'"#, ph[0].0)).await;
     let studio = serde_json::to_value(get_studio(&ctx.p, &ctx.creator).await.unwrap()).unwrap();
     assert_eq!(studio["series"][0]["id"], newer);
-    assert_eq!(studio["creator"], json!({ "handle": "lea_x", "displayName": "Lea", "bio": null, "active": true, "kycVerified": true, "revenueShareBps": 8000, "publicPage": true }));
+    assert_eq!(studio["creator"], json!({ "handle": "lea_x", "displayName": "Lea", "bio": null, "active": true, "kycVerified": true, "kycStatus": "APPROVED", "kycAvailable": false, "revenueShareBps": 8000, "publicPage": true }));
     let s = &studio["series"][1];
     assert_eq!(s["photos"][0]["hidden"], true);
     assert_eq!(s["photos"][0]["imageUrl"], format!("/api/photos/{}/image", ph[0].0));

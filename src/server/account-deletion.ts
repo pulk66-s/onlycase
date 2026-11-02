@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { featureRequestFilesOf } from "./feature-requests";
+import { eraseKycSessions } from "./kyc";
 import { verifyPassword } from "./password";
 import { deleteAttachment } from "./storage";
 import { closeOpenTrades } from "./trades";
@@ -20,6 +21,7 @@ export async function deleteAccount(userId: string, password: string | undefined
   }
 
   const requestFiles = await featureRequestFilesOf(userId);
+  const kycSessions = user.creator ? await prisma.kycSession.findMany({ where: { creatorId: user.creator.id }, select: { provider: true, externalId: true } }) : [];
   await prisma.$transaction(async (tx) => {
     const now = new Date();
     const creatorId = user.creator?.id;
@@ -49,6 +51,7 @@ export async function deleteAccount(userId: string, password: string | undefined
       await tx.case.updateMany({ where: { series: { creatorId } }, data: { active: false } });
       await tx.subscriptionPlan.updateMany({ where: { creatorId }, data: { active: false } });
       await tx.creator.update({ where: { id: creatorId }, data: { active: false, displayName: "Deleted creator", handle: `deleted-${creatorId}`, bio: null } });
+      await tx.kycSession.deleteMany({ where: { creatorId } });
     }
 
     await tx.user.update({
@@ -68,4 +71,5 @@ export async function deleteAccount(userId: string, password: string | undefined
     });
   });
   await Promise.all(requestFiles.map(deleteAttachment));
+  await eraseKycSessions(kycSessions);
 }

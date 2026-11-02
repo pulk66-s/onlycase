@@ -29,7 +29,10 @@
 - [x] Signalement et blocage dans la messagerie
 
 ### Créateurs
-- [ ] Vrai KYC (identité et majorité du créateur)
+- [x] Vrai KYC (identité et majorité du créateur) : Didit branché (`KYC_VERIFICATION=didit`, 22 octobre 2026)
+  - [ ] Créer le workflow et le webhook dans la console Didit, renseigner les clés en production
+  - [ ] Confirmer par écrit que Didit accepte une plateforme de contenus adultes ; signer son DPA (sous-traitant, art. 28)
+  - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation)
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
 - [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)

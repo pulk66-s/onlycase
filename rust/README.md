@@ -75,7 +75,8 @@ Variables propres au serveur Rust :
 
 Pour le reste, le serveur lit **les mêmes variables que Node**, avec la même sémantique : `APP_URL`, `NODE_ENV`,
 `SEED_MASTER_KEY`, `PAYMENT_PROVIDER`, `TEST_BUDGET`, `SMTP_URL`, `MAIL_FROM`, `MAIL_DEV_LINKS`, `SUPER_ADMIN_EMAIL`,
-`STORAGE_DIR`, `INVITE_ONLY`, `AGE_VERIFICATION`, `KYC_VERIFICATION`, `VAT_RATE_BPS`, `EMAIL_ACTION_SECRET`,
+`STORAGE_DIR`, `INVITE_ONLY`, `AGE_VERIFICATION`, `KYC_VERIFICATION`, `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID`,
+`DIDIT_WEBHOOK_SECRET`, `DIDIT_API_URL`, `VAT_RATE_BPS`, `EMAIL_ACTION_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TZ`.
 
 Quelques réglages ne servent qu'aux tests et valent par défaut les URL du TS :

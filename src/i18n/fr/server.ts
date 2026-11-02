@@ -87,6 +87,9 @@ const dict: Record<string, string> = {
 
   // Studio créateur
   "Enable your creator account to continue.": "Activez votre compte créateur pour continuer.",
+  "Identity verification is not available yet.": "La vérification d'identité n'est pas encore disponible.",
+  "Your identity is already verified.": "Votre identité est déjà vérifiée.",
+  "Invalid signature.": "Signature invalide.",
   "This collection is submitted or published: its photos and their rarities can no longer change. Create a new collection.": "Cette collection est soumise ou publiée : ses photos et leurs raretés ne peuvent plus changer. Créez une nouvelle collection.",
   "Accept the creator terms to continue.": "Acceptez les conditions créateur pour continuer.",
   "Your age must be verified to become a creator.": "Votre âge doit être vérifié pour devenir créateur.",

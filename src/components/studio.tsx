@@ -55,7 +55,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
           <div>
             <h1>{c.displayName}</h1>
             <p className="note">@{c.handle}</p>
-            {flags.kycVerification && <span className={`status ${c.kycVerified ? "ok" : "ko"}`}>{c.kycVerified ? t("✓ Identity verified") : t("Identity not verified")}</span>}
+            {flags.kycVerification && <KycStatus c={c} run={run} load={load} />}
           </div>
         </section>
 
@@ -121,6 +121,29 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
         )}
       </div>
     </div>
+  );
+}
+
+/** Identity badge, and the button that sends the creator to the KYC provider's page. Back from it, the outcome is read at once. */
+function KycStatus({ c, run, load }: { c: NonNullable<Studio["creator"]>; run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>; load: () => Promise<void> }) {
+  const t = useT();
+  const pending = c.kycStatus === "PENDING";
+  useEffect(() => {
+    if (!pending) return;
+    api<{ kycStatus: string | null }>("/api/creator/kyc/refresh", json("POST")).then((r) => { if (r.kycStatus !== "PENDING") void load(); }).catch(() => {});
+  }, [pending, load]);
+
+  if (c.kycVerified) return <span className="status ok">{t("✓ Identity verified")}</span>;
+  const label = pending ? t("Identity verification in progress") : c.kycStatus === "DECLINED" ? t("Identity verification declined") : c.kycStatus === "EXPIRED" ? t("Identity verification expired") : t("Identity not verified");
+  return (
+    <>
+      <span className={`status ${pending ? "draft" : "ko"}`}>{label}</span>
+      {c.kycAvailable && (
+        <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => void run(async () => {
+          window.location.assign((await api<{ url: string }>("/api/creator/kyc", json("POST"))).url);
+        })}>{pending ? t("Continue the verification") : c.kycStatus ? t("Try again") : t("Verify my identity")}</button>
+      )}
+    </>
   );
 }
 

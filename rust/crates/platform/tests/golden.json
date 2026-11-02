@@ -268,7 +268,21 @@
   {
    "code": "BROADCAST_IN_PROGRESS",
    "status": 409,
-   "message": "BROADCAST_IN_PROGRESS"
+   "message": "BROADCAST_IN_PROGRESS"  },
+  {
+   "code": "KYC_PROVIDER_UNAVAILABLE",
+   "status": 503,
+   "message": "KYC_PROVIDER_UNAVAILABLE"
+  },
+  {
+   "code": "KYC_ALREADY_VERIFIED",
+   "status": 409,
+   "message": "KYC_ALREADY_VERIFIED"
+  },
+  {
+   "code": "INVALID_SIGNATURE",
+   "status": 401,
+   "message": "INVALID_SIGNATURE"
   }
  ],
  "interpolations": [

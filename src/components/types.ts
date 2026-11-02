@@ -208,7 +208,12 @@ export type StudioSeries = {
   photos: StudioPhoto[]; cases: StudioCase[];
 };
 export type Studio = {
-  creator: { handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean; revenueShareBps: number; publicPage: boolean } | null;
+  creator: {
+    handle: string; displayName: string; bio: string | null; active: boolean; kycVerified: boolean;
+    /** Latest identity verification (null = never started); kycAvailable = a KYC provider is configured. */
+    kycStatus: "PENDING" | "APPROVED" | "DECLINED" | "EXPIRED" | null; kycAvailable: boolean;
+    revenueShareBps: number; publicPage: boolean;
+  } | null;
   series: StudioSeries[];
   plans: StudioPlan[];
   streaks: { onStreak: number; goals: StudioStreakGoal[] };

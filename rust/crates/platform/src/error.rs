@@ -79,6 +79,9 @@ error_codes! {
     TRADE_UNAVAILABLE = 409,
     INVITE_REQUIRED = 403,
     BROADCAST_IN_PROGRESS = 409,
+    KYC_PROVIDER_UNAVAILABLE = 503,
+    KYC_ALREADY_VERIFIED = 409,
+    INVALID_SIGNATURE = 401,
 }
 
 /// `{placeholder}` values of a message template, in insertion order.

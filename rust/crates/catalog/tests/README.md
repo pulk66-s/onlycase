@@ -9,7 +9,7 @@ les **routes HTTP** correspondantes. Ils reprennent tous les tests de `creator.t
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (95 tests)
+cargo test -p catalog                    # tout (103 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -210,6 +210,25 @@ brouillon n'est visible que par son créateur ; une collection suspendue montre 
 | `seeded_photos_get_a_placeholder` | Photo de démo sans fichier : SVG de remplacement, `no-store` |
 | `teasers_are_served_for_collections_on_sale` | Photo marquée teaser, collection en vente ou la sienne, jamais masquée ni en attente de validation ; modérateurs ; SVG pour la démo |
 | `collection_covers` | Brouillon : son créateur seulement ; couverture stockée ; suspendue : remplacement pour les membres, vraie couverture pour le créateur et les modérateurs |
+
+## `kyc.rs`, la vérification d'identité des créateurs (Didit)
+
+**Fonctionnalité.** Le créateur est envoyé sur la page de Didit ; le webhook signé et le retour au studio lisent le
+résultat dans l'API de Didit, jamais dans le corps du webhook. Port de `src/server/kyc.test.ts`.
+
+**Méthode.** Un faux Didit (routeur axum sur un port local, `DIDIT_API_URL`) répond aux créations, décisions et
+suppressions de session et journalise chaque appel.
+
+| Test | Comportement attendu |
+|---|---|
+| `opens_a_session_for_the_creator_and_reuses_it_while_it_is_pending` | Corps exact envoyé à Didit (workflow, créateur, retour `#studio`, langue, e-mail) ; une session en cours est réutilisée |
+| `verifies_the_creator_on_a_signed_webhook_reading_the_outcome_from_didit` | Signature fausse ou trop ancienne : 401 `INVALID_SIGNATURE` ; webhook valide : statut lu chez Didit, créateur vérifié |
+| `ignores_a_webhook_about_an_unknown_session_and_refuses_an_unknown_provider` | Session inconnue : acquittée sans appel ; fournisseur inconnu : `KYC_PROVIDER_UNAVAILABLE` |
+| `refreshes_a_pending_session_and_takes_the_verification_back_when_didit_revokes_it` | Routes HTTP de démarrage et de rafraîchissement ; `Kyc Expired` retire la vérification ; nouvelle tentative = nouvelle session |
+| `is_unavailable_without_a_configured_provider` | `mock` ou clé manquante : `KYC_PROVIDER_UNAVAILABLE`, `kycAvailable` faux |
+| `erases_the_sessions_at_didit` | Suppression de compte : `DELETE` chez Didit, fournisseurs inconnus ignorés |
+| `maps_decisions_an_approved_session_needs_an_adult_id_document` | `Approved` sans pièce d'identité d'un majeur = refusé |
+| `accepts_the_canonical_v2_signature_even_on_a_re_encoded_body` | `X-Signature-V2` : clés triées, compact, non-ASCII tel quel, flottants entiers écrits en entiers |
 
 ## Écarts connus
 

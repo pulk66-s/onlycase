@@ -24,6 +24,9 @@ unicode-normalization = "0.1"
 multer = "3"
 futures-util = "0.3"
 url.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "gif", "jpeg", "webp"] }

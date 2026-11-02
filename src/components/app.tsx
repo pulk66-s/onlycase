@@ -108,6 +108,12 @@ export function App({ onLogout }: { onLogout: () => void }) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
+    // Back from the identity verification page of the KYC provider (it may append its own query parameters).
+    if (hash.startsWith("#studio")) {
+      queueMicrotask(() => setTab("studio"));
+      history.replaceState(null, "", window.location.pathname);
+      return;
+    }
     const admin = /^#admin=([a-z]+)$/.exec(hash)?.[1];
     if (admin) {
       queueMicrotask(() => { setAdminSection(admin); setTab("admin"); });

@@ -246,6 +246,34 @@ model Creator {
   subscriptionPlans SubscriptionPlan[]
   streakGoals       StreakGoal[]
   streaks           CreatorStreak[]
+  kycSessions       KycSession[]
+}
+
+enum KycStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  EXPIRED
+}
+
+/// An identity verification of a creator at the KYC provider (KYC_VERIFICATION). Holds no personal data: the documents and
+/// selfie stay at the provider, which only reports the outcome. An APPROVED session sets Creator.kycVerifiedAt.
+model KycSession {
+  id         String    @id @default(cuid())
+  creatorId  String
+  creator    Creator   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// Provider name, as in KYC_VERIFICATION ("didit"…).
+  provider   String
+  /// The session's id at the provider.
+  externalId String
+  /// Hosted verification page the creator is sent to.
+  url        String
+  status     KycStatus @default(PENDING)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([creatorId, createdAt])
 }
 
 model Series {

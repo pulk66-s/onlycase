@@ -31,6 +31,10 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
     }
 
     let request_files = engagement::feature_requests::feature_request_files_of(p, user_id).await?;
+    let kyc_sessions: Vec<(String, String)> = match &creator_id {
+        Some(creator_id) => sqlx::query_as(r#"SELECT "provider", "externalId" FROM "KycSession" WHERE "creatorId" = $1"#).bind(creator_id).fetch_all(&p.pool).await?,
+        None => Vec::new(),
+    };
     let mut tx = p.pool.begin().await?;
     let now = p.now();
 
@@ -84,6 +88,7 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
             .bind(format!("deleted-{creator_id}"))
             .execute(&mut *tx)
             .await?;
+        sqlx::query(r#"DELETE FROM "KycSession" WHERE "creatorId" = $1"#).bind(creator_id).execute(&mut *tx).await?;
     }
 
     sqlx::query(
@@ -100,5 +105,6 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
     for key in &request_files {
         catalog::storage::delete_attachment(p, key).await;
     }
+    catalog::kyc::erase_kyc_sessions(p, &kyc_sessions).await;
     Ok(())
 }

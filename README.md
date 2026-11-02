@@ -21,6 +21,13 @@ npm run dev
 Copy `.env.example` to `.env` if needed. Payment is simulated (`PAYMENT_PROVIDER=mock`) and adulthood
 is validated automatically after email verification (`AGE_VERIFICATION=mock`): both are rejected in production.
 
+**Creator identity (KYC)**: `KYC_VERIFICATION=mock` verifies creators at once (rejected in production). With
+`KYC_VERIFICATION=didit` (+ `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID`, `DIDIT_WEBHOOK_SECRET`, see `.env.example`), the studio's
+"Verify my identity" button sends the creator to Didit; its webhook (`/api/kyc/webhook/didit`) and the return to the studio
+read the outcome from Didit's API. Only the outcome is stored (`KycSession`); account deletion erases the sessions at
+Didit too. Another provider = one module implementing `KycProvider` (`src/server/kyc.ts`, `rust/crates/catalog/src/kyc.rs`)
+registered under its name.
+
 ## Accounts and sign-in
 
 An account is required for everything (API routes return 401 without a session) and its email address must be

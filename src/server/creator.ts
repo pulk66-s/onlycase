@@ -11,13 +11,13 @@ import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
+import { kycState } from "./kyc";
 import { notifyReview } from "./review-alerts";
 import { deleteImage, saveImage } from "./storage";
 
 /**
- * Creator KYC: until a provider is plugged in, KYC_VERIFICATION=mock (development only)
- * verifies identity immediately. Without KYC, a creator cannot publish anything, unless the `kycVerification` flag is off.
- * TODO: compliant identity provider (ID document + selfie, age-of-majority check).
+ * Creator KYC: KYC_VERIFICATION=mock (development only) verifies identity immediately; otherwise the creator verifies at the
+ * configured provider (see kyc.ts). Without KYC, a creator cannot publish anything, unless the `kycVerification` flag is off.
  */
 const kycMock = () => process.env.KYC_VERIFICATION === "mock" && process.env.NODE_ENV !== "production";
 
@@ -522,11 +522,12 @@ export async function getStudio(userId: string) {
   ]);
   const salesBy = new Map(sales.map((s) => [s.caseId, s]));
   const openingsBy = new Map(openings.map((o) => [o.caseId, o._count._all]));
+  const kyc = await kycState(creator);
 
   return {
     creator: {
       handle: creator.handle, displayName: creator.displayName, bio: creator.bio, active: creator.active,
-      kycVerified: creator.kycVerifiedAt !== null, revenueShareBps: creator.revenueShareBps, publicPage: creator.publicPage,
+      kycVerified: creator.kycVerifiedAt !== null, ...kyc, revenueShareBps: creator.revenueShareBps, publicPage: creator.publicPage,
     },
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
