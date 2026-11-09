@@ -169,7 +169,7 @@ async fn the_journal_and_the_dashboard() {
 async fn the_overview_of_the_panel() {
     let ctx = setup().await;
     let admin = ctx.session_for(&ctx.admin).await;
-    set(ctx.pool(), r#"INSERT INTO "AccessRequest" ("id", "email", "name") VALUES ('a1', 'x@y.fr', 'X')"#).await;
+    set(ctx.pool(), r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName") VALUES ('a1', 'x@y.fr', 'X', 'X')"#).await;
     set(ctx.pool(), &format!(r#"INSERT INTO "Feedback" ("id", "userId", "kind", "message") VALUES ('f1', '{}', 'BUG', 'broken')"#, ctx.fans[0])).await;
     set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'IN_REVIEW'"#).await;
     set(ctx.pool(), &format!(r#"UPDATE "Photo" SET "pendingAt" = now() WHERE "id" = '{}'"#, ctx.other_photo)).await;
@@ -199,7 +199,7 @@ async fn the_flags_admin() {
     let ctx = setup().await;
     let admin = ctx.session_for(&ctx.admin).await;
     let (_, list, _) = send(&ctx.p, "GET", "/api/admin/flags", Some(&admin), None).await;
-    assert_eq!(list["flags"].as_array().unwrap().len(), 16);
+    assert_eq!(list["flags"].as_array().unwrap().len(), 17);
     assert_eq!(list["flags"][0], json!({ "key": "signups", "label": "New sign-ups", "description": "Anyone can create an account.", "enabled": true, "default": true }));
     let (status, after, _) = send(&ctx.p, "PUT", "/api/admin/flags", Some(&admin), Some(r#"{"key":"trading","enabled":false}"#)).await;
     assert_eq!(status, StatusCode::OK);
