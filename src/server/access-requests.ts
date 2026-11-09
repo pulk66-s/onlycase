@@ -2,7 +2,7 @@ import { Prisma, type AccessRequestStatus } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
-import { signAccessAction, type RequestInfo } from "./access-email";
+import { fullName, signAccessAction, type RequestInfo } from "./access-email";
 import { isEnabled } from "./flags";
 import { appUrl, mails, sendMail } from "./mail";
 import { log } from "./moderation";
@@ -39,7 +39,7 @@ const normalize = (e: string) => e.trim().toLowerCase();
  * gives the same answer) so the form doesn't reveal which addresses are known.
  */
 export async function requestAccess(input: {
-  email: string; name: string; creator: boolean; message?: string | null; locale?: Locale;
+  email: string; firstName: string; lastName: string; username: string; creator: boolean; message?: string | null; locale?: Locale;
   /** Code of the referral link the person came through: kept with the request, then given to the account created from it. */
   referralCode?: string | null;
 }) {
@@ -47,7 +47,7 @@ export async function requestAccess(input: {
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return;
   const referrer = await referrerByCode(input.referralCode);
   const referrerId = referrer?.id ?? null;
-  const data = { name: input.name.trim(), creator: input.creator, message: input.message?.trim() || null, locale: input.locale ?? "en", ...(referrerId && { referrerId }) };
+  const data = { firstName: input.firstName.trim(), lastName: input.lastName.trim(), username: input.username.trim(), creator: input.creator, message: input.message?.trim() || null, locale: input.locale ?? "en", ...(referrerId && { referrerId }) };
   const existing = await prisma.accessRequest.findUnique({ where: { email }, select: { status: true } });
   // A pending request is refreshed; a decided one stays as it is.
   if (existing) {
@@ -102,7 +102,7 @@ export async function listAccessRequests(status: AccessRequestStatus) {
     (await prisma.user.findMany({ where: { email: { in: rows.map((r) => r.email) } }, select: { email: true } })).map((u) => u.email),
   );
   return rows.map((r) => ({
-    id: r.id, email: r.email, name: r.name, creator: r.creator, message: r.message, status: r.status,
+    id: r.id, email: r.email, firstName: r.firstName, lastName: r.lastName, username: r.username, creator: r.creator, message: r.message, status: r.status,
     createdAt: r.createdAt.toISOString(), reviewedAt: r.reviewedAt?.toISOString() ?? null, registered: registered.has(r.email),
     decidedBy: r.decidedBy?.username ?? null, referredBy: r.referrer?.username ?? null,
     // Approved, not signed up yet, and the invitation link is no longer valid: the moderator can send a fresh one.
@@ -132,12 +132,12 @@ export async function decideAccessRequest(id: string, approve: boolean, adminId:
         inviteTokenHash: token ? sha256(token) : null, inviteExpiresAt: token ? new Date(Date.now() + INVITE_DAYS * 86_400_000) : null,
       },
     });
-    await log(tx, adminId, approve ? "APPROVE_ACCESS" : "REJECT_ACCESS", "access", id, `${req.name} <${req.email}>`);
+    await log(tx, adminId, approve ? "APPROVE_ACCESS" : "REJECT_ACCESS", "access", id, `${fullName(req)} <${req.email}>`);
   });
   try {
     await sendMail(token
-      ? mails.accessApproved(req.email, req.name, `${appUrl()}/?invite=${token}`, asLocale(req.locale))
-      : mails.accessRejected(req.email, req.name, asLocale(req.locale)));
+      ? mails.accessApproved(req.email, req.firstName, `${appUrl()}/?invite=${token}`, asLocale(req.locale))
+      : mails.accessRejected(req.email, req.firstName, asLocale(req.locale)));
     return { mailed: true };
   } catch (e) {
     console.error("access decision email failed", e);
@@ -151,7 +151,7 @@ const validInvite = (token: string) => ({ inviteTokenHash: sha256(token), status
 
 /** What the sign-up form shows for an invitation link: who it is for. Null when the link is invalid, used or expired. */
 export async function invitation(token: string) {
-  return prisma.accessRequest.findFirst({ where: validInvite(token), select: { email: true, name: true } });
+  return prisma.accessRequest.findFirst({ where: validInvite(token), select: { email: true, firstName: true, username: true } });
 }
 
 /** Uses up an invitation for the account being created (in the same transaction). Returns the invited address. */

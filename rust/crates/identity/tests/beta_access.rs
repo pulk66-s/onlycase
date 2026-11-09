@@ -27,7 +27,7 @@ use mail::beta_welcome_email::BETA_WELCOME_SUBJECT;
 use platform::{Error, ErrorCode};
 
 fn ask(email: &str) -> AccessInput<'_> {
-    AccessInput { email, name: "Jeanne Martin", creator: false, message: Some("hi"), locale: None, referral_code: None }
+    AccessInput { email, first_name: "Jeanne", last_name: "Martin", username: "jeanne_m", creator: false, message: Some("hi"), locale: None, referral_code: None }
 }
 
 async fn request_id(ctx: &common::Ctx, email: &str) -> String {
@@ -180,14 +180,14 @@ async fn an_approval_emails_a_one_time_link_that_creates_a_verified_account() {
     let admin = ctx.member("admin", None).await;
     request_access(&ctx.p, ask("Jeanne@Test.local")).await.unwrap();
     let pending = list_access_requests(&ctx.p, "PENDING").await.unwrap();
-    assert_eq!((pending[0].name.as_str(), pending[0].email.as_str()), ("Jeanne Martin", "jeanne@test.local"));
+    assert_eq!((pending[0].first_name.as_str(), pending[0].last_name.as_str(), pending[0].username.as_deref(), pending[0].email.as_str()), ("Jeanne", "Martin", Some("jeanne_m"), "jeanne@test.local"));
     assert_eq!(pending_access_count(&ctx.p).await.unwrap(), 1);
     assert_eq!(code(register(&ctx.p, signup("jeanne@test.local", "jeanne")).await), ErrorCode::ACCESS_NOT_GRANTED);
 
     decide_access_request(&ctx.p, &request_id(&ctx, "jeanne@test.local").await, true, Some(&admin.id)).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
     let invite = invitation(&ctx.p, &token).await.unwrap().unwrap();
-    assert_eq!((invite.email.as_str(), invite.name.as_str()), ("jeanne@test.local", "Jeanne Martin"));
+    assert_eq!((invite.email.as_str(), invite.first_name.as_str(), invite.username.as_deref()), ("jeanne@test.local", "Jeanne", Some("jeanne_m")));
 
     let user_id = register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("someone-else@test.local", "jeanne") }).await.unwrap().unwrap();
     let user = ctx.user_by_id(&user_id).await;
@@ -239,10 +239,10 @@ async fn answers_the_same_way_for_members_and_repeat_requests_and_emails_a_polit
     ctx.member("member", None).await;
     request_access(&ctx.p, ask("member@test.local")).await.unwrap();
     request_access(&ctx.p, ask("Jeanne@Test.local")).await.unwrap();
-    request_access(&ctx.p, AccessInput { name: " Other ", message: Some("   "), ..ask("jeanne@test.local") }).await.unwrap();
+    request_access(&ctx.p, AccessInput { first_name: " Other ", message: Some("   "), ..ask("jeanne@test.local") }).await.unwrap();
     let pending = list_access_requests(&ctx.p, "PENDING").await.unwrap();
     assert_eq!(pending.len(), 1);
-    assert_eq!((pending[0].email.as_str(), pending[0].name.as_str(), pending[0].message.as_deref()), ("jeanne@test.local", "Other", None));
+    assert_eq!((pending[0].email.as_str(), pending[0].first_name.as_str(), pending[0].message.as_deref()), ("jeanne@test.local", "Other", None));
 
     decide_access_request(&ctx.p, &request_id(&ctx, "jeanne@test.local").await, false, Some(&admin.id)).await.unwrap();
     let last = ctx.sent().last().cloned().unwrap();

@@ -88,7 +88,7 @@ async fn register_refusals_keep_their_status_and_message() {
 #[tokio::test]
 async fn register_with_an_invitation_signs_in_at_once() {
     let ctx = setup_with(settings()).await;
-    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "jeanne@test.local", name: "Jeanne", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
+    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "jeanne@test.local", first_name: "Jeanne", last_name: "Martin", username: "jeanne", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
     let id: String = sqlx::query_scalar(r#"SELECT "id" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
     identity::access_requests::decide_access_request(&ctx.p, &id, true, None).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
@@ -158,15 +158,16 @@ async fn logout_deletes_the_session_and_clears_the_cookie() {
 }
 
 /// Request-access: rate limit first (5 per hour), then the body; `adult: true` required with its message; same answer
-/// for a known address; the name is trimmed.
+/// for a known address; the names are trimmed.
 #[tokio::test]
 async fn request_access_limits_first_then_validates_and_always_says_ok() {
     let ctx = setup_with(settings()).await;
-    let ok = json!({ "email": "Jeanne@Test.local", "name": "  Jeanne  ", "creator": true, "message": "hello", "adult": true });
+    let ok = json!({ "email": "Jeanne@Test.local", "firstName": "  Jeanne  ", "lastName": " Martin ", "username": " jeanne_m ", "creator": true, "message": "hello", "adult": true });
     let res = ctx.call(req("POST", "/api/auth/request-access").json(ok.clone()).cookie("oc_locale=fr")).await;
     assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true })));
-    let (name, creator, locale): (String, bool, String) = sqlx::query_as(r#"SELECT "name", "creator", "locale" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
-    assert_eq!((name.as_str(), creator, locale.as_str()), ("Jeanne", true, "fr"));
+    let (first, last, username, creator, locale): (String, String, Option<String>, bool, String) =
+        sqlx::query_as(r#"SELECT "firstName", "lastName", "username", "creator", "locale" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!((first.as_str(), last.as_str(), username.as_deref(), creator, locale.as_str()), ("Jeanne", "Martin", Some("jeanne_m"), true, "fr"));
     let mut minor = ok.clone();
     minor["adult"] = json!(false);
     let res = ctx.call(req("POST", "/api/auth/request-access").json(minor)).await;

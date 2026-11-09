@@ -23,7 +23,7 @@ vi.mock("./mail", () => ({
 
 const welcomed = (to: string) => vi.waitFor(() => expect(sent.filter((m) => m.to === to && m.subject === "welcome")).toHaveLength(1));
 const inviteOf = (to: string) => new URL(sent.filter((m) => m.to === to && m.subject === "approved").at(-1)!.text.split(" ").at(-1)!).searchParams.get("invite")!;
-const ask = { name: "Jeanne Martin", creator: false, message: null, email: "Jeanne@Test.local" };
+const ask = { firstName: "Jeanne", lastName: "Martin", username: "jeanne_m", creator: false, message: null, email: "Jeanne@Test.local" };
 const account = { email: "", username: "jeanne", password: "a-strong-password", acceptTerms: true, adult: true };
 let adminId: string;
 const requestId = async (email = "jeanne@test.local") => (await prisma.accessRequest.findUniqueOrThrow({ where: { email } })).id;
@@ -41,7 +41,7 @@ const rejectAccess = (admin: string, id: string) => decideAccessRequest(id, fals
 describe("private beta: access requests", () => {
   it("queues a request, then an approval emails a one-time link that creates a verified account", async () => {
     await requestAccess(ask);
-    expect(await listAccessRequests("PENDING")).toMatchObject([{ name: "Jeanne Martin", email: "jeanne@test.local" }]);
+    expect(await listAccessRequests("PENDING")).toMatchObject([{ firstName: "Jeanne", lastName: "Martin", username: "jeanne_m", email: "jeanne@test.local" }]);
     expect(await betaCounts()).toEqual({ accessRequests: 1, feedback: 0 });
 
     // Not approved yet: sign-up is closed.
@@ -49,7 +49,7 @@ describe("private beta: access requests", () => {
 
     await approveAccess(adminId, await requestId());
     const token = inviteOf("jeanne@test.local");
-    expect(await invitation(token)).toEqual({ email: "jeanne@test.local", name: "Jeanne Martin" });
+    expect(await invitation(token)).toEqual({ email: "jeanne@test.local", firstName: "Jeanne", username: "jeanne_m" });
 
     const userId = await register({ ...account, email: "someone-else@test.local", inviteToken: token });
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId! } });
@@ -87,8 +87,8 @@ describe("private beta: access requests", () => {
     await createUser({ email: "member@test.local", username: "member" });
     await requestAccess({ ...ask, email: "member@test.local" });
     await requestAccess(ask);
-    await requestAccess({ ...ask, name: "Other" });
-    expect(await listAccessRequests("PENDING")).toMatchObject([{ email: "jeanne@test.local", name: "Other" }]);
+    await requestAccess({ ...ask, firstName: "Other" });
+    expect(await listAccessRequests("PENDING")).toMatchObject([{ email: "jeanne@test.local", firstName: "Other" }]);
 
     await rejectAccess(adminId, await requestId());
     expect(sent.at(-1)).toMatchObject({ to: "jeanne@test.local", subject: "rejected" });
@@ -122,7 +122,7 @@ describe("private beta: access requests", () => {
     const userId = (await register({ ...account, inviteToken: inviteOf("jeanne@test.local") }))!;
     await sendFeedback(userId, { kind: "IDEA", message: "More collections" });
     const data = await exportUserData(userId);
-    expect(data.betaAccessRequest).toMatchObject({ name: "Jeanne Martin" });
+    expect(data.betaAccessRequest).toMatchObject({ firstName: "Jeanne", lastName: "Martin" });
     expect(data.feedback).toMatchObject([{ kind: "IDEA", message: "More collections" }]);
     await deleteAccount(userId, account.password);
     expect(await prisma.accessRequest.count()).toBe(0);

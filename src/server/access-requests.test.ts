@@ -22,7 +22,7 @@ vi.mock("./mail", () => ({
 }));
 
 const signup = { email: "fan@test.local", username: "fan", password: "a-strong-password", acceptTerms: true, adult: true };
-const ask = (email = "Fan@Test.local") => requestAccess({ email, name: "Fan", creator: false, message: "hi" });
+const ask = (email = "Fan@Test.local") => requestAccess({ email, firstName: "Fan", lastName: "Club", username: "fan",  creator: false, message: "hi" });
 const requestOf = (email = "fan@test.local") => prisma.accessRequest.findUniqueOrThrow({ where: { email } });
 
 beforeEach(async () => {

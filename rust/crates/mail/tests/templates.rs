@@ -119,7 +119,7 @@ fn access_request_text_lines() {
         approve: signed.then(|| "A".into()),
         reject: signed.then(|| "R".into()),
     };
-    let req = |creator, message: Option<&str>| RequestInfo { email: "e@x".into(), name: "Ana".into(), creator, message: message.map(Into::into), created_at: None, referrer: None };
+    let req = |creator, message: Option<&str>| RequestInfo { email: "e@x".into(), first_name: "Ana".into(), last_name: String::new(), username: None, creator, message: message.map(Into::into), created_at: None, referrer: None };
     let plain = mails::access_requested("boss@x", &req(false, None), &links(false), Locale::En);
     assert_eq!(plain.text, "Ana (e@x) asked to join the beta.\nApprove or decline it in the moderation panel, \"Beta access\" tab:\nP");
     let full = mails::access_requested("boss@x", &req(true, Some("hi")), &links(true), Locale::En);

@@ -211,7 +211,7 @@ export async function exportUserData(userId: string) {
     }),
   ]);
   const [accessRequest, feedback, featureRequests, apiTokens] = await Promise.all([
-    prisma.accessRequest.findFirst({ where: { userId }, select: { name: true, email: true, creator: true, message: true, status: true, createdAt: true, reviewedAt: true, usedAt: true } }),
+    prisma.accessRequest.findFirst({ where: { userId }, select: { firstName: true, lastName: true, username: true, email: true, creator: true, message: true, status: true, createdAt: true, reviewedAt: true, usedAt: true } }),
     prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { kind: true, message: true, page: true, status: true, createdAt: true } }),
     prisma.featureRequest.findMany({
       where: { userId }, orderBy: { createdAt: "asc" },

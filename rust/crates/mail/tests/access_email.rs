@@ -104,7 +104,7 @@ fn a_signed_but_malformed_payload_is_refused() {
 #[test]
 fn escapes_what_the_requester_typed_in_the_email() {
     let html = access_requested_html(
-        &RequestInfo { email: "a@b.c".into(), name: "<script>x</script>".into(), creator: true, message: Some("\"><img src=x onerror=alert(1)>".into()), created_at: None, referrer: None },
+        &RequestInfo { email: "a@b.c".into(), first_name: "<script>x</script>".into(), last_name: "Doe".into(), username: Some("x_<b>".into()), creator: true, message: Some("\"><img src=x onerror=alert(1)>".into()), created_at: None, referrer: None },
         &AccessLinks { panel: "http://app.test".into(), approve: Some("http://app.test/a?t=1&x=2".into()), reject: Some("http://app.test/r".into()) },
         Locale::En,
     );
@@ -117,7 +117,7 @@ fn escapes_what_the_requester_typed_in_the_email() {
 /// Without signed links, the email has no Accept/Decline buttons, only the panel link.
 #[test]
 fn no_buttons_without_signed_links() {
-    let req = RequestInfo { email: "a@b.c".into(), name: "Ana".into(), creator: false, message: None, created_at: None, referrer: None };
+    let req = RequestInfo { email: "a@b.c".into(), first_name: "Ana".into(), last_name: "Martin".into(), username: None, creator: false, message: None, created_at: None, referrer: None };
     let html = access_requested_html(&req, &AccessLinks { panel: "http://app.test/p".into(), approve: None, reject: None }, Locale::En);
     assert!(!html.contains("#16a34a"));
     assert!(html.contains(r#"href="http://app.test/p""#));

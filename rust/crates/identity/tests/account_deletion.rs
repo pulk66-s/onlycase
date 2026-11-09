@@ -115,7 +115,7 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
     std::fs::write(dir.join(key), b"png").unwrap();
     let (id, oid) = (&u.id, &other.id);
     for sql in [
-        r#"INSERT INTO "AccessRequest" ("id", "email", "name") VALUES ('ar', 'jeanne@test.local', 'Jeanne')"#.to_string(),
+        r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName") VALUES ('ar', 'jeanne@test.local', 'Jeanne', 'Martin')"#.to_string(),
         format!(r#"INSERT INTO "Feedback" ("id", "userId", "kind", "message") VALUES ('fb', '{id}', 'IDEA', 'More collections')"#),
         format!(r#"INSERT INTO "FeatureRequest" ("id", "userId", "title", "description") VALUES ('fr', '{id}', 'T', 'D')"#),
         format!(r#"INSERT INTO "FeatureRequestAttachment" ("id", "requestId", "name", "storageKey", "size") VALUES ('fa', 'fr', 'a.png', '{key}', 3)"#),
@@ -151,14 +151,14 @@ fn uuid_like() -> String {
 async fn erases_the_request_on_account_deletion_and_includes_it_in_the_data_export() {
     let ctx = common::setup_with(common::settings()).await; // closed beta
     let admin = ctx.member("admin", None).await;
-    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "Jeanne@Test.local", name: "Jeanne Martin", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
+    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "Jeanne@Test.local", first_name: "Jeanne", last_name: "Martin", username: "jeanne_m", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
     let id: String = sqlx::query_scalar(r#"SELECT "id" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
     identity::access_requests::decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
     let user_id = identity::accounts::register(&ctx.p, identity::accounts::SignUp { invite_token: Some(&token), ..signup("", "jeanne") }).await.unwrap().unwrap();
     engagement::beta::send_feedback(&ctx.p, &user_id, engagement::beta::FeedbackInput { kind: "IDEA", message: "More collections", page: None, user_agent: None }).await.unwrap();
     let data = identity::profile::export_user_data(&ctx.p, &user_id).await.unwrap();
-    assert_eq!(data.beta_access_request.as_ref().unwrap().name, "Jeanne Martin");
+    assert_eq!(data.beta_access_request.as_ref().unwrap().first_name, "Jeanne");
     assert_eq!(data.feedback.iter().map(|f| (f.kind.as_str(), f.message.as_str())).collect::<Vec<_>>(), vec![("IDEA", "More collections")]);
     delete_account(&ctx.p, &user_id, Some(PASSWORD)).await.unwrap();
     assert_eq!(ctx.count("AccessRequest", "").await, 0);

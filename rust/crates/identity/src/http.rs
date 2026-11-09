@@ -125,7 +125,9 @@ fn page(html: String, status: StatusCode) -> Response {
 #[sqlx(rename_all = "camelCase")]
 struct DecideRow {
     email: String,
-    name: String,
+    first_name: String,
+    last_name: String,
+    username: Option<String>,
     creator: bool,
     message: Option<String>,
     status: String,
@@ -143,7 +145,7 @@ async fn decide_respond(p: &AppState, method: &Method, headers: &HeaderMap, toke
             assert_same_origin(method, headers, p.settings.var("APP_URL"))?;
         }
         let (id, action) = verify_access_action(&p.settings, token.as_deref().unwrap_or(""), p.clock.now_millis())?;
-        let r: Option<DecideRow> = sqlx::query_as(r#"SELECT r."email", r."name", r."creator", r."message", r."status"::text AS "status", r."createdAt", u."username" AS "referrer"
+        let r: Option<DecideRow> = sqlx::query_as(r#"SELECT r."email", r."firstName", r."lastName", r."username", r."creator", r."message", r."status"::text AS "status", r."createdAt", u."username" AS "referrer"
                FROM "AccessRequest" r LEFT JOIN "User" u ON u."id" = r."referrerId" WHERE r."id" = $1"#)
             .bind(&id)
             .fetch_optional(&p.pool)
@@ -151,7 +153,7 @@ async fn decide_respond(p: &AppState, method: &Method, headers: &HeaderMap, toke
         let Some(r) = r else {
             return Ok(page(decision_page_html(locale, &DecisionPage { title: t(locale, "This request no longer exists"), info: None, note: None, form: None, home: home.clone() }), StatusCode::NOT_FOUND));
         };
-        let info = RequestInfo { email: r.email.clone(), name: r.name.clone(), creator: r.creator, message: r.message.clone(), created_at: Some(r.created_at), referrer: r.referrer.clone() };
+        let info = RequestInfo { email: r.email.clone(), first_name: r.first_name.clone(), last_name: r.last_name.clone(), username: r.username.clone(), creator: r.creator, message: r.message.clone(), created_at: Some(r.created_at), referrer: r.referrer.clone() };
         let approve = action == AccessAction::Approve;
         let target = if approve { "APPROVED" } else { "REJECTED" };
         let decision = |title: String, note: Option<String>, form: Option<DecisionForm>| DecisionPage { title, info: Some(info.clone()), note, form, home: home.clone() };
@@ -443,8 +445,14 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
     rate_limit(&p, &format!("request-access:{}", client_ip(&headers)), 5, HOUR).await?;
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
-    let name = platform::text::js_trim(string(&b, "name")?).to_string();
-    len_between("name", &name, 1, 60)?;
+    let first_name = platform::text::js_trim(string(&b, "firstName")?).to_string();
+    len_between("firstName", &first_name, 1, 60)?;
+    let last_name = platform::text::js_trim(string(&b, "lastName")?).to_string();
+    len_between("lastName", &last_name, 1, 60)?;
+    let username = platform::text::js_trim(string(&b, "username")?).to_string();
+    if !crate::profile::is_valid_username(&username) {
+        return Err(Error::invalid(&["username"], "3 to 20 characters: letters, digits or _"));
+    }
     let creator = boolean(&b, "creator")?;
     let message = nullish_string(&b, "message")?;
     if let Some(m) = message {
@@ -456,7 +464,7 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
     let referral = referral_code(&headers);
     request_access(
         &p,
-        AccessInput { email: address, name: &name, creator, message, locale: Some(locale_of(&headers)), referral_code: referral.as_deref() },
+        AccessInput { email: address, first_name: &first_name, last_name: &last_name, username: &username, creator, message, locale: Some(locale_of(&headers)), referral_code: referral.as_deref() },
     )
     .await?;
     Ok(ok())

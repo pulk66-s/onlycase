@@ -45,7 +45,10 @@ export function verifyAccessAction(token: string, now = Date.now()): { id: strin
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** `referrer`: username of the member whose referral link the person came through, if any. */
-export type RequestInfo = { email: string; name: string; creator: boolean; message: string | null; createdAt?: Date; referrer?: string | null };
+export type RequestInfo = { email: string; firstName: string; lastName: string; username?: string | null; creator: boolean; message: string | null; createdAt?: Date; referrer?: string | null };
+
+/** "First Last" of an access request (the last name is empty on requests made before it was asked). */
+export const fullName = (r: { firstName: string; lastName: string }) => `${r.firstName} ${r.lastName}`.trim();
 
 const button = (href: string, label: string, color: string) =>
   `<a href="${esc(href)}" style="display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:999px;background:${color};color:#fff;font-weight:700;text-decoration:none">${esc(label)}</a>`;
@@ -54,7 +57,8 @@ function infoRows(req: RequestInfo, locale: Locale) {
   const t = translator(locale);
   const row = (k: string, v: string) => `<tr><td style="padding:6px 12px 6px 0;color:#667;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:6px 0">${v}</td></tr>`;
   return `<table style="border-collapse:collapse;font-size:15px;margin:12px 0">
-${row(t("Name"), esc(req.name))}
+${row(t("Name"), esc(fullName(req)))}
+${req.username ? row(t("Wished username"), esc(`@${req.username}`)) : ""}
 ${row(t("Email"), `<a href="mailto:${esc(req.email)}" style="color:#0a84c6">${esc(req.email)}</a>`)}
 ${row(t("Profile"), esc(req.creator ? t("Creator: wants to publish collections") : t("Collector")))}
 ${req.referrer ? row(t("Referred by"), esc(`@${req.referrer}`)) : ""}

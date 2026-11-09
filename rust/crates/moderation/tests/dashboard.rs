@@ -96,8 +96,8 @@ async fn every_figure_of_a_busy_week() {
     let reported = &ctx.demo.creator_user_id;
     set(pool, &format!(r#"INSERT INTO "MessageReport" ("id", "reporterId", "reportedUserId", "conversationId", "reason", "createdAt") VALUES ('m1', '{f0}', '{reported}', 'c1', 'SPAM', {})"#, at(Duration::days(2)))).await;
     set(pool, &format!(r#"INSERT INTO "MessageReport" ("id", "reporterId", "reportedUserId", "conversationId", "reason", "status", "createdAt", "resolvedAt") VALUES ('m2', '{f1}', '{reported}', 'c1', 'SPAM', 'ACTIONED', {}, {})"#, at(Duration::hours(6)), at(Duration::hours(2)))).await;
-    set(pool, &format!(r#"INSERT INTO "AccessRequest" ("id", "email", "name", "createdAt") VALUES ('a1', 'x@y.fr', 'X', {})"#, at(Duration::days(4)))).await;
-    set(pool, r#"INSERT INTO "AccessRequest" ("id", "email", "name", "status") VALUES ('a2', 'z@y.fr', 'Z', 'APPROVED')"#).await;
+    set(pool, &format!(r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName", "createdAt") VALUES ('a1', 'x@y.fr', 'X', 'X', {})"#, at(Duration::days(4)))).await;
+    set(pool, r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName", "status") VALUES ('a2', 'z@y.fr', 'Z', 'Z', 'APPROVED')"#).await;
     // Journal of the last 7 days (an older entry does not count).
     for (id, action, ago) in [("j1", "HIDE_PHOTO", 1), ("j2", "HIDE_PHOTO", 2), ("j3", "BAN_USER", 3), ("j4", "BAN_USER", 8)] {
         set(pool, &format!(r#"INSERT INTO "ModerationLog" ("id", "action", "targetType", "targetId", "targetLabel", "createdAt") VALUES ('{id}', '{action}', 'photo', 'x', 'x', {})"#, at(Duration::days(ago)))).await;

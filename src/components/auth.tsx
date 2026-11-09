@@ -22,7 +22,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   const [chosenMode, setMode] = useState<Mode>(resetToken ? "reset" : inviteToken ? "invite" : signup ? "register" : "login");
   /** With sign-ups switched off, no sign-up form is ever shown (even if it was already open). */
   const mode: Mode = !flags.signups && ["register", "request", "invite"].includes(chosenMode) ? "login" : chosenMode;
-  const [invite, setInvite] = useState<{ email: string; name: string } | null>(null);
+  const [invite, setInvite] = useState<{ email: string; firstName: string; username: string | null } | null>(null);
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +34,8 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   const [google, setGoogle] = useState(false);
   const [devMail, setDevMail] = useState(false);
   const [inviteOnly, setInviteOnly] = useState(false);
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [creator, setCreator] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -49,8 +50,8 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   useEffect(() => { queueMicrotask(() => { if (resetToken) setMode("reset"); if (notice) setMsg(notice); }); }, [resetToken, notice]);
   useEffect(() => {
     if (!inviteToken) return;
-    api<{ email: string; name: string }>(`/api/beta/invite?token=${encodeURIComponent(inviteToken)}`)
-      .then((i) => { setInvite(i); setEmail(i.email); setMode("invite"); })
+    api<{ email: string; firstName: string; username: string | null }>(`/api/beta/invite?token=${encodeURIComponent(inviteToken)}`)
+      .then((i) => { setInvite(i); setEmail(i.email); if (i.username) setUsername(i.username); setMode("invite"); })
       .catch((e) => { setMode("login"); setMsg({ kind: "error", text: (e as Error).message }); });
   }, [inviteToken]);
 
@@ -70,7 +71,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
     e.preventDefault();
     void run(async () => {
       if (mode === "login") { await post("/api/auth/login", { email, password }); onLoggedIn(); }
-      else if (mode === "request") { await post("/api/auth/request-access", { email, name, creator, message: message.trim() || null, adult }); go("requested"); }
+      else if (mode === "request") { await post("/api/auth/request-access", { email, firstName, lastName, username, creator, message: message.trim() || null, adult }); go("requested"); }
       else if (mode === "register") { await post("/api/auth/register", { email, username, password, acceptTerms: terms, adult }); setPassword(""); go("sent"); }
       else if (mode === "invite") { await post("/api/auth/register", { email: "", username, password, acceptTerms: terms, adult, inviteToken }); setPassword(""); onLoggedIn(); }
       else if (mode === "forgot") { await post("/api/auth/forgot-password", { email }); setMsg({ kind: "ok", text: "If an account exists for this address, a reset link has just been sent." }); }
@@ -131,21 +132,24 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
       {referrer && (mode === "register" || mode === "request") && <p className="auth-lead">🎁 {t("@{username} invited you to OnlyCase.", { username: referrer })}</p>}
       {inviteOnly && mode === "request" && <p className="auth-lead">{t("OnlyCase is in closed beta. Tell us a bit about you and we'll email you a sign-up link once your access is approved.")}</p>}
       {inviteOnly && mode === "register" && <p className="auth-lead">{t("Closed beta: sign-up works only with an address whose access request was approved.")}</p>}
-      {mode === "invite" && invite && <p className="auth-lead">{t("Welcome {name}! Your beta access is approved: choose a username and a password.", { name: invite.name })}</p>}
+      {mode === "invite" && invite && <p className="auth-lead">{t("Welcome {name}! Your beta access is approved: choose a username and a password.", { name: invite.firstName })}</p>}
       {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{t(msg.text)}{unverified && <> <button className="auth-link inline" onClick={resend} disabled={busy || !email}>{t("Resend the link")}</button></>}</p>}
 
       <form onSubmit={submit} className="auth-form">
         {mode === "request" && (
-          <label>{t("Name or nickname")}<input type="text" required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <>
+            <label>{t("First name")}<input type="text" required maxLength={60} autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} /></label>
+            <label>{t("Last name")}<input type="text" required maxLength={60} autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} /><small>{t("Only seen by the team reviewing requests, never shown on your profile.")}</small></label>
+          </>
         )}
         {mode !== "reset" && (
           <label>{t("Email address")}<input type="email" required autoComplete="email" value={email} readOnly={mode === "invite"} onChange={(e) => setEmail(e.target.value)} /></label>
         )}
+        {(creating || mode === "request") && (
+          <label>{mode === "request" ? t("Username you'd like") : t("Username")}<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>{t("3 to 20 characters: letters, numbers or _")}</small></label>
+        )}
         {mode === "request" && (
           <label>{t("Why do you want to join? (optional)")}<textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /><small>{t("Where you heard about us, what you'd like to collect or publish…")}</small></label>
-        )}
-        {creating && (
-          <label>{t("Username")}<input type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /><small>{t("3 to 20 characters: letters, numbers or _")}</small></label>
         )}
         {mode !== "forgot" && mode !== "request" && (
           <label>{mode === "reset" ? t("New password") : t("Password")}

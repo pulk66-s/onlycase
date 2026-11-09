@@ -3,7 +3,7 @@ import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
 import type { SellerSnapshot } from "./invoices";
-import { accessRequestedHtml, esc, type RequestInfo } from "./access-email";
+import { accessRequestedHtml, esc, fullName, type RequestInfo } from "./access-email";
 import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "./beta-welcome-email";
 import { broadcastFooter, broadcastHtml, htmlToText, personalize } from "./broadcast-email";
 import { recordEmail } from "./email-log";
@@ -85,9 +85,9 @@ export const mails = {
     return {
       to,
       kind: "ACCESS_REQUESTED",
-      subject: t("New OnlyCase beta access request: {name}", { name: req.name }),
+      subject: t("New OnlyCase beta access request: {name}", { name: fullName(req) }),
       text: [
-        t("{name} ({email}) asked to join the beta.", { name: req.name, email: req.email }),
+        t("{name} ({email}) asked to join the beta.", { name: fullName(req), email: req.email }),
         req.creator ? t("They would like to publish collections as a creator.") : null,
         req.referrer ? t("Referred by @{username}.", { username: req.referrer }) : null,
         req.message ? `\n« ${req.message} »\n` : null,

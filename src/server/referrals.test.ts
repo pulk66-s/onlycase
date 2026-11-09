@@ -108,7 +108,7 @@ describe("closed beta", () => {
   beforeEach(async () => { await prisma.featureFlag.update({ where: { key: "beta" }, data: { enabled: true } }); });
 
   it("keeps the referrer with the access request and rewards them when the invitation creates the account", async () => {
-    await requestAccess({ email: "Jeanne@Test.local", name: "Jeanne", creator: false, referralCode: code });
+    await requestAccess({ email: "Jeanne@Test.local", firstName: "Jeanne", lastName: "Martin", username: "jeanne", creator: false, referralCode: code });
     const [req] = await listAccessRequests("PENDING");
     expect(req.referredBy).toBe("parrain");
     await decideAccessRequest(req.id, true, null);

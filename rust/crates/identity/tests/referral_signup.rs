@@ -81,7 +81,7 @@ async fn linking_google_to_an_unverified_referred_account_rewards_the_referrer()
 async fn keeps_the_referrer_with_the_access_request_and_rewards_them_when_the_invitation_creates_the_account() {
     let ctx = setup_with(settings()).await; // `beta` flag on
     let (referrer_id, code) = referrer(&ctx).await;
-    request_access(&ctx.p, AccessInput { email: "Jeanne@Test.local", name: "Jeanne", creator: false, message: None, locale: None, referral_code: Some(&code) }).await.unwrap();
+    request_access(&ctx.p, AccessInput { email: "Jeanne@Test.local", first_name: "Jeanne", last_name: "Martin", username: "jeanne", creator: false, message: None, locale: None, referral_code: Some(&code) }).await.unwrap();
     let pending = list_access_requests(&ctx.p, "PENDING").await.unwrap();
     assert_eq!(pending[0].referred_by.as_deref(), Some("parrain"));
     decide_access_request(&ctx.p, &pending[0].id, true, None).await.unwrap();

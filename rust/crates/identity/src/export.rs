@@ -260,7 +260,9 @@ pub struct ExportCreator {
 #[serde(rename_all = "camelCase")]
 #[sqlx(rename_all = "camelCase")]
 pub struct ExportAccessRequest {
-    pub name: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub username: Option<String>,
     pub email: String,
     pub creator: bool,
     pub message: Option<String>,
@@ -543,7 +545,7 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     };
 
     let beta_access_request: Option<ExportAccessRequest> = sqlx::query_as(
-        r#"SELECT "name", "email", "creator", "message", "status"::text AS "status", "createdAt", "reviewedAt", "usedAt" FROM "AccessRequest" WHERE "userId" = $1 LIMIT 1"#,
+        r#"SELECT "firstName", "lastName", "username", "email", "creator", "message", "status"::text AS "status", "createdAt", "reviewedAt", "usedAt" FROM "AccessRequest" WHERE "userId" = $1 LIMIT 1"#,
     )
     .bind(user_id)
     .fetch_optional(pool)

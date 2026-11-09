@@ -80,7 +80,7 @@ async fn the_referrer_of_a_sign_up_comes_from_the_link_or_the_access_request() {
     let mut conn = ctx.pool().acquire().await.unwrap();
     assert_eq!(referrer_for_signup(&ctx.p, &mut conn, "new@test.local", Some(&code)).await.unwrap().as_deref(), Some(ctx.fan.as_str()));
     assert_eq!(referrer_for_signup(&ctx.p, &mut conn, "new@test.local", None).await.unwrap(), None);
-    ctx.exec(&format!(r#"INSERT INTO "AccessRequest" ("id", "email", "name", "referrerId") VALUES ('ar1', 'jeanne@test.local', 'Jeanne', '{}')"#, ctx.fan)).await;
+    ctx.exec(&format!(r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName", "referrerId") VALUES ('ar1', 'jeanne@test.local', 'Jeanne', 'Martin', '{}')"#, ctx.fan)).await;
     assert_eq!(referrer_for_signup(&ctx.p, &mut conn, "jeanne@test.local", Some("ZZZZZZZZ")).await.unwrap().as_deref(), Some(ctx.fan.as_str()));
     ctx.set_flag("referrals", false).await;
     assert_eq!(referrer_for_signup(&ctx.p, &mut conn, "jeanne@test.local", Some(&code)).await.unwrap(), None);

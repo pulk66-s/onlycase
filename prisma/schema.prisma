@@ -794,7 +794,11 @@ model AccessRequest {
   id              String              @id @default(cuid())
   /// Normalized (trimmed, lower-case), like User.email.
   email           String              @unique
-  name            String
+  /// Who is asking, for the moderator only: never copied to the account.
+  firstName       String
+  lastName        String
+  /// Username the person would like: pre-fills the invitation sign-up form (not reserved, and null on requests made before it was asked).
+  username        String?
   /// Wants to publish collections, not only open cases.
   creator         Boolean             @default(false)
   message         String?

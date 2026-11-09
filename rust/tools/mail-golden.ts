@@ -16,9 +16,9 @@ const LOCALES: Locale[] = ["en", "fr"];
 const ms = (d: Date | null | undefined) => (d ? d.getTime() : null);
 
 const requests: RequestInfo[] = [
-  { email: "ana@x.fr", name: "Ana Martin", creator: false, message: null },
-  { email: "a&b@x.fr", name: "<script>x</script>", creator: true, message: "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'", createdAt: new Date(Date.UTC(2026, 6, 14, 21, 59)) },
-  { email: "zoe@x.fr", name: "Zoé", creator: false, message: "Salut !", createdAt: new Date(Date.UTC(2026, 0, 31, 23, 30)), referrer: "max_<b>" },
+  { email: "ana@x.fr", firstName: "Ana", lastName: "Martin", creator: false, message: null },
+  { email: "a&b@x.fr", firstName: "<script>x</script>", lastName: "", username: "x_<b>", creator: true, message: "\"><img src=x onerror=alert(1)>\nsecond line 'quoted'", createdAt: new Date(Date.UTC(2026, 6, 14, 21, 59)) },
+  { email: "zoe@x.fr", firstName: "Zoé", lastName: "Durand", username: "zoe", creator: false, message: "Salut !", createdAt: new Date(Date.UTC(2026, 0, 31, 23, 30)), referrer: "max_<b>" },
 ];
 const linkSets = [
   { panel: "https://onlycase.fr/?admin=access", approve: null, reject: null },

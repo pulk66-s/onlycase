@@ -107,7 +107,7 @@ async fn feedback_context_is_cut_and_lists_are_ordered() {
 #[tokio::test]
 async fn the_badge_counts_pending_access_requests() {
     let ctx = setup().await;
-    ctx.exec(r#"INSERT INTO "AccessRequest" ("id", "email", "name") VALUES ('a1', 'a@test.local', 'A'), ('a2', 'b@test.local', 'B')"#).await;
+    ctx.exec(r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName") VALUES ('a1', 'a@test.local', 'A', 'A'), ('a2', 'b@test.local', 'B', 'B')"#).await;
     ctx.exec(r#"UPDATE "AccessRequest" SET "status" = 'APPROVED' WHERE "id" = 'a2'"#).await;
     assert_eq!(beta_counts(&ctx.p).await.unwrap(), BetaCounts { access_requests: 1, feedback: 0 });
 }

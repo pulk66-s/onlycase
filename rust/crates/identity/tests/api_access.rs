@@ -25,7 +25,7 @@ use serde_json::json;
 
 async fn with_request() -> (Ctx, String) {
     let ctx = setup_with(settings()).await;
-    request_access(&ctx.p, AccessInput { email: "jeanne@test.local", name: "Jeanne Martin", creator: false, message: Some("hi"), locale: None, referral_code: None }).await.unwrap();
+    request_access(&ctx.p, AccessInput { email: "jeanne@test.local", first_name: "Jeanne", last_name: "Martin", username: "jeanne_m", creator: false, message: Some("hi"), locale: None, referral_code: None }).await.unwrap();
     let id: String = sqlx::query_scalar(r#"SELECT "id" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
     (ctx, id)
 }
@@ -139,7 +139,7 @@ async fn the_page_says_when_the_invitation_email_could_not_be_sent() {
     let mut p = platform::Platform::for_tests(db.pool.clone(), settings());
     p.mailer = platform::MailTransport::Failing("down".into());
     let ctx = Ctx { p: std::sync::Arc::new(p), db };
-    request_access(&ctx.p, AccessInput { email: "jeanne@test.local", name: "Jeanne", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
+    request_access(&ctx.p, AccessInput { email: "jeanne@test.local", first_name: "Jeanne", last_name: "Martin", username: "jeanne", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
     let id: String = sqlx::query_scalar(r#"SELECT "id" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
     let res = ctx.call(req("POST", "/api/access-requests/decide").raw(&format!("t={}", token(&ctx, &id, AccessAction::Approve)), "application/x-www-form-urlencoded")).await;
     assert!(res.text().contains("The email couldn&#39;t be sent: tell jeanne@test.local they can sign up."), "{}", res.text());
@@ -177,7 +177,7 @@ async fn the_invitation_lookup_tells_who_it_is_for() {
     identity::access_requests::decide_access_request(&ctx.p, &id, true, None).await.unwrap();
     let invite = ctx.invite_token("jeanne@test.local");
     let res = ctx.call(req("GET", format!("/api/beta/invite?token={invite}"))).await;
-    assert_eq!((res.status, res.text()), (StatusCode::OK, r#"{"email":"jeanne@test.local","name":"Jeanne Martin"}"#.to_string()));
+    assert_eq!((res.status, res.text()), (StatusCode::OK, r#"{"email":"jeanne@test.local","firstName":"Jeanne","username":"jeanne_m"}"#.to_string()));
     for q in ["", "?token=", "?token=nope"] {
         let res = ctx.call(req("GET", format!("/api/beta/invite{q}"))).await;
         assert_eq!((res.status, res.json()["error"]["message"].clone()), (StatusCode::BAD_REQUEST, json!("This invitation is invalid, already used or expired.")), "{q}");

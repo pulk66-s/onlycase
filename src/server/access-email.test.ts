@@ -31,7 +31,7 @@ describe("signed decision links", () => {
 
   it("escapes what the requester typed in the email", () => {
     const html = accessRequestedHtml(
-      { email: "a@b.c", name: "<script>x</script>", creator: true, message: "\"><img src=x onerror=alert(1)>" },
+      { email: "a@b.c", firstName: "<script>x</script>", lastName: "Doe", username: "x_<b>", creator: true, message: "\"><img src=x onerror=alert(1)>" },
       { panel: "http://app.test", approve: "http://app.test/a?t=1&x=2", reject: "http://app.test/r" },
       "en",
     );
@@ -43,7 +43,7 @@ describe("signed decision links", () => {
 
   it("shows who referred the person, only when someone did", () => {
     const links = { panel: "http://app.test", approve: null, reject: null };
-    const req = { email: "a@b.c", name: "Ana", creator: false, message: null };
+    const req = { email: "a@b.c", firstName: "Ana", lastName: "Martin", creator: false, message: null };
     expect(accessRequestedHtml({ ...req, referrer: "max" }, links, "fr")).toContain("Parrainé·e par</td><td style=\"padding:6px 0\">@max<");
     expect(accessRequestedHtml(req, links, "fr")).not.toContain("Parrainé");
   });
@@ -56,7 +56,7 @@ describe("decide route", () => {
   const status = async () => (await prisma.accessRequest.findUniqueOrThrow({ where: { email: "fan@test.local" } })).status;
 
   it("only confirms on GET, decides on a same-origin POST", async () => {
-    const r = await prisma.accessRequest.create({ data: { email: "fan@test.local", name: "Fan" } });
+    const r = await prisma.accessRequest.create({ data: { email: "fan@test.local", firstName: "Fan", lastName: "Club" } });
     const token = signAccessAction(r.id, "approve")!;
 
     const page = await GET(new Request(url(token)));

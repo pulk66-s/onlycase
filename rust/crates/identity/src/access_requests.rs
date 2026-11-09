@@ -5,7 +5,7 @@
 //! verified; they can also sign up the usual way with the approved address.
 
 use chrono::NaiveDateTime;
-use mail::access_email::{sign_access_action, AccessAction, AccessLinks, RequestInfo};
+use mail::access_email::{full_name, sign_access_action, AccessAction, AccessLinks, RequestInfo};
 use mail::{app_url, mails, send_mail};
 use platform::session::{new_token, sha256};
 use platform::text::js_trim;
@@ -49,7 +49,10 @@ pub fn spawn_beta_welcome(p: &AppState, email: &str) {
 
 pub struct AccessInput<'a> {
     pub email: &'a str,
-    pub name: &'a str,
+    pub first_name: &'a str,
+    pub last_name: &'a str,
+    /// Username the person would like: pre-fills the invitation sign-up form (not reserved).
+    pub username: &'a str,
     pub creator: bool,
     pub message: Option<&'a str>,
     pub locale: Option<Locale>,
@@ -62,7 +65,9 @@ pub struct AccessInput<'a> {
 struct CreatedRequest {
     id: String,
     email: String,
-    name: String,
+    first_name: String,
+    last_name: String,
+    username: Option<String>,
     creator: bool,
     message: Option<String>,
     created_at: NaiveDateTime,
@@ -77,7 +82,9 @@ pub async fn request_access(p: &AppState, input: AccessInput<'_>) -> Result<()> 
     }
     let referrer = engagement::referrals::referrer_by_code(p, input.referral_code).await?;
     let referrer_id = referrer.as_ref().map(|r| r.id.clone());
-    let name = js_trim(input.name).to_string();
+    let first_name = js_trim(input.first_name).to_string();
+    let last_name = js_trim(input.last_name).to_string();
+    let username = js_trim(input.username).to_string();
     let message = input.message.map(|m| js_trim(m).to_string()).filter(|m| !m.is_empty());
     let locale = input.locale.unwrap_or_default().as_str();
     let existing: Option<String> = sqlx::query_scalar(r#"SELECT "status"::text FROM "AccessRequest" WHERE "email" = $1"#).bind(&email).fetch_optional(&p.pool).await?;
@@ -85,11 +92,13 @@ pub async fn request_access(p: &AppState, input: AccessInput<'_>) -> Result<()> 
     if let Some(status) = existing {
         if status == "PENDING" {
             sqlx::query(
-                r#"UPDATE "AccessRequest" SET "name" = $2, "creator" = $3, "message" = $4, "locale" = $5, "referrerId" = COALESCE($6, "referrerId")
+                r#"UPDATE "AccessRequest" SET "firstName" = $2, "lastName" = $3, "username" = $4, "creator" = $5, "message" = $6, "locale" = $7, "referrerId" = COALESCE($8, "referrerId")
                    WHERE "email" = $1"#,
             )
             .bind(&email)
-            .bind(&name)
+            .bind(&first_name)
+            .bind(&last_name)
+            .bind(&username)
             .bind(input.creator)
             .bind(&message)
             .bind(locale)
@@ -100,12 +109,14 @@ pub async fn request_access(p: &AppState, input: AccessInput<'_>) -> Result<()> 
         return Ok(());
     }
     let created: std::result::Result<CreatedRequest, sqlx::Error> = sqlx::query_as(
-        r#"INSERT INTO "AccessRequest" ("id", "email", "name", "creator", "message", "locale", "referrerId", "createdAt")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING "id", "email", "name", "creator", "message", "createdAt""#,
+        r#"INSERT INTO "AccessRequest" ("id", "email", "firstName", "lastName", "username", "creator", "message", "locale", "referrerId", "createdAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING "id", "email", "firstName", "lastName", "username", "creator", "message", "createdAt""#,
     )
     .bind(platform::db::new_id())
     .bind(&email)
-    .bind(&name)
+    .bind(&first_name)
+    .bind(&last_name)
+    .bind(&username)
     .bind(input.creator)
     .bind(&message)
     .bind(locale)
@@ -126,7 +137,7 @@ pub async fn request_access(p: &AppState, input: AccessInput<'_>) -> Result<()> 
     // Not awaited: the answer must not take longer (or fail) depending on the mail server.
     let p = p.clone();
     tokio::spawn(async move {
-        let info = RequestInfo { email: created.email, name: created.name, creator: created.creator, message: created.message, created_at: Some(created.created_at), referrer: referrer.map(|r| r.username) };
+        let info = RequestInfo { email: created.email, first_name: created.first_name, last_name: created.last_name, username: created.username, creator: created.creator, message: created.message, created_at: Some(created.created_at), referrer: referrer.map(|r| r.username) };
         notify_super_admin(&p, &created.id, &info).await;
     });
     Ok(())
@@ -172,7 +183,9 @@ pub async fn assert_may_register(p: &Platform, email_raw: &str) -> Result<()> {
 pub struct AccessRequestView {
     pub id: String,
     pub email: String,
-    pub name: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub username: Option<String>,
     pub creator: bool,
     pub message: Option<String>,
     pub status: String,
@@ -192,7 +205,9 @@ pub struct AccessRequestView {
 struct RequestRow {
     id: String,
     email: String,
-    name: String,
+    first_name: String,
+    last_name: String,
+    username: Option<String>,
     creator: bool,
     message: Option<String>,
     status: String,
@@ -208,7 +223,7 @@ struct RequestRow {
 pub async fn list_access_requests(p: &Platform, status: &str) -> Result<Vec<AccessRequestView>> {
     let order = if status == "PENDING" { "ASC" } else { "DESC" };
     let rows: Vec<RequestRow> = sqlx::query_as(&format!(
-        r#"SELECT r."id", r."email", r."name", r."creator", r."message", r."status"::text AS "status", r."createdAt", r."reviewedAt",
+        r#"SELECT r."id", r."email", r."firstName", r."lastName", r."username", r."creator", r."message", r."status"::text AS "status", r."createdAt", r."reviewedAt",
                   r."usedAt", r."inviteExpiresAt", d."username" AS "decidedBy", f."username" AS "referredBy"
            FROM "AccessRequest" r LEFT JOIN "User" d ON d."id" = r."decidedById" LEFT JOIN "User" f ON f."id" = r."referrerId"
            WHERE r."status" = $1::"AccessRequestStatus" ORDER BY r."createdAt" {order} LIMIT 200"#
@@ -228,7 +243,9 @@ pub async fn list_access_requests(p: &Platform, status: &str) -> Result<Vec<Acce
             AccessRequestView {
                 id: r.id,
                 email: r.email,
-                name: r.name,
+                first_name: r.first_name,
+                last_name: r.last_name,
+                username: r.username,
                 creator: r.creator,
                 message: r.message,
                 status: r.status,
@@ -259,7 +276,8 @@ pub struct Decision {
 struct DecidedRow {
     id: String,
     email: String,
-    name: String,
+    first_name: String,
+    last_name: String,
     locale: String,
     status: String,
     used_at: Option<NaiveDateTime>,
@@ -269,7 +287,7 @@ struct DecidedRow {
 /// decision can be reversed. `admin_id` is `None` when decided from the super admin's email links.
 pub async fn decide_access_request(p: &Platform, id: &str, approve: bool, admin_id: Option<&str>) -> Result<Decision> {
     let req: Option<DecidedRow> =
-        sqlx::query_as(r#"SELECT "id", "email", "name", "locale", "status"::text AS "status", "usedAt" FROM "AccessRequest" WHERE "id" = $1"#)
+        sqlx::query_as(r#"SELECT "id", "email", "firstName", "lastName", "locale", "status"::text AS "status", "usedAt" FROM "AccessRequest" WHERE "id" = $1"#)
             .bind(id)
             .fetch_optional(&p.pool)
             .await?;
@@ -297,12 +315,12 @@ pub async fn decide_access_request(p: &Platform, id: &str, approve: bool, admin_
     .execute(&mut *tx)
     .await?;
     let action = if approve { "APPROVE_ACCESS" } else { "REJECT_ACCESS" };
-    platform::audit::log(&mut tx, admin_id, action, "access", &req.id, &format!("{} <{}>", req.name, req.email), None, now).await?;
+    platform::audit::log(&mut tx, admin_id, action, "access", &req.id, &format!("{} <{}>", full_name(&req.first_name, &req.last_name), req.email), None, now).await?;
     tx.commit().await?;
     let locale = platform::i18n::as_locale(Some(&req.locale));
     let mail = match &token {
-        Some(token) => mails::access_approved(&req.email, &req.name, &format!("{}/?invite={token}", app_url(p)), locale),
-        None => mails::access_rejected(&req.email, &req.name, locale),
+        Some(token) => mails::access_approved(&req.email, &req.first_name, &format!("{}/?invite={token}", app_url(p)), locale),
+        None => mails::access_rejected(&req.email, &req.first_name, locale),
     };
     match send_mail(p, mail).await {
         Ok(()) => Ok(Decision { mailed: true }),
@@ -315,9 +333,12 @@ pub async fn decide_access_request(p: &Platform, id: &str, approve: bool, admin_
 
 /// Who an invitation is for (`invitation(token)`), shown by the sign-up form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
 pub struct Invitation {
     pub email: String,
-    pub name: String,
+    pub first_name: String,
+    pub username: Option<String>,
 }
 
 const VALID_INVITE: &str = r#""inviteTokenHash" = $1 AND "status" = 'APPROVED' AND "usedAt" IS NULL AND "inviteExpiresAt" > $2"#;
@@ -328,7 +349,7 @@ fn invalid_invitation() -> Error {
 
 /// `invitation(token)`: `None` when the link is invalid, used or expired.
 pub async fn invitation(p: &Platform, token: &str) -> Result<Option<Invitation>> {
-    Ok(sqlx::query_as(&format!(r#"SELECT "email", "name" FROM "AccessRequest" WHERE {VALID_INVITE} LIMIT 1"#))
+    Ok(sqlx::query_as(&format!(r#"SELECT "email", "firstName", "username" FROM "AccessRequest" WHERE {VALID_INVITE} LIMIT 1"#))
         .bind(sha256(token))
         .bind(p.now())
         .fetch_optional(&p.pool)

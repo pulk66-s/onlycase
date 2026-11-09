@@ -71,7 +71,7 @@ pub fn access_granted(to: &str, link: &str, locale: Locale) -> Mail {
 
 /// `mails.accessRequested`: `links.approve`/`reject` are the signed one-click links (absent without a secret).
 pub fn access_requested(to: &str, req: &RequestInfo, links: &AccessLinks, locale: Locale) -> Mail {
-    let mut lines: Vec<String> = vec![translate(locale, "{name} ({email}) asked to join the beta.", &vars! { "name" => &req.name, "email" => &req.email })];
+    let mut lines: Vec<String> = vec![translate(locale, "{name} ({email}) asked to join the beta.", &vars! { "name" => &req.full_name(), "email" => &req.email })];
     if req.creator {
         lines.push(t(locale, "They would like to publish collections as a creator."));
     }
@@ -88,7 +88,7 @@ pub fn access_requested(to: &str, req: &RequestInfo, links: &AccessLinks, locale
     mail(
         to,
         "ACCESS_REQUESTED",
-        translate(locale, "New OnlyCase beta access request: {name}", &vars! { "name" => &req.name }),
+        translate(locale, "New OnlyCase beta access request: {name}", &vars! { "name" => &req.full_name() }),
         lines.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"),
         Some(access_requested_html(req, links, locale)),
     )

@@ -125,12 +125,21 @@ pub fn esc(s: &str) -> String {
     out
 }
 
+/// "First Last" of an access request (`fullName`; the last name is empty on requests made before it was asked).
+pub fn full_name(first: &str, last: &str) -> String {
+    format!("{first} {last}").trim().to_string()
+}
+
 /// What the email and the decision page show of a request.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestInfo {
     pub email: String,
-    pub name: String,
+    pub first_name: String,
+    pub last_name: String,
+    /// Username the person would like, if they gave one.
+    #[serde(default)]
+    pub username: Option<String>,
     pub creator: bool,
     pub message: Option<String>,
     #[serde(default, with = "opt_millis")]
@@ -138,6 +147,12 @@ pub struct RequestInfo {
     /// Username of the member whose referral link the person came through, if any.
     #[serde(default)]
     pub referrer: Option<String>,
+}
+
+impl RequestInfo {
+    pub fn full_name(&self) -> String {
+        full_name(&self.first_name, &self.last_name)
+    }
 }
 
 /// Deserializes an optional date given in milliseconds (golden vectors and JSON inputs).
@@ -182,13 +197,18 @@ fn info_rows(req: &RequestInfo, locale: Locale) -> String {
         Some(r) if !r.is_empty() => row(&t(locale, "Referred by"), &esc(&format!("@{r}"))),
         _ => String::new(),
     };
+    let username = match &req.username {
+        Some(u) if !u.is_empty() => row(&t(locale, "Wished username"), &esc(&format!("@{u}"))),
+        _ => String::new(),
+    };
     let message = match &req.message {
         Some(m) if !m.is_empty() => esc(m).replace('\n', "<br>"),
         _ => format!(r#"<i style="color:#889">{}</i>"#, esc(&t(locale, "No message"))),
     };
     format!(
-        "<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n{}\n{}\n{}\n{}\n{}\n{}\n</table>",
-        row(&t(locale, "Name"), &esc(&req.name)),
+        "<table style=\"border-collapse:collapse;font-size:15px;margin:12px 0\">\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n</table>",
+        row(&t(locale, "Name"), &esc(&req.full_name())),
+        username,
         row(&t(locale, "Email"), &format!(r#"<a href="mailto:{}" style="color:#0a84c6">{}</a>"#, esc(&req.email), esc(&req.email))),
         row(&t(locale, "Profile"), &esc(&profile)),
         referrer,

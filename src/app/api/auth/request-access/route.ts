@@ -8,7 +8,9 @@ import { REFERRAL_COOKIE } from "@/server/referrals";
 
 const body = z.object({
   email: z.string().email().max(254),
-  name: z.string().trim().min(1).max(60),
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,20}$/, "3 to 20 characters: letters, digits or _"),
   creator: z.boolean(),
   message: z.string().max(MAX_ACCESS_MESSAGE).nullish(),
   adult: z.literal(true, "You must be 18 or older."),

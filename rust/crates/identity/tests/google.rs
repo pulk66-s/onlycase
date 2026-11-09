@@ -127,7 +127,7 @@ async fn lets_an_approved_address_and_only_it_sign_up_with_google_in_the_closed_
     let ctx = setup_with(settings()).await; // `beta` flag on by default
     let admin = ctx.member("admin", None).await;
     assert_eq!(code(login_with_google(&ctx.p, &g("g1", "jeanne@test.local", Some("Jeanne")), true, None).await), ErrorCode::ACCESS_NOT_GRANTED);
-    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "Jeanne@Test.local", name: "Jeanne Martin", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
+    identity::access_requests::request_access(&ctx.p, identity::access_requests::AccessInput { email: "Jeanne@Test.local", first_name: "Jeanne", last_name: "Martin", username: "jeanne_m", creator: false, message: None, locale: None, referral_code: None }).await.unwrap();
     let id: String = sqlx::query_scalar(r#"SELECT "id" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
     identity::access_requests::decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
     let user = login_with_google(&ctx.p, &g("g1", "jeanne@test.local", Some("Jeanne")), true, None).await.unwrap();
