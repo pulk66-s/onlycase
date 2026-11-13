@@ -17,7 +17,8 @@ export const GET = handle(async (req) => {
   if (authorization) {
     const caller = await authenticateBearer(authorization);
     await rateLimit(`feedback-feed:${caller.tokenId}`, 60, 60_000);
-    return Response.json({ feedback: await feedbackFeed(caller, since.parse(params.get("since") ?? 0)) });
+    // `items`, the shape my_world's poller reads (packages/api/modules/feedback/sync_onlycase_feedback.rs).
+    return Response.json({ items: await feedbackFeed(caller, since.parse(params.get("since") ?? 0)) });
   }
   await requireAdmin();
   return Response.json({ feedback: await listFeedback(status.parse(params.get("status") ?? "OPEN")) });
