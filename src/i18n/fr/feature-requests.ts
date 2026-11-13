@@ -87,5 +87,26 @@ const dict: Record<string, string> = {
   "Delete this comment?": "Supprimer ce commentaire ?",
   "[deleted]": "[supprimé]",
   "team": "équipe",
+
+  // Cards and how it works
+  "Vote": "Votez",
+  "for the ideas you want first: the most wanted rise to the top.": "pour les idées que vous voulez en premier : les plus demandées remontent en haut.",
+  "Discuss": "Discutez",
+  "an idea to give your use case or improve it.": "d'une idée pour donner votre cas d'usage ou l'améliorer.",
+  "Follow": "Suivez",
+  "an idea to get an email for each new comment or status.": "une idée pour recevoir un e-mail à chaque nouveau commentaire ou changement de statut.",
+  "1 comment": "1 commentaire",
+  "{n} comments": "{n} commentaires",
+  "Followed": "Suivie",
+  "Team's answer:": "Réponse de l'équipe :",
+  "Team's answer": "Réponse de l'équipe",
+  "This request was turned down: see the team's answer below.": "Cette demande a été refusée : voyez la réponse de l'équipe ci-dessous.",
+  "🔔 You follow this idea": "🔔 Vous suivez cette idée",
+  "🔕 You don't follow this idea": "🔕 Vous ne suivez pas cette idée",
+  "Unfollow": "Ne plus suivre",
+  "Follow this idea": "Suivre",
+  "⚙️ Manage this request (team)": "⚙️ Gérer cette demande (équipe)",
+  "vote": "vote",
+  "votes": "votes",
 };
 export default dict;

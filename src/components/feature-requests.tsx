@@ -70,26 +70,42 @@ export function FeatureBoard({ toast, admin, focus = null }: { toast: (m: string
           </div>
           {!composing && <button className="btn btn-primary" onClick={() => setComposing(true)}>{t("Suggest a feature")}</button>}
         </div>
+        <ul className="fr-how">
+          <li><span aria-hidden="true">▲</span><span><b>{t("Vote")}</b> {t("for the ideas you want first: the most wanted rise to the top.")}</span></li>
+          <li><span aria-hidden="true">💬</span><span><b>{t("Discuss")}</b> {t("an idea to give your use case or improve it.")}</span></li>
+          <li><span aria-hidden="true">🔔</span><span><b>{t("Follow")}</b> {t("an idea to get an email for each new comment or status.")}</span></li>
+        </ul>
         {composing && <NewRequest toast={toast} onCancel={() => setComposing(false)} onSent={() => { setComposing(false); setFilter("mine"); load(); }} />}
       </section>
       <section className="section">
-        <div className="filters">
-          {filters.map(([k, label]) => {
-            const n = count(k);
-            return <button key={k} className={`fchip${filter === k ? " on" : ""}`} onClick={() => setFilter(k)}>{label}{rows && n ? ` · ${n}` : ""}</button>;
-          })}
-        </div>
-        <div className="filters fr-sort" role="radiogroup" aria-label={t("Sort by")}>
-          {sorts.map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={sort === k} className={`fchip${sort === k ? " on" : ""}`} onClick={() => setSort(k)}>{label}</button>
-          ))}
+        <div className="fr-toolbar">
+          <div className="fr-tool">
+            <span className="fr-tool-label">{t("Show")}</span>
+            <div className="fr-chips" role="radiogroup" aria-label={t("Show")}>
+              {filters.map(([k, label]) => {
+                const n = count(k);
+                return (
+                  <button key={k} type="button" role="radio" aria-checked={filter === k} className={`fchip${filter === k ? " on" : ""}`} onClick={() => setFilter(k)}>
+                    {label}{rows && n ? <span className="fr-count">{n}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="fr-tool">
+            <span className="fr-tool-label">{t("Sort by")}</span>
+            <div className="fr-seg" role="radiogroup" aria-label={t("Sort by")}>
+              {sorts.map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={sort === k} className={sort === k ? "on" : ""} onClick={() => setSort(k)}>{label}</button>
+              ))}
+            </div>
+          </div>
         </div>
         {!rows && <p className="note">{t("Loading…")}</p>}
-        {rows && shown.length === 0 && <p className="note">{filter === "all" ? t("No request yet: be the first to suggest a feature!") : t("Nothing here.")}</p>}
+        {rows && shown.length === 0 && <p className="note fr-empty">{filter === "all" ? t("No request yet: be the first to suggest a feature!") : t("Nothing here.")}</p>}
         {shown.length > 0 && (
-          <div className="fr-table" role="list">
-            <div className="fr-row fr-line fr-th-line" aria-hidden="true"><span className="fr-vote-gap" /><div className="fr-th"><span>{t("Feature")}</span><span>{t("Progress")}</span><span>{t("Status")}</span></div></div>
-            {shown.map((r) => <RequestRow key={r.id} r={r} admin={admin} toast={toast} onChanged={load} patch={patch} focused={r.id === focus} />)}
+          <div className="fr-list" role="list">
+            {shown.map((r) => <RequestCard key={r.id} r={r} admin={admin} toast={toast} onChanged={load} patch={patch} focused={r.id === focus} />)}
           </div>
         )}
       </section>
@@ -105,14 +121,19 @@ function matches(r: FeatureRequest, f: Filter) {
   return r.status === f;
 }
 
-function Stepper({ status }: { status: Status }) {
+/** The development steps as a labelled track: done, current, to come. A turned-down request says so instead. */
+function Track({ status }: { status: Status }) {
   const t = useT();
-  if (status === "REJECTED") return <div className="fr-steps rejected" aria-label={t(STATUS_LABEL.REJECTED)}>{STEPS.map((s) => <i key={s} />)}</div>;
+  if (status === "REJECTED") return <p className="fr-rejected">{t("This request was turned down: see the team's answer below.")}</p>;
   const at = STEPS.indexOf(status);
   return (
-    <div className="fr-steps" role="img" aria-label={t("Step {n} of {total}: {status}", { n: at + 1, total: STEPS.length, status: t(STATUS_LABEL[status]) })}>
-      {STEPS.map((s, i) => <i key={s} className={i < at ? "done" : i === at ? "now" : ""} title={t(STATUS_LABEL[s])} />)}
-    </div>
+    <ol className="fr-track" aria-label={t("Step {n} of {total}: {status}", { n: at + 1, total: STEPS.length, status: t(STATUS_LABEL[status]) })}>
+      {STEPS.map((s, i) => (
+        <li key={s} className={i < at ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>
+          <i aria-hidden="true">{i < at ? "✓" : i + 1}</i><span>{t(STATUS_LABEL[s])}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -121,13 +142,14 @@ function useDate() {
   return (iso: string) => new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 }
 
-function RequestRow({ r, admin, toast, onChanged, patch, focused }: {
+/** One idea: its votes on the left; the title, an excerpt and its status, and once opened every detail and the discussion. */
+function RequestCard({ r, admin, toast, onChanged, patch, focused }: {
   r: FeatureRequest; admin: boolean; toast: (m: string) => void; onChanged: () => void; patch: (id: string, p: Partial<FeatureRequest>) => void; focused: boolean;
 }) {
   const t = useT();
   const date = useDate();
   const [open, setOpen] = useState(focused);
-  const row = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLElement>(null);
   useEffect(() => { if (focused) row.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [focused]);
   const images = r.attachments.filter((a) => a.image && a.url);
   const files = r.attachments.filter((a) => !a.image);
@@ -140,26 +162,26 @@ function RequestRow({ r, admin, toast, onChanged, patch, focused }: {
       toast(res.following ? t("You'll get an email for each new comment or status.") : t("You won't get emails about this request any more."));
     } catch (e) { toast((e as Error).message); }
   };
+  const commentsLabel = r.comments === 1 ? t("1 comment") : t("{n} comments", { n: r.comments });
   return (
-    <div ref={row} className={`fr-row${open ? " open" : ""}${r.mine ? " mine" : ""}`} role="listitem">
-      <div className="fr-line">
-        <Votes r={r} toast={toast} patch={patch} />
-        <button type="button" className="fr-summary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <span className="fr-title">
-            <b>{r.title}</b>
-            <small>
-              {r.author ? `@${r.author}` : t("deleted account")} · {date(r.createdAt)}
-              {r.attachments.length > 0 && ` · 📎 ${r.attachments.length}`}
-              {` · 💬 ${r.comments}`}
-              {r.mine && <> · <span className="fr-mine">{t("you")}</span></>}
-            </small>
-          </span>
-          <Stepper status={r.status} />
-          <span><span className={`status ${STATUS_CLASS[r.status]}`}>{t(STATUS_LABEL[r.status])}</span></span>
+    <article ref={row} className={`fr-card${open ? " open" : ""}${r.mine ? " mine" : ""}`} role="listitem" aria-labelledby={`fr-${r.id}`}>
+      <Votes r={r} toast={toast} patch={patch} />
+      <div className="fr-main">
+        <button type="button" className="fr-card-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <span className="fr-card-title" id={`fr-${r.id}`}>{r.title}</span>
+          <span className={`status ${STATUS_CLASS[r.status]}`}>{t(STATUS_LABEL[r.status])}</span>
+          <span className="fr-chevron" aria-hidden="true">▾</span>
         </button>
-      </div>
-      {r.response && !open && <p className="fr-response short"><b>{t("Answer:")}</b> {r.response}</p>}
-      {open && (
+        {!open && <p className="fr-excerpt">{r.description}</p>}
+        <div className="fr-meta">
+          <span>{r.author ? `@${r.author}` : t("deleted account")}{r.mine && <span className="fr-mine"> · {t("you")}</span>}</span>
+          <span>{date(r.createdAt)}</span>
+          <button type="button" className="fr-meta-link" onClick={() => setOpen(true)}>💬 {commentsLabel}</button>
+          {r.attachments.length > 0 && <span>📎 {r.attachments.length}</span>}
+          {r.following && <span className="fr-followed">🔔 {t("Followed")}</span>}
+        </div>
+        {r.response && !open && <p className="fr-response short"><b>{t("Team's answer:")}</b> {r.response}</p>}
+        {open && (
         <div className="fr-detail">
           <p className="fb-msg">{r.description}</p>
           {images.length > 0 && (
@@ -179,19 +201,37 @@ function RequestRow({ r, admin, toast, onChanged, patch, focused }: {
               ))}
             </ul>
           )}
-          {r.response && <p className="fr-response"><b>{t("Answer:")}</b> {r.response}</p>}
-          {r.statusChangedAt && <small className="note">{t("Status updated {date}", { date: date(r.statusChangedAt) })}</small>}
-          {admin && <AdminControls r={r} toast={toast} onChanged={onChanged} />}
-          <div className="fr-follow">
+          <div className="fr-block">
+            <h4>{t("Progress")}</h4>
+            <Track status={r.status} />
+            {r.statusChangedAt && <small className="note">{t("Status updated {date}", { date: date(r.statusChangedAt) })}</small>}
+          </div>
+          {r.response && (
+            <div className="fr-block">
+              <h4>{t("Team's answer")}</h4>
+              <p className="fr-response">{r.response}</p>
+            </div>
+          )}
+          <div className={`fr-follow${r.following ? " on" : ""}`}>
+            <span className="fr-follow-text">
+              <b>{r.following ? t("🔔 You follow this idea") : t("🔕 You don't follow this idea")}</b>
+              <small>{r.following ? t("You get an email for each new comment or status.") : t("Follow it to get an email for each new comment or status.")}</small>
+            </span>
             <button type="button" className={`btn btn-sm ${r.following ? "btn-outline" : "btn-primary"}`} aria-pressed={r.following} onClick={() => void follow()}>
-              {r.following ? t("🔕 Unfollow") : t("🔔 Follow")}
+              {r.following ? t("Unfollow") : t("Follow this idea")}
             </button>
-            <small className="note">{r.following ? t("You get an email for each new comment or status.") : t("Follow it to get an email for each new comment or status.")}</small>
           </div>
           <Discussion r={r} admin={admin} toast={toast} patch={patch} />
+          {admin && (
+            <details className="fr-manage">
+              <summary>{t("⚙️ Manage this request (team)")}</summary>
+              <AdminControls r={r} toast={toast} onChanged={onChanged} />
+            </details>
+          )}
         </div>
-      )}
-    </div>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -212,10 +252,11 @@ function Votes({ r, toast, patch }: { r: FeatureRequest; toast: (m: string) => v
   const off = busy || r.mine;
   const why = r.mine ? t("You can't vote on your own request.") : undefined;
   return (
-    <div className="fr-vote" data-v={r.myVote}>
-      <button type="button" disabled={off} title={why ?? t("Vote up")} aria-label={t("Vote up")} aria-pressed={r.myVote === 1} onClick={() => void cast(1)}>▲</button>
+    <div className="fr-vote" data-v={r.myVote} title={why}>
+      <button type="button" className="up" disabled={off} title={why ?? t("Vote up")} aria-label={t("Vote up")} aria-pressed={r.myVote === 1} onClick={() => void cast(1)}>▲</button>
       <b aria-label={t("Score: {n}", { n: r.score })}>{r.score}</b>
-      <button type="button" disabled={off} title={why ?? t("Vote down")} aria-label={t("Vote down")} aria-pressed={r.myVote === -1} onClick={() => void cast(-1)}>▼</button>
+      <small aria-hidden="true">{Math.abs(r.score) === 1 ? t("vote") : t("votes")}</small>
+      <button type="button" className="down" disabled={off} title={why ?? t("Vote down")} aria-label={t("Vote down")} aria-pressed={r.myVote === -1} onClick={() => void cast(-1)}>▼</button>
     </div>
   );
 }
@@ -263,12 +304,12 @@ function Discussion({ r, admin, toast, patch }: { r: FeatureRequest; admin: bool
     ));
 
   return (
-    <div className="fr-discussion">
-      <b>{t("Discussion")}{comments && comments.length > 0 ? ` · ${live(comments)}` : ""}</b>
-      <CommentForm toast={toast} onSend={(body) => send(body, null)} label={t("Comment")} placeholder={t("Your opinion, a use case, an idea to make it better…")} />
+    <div className="fr-block fr-discussion">
+      <h4>{t("Discussion")}{comments && live(comments) > 0 ? <span className="fr-count">{live(comments)}</span> : null}</h4>
       {!comments && <p className="note">{t("Loading…")}</p>}
       {comments?.length === 0 && <p className="note">{t("No comment yet: start the discussion!")}</p>}
       {comments && comments.length > 0 && <ul className="fr-thread root">{renderThread(null, 0)}</ul>}
+      <CommentForm toast={toast} onSend={(body) => send(body, null)} label={t("Comment")} placeholder={t("Your opinion, a use case, an idea to make it better…")} />
     </div>
   );
 }
@@ -278,19 +319,22 @@ function CommentView({ c, canDelete, onReply, onDelete }: { c: Comment; canDelet
   const date = useDate();
   return (
     <div className="fr-comment-body">
-      <small className="fr-comment-head">
-        {c.deleted ? <span className="note">{t("[deleted]")}</span> : <b>{c.author ? `@${c.author}` : t("deleted account")}</b>}
-        {c.team && <span className="fr-team">{t("team")}</span>}
-        {c.mine && <span className="fr-mine">{t("you")}</span>}
-        <span className="note">· {date(c.createdAt)}</span>
-      </small>
-      {!c.deleted && <p className="fb-msg">{c.body}</p>}
-      {!c.deleted && (
-        <div className="fr-comment-actions">
-          <button type="button" className="auth-link" onClick={onReply}>{t("Reply")}</button>
-          {canDelete && <button type="button" className="auth-link danger" onClick={onDelete}>{t("Delete")}</button>}
-        </div>
-      )}
+      <span className={`fr-avatar${c.team ? " team" : ""}`} aria-hidden="true">{c.deleted || !c.author ? "·" : c.author.slice(0, 1).toUpperCase()}</span>
+      <div className="fr-comment-main">
+        <small className="fr-comment-head">
+          {c.deleted ? <span className="note">{t("[deleted]")}</span> : <b>{c.author ? `@${c.author}` : t("deleted account")}</b>}
+          {c.team && <span className="fr-team">{t("team")}</span>}
+          {c.mine && <span className="fr-mine">{t("you")}</span>}
+          <span className="note">· {date(c.createdAt)}</span>
+        </small>
+        {!c.deleted && <p className="fb-msg">{c.body}</p>}
+        {!c.deleted && (
+          <div className="fr-comment-actions">
+            <button type="button" className="auth-link" onClick={onReply}>↩ {t("Reply")}</button>
+            {canDelete && <button type="button" className="auth-link danger" onClick={onDelete}>{t("Delete")}</button>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -307,12 +351,14 @@ function CommentForm({ onSend, onCancel, toast, label, placeholder, autoFocus = 
   };
   return (
     <form className="fr-comment-form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <textarea rows={3} maxLength={MAX_COMMENT} value={body} autoFocus={autoFocus} onChange={(e) => setBody(e.target.value)} aria-label={label} placeholder={placeholder ?? t("Your reply")} />
-      <div className="actions">
-        {body.length > MAX_COMMENT * 0.8 && <small className="note">{body.length}/{MAX_COMMENT}</small>}
-        {onCancel && <button className="btn btn-sm" type="button" onClick={onCancel}>{t("Cancel")}</button>}
-        <button className="btn btn-primary btn-sm" type="submit" disabled={busy || !body.trim()}>{busy ? t("Sending…") : label}</button>
-      </div>
+      <textarea rows={body || onCancel ? 3 : 2} maxLength={MAX_COMMENT} value={body} autoFocus={autoFocus} onChange={(e) => setBody(e.target.value)} aria-label={label} placeholder={placeholder ?? t("Your reply")} />
+      {(body || onCancel) && (
+        <div className="actions">
+          {body.length > MAX_COMMENT * 0.8 && <small className="note">{body.length}/{MAX_COMMENT}</small>}
+          {onCancel && <button className="btn btn-sm" type="button" onClick={onCancel}>{t("Cancel")}</button>}
+          <button className="btn btn-primary btn-sm" type="submit" disabled={busy || !body.trim()}>{busy ? t("Sending…") : label}</button>
+        </div>
+      )}
     </form>
   );
 }
