@@ -127,13 +127,16 @@ appliquée en entier ou pas du tout.
 
 **Fonctionnalité.** La page collection montre toutes les photos, mais ne donne l'image que des photos possédées (et
 non masquées par un modérateur). Elle affiche aussi le solde de shards, la complétion, la valeur de décraft par rareté
-et les caisses crafables (jamais celles du créateur lui-même).
+et les caisses crafables (jamais celles du créateur lui-même), ainsi que les mêmes caisses à acheter directement depuis la
+collection (`buyCases` : nom, prix ×1 et ×10, effets d'ouverture ; même règle que le craft).
 
 | Test | Comportement attendu |
 |---|---|
 | `shows_every_photo_but_only_gives_images_of_owned_ones` | 19 photos listées (18 + bonus), 1 possédée sur 18 : seule celle-ci a une URL d'image et de miniature |
 | `a_hidden_photo_is_marked_removed_and_never_served` | Une photo masquée par un modérateur est marquée retirée, et son image n'est plus donnée, même à son propriétaire |
 | `lists_the_craftable_cases_except_for_the_creator` | Le fan voit la caisse crafable pour 46 ; le créateur ne voit aucune caisse crafable dans sa propre collection |
+| `lists_the_buyable_cases_with_their_prices` | Caisses à acheter : seulement les actives, de la moins chère à la plus chère, avec leurs prix (299/2690, 500/4500) et leurs effets ; mêmes caisses que le craft |
+| `no_buyable_case_for_the_creator_off_live_or_inactive_creator` | Aucune caisse à acheter pour le créateur, ni pour une collection archivée, suspendue ou en revue, ni quand le créateur est désactivé |
 | `reports_the_shard_balance_and_the_completion` | Après un ×10 : même solde de shards, autant de photos possédées que de nouveaux tirages |
 | `a_draft_or_unknown_series_is_not_found` | Collection inconnue ou en brouillon : `NOT_FOUND` |
 
@@ -481,7 +484,7 @@ règles derrière ces valeurs sont testées dans `economy/tests/collection.rs`.
 
 | Test | Comportement attendu |
 |---|---|
-| `the_collection_route_returns_the_collection_or_404` | Fan sans photo : 0 sur 18, solde 0, `completedAt: null`, caisse crafable pour 46, aucune URL d'image ; collection inconnue : 404 |
+| `the_collection_route_returns_the_collection_or_404` | Fan sans photo : 0 sur 18, solde 0, `completedAt: null`, caisse crafable pour 46, `buyCases` exact (slug, nom, 299, 2690, `openingFx: null`), aucune URL d'image ; collection inconnue : 404 |
 
 ## `api_fairness.rs`, les routes `/api/fairness/*`
 

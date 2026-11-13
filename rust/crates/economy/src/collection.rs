@@ -92,6 +92,18 @@ pub struct CraftCase {
     pub opening_fx: Option<Value>,
 }
 
+/// A case of the collection that can be bought straight from it: only what the case page already shows publicly.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuyCase {
+    pub slug: String,
+    pub name: String,
+    pub price_cents: i32,
+    pub bundle_price_cents: i32,
+    /// Cosmetic opening effects, normalised like `readOpeningFx` (null when absent or invalid).
+    pub opening_fx: Option<Value>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionPhoto {
@@ -119,6 +131,7 @@ pub struct Collection {
     #[serde(with = "iso::option")]
     pub completed_at: Option<NaiveDateTime>,
     pub craft_cases: Vec<CraftCase>,
+    pub buy_cases: Vec<BuyCase>,
     pub photos: Vec<CollectionPhoto>,
 }
 
@@ -152,6 +165,8 @@ struct PhotoRow {
 struct CaseRow {
     slug: String,
     name: String,
+    price_cents: i32,
+    bundle_price_cents: i32,
     draw_config: Value,
     opening_fx: Option<Value>,
 }
@@ -176,7 +191,7 @@ impl Economy {
         .fetch_all(&self.p.pool)
         .await?;
         let cases: Vec<CaseRow> = sqlx::query_as(
-            r#"SELECT "slug", "name", "drawConfig", "openingFx" FROM "Case" WHERE "seriesId" = $1 AND "active" = true ORDER BY "priceCents" ASC"#,
+            r#"SELECT "slug", "name", "priceCents", "bundlePriceCents", "drawConfig", "openingFx" FROM "Case" WHERE "seriesId" = $1 AND "active" = true ORDER BY "priceCents" ASC"#,
         )
         .bind(&series.id)
         .fetch_all(&self.p.pool)
@@ -228,13 +243,21 @@ impl Economy {
 
         // Cases the user can craft with this collection's shards (a creator can't open their own).
         let craftable = series.status == "LIVE" && series.creator_active && series.creator_user_id != user_id;
+        let opening_fx = |c: &CaseRow| draw_engine::opening_fx::read_opening_fx(c.opening_fx.as_ref()).map(|fx| fx.to_json());
         let craft_cases = if craftable {
             cases
-                .into_iter()
-                .map(|c| {
-                    Ok(CraftCase { cost: case_craft_cost(&DrawConfig::parse(&c.draw_config)?, &shard_cfg), slug: c.slug, name: c.name, opening_fx: draw_engine::opening_fx::read_opening_fx(c.opening_fx.as_ref()).map(|fx| fx.to_json()) })
-                })
+                .iter()
+                .map(|c| Ok(CraftCase { cost: case_craft_cost(&DrawConfig::parse(&c.draw_config)?, &shard_cfg), slug: c.slug.clone(), name: c.name.clone(), opening_fx: opening_fx(c) }))
                 .collect::<Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+        // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices, effects).
+        let buy_cases = if craftable {
+            cases
+                .iter()
+                .map(|c| BuyCase { slug: c.slug.clone(), name: c.name.clone(), price_cents: c.price_cents, bundle_price_cents: c.bundle_price_cents, opening_fx: opening_fx(c) })
+                .collect()
         } else {
             Vec::new()
         };
@@ -250,6 +273,7 @@ impl Economy {
             shard_balance: balance.unwrap_or(0),
             completed_at,
             craft_cases,
+            buy_cases,
             series: SeriesRef { id: series.id, slug: series.slug, title: series.title },
             photos,
         })

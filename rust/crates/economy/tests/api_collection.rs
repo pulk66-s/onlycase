@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use common::api::{api_setup as setup, call};
 use serde_json::{json, Value};
 
-/// A fan who owns nothing: 0 of 18, balance 0, no completion date, the case craftable for 46, no image URL.
+/// A fan who owns nothing: 0 of 18, balance 0, no completion date, the case craftable for 46 and buyable at its prices, no image URL.
 #[tokio::test]
 async fn the_collection_route_returns_the_collection_or_404() {
     let api = setup().await;
@@ -22,6 +22,10 @@ async fn the_collection_route_returns_the_collection_or_404() {
     assert_eq!((body["owned"].clone(), body["total"].clone(), body["shardBalance"].clone()), (json!(0), json!(18), json!(0)));
     assert_eq!(body["completedAt"], Value::Null);
     assert_eq!(body["craftCases"][0]["cost"], 46);
+    assert_eq!(
+        body["buyCases"],
+        json!([{ "slug": api.demo.case_slug, "name": "Case Golden Hour", "priceCents": 299, "bundlePriceCents": 2690, "openingFx": null }])
+    );
     assert_eq!(body["photos"][0]["imageUrl"], Value::Null);
     assert!(body["photos"][0]["isBonus"].is_boolean());
     assert_eq!(body["series"]["slug"], api.demo.series_slug);

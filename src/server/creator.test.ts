@@ -487,3 +487,64 @@ describe("photos added after publication", () => {
     await expect(withdrawSeries(creatorId, s.id)).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 });
+
+describe("buying cases from the collection", () => {
+  async function liveWithCases() {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
+    const premium = await createCase(creatorId, s.id, { name: "Premium", priceCents: 900, bundlePriceCents: 8000 });
+    const standard = await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
+    const retired = await createCase(creatorId, s.id, { name: "Retired", priceCents: 100, bundlePriceCents: 900 });
+    await publishLive(s.id);
+    await open(1, standard.slug);
+    await updateCase(creatorId, retired.id, { active: false });
+    return { s, premium, standard, retired };
+  }
+
+  it("lists the series' active cases with their prices, cheapest first, and their opening effects", async () => {
+    const { s, premium, standard } = await liveWithCases();
+    const fx = FX_THEMES[0].build();
+    await updateCase(creatorId, premium.id, { openingFx: fx });
+    const coll = await getCollection(buyerId, s.slug);
+    expect(coll.buyCases).toEqual([
+      { slug: standard.slug, name: "Standard", priceCents: 300, bundlePriceCents: 2500, openingFx: null },
+      { slug: premium.slug, name: "Premium", priceCents: 900, bundlePriceCents: 8000, openingFx: fx },
+    ]);
+    // same cases as the craft list, nothing about the draw config
+    expect(coll.buyCases.map((c) => c.slug)).toEqual(coll.craftCases.map((c) => c.slug));
+    expect(Object.keys(coll.buyCases[0]).sort()).toEqual(["bundlePriceCents", "name", "openingFx", "priceCents", "slug"]);
+  });
+
+  it("follows the case's current price", async () => {
+    const { s, standard } = await liveWithCases();
+    await updateCase(creatorId, standard.id, { priceCents: 400, bundlePriceCents: 3500 });
+    expect((await getCollection(buyerId, s.slug)).buyCases[0]).toMatchObject({ slug: standard.slug, priceCents: 400, bundlePriceCents: 3500 });
+  });
+
+  it("is empty on the creator's own series", async () => {
+    const { s } = await liveWithCases();
+    expect((await getCollection(creatorId, s.slug)).buyCases).toEqual([]);
+  });
+
+  it("is empty once the series is no longer live", async () => {
+    const { s } = await liveWithCases();
+    for (const status of ["ARCHIVED", "SUSPENDED", "IN_REVIEW"] as const) {
+      await prisma.series.update({ where: { id: s.id }, data: { status } });
+      const coll = await getCollection(buyerId, s.slug);
+      expect(coll.buyCases).toEqual([]);
+      expect(coll.owned).toBe(1);
+    }
+  });
+
+  it("is empty when the creator is disabled", async () => {
+    const { s } = await liveWithCases();
+    await disableCreator(creatorId);
+    expect((await getCollection(buyerId, s.slug)).buyCases).toEqual([]);
+  });
+
+  it("is empty when every case is off sale", async () => {
+    const { s, premium, standard } = await liveWithCases();
+    await updateCase(creatorId, premium.id, { active: false });
+    await updateCase(creatorId, standard.id, { active: false });
+    expect((await getCollection(buyerId, s.slug)).buyCases).toEqual([]);
+  });
+});

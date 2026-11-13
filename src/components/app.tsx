@@ -28,7 +28,7 @@ import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
   api, eur, PITY_DISABLED, pct, randomClientSeed,
-  type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type PlanOffer, type PublicStats,
+  type BuyCase, type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type PlanOffer, type PublicStats,
 } from "./types";
 
 type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "beta" | "help";
@@ -62,6 +62,14 @@ type JobSeries = { title: string; total: number; owned: number; fx?: OpeningFx |
 /** A crafted opening can belong to a case other than the page being viewed: no pity hint is shown for it. */
 const NO_PITY = { softStart: PITY_DISABLED - 2, softStep: 0, hard: PITY_DISABLED, rareEvery: PITY_DISABLED };
 
+/** What the buyer may still spend this week on the case `d` (its draw page data carries their limit). */
+const remainingOf = (d: CaseData | null) => (d?.me && d.me.weeklySpendLimitCents != null ? d.me.weeklySpendLimitCents - d.me.weeklySpentCents : Infinity);
+const priceOf = (d: CaseData | null, q: 1 | 10) => (q === 10 ? d?.case.bundlePriceCents : d?.case.priceCents) ?? 0;
+/** The purchase checks shown before asking the server (which checks them all again): on sale, not self-excluded, within the limit. */
+const canBuyOf = (d: CaseData | null, q: 1 | 10) => !!d?.case.active && !d.me?.selfExcludedUntil && priceOf(d, q) <= remainingOf(d);
+/** A ×10 purchase waiting for confirmation: what to run, and what the dialog shows. */
+type ConfirmTen = { run: () => void; priceCents: number; title: string };
+
 export function App({ onLogout }: { onLogout: () => void }) {
   const t = useT();
   const [tab, setTab] = useState<Tab>("explore");
@@ -75,7 +83,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [stats, setStats] = useState<PublicStats | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   /** ×10 purchases ask for a confirmation first; holds the action to run once confirmed. */
-  const [confirmTen, setConfirmTen] = useState<(() => void) | null>(null);
+  const [confirmTen, setConfirmTen] = useState<ConfirmTen | null>(null);
+  /** The case of the paid opening on stage (bought from its page or from the collection): "buy again" buys it. */
+  const [jobCase, setJobCase] = useState<CaseData | null>(null);
   const [jobSeries, setJobSeries] = useState<JobSeries>({ title: "", total: 0, owned: 0 });
   const [msg, setMsg] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -191,17 +201,18 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => { if (tab === "fairness") queueMicrotask(() => void refreshFair()); }, [tab, refreshFair]);
   const refreshAfterChange = useCallback(async () => { invalidateCases(); await refreshCase(true); }, [refreshCase]);
 
-  const remaining = data?.me && data.me.weeklySpendLimitCents != null ? data.me.weeklySpendLimitCents - data.me.weeklySpentCents : Infinity;
-  const price = (q: 1 | 10) => (q === 10 ? data?.case.bundlePriceCents : data?.case.priceCents) ?? 0;
-  const excluded = !!data?.me?.selfExcludedUntil;
-  const canBuy = (q: 1 | 10) => !!data?.case.active && !excluded && price(q) <= remaining;
+  const remaining = remainingOf(data);
+  const price = (q: 1 | 10) => priceOf(data, q);
+  const canBuy = (q: 1 | 10) => canBuyOf(data, q);
 
-  function start(q: 1 | 10, seriesInfo: JobSeries) {
-    if (!caseSlug) return;
+  /** Pays and opens `q` cases of `d`, whichever page it was bought from. */
+  function start(d: CaseData, q: 1 | 10, seriesInfo: JobSeries) {
+    const slug = d.case.slug;
     unlockAudio();
     setJobSeries(seriesInfo);
+    setJobCase(d);
     const idem = crypto.randomUUID();
-    const open = () => api<OpenResult>(`/api/cases/${caseSlug}/open`, {
+    const open = () => api<OpenResult>(`/api/cases/${slug}/open`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": idem },
       body: JSON.stringify({ quantity: q }),
@@ -212,7 +223,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
       return open();
     });
-    promise.then(() => { setCollVersion((v) => v + 1); return refreshAfterChange(); }, () => {}); // refreshes limit, shards and pity behind the opening screen
+    // refreshes limit, shards and pity behind the opening screen (the page's case, and the case on stage for "buy again")
+    promise.then(() => {
+      setCollVersion((v) => v + 1);
+      return refreshAfterChange().then(() => loadCase(slug)).then(setJobCase).catch(() => {});
+    }, () => {});
     setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise });
   }
   /** Before the first paid opening, the user must tick the immediate-delivery / waiver-of-withdrawal box (L.221-28 13°). */
@@ -228,32 +243,44 @@ export function App({ onLogout }: { onLogout: () => void }) {
       run?.();
     } catch (e) { toast((e as Error).message); }
   }
-  function buy(q: 1 | 10) {
+  /** Buys `q` cases of `d`; `progress`: the buyer's collection of its series before the opening (shown on the stage). */
+  function buy(d: CaseData, q: 1 | 10, progress: { total: number; owned: number }) {
     withWaiver(() => {
-      if (q === 10 && data?.case.active && canBuy(10)) { setConfirmTen(() => () => doBuy(10)); return; }
-      doBuy(q);
+      if (q === 10 && d.case.active && canBuyOf(d, 10)) { setConfirmTen({ run: () => doBuy(d, 10, progress), priceCents: priceOf(d, 10), title: d.series.title }); return; }
+      doBuy(d, q, progress);
     });
   }
-  function doBuy(q: 1 | 10) {
-    if (!data || !coll) return;
-    if (!canBuy(q)) { toast(excluded ? t("You are self-excluded: purchases are unavailable.") : data.case.active ? t("Weekly spending limit reached.") : t("This drop is no longer on sale.")); return; }
-    start(q, { title: data.series.title, total: coll.total, owned: coll.owned, fx: data.case.openingFx });
+  function doBuy(d: CaseData, q: 1 | 10, progress: { total: number; owned: number }) {
+    if (!canBuyOf(d, q)) { toast(d.me?.selfExcludedUntil ? t("You are self-excluded: purchases are unavailable.") : d.case.active ? t("Weekly spending limit reached.") : t("This drop is no longer on sale.")); return; }
+    start(d, q, { title: d.series.title, total: progress.total, owned: progress.owned, fx: d.case.openingFx });
+  }
+  /** The draw page's buttons: its case. */
+  function buyHere(q: 1 | 10) {
+    if (data && coll) buy(data, q, coll);
+  }
+  /** From the collection: reads the case's draw page (limits, pity, odds) first, then the same purchase as on that page. */
+  async function buyFromCollection(c: Collection, k: BuyCase, q: 1 | 10) {
+    try {
+      buy(await loadCase(k.slug), q, c);
+    } catch (e) { toast((e as Error).message); }
   }
   async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refreshAfterChange(); }
   function again(q: 1 | 10) {
-    if (q === 10 && canBuy(10)) { setConfirmTen(() => () => void doAgain(10)); return; }
-    void doAgain(q);
+    const d = jobCase;
+    if (!d) return;
+    if (q === 10 && canBuyOf(d, 10)) { setConfirmTen({ run: () => void doAgain(d, 10), priceCents: priceOf(d, 10), title: d.series.title }); return; }
+    void doAgain(d, q);
   }
-  async function doAgain(q: 1 | 10) {
-    if (!data) return;
-    const d = await loadCase(data.case.slug, true).catch(() => data);
-    const c = d.collection ?? coll;
-    if (c) start(q, { title: data.series.title, total: c.total, owned: c.owned, fx: data.case.openingFx });
+  async function doAgain(prev: CaseData, q: 1 | 10) {
+    const d = await loadCase(prev.case.slug, true).catch(() => prev);
+    const c = d.collection ?? prev.collection;
+    if (c) start(d, q, { title: d.series.title, total: c.total, owned: c.owned, fx: d.case.openingFx });
   }
 
   /** Crafts a case: spends the collection's shards on a free opening, shown on the same stage as a purchased one. */
   function craft(c: Collection, k: CraftCase) {
     unlockAudio();
+    setJobCase(null);
     setJobSeries({ title: c.series.title, total: c.total, owned: c.owned, fx: k.openingFx });
     const idem = crypto.randomUUID();
     const run = () => api<OpenResult>(`/api/cases/${k.slug}/craft`, { method: "POST", headers: { "Idempotency-Key": idem } });
@@ -292,6 +319,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   function openCredits(url: string, q: 1 | 10, extra?: Record<string, string>) {
     if (!data || !coll) return;
     unlockAudio();
+    setJobCase(null);
     setJobSeries({ title: data.series.title, total: coll.total, owned: coll.owned });
     const idem = crypto.randomUUID();
     const run = () => api<OpenResult>(url, {
@@ -310,9 +338,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const openCreator = (handle: string) => { setCreatorHandle(handle); setCaseSlug(null); setTab("explore"); toTop(); };
   const backToList = () => { setCaseSlug(null); setCreatorHandle(null); };
 
-  const labels = useMemo(() => ({ one: t("Open again · {price}", { price: eur(price(1)) }), ten: `×10 · ${eur(price(10))}` }),
+  /** The case behind the opening on stage: the one just bought, else (free openings) the page's case. */
+  const stageCase = jobCase ?? data;
+  const labels = useMemo(() => ({ one: t("Open again · {price}", { price: eur(priceOf(stageCase, 1)) }), ten: `×10 · ${eur(priceOf(stageCase, 10))}` }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data]);
+    [stageCase]);
   const flags = useFlags();
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
   const betaOpen = flags.feedback || flags.featureRequests || flags.betaScore || me?.role === "ADMIN";
@@ -358,7 +388,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
           <div className="chips">
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
-            {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
+            {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buyHere(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
             <ThemeMenu />
             <button className={`chip help-chip${tab === "help" ? " on" : ""}`} onClick={() => { setTab("help"); toTop(); }} title={t("Help: how every feature works")} aria-label={t("Help")}>?</button>
             {flags.feedback && (
@@ -382,13 +412,13 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "explore" && (
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
-                <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buy} remaining={remaining} onBack={backToList} onCreator={openCreator}
+                <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buyHere} remaining={remaining} onBack={backToList} onCreator={openCreator}
                   subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak}
                   onOpenReferral={flags.referrals ? openWithReferral : null} />
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
-          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
+          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
@@ -403,8 +433,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
 
         {showBuy && flags.purchases && data && (
           <div className="buybar">
-            <button className="btn btn-primary" disabled={!canBuy(1)} onClick={() => buy(1)}>{t("Open · {price}", { price: eur(price(1)) })}</button>
-            <button className="btn btn-gold" disabled={!canBuy(10)} onClick={() => buy(10)}>×10 · {eur(price(10))}</button>
+            <button className="btn btn-primary" disabled={!canBuy(1)} onClick={() => buyHere(1)}>{t("Open · {price}", { price: eur(price(1)) })}</button>
+            <button className="btn btn-gold" disabled={!canBuy(10)} onClick={() => buyHere(10)}>×10 · {eur(price(10))}</button>
           </div>
         )}
         <nav className="tabbar">
@@ -419,7 +449,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       {job && (
         <Stage
           key={job.id} job={job} onClose={closeStage} onAgain={again}
-          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : data?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy, labels, topLabel: data?.topTier.label, guaranteeLabel: data?.guaranteeTier.label, fx: jobSeries.fx }}
+          ctx={{ seriesTitle: jobSeries.title, total: jobSeries.total, ownedBefore: jobSeries.owned, pityCfg: job.kind === "open" && job.free ? NO_PITY : stageCase?.pity ?? { softStart: 75, softStep: 0.06, hard: 90, rareEvery: 10 }, canBuy: (q) => canBuyOf(stageCase, q), labels, topLabel: stageCase?.topTier.label, guaranteeLabel: stageCase?.guaranteeTier.label, fx: jobSeries.fx }}
         />
       )}
       {waiverGate && (
@@ -442,12 +472,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <div className="modal-back" onClick={() => setConfirmTen(null)}>
           <div className="modal" role="alertdialog" aria-modal="true" aria-label={t("Confirm ×10 opening")} onClick={(e) => e.stopPropagation()}>
             <h3>{t("Open 10 cases?")}</h3>
-            <p className="note">{data
-              ? withNode(t("You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.", { price: MARK, title: data.series.title }), <b>{eur(price(10))}</b>)
-              : withNode(t("You are about to spend {price} on a ×10 opening. This purchase cannot be undone.", { price: MARK }), <b>{eur(price(10))}</b>)}</p>
+            <p className="note">{withNode(t("You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.", { price: MARK, title: confirmTen.title }), <b>{eur(confirmTen.priceCents)}</b>)}</p>
             <div className="actions">
               <button className="btn btn-ghost" autoFocus onClick={() => setConfirmTen(null)}>{t("Cancel")}</button>
-              <button className="btn btn-gold" onClick={() => { const run = confirmTen; setConfirmTen(null); run(); }}>{t("Confirm · {price}", { price: eur(price(10)) })}</button>
+              <button className="btn btn-gold" onClick={() => { const { run } = confirmTen; setConfirmTen(null); run(); }}>{t("Confirm · {price}", { price: eur(confirmTen.priceCents) })}</button>
             </div>
           </div>
         </div>
