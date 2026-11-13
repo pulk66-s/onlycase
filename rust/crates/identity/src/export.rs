@@ -305,6 +305,26 @@ pub struct ExportFeatureRequest {
     pub attachments: Vec<ExportAttachment>,
 }
 
+/// A comment on the feature board (removed ones are left out).
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFeatureComment {
+    pub request: String,
+    pub body: String,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+}
+
+/// A vote on the feature board: 1 up, -1 down.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFeatureVote {
+    pub request: String,
+    pub value: i32,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+}
+
 #[derive(Serialize, Clone)]
 pub struct TradePhoto {
     pub series: String,
@@ -345,6 +365,8 @@ pub struct UserExport {
     pub beta_access_request: Option<ExportAccessRequest>,
     pub feedback: Vec<ExportFeedback>,
     pub feature_requests: Vec<ExportFeatureRequest>,
+    pub feature_comments: Vec<ExportFeatureComment>,
+    pub feature_votes: Vec<ExportFeatureVote>,
     pub trades: Vec<ExportTrade>,
 }
 
@@ -576,6 +598,21 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         });
     }
 
+    let feature_comments: Vec<ExportFeatureComment> = sqlx::query_as(
+        r#"SELECT r."title" AS "request", c."body", c."createdAt" AS "created_at" FROM "FeatureComment" c JOIN "FeatureRequest" r ON r."id" = c."requestId"
+           WHERE c."userId" = $1 AND c."deletedAt" IS NULL ORDER BY c."createdAt" ASC, c."id""#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let feature_votes: Vec<ExportFeatureVote> = sqlx::query_as(
+        r#"SELECT r."title" AS "request", v."value", v."createdAt" AS "created_at" FROM "FeatureVote" v JOIN "FeatureRequest" r ON r."id" = v."requestId"
+           WHERE v."userId" = $1 ORDER BY v."createdAt" ASC, v."requestId""#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+
     let trades: Vec<(String, String, String, NaiveDateTime, Option<NaiveDateTime>, String, String)> = sqlx::query_as(
         r#"SELECT t."id", t."senderId", t."status"::text, t."createdAt", t."closedAt", s."username", r."username"
            FROM "TradeOffer" t JOIN "User" s ON s."id" = t."senderId" JOIN "User" r ON r."id" = t."recipientId"
@@ -623,6 +660,8 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         beta_access_request,
         feedback,
         feature_requests,
+        feature_comments,
+        feature_votes,
         trades: out_trades,
     })
 }

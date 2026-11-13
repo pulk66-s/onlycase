@@ -3,7 +3,8 @@
 //! The member erases their account with their password (when the account has one). The `User` row stays,
 //! pseudonymised (`deleted-<id>@deleted.invalid`), so the draw log, purchases and moderation evidence stay
 //! consistent; everything that identifies the person goes: sessions, email tokens, email log, beta access request,
-//! feedback, feature requests and their files, beta points, blocks, open trades, messages (except those a report relies
+//! feedback, feature requests and their files, feature votes and follows (comments emptied in place), beta points,
+//! blocks, open trades, messages (except those a report relies
 //! on, blanked), conversations no report points to. Subscriptions end (`ACCOUNT_CLOSED`). A creator's collections and
 //! drops go off sale, the profile becomes "Deleted creator". The address can be used again. A banned account can't
 //! erase itself, and an erased one is gone (`NOT_FOUND`).
@@ -99,8 +100,8 @@ async fn a_banned_account_can_not_erase_itself() {
     assert_eq!((err.code(), err.message()), (Some(ErrorCode::FORBIDDEN), "This account is suspended; contact support to delete it.".to_string()));
 }
 
-/// Access request, feedback, feature requests (and their files), beta points, blocks, email tokens, email log and open
-/// trades go; subscriptions end with ACCOUNT_CLOSED.
+/// Access request, feedback, feature requests (and their files), votes and follows, beta points, blocks, email tokens,
+/// email log and open trades go; comments on others' requests are emptied in place; subscriptions end with ACCOUNT_CLOSED.
 #[tokio::test]
 async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions() {
     let dir = std::env::temp_dir().join(format!("oc-identity-{}", uuid_like()));
@@ -124,15 +125,28 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
         format!(r#"INSERT INTO "SubscriptionPlan" ("id", "creatorId", "caseId", "name", "priceCents", "intervalDays", "casesPerInterval") VALUES ('plan', '{}', '{}', 'M', 999, 30, 4)"#, demo.creator_id, demo.case_id),
         format!(r#"INSERT INTO "Subscription" ("id", "userId", "planId", "status", "priceCents", "intervalDays", "casesPerInterval") VALUES ('sub', '{id}', 'plan', 'ACTIVE', 999, 30, 4)"#),
         format!(r#"INSERT INTO "TradeOffer" ("id", "senderId", "recipientId", "expiresAt") VALUES ('tr', '{id}', '{oid}', now() + interval '1 day')"#),
+        // On another member's request: her comment (answered by the author), her vote and her follow.
+        format!(r#"INSERT INTO "FeatureRequest" ("id", "userId", "title", "description") VALUES ('fr2', '{oid}', 'Sound', 'D')"#),
+        format!(r#"INSERT INTO "FeatureComment" ("id", "requestId", "userId", "body") VALUES ('c1', 'fr2', '{id}', 'my opinion')"#),
+        format!(r#"INSERT INTO "FeatureComment" ("id", "requestId", "userId", "parentId", "body") VALUES ('c2', 'fr2', '{oid}', 'c1', 'thanks')"#),
+        format!(r#"INSERT INTO "FeatureVote" ("requestId", "userId", "value") VALUES ('fr2', '{id}', 1)"#),
+        format!(r#"INSERT INTO "FeatureFollow" ("requestId", "userId") VALUES ('fr2', '{id}'), ('fr2', '{oid}')"#),
     ] {
         ctx.exec(&sql).await;
     }
     assert!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await > 0);
     assert!(ctx.count("EmailToken", "").await > 0);
     delete_account(&ctx.p, id, Some(PASSWORD)).await.unwrap();
-    for table in ["AccessRequest", "Feedback", "FeatureRequest", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken"] {
+    for table in ["AccessRequest", "Feedback", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken", "FeatureVote"] {
         assert_eq!(ctx.count(table, "").await, 0, "{table}");
     }
+    assert_eq!(ctx.count("FeatureRequest", &format!(r#""userId" = '{id}'"#)).await, 0);
+    // Her comment stays in the other member's thread, emptied like a removed one; the reply is untouched.
+    let comments: Vec<(String, String, bool)> =
+        sqlx::query_as(r#"SELECT "id", "body", "deletedAt" IS NOT NULL FROM "FeatureComment" ORDER BY "id""#).fetch_all(ctx.pool()).await.unwrap();
+    assert_eq!(comments, vec![("c1".into(), String::new(), true), ("c2".into(), "thanks".into(), false)]);
+    let follows: Vec<String> = sqlx::query_scalar(r#"SELECT "userId" FROM "FeatureFollow""#).fetch_all(ctx.pool()).await.unwrap();
+    assert_eq!(follows, vec![oid.clone()]);
     assert_eq!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await, 0);
     assert!(!dir.join(key).exists(), "the attachment file is deleted");
     let (status, reason): (String, Option<String>) = sqlx::query_as(r#"SELECT "status"::text, "endReason" FROM "Subscription""#).fetch_one(ctx.pool()).await.unwrap();

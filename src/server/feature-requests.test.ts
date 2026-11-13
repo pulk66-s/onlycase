@@ -259,4 +259,15 @@ describe("follower emails", () => {
     await flush();
     expect(sent.map((m) => m.to).sort()).toEqual(["jeanne@test.local", "paul@test.local"]);
   });
+
+  it("a status email doesn't use up the hourly comment email", async () => {
+    const { id } = await createFeatureRequest(member.id, ask, []);
+    await updateFeatureRequest(admin.id, id, { status: "ACCEPTED", response: null });
+    await flush();
+    expect(sent.map((m) => [m.to, m.subject])).toContainEqual(["jeanne@test.local", "status Dark mode"]);
+    sent.length = 0;
+    await addFeatureComment(other.id, id, { body: "Nice" });
+    await flush();
+    expect(sent.map((m) => [m.to, m.subject])).toEqual([["jeanne@test.local", "comment Dark mode"]]);
+  });
 });

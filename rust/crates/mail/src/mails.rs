@@ -114,6 +114,95 @@ pub fn feature_requested(to: &str, req: &FeatureRequestInfo, link: &str, locale:
     mail(to, "FEATURE_REQUESTED", translate(locale, "New feature request: {title}", &vars! { "title" => &req.title }), lines.join("\n"), None)
 }
 
+/// How much of a comment the notification email quotes (UTF-16 code units, like `String.prototype.slice`).
+pub const FEATURE_EXCERPT: usize = 500;
+
+/// A new comment on a feature request, as its followers' notification shows it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct FeatureCommentInfo {
+    pub title: String,
+    pub author: String,
+    pub body: String,
+    pub reply: bool,
+}
+
+/// A feature request's new status (and the team's answer), as its followers' notification shows it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct FeatureStatusInfo {
+    pub title: String,
+    pub status: String,
+    pub response: Option<String>,
+}
+
+/// `FEATURE_STATUS_LABEL`: same labels as the board (src/components/feature-requests.tsx).
+pub fn feature_status_label(status: &str) -> &'static str {
+    match status {
+        "SUBMITTED" => "Waiting for review",
+        "ACCEPTED" => "Accepted",
+        "IN_PROGRESS" => "In development",
+        "TESTING" => "Testing",
+        "SHIPPED" => "Shipped",
+        _ => "Rejected",
+    }
+}
+
+/// `featureFollowFooter`.
+fn feature_follow_footer(locale: Locale) -> String {
+    t(
+        locale,
+        "You get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”.",
+    )
+}
+
+/// `body.slice(0, 500)` + "…" when longer. JS can cut a surrogate pair in half: the lone half becomes U+FFFD once the
+/// email is encoded in UTF-8 (what Node sends), which is what `from_utf16_lossy` gives.
+pub fn feature_excerpt(body: &str) -> String {
+    let units: Vec<u16> = body.encode_utf16().collect();
+    if units.len() > FEATURE_EXCERPT {
+        format!("{}…", String::from_utf16_lossy(&units[..FEATURE_EXCERPT]))
+    } else {
+        body.to_string()
+    }
+}
+
+/// `mails.featureCommented`: a new comment on a feature request the recipient follows (they suggested it, commented on
+/// it or voted for it).
+pub fn feature_commented(to: &str, c: &FeatureCommentInfo, link: &str, locale: Locale) -> Mail {
+    let v = vars! { "author" => &c.author, "title" => &c.title };
+    let intro = if c.reply {
+        translate(locale, "@{author} replied in the discussion of the feature request “{title}”:", &v)
+    } else {
+        translate(locale, "@{author} commented on the feature request “{title}”:", &v)
+    };
+    let text = [
+        intro,
+        format!("\n« {} »\n", feature_excerpt(&c.body)),
+        translate(locale, "Read the discussion and answer on the board:\n{link}", &vars! { "link" => link }),
+        String::new(),
+        feature_follow_footer(locale),
+    ]
+    .join("\n");
+    mail(to, "FEATURE_COMMENTED", translate(locale, "New comment on “{title}”", &vars! { "title" => &c.title }), text, None)
+}
+
+/// `mails.featureStatusChanged`: a feature request the recipient follows was accepted, turned down, moved to another
+/// step, or got a new answer from the team.
+pub fn feature_status_changed(to: &str, c: &FeatureStatusInfo, link: &str, locale: Locale) -> Mail {
+    let status = t(locale, feature_status_label(&c.status));
+    let text = [
+        translate(locale, "The feature request “{title}” is now: {status}.", &vars! { "title" => &c.title, "status" => &status }),
+        match c.response.as_deref() {
+            Some(r) if !r.is_empty() => format!("\n{}\n« {r} »\n", t(locale, "The team's answer:")),
+            _ => String::new(),
+        },
+        translate(locale, "Follow it on the board:\n{link}", &vars! { "link" => link }),
+        String::new(),
+        feature_follow_footer(locale),
+    ]
+    .join("\n");
+    mail(to, "FEATURE_STATUS_CHANGED", translate(locale, "Feature request update: {title}", &vars! { "title" => &c.title }), text, None)
+}
+
 /// `mails.toReview`: something new to moderate, with a link to its tab in the moderation panel. Null lines are left
 /// out, then an empty line and the link.
 pub fn to_review(to: &str, alert: &crate::review_alerts::ReviewAlert, link: &str, locale: Locale) -> Mail {

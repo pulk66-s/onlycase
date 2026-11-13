@@ -234,8 +234,9 @@ export type FeatureEvent =
 
 /**
  * Emails the request's followers, except the member who acted and deleted or suspended accounts. For comments, a follower gets
- * at most one email per request every COMMENT_EMAIL_COOLDOWN_MS: the slot is claimed in the database first, so two comments
- * at once don't both send it. Failures are logged, never thrown: the comment or the decision is already saved.
+ * at most one email per request every COMMENT_EMAIL_COOLDOWN_MS (`notifiedAt` is the last comment email): the slot is claimed
+ * in the database first, so two comments at once don't both send it. A new status is always sent and doesn't use up the slot.
+ * Failures are logged, never thrown: the comment or the decision is already saved.
  */
 export async function notifyFollowers(requestId: string, actorId: string, event: FeatureEvent) {
   try {
@@ -248,10 +249,12 @@ export async function notifyFollowers(requestId: string, actorId: string, event:
     });
     const link = `${appUrl()}/#feature=${requestId}`;
     for (const f of followers) {
-      const now = new Date();
-      const due = event.kind === "comment" ? { OR: [{ notifiedAt: null }, { notifiedAt: { lt: new Date(now.getTime() - COMMENT_EMAIL_COOLDOWN_MS) } }] } : {};
-      const claimed = await prisma.featureFollow.updateMany({ where: { requestId, userId: f.userId, following: true, ...due }, data: { notifiedAt: now } });
-      if (claimed.count !== 1) continue;
+      if (event.kind === "comment") {
+        const now = new Date();
+        const due = { OR: [{ notifiedAt: null }, { notifiedAt: { lt: new Date(now.getTime() - COMMENT_EMAIL_COOLDOWN_MS) } }] };
+        const claimed = await prisma.featureFollow.updateMany({ where: { requestId, userId: f.userId, following: true, ...due }, data: { notifiedAt: now } });
+        if (claimed.count !== 1) continue;
+      }
       const locale = asLocale(f.user.locale);
       try {
         await sendMail(event.kind === "comment"

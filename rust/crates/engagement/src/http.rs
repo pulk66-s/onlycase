@@ -10,13 +10,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use platform::auth::{current_user, may_moderate, require_admin, require_user};
-use platform::http::json_body;
+use platform::http::{as_int, json_body};
 use platform::ratelimit::{client_ip, limit_openings, rate_limit};
 use platform::{vars, AppState, Error, ErrorCode, Flag, Result};
 use serde_json::{json, Value};
 
 use crate::body::{is_word_1_32, object};
-use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE};
+use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_COMMENT, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE};
 use crate::rules::quests::QuestPeriod;
 use crate::util::to_json;
 use crate::{beta, beta_score, case_page, feature_requests, quests, referrals, streaks, subscriptions};
@@ -48,6 +48,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/beta/score", get(beta_score))
         .route("/api/feature-requests", get(list_feature_requests).post(create_feature_request))
         .route("/api/feature-requests/attachments/{id}", get(attachment))
+        .route("/api/feature-requests/{id}/vote", post(vote_feature_request))
+        .route("/api/feature-requests/{id}/follow", post(follow_feature_request))
+        .route("/api/feature-requests/{id}/comments", get(list_feature_comments).post(add_feature_comment))
+        .route("/api/feature-requests/comments/{id}", axum::routing::delete(delete_feature_comment))
         .route("/api/feedback", get(my_feedback).post(send_feedback))
         .route("/api/admin/beta-score", get(admin_beta_score))
         .route("/api/admin/beta-score/{id}", get(admin_beta_points))
@@ -511,5 +515,58 @@ async fn admin_update_feature_request(State(p): State<AppState>, Path(id): Path<
 async fn admin_delete_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
     require_admin(&p, &headers).await?;
     feature_requests::delete_feature_request(&p, &id).await?;
+    Ok(ok())
+}
+
+/// The member, and the featureRequests flag unless they moderate (`requireUser` then `requireFlag`).
+async fn board_member(p: &AppState, headers: &HeaderMap) -> Result<platform::users::User> {
+    let user = require_user(p, headers).await?;
+    if !may_moderate(p, &user) {
+        p.flags.require(Flag::FeatureRequests).await?;
+    }
+    Ok(user)
+}
+
+/// Votes a request up (1) or down (-1), or takes the vote back (0). Returns the new score.
+async fn vote_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = board_member(&p, &headers).await?;
+    rate_limit(&p, &format!("feature-vote:{}", user.id), 300, Duration::from_secs(3600)).await?;
+    let v = json_body(&body)?;
+    let value = match object(&v)?.raw("value").and_then(as_int) {
+        Some(n @ -1..=1) => n as i32,
+        _ => return Err(Error::invalid(&["value"], "Invalid input")),
+    };
+    json_of(&feature_requests::vote_feature_request(&p, &user.id, &id, value).await?)
+}
+
+/// Follows a request (an email for each new comment or status) or stops following it.
+async fn follow_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = board_member(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let following = object(&v)?.bool("following")?;
+    json_of(&feature_requests::follow_feature_request(&p, &user.id, &id, following).await?)
+}
+
+/// The request's discussion, oldest first; replies carry their parent's id.
+async fn list_feature_comments(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = board_member(&p, &headers).await?;
+    Ok(Json(json!({ "comments": to_json(&feature_requests::list_feature_comments(&p, &user, &id).await?)? })).into_response())
+}
+
+/// Comments on the request (or replies to `parentId`). Its followers are emailed.
+async fn add_feature_comment(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = board_member(&p, &headers).await?;
+    rate_limit(&p, &format!("feature-comment:{}", user.id), 30, Duration::from_secs(3600)).await?;
+    let v = json_body(&body)?;
+    let b = object(&v)?;
+    let text = b.str("body", MAX_COMMENT)?;
+    let parent_id = b.nullish_str("parentId", 64)?.flatten();
+    json_of(&feature_requests::add_feature_comment(&p, &user.id, &id, &text, parent_id.as_deref()).await?)
+}
+
+/// Removes a comment: its author, or a moderator. The replies stay, under a "[deleted]" placeholder.
+async fn delete_feature_comment(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = board_member(&p, &headers).await?;
+    feature_requests::delete_feature_comment(&p, &user, &id).await?;
     Ok(ok())
 }

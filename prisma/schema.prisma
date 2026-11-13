@@ -1127,7 +1127,7 @@ model FeatureComment {
 
 /// Who gets an email when something happens on a feature request (a comment, a new status). The author, commenters and
 /// up-voters follow it automatically; `following = false` remembers that the member turned it off, so voting again doesn't
-/// turn it back on (commenting does). `notifiedAt` spaces out the comment emails.
+/// turn it back on (commenting does). `notifiedAt` is the last comment email: they are spaced out (a new status always goes).
 model FeatureFollow {
   requestId  String
   request    FeatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
