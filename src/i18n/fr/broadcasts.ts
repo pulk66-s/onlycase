@@ -56,6 +56,8 @@ const dict: Record<string, string> = {
   "Beta access granted": "Accès beta accordé",
   "New access request": "Nouvelle demande d'accès",
   "New feature request": "Nouvelle suggestion",
+  "Comment on a followed request": "Commentaire sur une suggestion suivie",
+  "Followed request updated": "Suggestion suivie mise à jour",
   "Beta welcome": "Bienvenue beta",
   "New beta feedback": "Nouveau retour beta",
   "Photo reported": "Photo signalée",

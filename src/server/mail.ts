@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import type { FeatureRequestStatus } from "@/generated/prisma/client";
 import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import type { SpendAlertLevel } from "@/lib/spend-alert";
@@ -112,6 +113,40 @@ export const mails = {
       ].filter(Boolean).join("\n"),
     };
   },
+  /** A new comment on a feature request the recipient follows (they suggested it, commented on it or voted for it). */
+  featureCommented: (to: string, c: { title: string; author: string; body: string; reply: boolean }, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const excerpt = c.body.length > FEATURE_EXCERPT ? `${c.body.slice(0, FEATURE_EXCERPT)}…` : c.body;
+    return {
+      to,
+      kind: "FEATURE_COMMENTED",
+      subject: t("New comment on “{title}”", { title: c.title }),
+      text: [
+        c.reply ? t("@{author} replied in the discussion of the feature request “{title}”:", { author: c.author, title: c.title })
+          : t("@{author} commented on the feature request “{title}”:", { author: c.author, title: c.title }),
+        `\n« ${excerpt} »\n`,
+        t("Read the discussion and answer on the board:\n{link}", { link }),
+        "",
+        featureFollowFooter(t),
+      ].join("\n"),
+    };
+  },
+  /** A feature request the recipient follows was accepted, turned down, moved to another step, or got a new answer from the team. */
+  featureStatusChanged: (to: string, c: { title: string; status: FeatureRequestStatus; response: string | null }, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      kind: "FEATURE_STATUS_CHANGED",
+      subject: t("Feature request update: {title}", { title: c.title }),
+      text: [
+        t("The feature request “{title}” is now: {status}.", { title: c.title, status: t(FEATURE_STATUS_LABEL[c.status]) }),
+        c.response ? `\n${t("The team's answer:")}\n« ${c.response} »\n` : "",
+        t("Follow it on the board:\n{link}", { link }),
+        "",
+        featureFollowFooter(t),
+      ].join("\n"),
+    };
+  },
   /** Something new to moderate (feedback, report, submitted collection…), with a link to its tab in the moderation panel. */
   toReview: (to: string, alert: ReviewAlert, link: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
@@ -193,6 +228,15 @@ export const mails = {
     return { to, kind: "SPEND_ALERT", subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
   },
 };
+
+/** How much of a comment the notification email quotes. */
+const FEATURE_EXCERPT = 500;
+/** Same labels as the board (src/components/feature-requests.tsx). */
+const FEATURE_STATUS_LABEL: Record<FeatureRequestStatus, string> = {
+  SUBMITTED: "Waiting for review", ACCEPTED: "Accepted", IN_PROGRESS: "In development", TESTING: "Testing", SHIPPED: "Shipped", REJECTED: "Rejected",
+};
+const featureFollowFooter = (t: (s: string) => string) =>
+  t("You get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”.");
 
 export type Receipt = {
   invoiceId: string; number: string; issuedAt: Date; waivedAt: Date | null; item: string; quantity: number; currency: string; provider: string;

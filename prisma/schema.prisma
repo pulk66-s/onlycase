@@ -197,6 +197,9 @@ model User {
   accessReferrals   AccessRequest[]    @relation("AccessReferrer")
   featureRequests   FeatureRequest[]
   featureDecisions  FeatureRequest[]   @relation("FeatureStatusChanger")
+  featureVotes      FeatureVote[]
+  featureComments   FeatureComment[]
+  featureFollows    FeatureFollow[]
   betaPoints        BetaPoint[]
 }
 
@@ -1083,8 +1086,59 @@ model FeatureRequest {
   statusChangedById String?
   statusChangedBy   User?                      @relation("FeatureStatusChanger", fields: [statusChangedById], references: [id], onDelete: SetNull)
   attachments       FeatureRequestAttachment[]
+  votes             FeatureVote[]
+  comments          FeatureComment[]
+  followers         FeatureFollow[]
 
   @@index([status, createdAt])
+}
+
+/// A member's vote on a feature request (+1 or -1), one per member and request. Authors don't vote on their own requests.
+/// Votes rank the board; they earn no beta points.
+model FeatureVote {
+  requestId String
+  request   FeatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value     Int
+  createdAt DateTime       @default(now())
+
+  @@id([requestId, userId])
+  @@index([userId])
+}
+
+/// A comment on a feature request; `parentId` makes it a reply. A removed comment keeps its place in the thread (body blanked).
+model FeatureComment {
+  id        String           @id @default(cuid())
+  requestId String
+  request   FeatureRequest   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  parentId  String?
+  parent    FeatureComment?  @relation("FeatureCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   FeatureComment[] @relation("FeatureCommentReplies")
+  body      String
+  createdAt DateTime         @default(now())
+  deletedAt DateTime?
+
+  @@index([requestId, createdAt])
+  @@index([userId])
+}
+
+/// Who gets an email when something happens on a feature request (a comment, a new status). The author, commenters and
+/// up-voters follow it automatically; `following = false` remembers that the member turned it off, so voting again doesn't
+/// turn it back on (commenting does). `notifiedAt` spaces out the comment emails.
+model FeatureFollow {
+  requestId  String
+  request    FeatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  following  Boolean        @default(true)
+  notifiedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@id([requestId, userId])
+  @@index([userId])
 }
 
 /// A file sent with a feature request: an image (re-encoded as WebP, shown to every member) or a zip (author and admins only).

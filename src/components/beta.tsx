@@ -29,7 +29,7 @@ const REASON_LABEL: Record<Scoreboard["history"][number]["reason"], string> = {
 const MEDAL = ["🥇", "🥈", "🥉"];
 
 /** The beta space: report bugs, suggest features, and follow one's beta score for the contest at the end of the beta. */
-export function BetaHub({ toast, admin, section: initial }: { toast: (m: string) => void; admin: boolean; section: BetaSection }) {
+export function BetaHub({ toast, admin, section: initial, focus = null }: { toast: (m: string) => void; admin: boolean; section: BetaSection; focus?: string | null }) {
   const t = useT();
   const flags = useFlags();
   const enabled: Record<BetaSection, boolean> = {
@@ -86,7 +86,7 @@ export function BetaHub({ toast, admin, section: initial }: { toast: (m: string)
       {shown === "quests" && <QuestsPanel board={quests} toast={toast} onRules={() => { setSection("score"); loadScore(); }} />}
       {shown === "tree" && <QuestTree board={quests} toast={toast} />}
       {shown === "report" && <ReportPanel toast={toast} scored={enabled.score} />}
-      {shown === "features" && <FeatureBoard toast={toast} admin={admin} />}
+      {shown === "features" && <FeatureBoard toast={toast} admin={admin} focus={focus} />}
       {shown === "score" && <ScorePanel board={board} quests={enabled.quests} />}
     </>
   );
