@@ -487,3 +487,73 @@ describe("photos added after publication", () => {
     await expect(withdrawSeries(creatorId, s.id)).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 });
+
+describe("buying cases from the collection", () => {
+  async function liveWithCases() {
+    const s = await makeSeries(creatorId, ["COMMON", "COMMON", "COMMON", "COMMON", "COMMON", "RARE", "LEGENDARY"]);
+    const premium = await createCase(creatorId, s.id, { name: "Premium", priceCents: 900, bundlePriceCents: 8000 });
+    const standard = await createCase(creatorId, s.id, { name: "Standard", priceCents: 300, bundlePriceCents: 2500 });
+    const retired = await createCase(creatorId, s.id, { name: "Retired", priceCents: 100, bundlePriceCents: 900 });
+    await publishLive(s.id);
+    await open(1, standard.slug);
+    await updateCase(creatorId, retired.id, { active: false });
+    return { s, premium, standard, retired };
+  }
+
+  it("lists the series' active cases with their prices, cheapest first", async () => {
+    const { s, premium, standard } = await liveWithCases();
+    await updateCase(creatorId, premium.id, { openingFx: FX_THEMES[0].build() });
+    const coll = await getCollection(buyerId, s.slug);
+    expect(coll.buyCases).toEqual([
+      { slug: standard.slug, name: "Standard", priceCents: 300, bundlePriceCents: 2500 },
+      { slug: premium.slug, name: "Premium", priceCents: 900, bundlePriceCents: 8000 },
+    ]);
+    // same cases as the craft list; nothing about the draw config or the effects
+    expect(coll.buyCases.map((c) => c.slug)).toEqual(coll.craftCases.map((c) => c.slug));
+  });
+
+  it("orders cases at the same price by slug, for crafting and buying alike", async () => {
+    const { s, premium } = await liveWithCases();
+    const twin = await createCase(creatorId, s.id, { name: "Premium", priceCents: 900, bundlePriceCents: 7000 });
+    // fixed slugs, the larger one on the case created first: creation order alone would give the wrong answer
+    await prisma.case.update({ where: { id: premium.id }, data: { slug: "tied-b" } });
+    await prisma.case.update({ where: { id: twin.id }, data: { slug: "tied-a" } });
+    const coll = await getCollection(buyerId, s.slug);
+    expect(coll.buyCases.slice(1).map((c) => c.slug)).toEqual(["tied-a", "tied-b"]);
+    expect(coll.craftCases.slice(1).map((c) => c.slug)).toEqual(["tied-a", "tied-b"]);
+  });
+
+  it("follows the case's current price", async () => {
+    const { s, standard } = await liveWithCases();
+    await updateCase(creatorId, standard.id, { priceCents: 400, bundlePriceCents: 3500 });
+    expect((await getCollection(buyerId, s.slug)).buyCases[0]).toMatchObject({ slug: standard.slug, priceCents: 400, bundlePriceCents: 3500 });
+  });
+
+  it("is empty on the creator's own series", async () => {
+    const { s } = await liveWithCases();
+    expect((await getCollection(creatorId, s.slug)).buyCases).toEqual([]);
+  });
+
+  it("is empty once the series is no longer live", async () => {
+    const { s } = await liveWithCases();
+    for (const status of ["ARCHIVED", "SUSPENDED", "IN_REVIEW"] as const) {
+      await prisma.series.update({ where: { id: s.id }, data: { status } });
+      const coll = await getCollection(buyerId, s.slug);
+      expect(coll.buyCases).toEqual([]);
+      expect(coll.owned).toBe(1);
+    }
+  });
+
+  it("is empty when the creator is disabled", async () => {
+    const { s } = await liveWithCases();
+    await disableCreator(creatorId);
+    expect((await getCollection(buyerId, s.slug)).buyCases).toEqual([]);
+  });
+
+  it("is empty when every case is off sale", async () => {
+    const { s, premium, standard } = await liveWithCases();
+    await updateCase(creatorId, premium.id, { active: false });
+    await updateCase(creatorId, standard.id, { active: false });
+    expect((await getCollection(buyerId, s.slug)).buyCases).toEqual([]);
+  });
+});

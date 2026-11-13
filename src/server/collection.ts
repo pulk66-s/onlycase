@@ -42,7 +42,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
     where: { slug: seriesSlug },
     include: {
       photos: { where: releasedPhoto, orderBy: { number: "asc" } },
-      cases: { where: { active: true }, orderBy: { priceCents: "asc" } },
+      cases: { where: { active: true }, orderBy: [{ priceCents: "asc" }, { slug: "asc" }] },
       creator: { select: { active: true, userId: true } },
     },
   });
@@ -76,6 +76,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
   // Cases the user can craft with this collection's shards (a creator can't open their own).
   const craftable = series.status === "LIVE" && series.creator.active && series.creator.userId !== userId;
   const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }), openingFx: readOpeningFx(c.openingFx) })) : [];
+  // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices).
+  const buyCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents })) : [];
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },
@@ -86,6 +88,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
     shardBalance: balance?.balance ?? 0,
     completedAt: completion?.completedAt ?? null,
     craftCases,
+    buyCases,
     photos,
   };
 }

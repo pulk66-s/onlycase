@@ -1,0 +1,44 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useT } from "@/i18n/provider";
+import { MARK, MARK2 } from "./marks";
+import { eur } from "./types";
+
+/**
+ * ×1 and ×10 purchase buttons of a case, independent of the page they sit on (the collection today).
+ * `onBuy` runs the app's purchase flow (waiver, ×10 confirmation, opening); the buttons stay disabled while it starts.
+ * `disabled`: every button, or per quantity (e.g. only ×10 above the weekly limit).
+ */
+export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disabled = false }: {
+  name: string; priceCents: number; bundlePriceCents: number;
+  onBuy: (q: 1 | 10) => void | Promise<void>; disabled?: boolean | ((q: 1 | 10) => boolean);
+}) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const off = (q: 1 | 10) => busy || (typeof disabled === "function" ? disabled(q) : disabled);
+  const run = async (q: 1 | 10) => {
+    setBusy(true);
+    try { await onBuy(q); } finally { setBusy(false); }
+  };
+  return (
+    <div className="casebuy" role="group" aria-label={name}>
+      <button className="btn btn-primary btn-sm" disabled={off(1)} onClick={() => void run(1)}>{t("Open · {price}", { price: eur(priceCents) })}</button>
+      <button className="btn btn-gold btn-sm" disabled={off(10)} onClick={() => void run(10)}>×10 · {eur(bundlePriceCents)}</button>
+    </div>
+  );
+}
+
+/** The consent note shown wherever a case can be bought: immediate delivery, waiver of withdrawal, odds. */
+export function PurchaseConsent() {
+  const t = useT();
+  return (
+    <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 })
+      .split(new RegExp(`([${MARK}${MARK2}])`))
+      .map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === MARK2 ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>
+  );
+}
+
+/** What the viewer may still buy this week, from their profile (the server checks it all again). */
+export type BuyLimits = { selfExcludedUntil: string | null; remainingCents: number };

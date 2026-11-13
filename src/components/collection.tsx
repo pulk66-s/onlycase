@@ -1,19 +1,29 @@
 "use client";
 
-import { useT } from "@/i18n/provider";
+import { useLocale, useT } from "@/i18n/provider";
+import { CaseBuyButtons, PurchaseConsent, type BuyLimits } from "./case-buy";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { useFlags } from "./flags";
 import { Media } from "./media";
 import { ReportDialog } from "./report";
 import { useState, type CSSProperties } from "react";
-import { decraftCopies, tierOf, type Collection, type CraftCase, type Photo } from "./types";
+import { decraftCopies, tierOf, type BuyCase, type Collection, type CraftCase, type Photo } from "./types";
 
-export function CollectionView({ coll, onCraft, onChange }: {
+export function CollectionView({ coll, onCraft, onChange, onBuy, onOpenCase, limits = null, buying = false }: {
   coll: Collection; onCraft: (c: CraftCase) => void;
   /** The collection after a decraft (fewer copies, more shards). */
   onChange: (c: Collection) => void;
+  /** Buys and opens cases of this collection (the app's purchase flow); without it, nothing is offered for sale here. */
+  onBuy?: (k: BuyCase, q: 1 | 10) => void | Promise<void>;
+  /** Opens a case's page (its odds). */
+  onOpenCase?: (slug: string) => void;
+  /** The viewer's self-exclusion and what is left of their weekly limit (null while unknown: the server still checks). */
+  limits?: BuyLimits | null;
+  /** A purchase is starting somewhere in the app: every buy button waits. */
+  buying?: boolean;
 }) {
   const t = useT();
+  const locale = useLocale();
   const flags = useFlags();
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
   /** Full-size view: browses the owned photos shown in the grid, from `zoom`. */
@@ -54,6 +64,11 @@ export function CollectionView({ coll, onCraft, onChange }: {
     ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: p.isBonus ? { label: t("Bonus"), color: tierOf(coll.tiers, p.rarity).color } : tierOf(coll.tiers, p.rarity), badge: t("Owned ×{n}", { n: p.quantity }) }]
     : []);
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
+  /** Photos still missing (bonus excluded): nothing to buy once there are none. */
+  const missing = coll.total - coll.owned;
+  const remaining = limits?.remainingCents ?? Infinity;
+  const excludedUntil = limits?.selfExcludedUntil ?? null;
+  const cheapest = Math.min(...coll.buyCases.map((k) => k.priceCents));
   return (
     <>
       <section className="section">
@@ -75,6 +90,27 @@ export function CollectionView({ coll, onCraft, onChange }: {
           ))}
         </div>
       </section>
+
+      {flags.purchases && onBuy && coll.buyCases.length > 0 && missing > 0 && <section className="section buybox">
+        <h2>{t("Complete the collection")}</h2>
+        <p className="note">
+          <b>{missing === 1 ? t("{n} missing photo", { n: missing }) : t("{n} missing photos", { n: missing })}</b>
+          {" · "}{t("Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.")}
+        </p>
+        {excludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(excludedUntil).toLocaleDateString(locale) })}</p>}
+        {!excludedUntil && remaining < cheapest && <p className="warn">{t("Weekly spending limit reached.")}</p>}
+        {coll.buyCases.map((k) => (
+          <div key={k.slug} className="craftrow buyrow">
+            <div className="craftname">
+              <b>{k.name}</b>
+              {onOpenCase && <button className="auth-link inline" onClick={() => onOpenCase(k.slug)}>{t("See the odds")}</button>}
+            </div>
+            <CaseBuyButtons name={k.name} priceCents={k.priceCents} bundlePriceCents={k.bundlePriceCents} onBuy={(q) => onBuy(k, q)}
+              disabled={(q) => buying || !!excludedUntil || (q === 10 ? k.bundlePriceCents : k.priceCents) > remaining} />
+          </div>
+        ))}
+        <PurchaseConsent />
+      </section>}
 
       {flags.craft && <section className="section craftbox">
         <h2>{t("Craft a case")}</h2>

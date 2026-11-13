@@ -145,6 +145,10 @@ const FR: Record<string, HelpText> = {
         ["Filtrez avec [[Toutes]], [[Possédées]] ou [[Manquantes]].", "La photo bonus reste verrouillée tant que la série n'est pas complète."],
         ["Touchez une photo pour la voir en grand.", "Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran."],
       ] },
+      { h: "Compléter la collection", steps: [
+        ["Sous l'en-tête, [[Compléter la collection]] indique combien de photos il vous manque et liste les cases en vente de cette collection.", "[[Voir les probabilités]] ouvre la page de la case avec ses taux."],
+        ["Touchez [[Ouvrir · prix]] ou [[×10 · prix]] : c'est le même achat que sur la page de la case (confirmation pour ×10, limite hebdomadaire, auto-exclusion).", "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier."],
+      ] },
     ],
   },
   shards: {
@@ -164,7 +168,7 @@ const FR: Record<string, HelpText> = {
       { h: "Fabriquer une case (craft)", steps: [
         ["Dans [[Collection]], descendez jusqu'à [[Fabriquer une case]].", "Chaque tirage affiche son coût en ✦, environ dix doublons moyens."],
         ["S'il vous manque des éclats, le bouton indique [[encore N ✦]]. Sinon, touchez [[Fabriquer et ouvrir]].", "L'ouverture se déroule comme une ouverture normale, gratuitement."],
-      ] },
+      ], after: "Pas assez d'éclats ? Juste au-dessus, [[Compléter la collection]] permet aussi d'acheter ces cases." },
     ],
   },
   trades: {
@@ -592,6 +596,10 @@ const EN: Record<string, HelpText> = {
         ["Filter with [[All]], [[Owned]] or [[Missing]].", "The bonus photo stays locked until the series is complete."],
         ["Tap a photo to see it full size.", "Arrows, swipe or mouse wheel to move to the next one, and a full-screen button."],
       ] },
+      { h: "Completing the collection", steps: [
+        ["Below the header, [[Complete the collection]] shows how many photos you are missing and lists this collection's cases on sale.", "[[See the odds]] opens the case's page with its rates."],
+        ["Tap [[Open · price]] or [[×10 · price]]: it is the same purchase as on the case's page (confirmation for ×10, weekly limit, self-exclusion).", "Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first."],
+      ] },
     ],
   },
   shards: {
@@ -611,7 +619,7 @@ const EN: Record<string, HelpText> = {
       { h: "Crafting a case", steps: [
         ["In [[Collection]], scroll down to [[Craft a case]].", "Each drop shows its cost in ✦, about ten average duplicates."],
         ["If you are short of shards, the button says [[N ✦ more]]. Otherwise, tap [[Craft & open]].", "The opening plays like a normal one, for free."],
-      ] },
+      ], after: "Not enough shards? Just above, [[Complete the collection]] lets you buy these cases too." },
     ],
   },
   trades: {
