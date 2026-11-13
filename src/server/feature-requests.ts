@@ -1,5 +1,7 @@
 import type { FeatureRequestStatus } from "@/generated/prisma/client";
 import { asLocale } from "@/i18n/config";
+import type { ApiCaller } from "./api-tokens";
+import { FEED_PAGE } from "./beta";
 import { dropFeatureRequestPoints, syncFeatureRequestPoints } from "./beta-score";
 import { prisma } from "./db";
 import { AppError } from "./errors";
@@ -73,6 +75,32 @@ export async function notifyAdmins(req: { title: string; description: string; au
  * The board. Every member sees every request, its status and the answer. Images are shown to everyone; other files (zips) are
  * listed by name to everyone but can only be downloaded by the author and the admins.
  */
+/**
+ * For an outside tool (the owner's my_world dashboard turns each request into a task), like feedbackFeed: every request
+ * created at or after `since` (inclusive: the client dedupes on id), oldest first, FEED_PAGE at most. The caller's `oc_pat_…`
+ * token needs the admin:read scope; anything else gets the same answer as a route that does not exist.
+ */
+export async function featureRequestFeed(caller: ApiCaller, since: Date) {
+  if (!caller.scopes.includes("admin:read")) throw new AppError("NOT_FOUND");
+  const rows = await prisma.featureRequest.findMany({
+    where: { createdAt: { gte: since } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: FEED_PAGE,
+    include: { user: { select: { username: true, deletedAt: true } } },
+  });
+  const ids = rows.map((r) => r.id);
+  const [scores, comments] = await Promise.all([
+    prisma.featureVote.groupBy({ by: ["requestId"], where: { requestId: { in: ids } }, _sum: { value: true } }),
+    prisma.featureComment.groupBy({ by: ["requestId"], where: { requestId: { in: ids }, deletedAt: null }, _count: { _all: true } }),
+  ]);
+  const score = new Map(scores.map((s) => [s.requestId, s._sum.value ?? 0]));
+  const count = new Map(comments.map((c) => [c.requestId, c._count._all]));
+  return rows.map((r) => ({
+    id: r.id, title: r.title, description: r.description, status: r.status, from: r.user.deletedAt ? null : r.user.username,
+    score: score.get(r.id) ?? 0, comments: count.get(r.id) ?? 0, createdAt: r.createdAt.toISOString(), url: `${appUrl()}/#feature=${r.id}`,
+  }));
+}
+
 export async function listFeatureRequests(viewer: Viewer) {
   const admin = mayModerate(viewer);
   const rows = await prisma.featureRequest.findMany({

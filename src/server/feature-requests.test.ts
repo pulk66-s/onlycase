@@ -5,9 +5,10 @@ import sharp from "sharp";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { deleteAccount } from "./account-deletion";
+import { type ApiScope, authenticateBearer, createApiToken } from "./api-tokens";
 import { prisma } from "./db";
 import {
-  addFeatureComment, attachmentFor, COMMENT_EMAIL_COOLDOWN_MS, createFeatureRequest, deleteFeatureComment, deleteFeatureRequest, followFeatureRequest,
+  addFeatureComment, attachmentFor, COMMENT_EMAIL_COOLDOWN_MS, createFeatureRequest, deleteFeatureComment, deleteFeatureRequest, featureRequestFeed, followFeatureRequest,
   listFeatureComments, listFeatureRequests, updateFeatureRequest, voteFeatureRequest,
 } from "./feature-requests";
 import { readAttachment } from "./storage";
@@ -112,6 +113,31 @@ describe("feature requests", () => {
     await deleteAccount(member.id, undefined);
     expect(await prisma.featureRequest.count()).toBe(0);
     await expect(readAttachment(key2)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("feed", () => {
+  it("feeds an admin:read token every request since a date (inclusive), oldest first, with its score and comments", async () => {
+    await prisma.user.updateMany({ data: { emailVerifiedAt: new Date() } });
+    const at = (s: string) => new Date(`2026-11-10T10:00:${s}Z`);
+    for (const [title, createdAt] of [["second", at("02")], ["first", at("01")], ["third", at("03")]] as const) {
+      await prisma.featureRequest.create({ data: { userId: member.id, title, description: `about ${title}`, createdAt } });
+    }
+    const second = await prisma.featureRequest.findFirstOrThrow({ where: { title: "second" } });
+    await voteFeatureRequest(other.id, second.id, 1);
+    await addFeatureComment(other.id, second.id, { body: "yes" });
+    const caller = (id: string, scopes: ApiScope[]) => createApiToken(id, { name: "my_world", scopes }).then((t) => authenticateBearer(`Bearer ${t.token}`));
+
+    const boss = await caller(admin.id, ["admin:read"]);
+    expect((await featureRequestFeed(boss, new Date(0))).map((r) => r.title)).toEqual(["first", "second", "third"]);
+    const feed = await featureRequestFeed(boss, at("02"));
+    expect(feed.map((r) => r.title)).toEqual(["second", "third"]);
+    expect(feed[0]).toEqual({
+      id: second.id, title: "second", description: "about second", status: "SUBMITTED", from: "jeanne", score: 1, comments: 1,
+      createdAt: "2026-11-10T10:00:02.000Z", url: `http://app.test/#feature=${second.id}`,
+    });
+
+    await expect(featureRequestFeed(await caller(admin.id, ["read"]), new Date(0))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 
