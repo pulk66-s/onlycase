@@ -500,18 +500,25 @@ describe("buying cases from the collection", () => {
     return { s, premium, standard, retired };
   }
 
-  it("lists the series' active cases with their prices, cheapest first, and their opening effects", async () => {
+  it("lists the series' active cases with their prices, cheapest first", async () => {
     const { s, premium, standard } = await liveWithCases();
-    const fx = FX_THEMES[0].build();
-    await updateCase(creatorId, premium.id, { openingFx: fx });
+    await updateCase(creatorId, premium.id, { openingFx: FX_THEMES[0].build() });
     const coll = await getCollection(buyerId, s.slug);
     expect(coll.buyCases).toEqual([
-      { slug: standard.slug, name: "Standard", priceCents: 300, bundlePriceCents: 2500, openingFx: null },
-      { slug: premium.slug, name: "Premium", priceCents: 900, bundlePriceCents: 8000, openingFx: fx },
+      { slug: standard.slug, name: "Standard", priceCents: 300, bundlePriceCents: 2500 },
+      { slug: premium.slug, name: "Premium", priceCents: 900, bundlePriceCents: 8000 },
     ]);
-    // same cases as the craft list, nothing about the draw config
+    // same cases as the craft list; nothing about the draw config or the effects
     expect(coll.buyCases.map((c) => c.slug)).toEqual(coll.craftCases.map((c) => c.slug));
-    expect(Object.keys(coll.buyCases[0]).sort()).toEqual(["bundlePriceCents", "name", "openingFx", "priceCents", "slug"]);
+  });
+
+  it("orders cases at the same price by slug, for crafting and buying alike", async () => {
+    const { s, premium } = await liveWithCases();
+    const twin = await createCase(creatorId, s.id, { name: "Premium", priceCents: 900, bundlePriceCents: 7000 });
+    const coll = await getCollection(buyerId, s.slug);
+    const tied = [premium.slug, twin.slug].sort();
+    expect(coll.buyCases.slice(1).map((c) => c.slug)).toEqual(tied);
+    expect(coll.craftCases.slice(1).map((c) => c.slug)).toEqual(tied);
   });
 
   it("follows the case's current price", async () => {

@@ -122,6 +122,12 @@ Déjà en place : vérification d'âge exigée et ouverture refusée pendant une
 - [ ] CGU : clause parrainage (crédits sans valeur monétaire, non cessibles, plafond, retrait en cas d'abus ou de faux comptes)
 - [ ] Incitation à recruter sur une plateforme de tirages aléatoires pour adultes : à faire valider (public vulnérable, publicité)
 
+## Achat de cases depuis la collection (13 novembre 2026)
+L'onglet Collection propose d'acheter les cases d'une série directement, dans un bloc « Compléter la collection » qui affiche le nombre de photos manquantes (« N photos manquantes »), avec des boutons ×1 et ×10. Ce sont des tirages au hasard, jamais l'achat d'une photo précise.
+Déjà en place : même parcours d'achat que la page case (même route serveur, prix relu en base, vérification d'âge, renonciation à la rétractation avant le premier achat, confirmation explicite du ×10, limite hebdomadaire et auto-exclusion vérifiées par le serveur et boutons désactivés à l'avance avec la raison affichée) ; même mention de consentement (CGV, probabilités) sous les boutons ; lien vers les probabilités de la case ; mention « impossible de choisir une photo » ; achat interrompu si le prix a changé depuis l'affichage ; bloc masqué si l'interrupteur « Purchases » est coupé, sur ses propres séries, pour une série qui n'est plus en ligne et quand il ne manque plus rien.
+- [ ] Incitation à la complétion (« N photos manquantes » à côté d'un bouton d'achat de tirages aléatoires) : à faire valider (incitation, public vulnérable), comme les abonnements et les séries
+- [ ] Vérifier que l'affichage des probabilités à un clic (et non sur la même page que le bouton) suffit
+
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
 - La renonciation à la rétractation est-elle une vraie case à cocher ?

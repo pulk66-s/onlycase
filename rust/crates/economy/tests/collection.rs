@@ -54,32 +54,38 @@ async fn lists_the_craftable_cases_except_for_the_creator() {
     assert!(mine.craft_cases.is_empty());
 }
 
-/// Adds two cases to the demo collection, copying its draw config: one on sale at 5.00/45.00, one off sale at 1.00/9.00.
-async fn add_cases(ctx: &common::Ctx) {
-    for (id, slug, name, price, bundle, active, fx) in
-        [("case_premium", "premium", "Premium", 500, 4500, true, r#"'{"tempo":1.2}'::jsonb"#), ("case_retired", "retired", "Retired", 100, 900, false, "NULL")]
-    {
+/// Adds cases to the demo collection, copying its draw config: (id, slug, price, bundle price, on sale).
+async fn add_cases(ctx: &common::Ctx, cases: &[(&str, &str, i32, i32, bool)]) {
+    for (id, slug, price, bundle, active) in cases {
         ctx.exec(&format!(
-            r#"INSERT INTO "Case" ("id", "seriesId", "slug", "name", "priceCents", "bundlePriceCents", "drawConfig", "active", "openingFx")
-               SELECT '{id}', "seriesId", '{slug}', '{name}', {price}, {bundle}, "drawConfig", {active}, {fx} FROM "Case" WHERE "id" = '{demo}'"#,
+            r#"INSERT INTO "Case" ("id", "seriesId", "slug", "name", "priceCents", "bundlePriceCents", "drawConfig", "active")
+               SELECT '{id}', "seriesId", '{slug}', 'Extra', {price}, {bundle}, "drawConfig", {active} FROM "Case" WHERE "id" = '{demo}'"#,
             demo = ctx.demo.case_id
         ))
         .await;
     }
 }
 
-/// The fan can buy the collection's active cases, cheapest first, with their prices and effects; never an inactive one.
+/// The fan can buy the collection's active cases, cheapest first, with their prices; never an inactive one.
 #[tokio::test]
 async fn lists_the_buyable_cases_with_their_prices() {
     let ctx = setup().await;
-    add_cases(&ctx).await;
+    add_cases(&ctx, &[("case_premium", "premium", 500, 4500, true), ("case_retired", "retired", 100, 900, false)]).await;
     let coll = ctx.eco.get_collection(&ctx.user, &ctx.demo.series_slug).await.unwrap();
     let buy = coll.buy_cases.iter().map(|c| (c.slug.as_str(), c.name.as_str(), c.price_cents, c.bundle_price_cents)).collect::<Vec<_>>();
-    assert_eq!(buy, vec![(ctx.demo.case_slug.as_str(), "Case Golden Hour", 299, 2690), ("premium", "Premium", 500, 4500)]);
-    assert_eq!(coll.buy_cases[0].opening_fx, None);
-    assert_eq!(coll.buy_cases[1].opening_fx, coll.craft_cases[1].opening_fx);
-    assert!(coll.buy_cases[1].opening_fx.is_some());
+    assert_eq!(buy, vec![(ctx.demo.case_slug.as_str(), "Case Golden Hour", 299, 2690), ("premium", "Extra", 500, 4500)]);
     assert_eq!(coll.buy_cases.iter().map(|c| &c.slug).collect::<Vec<_>>(), coll.craft_cases.iter().map(|c| &c.slug).collect::<Vec<_>>());
+}
+
+/// Cases at the same price are ordered by slug, for crafting and buying alike.
+#[tokio::test]
+async fn cases_at_the_same_price_are_ordered_by_slug() {
+    let ctx = setup().await;
+    add_cases(&ctx, &[("case_b", "tied-b", 500, 4500, true), ("case_a", "tied-a", 500, 4000, true)]).await;
+    let coll = ctx.eco.get_collection(&ctx.user, &ctx.demo.series_slug).await.unwrap();
+    let expected = vec![ctx.demo.case_slug.as_str(), "tied-a", "tied-b"];
+    assert_eq!(coll.buy_cases.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>(), expected);
+    assert_eq!(coll.craft_cases.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>(), expected);
 }
 
 /// No case to buy in the creator's own collection, in a collection that is no longer live, or when the creator is inactive.

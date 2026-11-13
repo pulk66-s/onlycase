@@ -24,7 +24,7 @@ async fn the_collection_route_returns_the_collection_or_404() {
     assert_eq!(body["craftCases"][0]["cost"], 46);
     assert_eq!(
         body["buyCases"],
-        json!([{ "slug": api.demo.case_slug, "name": "Case Golden Hour", "priceCents": 299, "bundlePriceCents": 2690, "openingFx": null }])
+        json!([{ "slug": api.demo.case_slug, "name": "Case Golden Hour", "priceCents": 299, "bundlePriceCents": 2690 }])
     );
     assert_eq!(body["photos"][0]["imageUrl"], Value::Null);
     assert!(body["photos"][0]["isBonus"].is_boolean());

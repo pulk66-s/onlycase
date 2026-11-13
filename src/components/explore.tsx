@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useT } from "@/i18n/provider";
+import type { BuyLimits } from "./case-buy";
 import { CollectionView } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
@@ -138,13 +139,17 @@ export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessag
 }
 
 /** Collection tab: pick a collection (one per creator/series), then the photo grid. */
-export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore }: {
+export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore, limits, buying }: {
   version: number;
   onCraft: (c: Collection, k: CraftCase) => void;
   /** Buys and opens cases of the collection shown (the app's purchase flow). */
   onBuy: (c: Collection, k: BuyCase, q: 1 | 10) => void | Promise<void>;
   onOpenCase: (slug: string) => void;
   onExplore: () => void;
+  /** Self-exclusion and weekly limit left, to disable the buy buttons up front. */
+  limits: BuyLimits | null;
+  /** A purchase is starting: every buy button waits. */
+  buying: boolean;
 }) {
   const t = useT();
   // Data already seen: shown immediately, then refreshed in the background.
@@ -196,7 +201,7 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore 
         </div>
       </section>
       {coll && coll.series.slug === slug
-        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} onChange={setColl} onBuy={(k, q) => onBuy(coll, k, q)} onOpenCase={onOpenCase} />
+        ? <CollectionView coll={coll} onCraft={(k) => onCraft(coll, k)} onChange={setColl} onBuy={(k, q) => onBuy(coll, k, q)} onOpenCase={onOpenCase} limits={limits} buying={buying} />
         : <CollectionSkeleton grid />}
     </>
   );

@@ -19,6 +19,8 @@ import { Pack } from "./pack";
 import { ReportDialog } from "./report";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
+import { PurchaseConsent, type BuyLimits } from "./case-buy";
+import { MARK } from "./marks";
 import type { OpeningFx } from "@/lib/opening-fx";
 import { isFreePlan } from "@/lib/creator-rules";
 import { StudioView } from "./studio";
@@ -46,8 +48,6 @@ const BETA_NAV = { key: "beta" as const, label: "Beta", icon: "M8 4h8v6a4 4 0 0 
 /** Shown to moderators only. */
 const ADMIN_NAV = { key: "admin" as const, label: "Moderation", icon: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM12 8v5M12 16v.5" };
 
-/** Placeholder values used to splice JSX into a translated sentence. */
-const MARK = "\u0001", MARK2 = "\u0002";
 /** Replaces the MARK in a translated sentence with a node. */
 function withNode(s: string, node: ReactNode) {
   return s.split(MARK).flatMap((part, i) => (i === 0 ? [part] : [<Fragment key={i}>{node}</Fragment>, part]));
@@ -103,7 +103,21 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [me, setMe] = useState<{ username: string; email: string; role: string; withdrawalWaived: boolean } | null>(null);
   const [waiverGate, setWaiverGate] = useState<(() => void) | null>(null);
   const [waiverTicked, setWaiverTicked] = useState(false);
-  useEffect(() => { fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => m && setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived })).catch(() => {}); }, []);
+  /** Self-exclusion and weekly limit left, for the buy buttons outside a case page (the collection). */
+  const [limits, setLimits] = useState<BuyLimits | null>(null);
+  const readMe = useCallback((withProfile: boolean) => {
+    fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => {
+      if (!m) return;
+      if (withProfile) setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived });
+      setLimits({ selfExcludedUntil: m.selfExcludedUntil, remainingCents: m.weeklySpendLimitCents != null ? m.weeklySpendLimitCents - m.weeklySpentCents : Infinity });
+    }).catch(() => {});
+  }, []);
+  useEffect(() => { readMe(true); }, [readMe]);
+  /** A purchase from the collection is starting (its case is being read): no second one meanwhile, from any row. */
+  const buyingRef = useRef(false);
+  const [buying, setBuying] = useState(false);
+  /** Id of the opening on stage: a late refresh of an earlier one must not overwrite its case. */
+  const jobIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
@@ -223,12 +237,14 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
       return open();
     });
+    const id = crypto.randomUUID();
+    jobIdRef.current = id;
     // refreshes limit, shards and pity behind the opening screen (the page's case, and the case on stage for "buy again")
     promise.then(() => {
       setCollVersion((v) => v + 1);
-      return refreshAfterChange().then(() => loadCase(slug)).then(setJobCase).catch(() => {});
+      return refreshAfterChange().then(() => loadCase(slug)).then((fresh) => { if (jobIdRef.current === id) setJobCase(fresh); }).catch(() => {});
     }, () => {});
-    setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise });
+    setJob({ kind: "open", id, quantity: q, promise });
   }
   /** Before the first paid opening, the user must tick the immediate-delivery / waiver-of-withdrawal box (L.221-28 13°). */
   function withWaiver(run: () => void) {
@@ -258,11 +274,29 @@ export function App({ onLogout }: { onLogout: () => void }) {
   function buyHere(q: 1 | 10) {
     if (data && coll) buy(data, q, coll);
   }
-  /** From the collection: reads the case's draw page (limits, pity, odds) first, then the same purchase as on that page. */
+  /**
+   * From the collection: reads the case's draw page fresh (limits, pity, odds), then the same purchase as on that page.
+   * A price that changed since the collection was shown stops it: the member sees the new price first.
+   * The lock is released once the waiver, the ×10 confirmation or the opening is up (all set synchronously by `buy`).
+   */
   async function buyFromCollection(c: Collection, k: BuyCase, q: 1 | 10) {
+    if (buyingRef.current) return;
+    buyingRef.current = true;
+    setBuying(true);
     try {
-      buy(await loadCase(k.slug), q, c);
-    } catch (e) { toast((e as Error).message); }
+      const d = await loadCase(k.slug, true);
+      if (d.case.priceCents !== k.priceCents || d.case.bundlePriceCents !== k.bundlePriceCents) {
+        toast(t("This case's price has changed: check the new price before buying."));
+        setCollVersion((v) => v + 1);
+        return;
+      }
+      buy(d, q, c);
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      buyingRef.current = false;
+      setBuying(false);
+    }
   }
   async function closeStage() { setJob(null); setCollVersion((v) => v + 1); await refreshAfterChange(); }
   function again(q: 1 | 10) {
@@ -290,7 +324,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
       return run();
     });
     promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
-    setJob({ kind: "open", id: crypto.randomUUID(), quantity: 1, promise, free: true });
+    const id = crypto.randomUUID();
+    jobIdRef.current = id;
+    setJob({ kind: "open", id, quantity: 1, promise, free: true });
   }
   /** Subscribing is a purchase: same withdrawal waiver first, then an explicit confirmation of the recurring terms. A free plan sells nothing: no waiver. */
   function subscribeTo(p: PlanOffer) {
@@ -331,7 +367,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
       return run();
     });
     promise.then(() => { setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
-    setJob({ kind: "open", id: crypto.randomUUID(), quantity: q, promise, free: true });
+    const id = crypto.randomUUID();
+    jobIdRef.current = id;
+    setJob({ kind: "open", id, quantity: q, promise, free: true });
   }
 
   const openCase = (slug: string) => { setCaseSlug(slug); setCreatorHandle(null); setTab("explore"); toTop(); };
@@ -351,6 +389,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const claimable = quests?.claimable ?? 0;
   // Quest progress follows what the member does: re-read after an opening, a trade and on every tab change.
   useEffect(() => { void refreshQuests(); }, [collVersion, tradeOffers, tab]);
+  // The collection's buy buttons follow the weekly limit and self-exclusion: re-read on opening the tab and after a purchase.
+  useEffect(() => { if (tab === "collection") readMe(false); }, [tab, collVersion, readMe]);
   const navItems = [...NAV, ...(betaOpen ? [BETA_NAV] : []), ...(me?.role === "ADMIN" ? [ADMIN_NAV] : [])].filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
   const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
@@ -418,7 +458,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
-          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
+          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
@@ -616,7 +656,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         {data.me?.spendAlert === "HIGH_SPEND" && <p className="warn">{t("You spent {spent} over the last 7 days without a limit. You can set one in your profile.", { spent: eur(data.me.weeklySpentCents) })}</p>}
         {data.me?.selfExcludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(data.me.selfExcludedUntil).toLocaleDateString(locale) })}</p>}
         {buyable && data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
-        {buyable && <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: MARK, odds: MARK2 }).split(/([\u0001\u0002])/).map((part, i) => part === MARK ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>}
+        {buyable && <PurchaseConsent />}
         {data.series.canReport && <button className="auth-link report-link" onClick={() => setReporting(true)}>{t("⚑ Report this collection")}</button>}
       </section>
       {reporting && <ReportDialog target={{ seriesSlug: data.series.slug }} onClose={() => setReporting(false)} />}

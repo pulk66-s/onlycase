@@ -45,7 +45,6 @@ const dict: Record<string, string> = {
   "Confirm ×10 opening": "Confirmer l'ouverture ×10",
   "Open 10 cases?": "Ouvrir 10 cases ?",
   "You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.": "Vous êtes sur le point de dépenser {price} pour une ouverture ×10 de {title}. Cet achat est irréversible.",
-  "You are about to spend {price} on a ×10 opening. This purchase cannot be undone.": "Vous êtes sur le point de dépenser {price} pour une ouverture ×10. Cet achat est irréversible.",
   "Confirm · {price}": "Confirmer · {price}",
 
   // Case page
@@ -160,6 +159,7 @@ const dict: Record<string, string> = {
   "{n} missing photos": "{n} photos manquantes",
   "Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.": "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier.",
   "See the odds": "Voir les probabilités",
+  "This case's price has changed: check the new price before buying.": "Le prix de cette case a changé : vérifiez le nouveau prix avant d'acheter.",
   "Craft a case": "Fabriquer une case",
   "Duplicates give shards ✦. Spend them to open one of this collection's cases for free.": "Les doublons rapportent des éclats ✦. Dépensez-les pour ouvrir gratuitement une case de cette collection.",
   "No case of this collection is available to craft right now.": "Aucune case de cette collection ne peut être fabriquée pour le moment.",

@@ -100,8 +100,6 @@ pub struct BuyCase {
     pub name: String,
     pub price_cents: i32,
     pub bundle_price_cents: i32,
-    /// Cosmetic opening effects, normalised like `readOpeningFx` (null when absent or invalid).
-    pub opening_fx: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -191,7 +189,7 @@ impl Economy {
         .fetch_all(&self.p.pool)
         .await?;
         let cases: Vec<CaseRow> = sqlx::query_as(
-            r#"SELECT "slug", "name", "priceCents", "bundlePriceCents", "drawConfig", "openingFx" FROM "Case" WHERE "seriesId" = $1 AND "active" = true ORDER BY "priceCents" ASC"#,
+            r#"SELECT "slug", "name", "priceCents", "bundlePriceCents", "drawConfig", "openingFx" FROM "Case" WHERE "seriesId" = $1 AND "active" = true ORDER BY "priceCents" ASC, "slug" ASC"#,
         )
         .bind(&series.id)
         .fetch_all(&self.p.pool)
@@ -243,20 +241,19 @@ impl Economy {
 
         // Cases the user can craft with this collection's shards (a creator can't open their own).
         let craftable = series.status == "LIVE" && series.creator_active && series.creator_user_id != user_id;
-        let opening_fx = |c: &CaseRow| draw_engine::opening_fx::read_opening_fx(c.opening_fx.as_ref()).map(|fx| fx.to_json());
         let craft_cases = if craftable {
             cases
                 .iter()
-                .map(|c| Ok(CraftCase { cost: case_craft_cost(&DrawConfig::parse(&c.draw_config)?, &shard_cfg), slug: c.slug.clone(), name: c.name.clone(), opening_fx: opening_fx(c) }))
+                .map(|c| Ok(CraftCase { cost: case_craft_cost(&DrawConfig::parse(&c.draw_config)?, &shard_cfg), slug: c.slug.clone(), name: c.name.clone(), opening_fx: draw_engine::opening_fx::read_opening_fx(c.opening_fx.as_ref()).map(|fx| fx.to_json()) }))
                 .collect::<Result<Vec<_>>>()?
         } else {
             Vec::new()
         };
-        // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices, effects).
+        // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices).
         let buy_cases = if craftable {
             cases
                 .iter()
-                .map(|c| BuyCase { slug: c.slug.clone(), name: c.name.clone(), price_cents: c.price_cents, bundle_price_cents: c.bundle_price_cents, opening_fx: opening_fx(c) })
+                .map(|c| BuyCase { slug: c.slug.clone(), name: c.name.clone(), price_cents: c.price_cents, bundle_price_cents: c.bundle_price_cents })
                 .collect()
         } else {
             Vec::new()

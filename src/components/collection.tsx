@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useT } from "@/i18n/provider";
-import { CaseBuyButtons } from "./case-buy";
+import { useLocale, useT } from "@/i18n/provider";
+import { CaseBuyButtons, PurchaseConsent, type BuyLimits } from "./case-buy";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { useFlags } from "./flags";
 import { Media } from "./media";
@@ -10,7 +9,7 @@ import { ReportDialog } from "./report";
 import { useState, type CSSProperties } from "react";
 import { decraftCopies, tierOf, type BuyCase, type Collection, type CraftCase, type Photo } from "./types";
 
-export function CollectionView({ coll, onCraft, onChange, onBuy, onOpenCase }: {
+export function CollectionView({ coll, onCraft, onChange, onBuy, onOpenCase, limits = null, buying = false }: {
   coll: Collection; onCraft: (c: CraftCase) => void;
   /** The collection after a decraft (fewer copies, more shards). */
   onChange: (c: Collection) => void;
@@ -18,8 +17,13 @@ export function CollectionView({ coll, onCraft, onChange, onBuy, onOpenCase }: {
   onBuy?: (k: BuyCase, q: 1 | 10) => void | Promise<void>;
   /** Opens a case's page (its odds). */
   onOpenCase?: (slug: string) => void;
+  /** The viewer's self-exclusion and what is left of their weekly limit (null while unknown: the server still checks). */
+  limits?: BuyLimits | null;
+  /** A purchase is starting somewhere in the app: every buy button waits. */
+  buying?: boolean;
 }) {
   const t = useT();
+  const locale = useLocale();
   const flags = useFlags();
   const [filter, setFilter] = useState<"all" | "missing" | "owned">("all");
   /** Full-size view: browses the owned photos shown in the grid, from `zoom`. */
@@ -62,6 +66,9 @@ export function CollectionView({ coll, onCraft, onChange, onBuy, onOpenCase }: {
   const dupes = coll.photos.reduce((a, p) => a + Math.max(0, p.quantity - 1), 0);
   /** Photos still missing (bonus excluded): nothing to buy once there are none. */
   const missing = coll.total - coll.owned;
+  const remaining = limits?.remainingCents ?? Infinity;
+  const excludedUntil = limits?.selfExcludedUntil ?? null;
+  const cheapest = Math.min(...coll.buyCases.map((k) => k.priceCents));
   return (
     <>
       <section className="section">
@@ -90,16 +97,19 @@ export function CollectionView({ coll, onCraft, onChange, onBuy, onOpenCase }: {
           <b>{missing === 1 ? t("{n} missing photo", { n: missing }) : t("{n} missing photos", { n: missing })}</b>
           {" · "}{t("Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.")}
         </p>
+        {excludedUntil && <p className="warn">{t("You are self-excluded until {date}.", { date: new Date(excludedUntil).toLocaleDateString(locale) })}</p>}
+        {!excludedUntil && remaining < cheapest && <p className="warn">{t("Weekly spending limit reached.")}</p>}
         {coll.buyCases.map((k) => (
           <div key={k.slug} className="craftrow buyrow">
             <div className="craftname">
               <b>{k.name}</b>
               {onOpenCase && <button className="auth-link inline" onClick={() => onOpenCase(k.slug)}>{t("See the odds")}</button>}
             </div>
-            <CaseBuyButtons name={k.name} priceCents={k.priceCents} bundlePriceCents={k.bundlePriceCents} onBuy={(q) => onBuy(k, q)} />
+            <CaseBuyButtons name={k.name} priceCents={k.priceCents} bundlePriceCents={k.bundlePriceCents} onBuy={(q) => onBuy(k, q)}
+              disabled={(q) => buying || !!excludedUntil || (q === 10 ? k.bundlePriceCents : k.priceCents) > remaining} />
           </div>
         ))}
-        <p className="note consent">{t("By opening a case, you request immediate delivery of the digital content and waive your right of withdrawal ({terms}). Random result, no monetary value ({odds}). Payment simulated locally.", { terms: "\u0001", odds: "\u0002" }).split(/([\u0001\u0002])/).map((part, i) => part === "\u0001" ? <Link key={i} href="/legal/cgv">{t("Terms of Sale")}</Link> : part === "\u0002" ? <Link key={i} href="/legal/jeu-responsable">{t("odds")}</Link> : part)}</p>
+        <PurchaseConsent />
       </section>}
 
       {flags.craft && <section className="section craftbox">
