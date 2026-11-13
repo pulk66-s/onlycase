@@ -1,16 +1,29 @@
 import { z } from "zod";
+import { authenticateBearer } from "@/server/api-tokens";
 import { requireUser } from "@/server/auth";
 import { AppError } from "@/server/errors";
-import { createFeatureRequest, listFeatureRequests, MAX_ATTACHMENTS, MAX_DESCRIPTION, MAX_TITLE } from "@/server/feature-requests";
+import { createFeatureRequest, featureRequestFeed, listFeatureRequests, MAX_ATTACHMENTS, MAX_DESCRIPTION, MAX_TITLE } from "@/server/feature-requests";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
 import { mayModerate } from "@/server/super-admin";
 
+const since = z.coerce.date();
 const fields = z.object({ title: z.string().max(MAX_TITLE), description: z.string().max(MAX_DESCRIPTION) });
 
-/** The board: every request, its status and the admin's answer. Admins still see it while the feature is off. */
-export const GET = handle(async () => {
+/**
+ * The board: every request, its status and the admin's answer. Admins still see it while the feature is off.
+ * With `Authorization: Bearer oc_pat_…` (admin:read) and `?since=<ISO date>`: the feed an outside tool polls
+ * (see featureRequestFeed); the session cookie is not used then.
+ */
+export const GET = handle(async (req) => {
+  const authorization = req.headers.get("authorization");
+  if (authorization) {
+    const caller = await authenticateBearer(authorization);
+    await rateLimit(`feature-feed:${caller.tokenId}`, 60, 60_000);
+    // `items`, the shape my_world's poller reads (packages/api/modules/feedback/feature_requests.tr).
+    return Response.json({ items: await featureRequestFeed(caller, since.parse(new URL(req.url).searchParams.get("since") ?? 0)) });
+  }
   const user = await requireUser();
   if (!mayModerate(user)) await requireFlag("featureRequests");
   return Response.json({ requests: await listFeatureRequests(user) });
