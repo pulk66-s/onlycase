@@ -1432,15 +1432,36 @@ pub struct MyCollection {
     pub owned: i64,
     pub total: i64,
     pub cover_url: Option<String>,
+    pub shard_balance: i32,
+    #[serde(with = "platform::time::iso::option")]
+    pub completed_at: Option<NaiveDateTime>,
+    /// Spare copies (bonus excluded).
+    pub duplicates: i64,
+    /// Thumbnails of the (up to) 4 photos obtained last (images still online), for the cover.
+    pub thumbs: Vec<String>,
+    /// Photos owned out of the total per rarity (bonus excluded), from most common to rarest.
+    pub tiers: Vec<MyCollectionTier>,
 }
 
-/// id, slug, title, cover key, creator name and handle, drawable photo count.
-type CollectionRow = (String, String, String, Option<String>, String, String, i64);
+/// One rarity of "my collections": photos owned out of the total (bonus excluded).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MyCollectionTier {
+    pub key: String,
+    pub label: String,
+    pub color: String,
+    pub owned: i64,
+    pub total: i64,
+}
 
-/// `listMyCollections`: collections in which the member owns at least one photo, most recently obtained first.
+/// id, slug, title, cover key, creator name and handle, rarities.
+type CollectionRow = (String, String, String, Option<String>, String, String, Value);
+
+/// `listMyCollections`: collections in which the member owns at least one photo, most recently obtained first, each with
+/// its shard balance, its completion, its spare copies, the photos owned out of the total per rarity (bonus excluded) and
+/// the thumbnails of the (up to) 4 photos obtained last.
 pub async fn list_my_collections(p: &Platform, user_id: &str) -> Result<Vec<MyCollection>> {
-    let owned: Vec<(String, i64)> = sqlx::query_as(
-        r#"SELECT p."seriesId", count(*) AS owned
+    let owned: Vec<(String, i64, i64)> = sqlx::query_as(
+        r#"SELECT p."seriesId", count(*) AS owned, sum(i."quantity" - 1)::bigint AS spares
            FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
            WHERE i."userId" = $1 AND p."isBonus" = false
            GROUP BY p."seriesId" ORDER BY max(i."firstObtainedAt") DESC"#,
@@ -1451,28 +1472,100 @@ pub async fn list_my_collections(p: &Platform, user_id: &str) -> Result<Vec<MyCo
     if owned.is_empty() {
         return Ok(Vec::new());
     }
-    let ids: Vec<String> = owned.iter().map(|(id, _)| id.clone()).collect();
+    let ids: Vec<String> = owned.iter().map(|(id, _, _)| id.clone()).collect();
     let series: Vec<CollectionRow> = sqlx::query_as(
-        r#"SELECT s."id", s."slug", s."title", s."coverKey", cr."displayName", cr."handle",
-                  (SELECT count(*) FROM "Photo" ph WHERE ph."seriesId" = s."id" AND ph."isBonus" = false AND ph."pendingAt" IS NULL)
+        r#"SELECT s."id", s."slug", s."title", s."coverKey", cr."displayName", cr."handle", s."rarities"
            FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."id" = ANY($1)"#,
     )
     .bind(&ids)
     .fetch_all(&p.pool)
     .await?;
-    Ok(owned
+    // (series, rarity) -> drawable released photos, and photos the member owns.
+    let totals: HashMap<(String, String), i64> = sqlx::query_as::<_, (String, String, i64)>(
+        r#"SELECT "seriesId", "rarity", count(*) FROM "Photo"
+           WHERE "seriesId" = ANY($1) AND "isBonus" = false AND "pendingAt" IS NULL GROUP BY "seriesId", "rarity""#,
+    )
+    .bind(&ids)
+    .fetch_all(&p.pool)
+    .await?
+    .into_iter()
+    .map(|(s, r, n)| ((s, r), n))
+    .collect();
+    let mine: HashMap<(String, String), i64> = sqlx::query_as::<_, (String, String, i64)>(
+        r#"SELECT p."seriesId", p."rarity", count(*)
+           FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
+           WHERE i."userId" = $1 AND p."isBonus" = false GROUP BY p."seriesId", p."rarity""#,
+    )
+    .bind(user_id)
+    .fetch_all(&p.pool)
+    .await?
+    .into_iter()
+    .map(|(s, r, n)| ((s, r), n))
+    .collect();
+    let balances: HashMap<String, i32> = sqlx::query_as(r#"SELECT "seriesId", "balance" FROM "ShardBalance" WHERE "userId" = $1 AND "seriesId" = ANY($2)"#)
+        .bind(user_id)
+        .bind(&ids)
+        .fetch_all(&p.pool)
+        .await?
         .into_iter()
-        .filter_map(|(id, n)| {
-            series.iter().find(|s| s.0 == id).map(|s| MyCollection {
-                slug: s.1.clone(),
-                title: s.2.clone(),
-                creator: CollectionCreator { display_name: s.4.clone(), handle: s.5.clone() },
-                owned: n,
-                total: s.6,
-                cover_url: cover_url(&s.1, &s.3),
+        .collect();
+    let completions: HashMap<String, NaiveDateTime> =
+        sqlx::query_as(r#"SELECT "seriesId", "completedAt" FROM "SeriesCompletion" WHERE "userId" = $1 AND "seriesId" = ANY($2)"#)
+            .bind(user_id)
+            .bind(&ids)
+            .fetch_all(&p.pool)
+            .await?
+            .into_iter()
+            .collect();
+    // Owned photos still online, most recently obtained first: the first 4 images of each collection go on its cover.
+    let recent: Vec<(String, String, String)> = sqlx::query_as(
+        r#"SELECT p."seriesId", p."id", p."storageKey"
+           FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
+           WHERE i."userId" = $1 AND p."seriesId" = ANY($2) AND p."isBonus" = false AND p."hiddenAt" IS NULL
+           ORDER BY i."firstObtainedAt" DESC, p."number" ASC"#,
+    )
+    .bind(user_id)
+    .bind(&ids)
+    .fetch_all(&p.pool)
+    .await?;
+    let mut thumbs: HashMap<String, Vec<String>> = HashMap::new();
+    for (series_id, photo_id, key) in recent {
+        let list = thumbs.entry(series_id).or_default();
+        if list.len() < 4 && media_kind_of(&key) == "image" {
+            list.push(format!("/api/photos/{photo_id}/image?size=thumb"));
+        }
+    }
+    let mut out = Vec::with_capacity(owned.len());
+    for (id, n, spares) in owned {
+        let Some(s) = series.iter().find(|s| s.0 == id) else { continue };
+        let tiers = parse_tiers(&s.6)?
+            .into_iter()
+            .map(|t| {
+                let k = (id.clone(), t.key.clone());
+                MyCollectionTier {
+                    owned: mine.get(&k).copied().unwrap_or(0),
+                    total: totals.get(&k).copied().unwrap_or(0),
+                    key: t.key,
+                    label: t.label,
+                    color: t.color,
+                }
             })
-        })
-        .collect())
+            .collect::<Vec<_>>();
+        out.push(MyCollection {
+            slug: s.1.clone(),
+            title: s.2.clone(),
+            creator: CollectionCreator { display_name: s.4.clone(), handle: s.5.clone() },
+            owned: n,
+            total: totals.iter().filter(|((sid, _), _)| *sid == id).map(|(_, n)| n).sum(),
+            cover_url: cover_url(&s.1, &s.3),
+            shard_balance: balances.get(&id).copied().unwrap_or(0),
+            completed_at: completions.get(&id).copied(),
+            duplicates: spares,
+            thumbs: thumbs.remove(&id).unwrap_or_default(),
+            tiers,
+        });
+    }
+    Ok(out)
 }
 
 pub const CREATOR_SEARCH_LIMIT: i64 = 20;
