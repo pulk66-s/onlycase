@@ -2,6 +2,7 @@ import type { FeedbackKind, FeedbackStatus } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { feedbackPoints } from "./beta-score";
 import { AppError } from "./errors";
+import { notifyMyWorldFeedback } from "./my-world";
 import { notifyReview } from "./review-alerts";
 
 /* Beta feedback. The closed-beta access requests and invitations live in src/server/access-requests.ts. */
@@ -30,6 +31,7 @@ export async function sendFeedback(userId: string, input: { kind: FeedbackKind; 
       f.userAgent ? t("Browser: {ua}", { ua: f.userAgent }) : null,
     ],
   });
+  void notifyMyWorldFeedback({ kind: f.kind, username: f.user.username, message: f.message });
 }
 
 export async function listFeedback(status: FeedbackStatus) {
