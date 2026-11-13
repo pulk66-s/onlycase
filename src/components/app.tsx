@@ -118,6 +118,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [buying, setBuying] = useState(false);
   /** Id of the opening on stage: a late refresh of an earlier one must not overwrite its case. */
   const jobIdRef = useRef<string | null>(null);
+  /** Current tab and opening, read after an await (state captured before it would be stale). */
+  const tabRef = useRef(tab);
+  const jobRef = useRef(job);
+  useEffect(() => { tabRef.current = tab; jobRef.current = job; }, [tab, job]);
 
   useEffect(() => {
     queueMicrotask(() => { try { setSound(localStorage.getItem("oc-sound") !== "0"); } catch { /* ignored */ } });
@@ -272,12 +276,14 @@ export function App({ onLogout }: { onLogout: () => void }) {
   }
   /** The draw page's buttons: its case. */
   function buyHere(q: 1 | 10) {
+    if (buyingRef.current) return;
     if (data && coll) buy(data, q, coll);
   }
   /**
    * From the collection: reads the case's draw page fresh (limits, pity, odds), then the same purchase as on that page.
    * A price that changed since the collection was shown stops it: the member sees the new price first.
-   * The lock is released once the waiver, the ×10 confirmation or the opening is up (all set synchronously by `buy`).
+   * Invariant: `buyingRef` covers the loadCase phase only (every purchase entry point checks it); once `buy` runs, the
+   * waiver, the ×10 confirmation or the opening (full-screen, all set synchronously) take over, so the lock is released.
    */
   async function buyFromCollection(c: Collection, k: BuyCase, q: 1 | 10) {
     if (buyingRef.current) return;
@@ -285,6 +291,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
     setBuying(true);
     try {
       const d = await loadCase(k.slug, true);
+      // The member left the collection, or an opening is already on screen: buy nothing.
+      if (tabRef.current !== "collection" || jobRef.current) return;
       if (d.case.priceCents !== k.priceCents || d.case.bundlePriceCents !== k.bundlePriceCents) {
         toast(t("This case's price has changed: check the new price before buying."));
         setCollVersion((v) => v + 1);

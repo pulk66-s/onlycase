@@ -515,10 +515,12 @@ describe("buying cases from the collection", () => {
   it("orders cases at the same price by slug, for crafting and buying alike", async () => {
     const { s, premium } = await liveWithCases();
     const twin = await createCase(creatorId, s.id, { name: "Premium", priceCents: 900, bundlePriceCents: 7000 });
+    // fixed slugs, the larger one on the case created first: creation order alone would give the wrong answer
+    await prisma.case.update({ where: { id: premium.id }, data: { slug: "tied-b" } });
+    await prisma.case.update({ where: { id: twin.id }, data: { slug: "tied-a" } });
     const coll = await getCollection(buyerId, s.slug);
-    const tied = [premium.slug, twin.slug].sort();
-    expect(coll.buyCases.slice(1).map((c) => c.slug)).toEqual(tied);
-    expect(coll.craftCases.slice(1).map((c) => c.slug)).toEqual(tied);
+    expect(coll.buyCases.slice(1).map((c) => c.slug)).toEqual(["tied-a", "tied-b"]);
+    expect(coll.craftCases.slice(1).map((c) => c.slug)).toEqual(["tied-a", "tied-b"]);
   });
 
   it("follows the case's current price", async () => {
