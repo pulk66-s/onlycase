@@ -1,7 +1,10 @@
 import type { FeedbackKind, FeedbackStatus } from "@/generated/prisma/client";
+import type { ApiCaller } from "./api-tokens";
 import { prisma } from "./db";
 import { feedbackPoints } from "./beta-score";
 import { AppError } from "./errors";
+import { appUrl } from "./mail";
+import { notifyMyWorldFeedback } from "./my-world";
 import { notifyReview } from "./review-alerts";
 
 /* Beta feedback. The closed-beta access requests and invitations live in src/server/access-requests.ts. */
@@ -30,6 +33,29 @@ export async function sendFeedback(userId: string, input: { kind: FeedbackKind; 
       f.userAgent ? t("Browser: {ua}", { ua: f.userAgent }) : null,
     ],
   });
+  void notifyMyWorldFeedback({ kind: f.kind, username: f.user.username, message: f.message });
+}
+
+/** Most rows per feedbackFeed call: a client that gets this many asks again from the last createdAt. */
+export const FEED_PAGE = 200;
+
+/**
+ * For an outside tool (the owner's my_world dashboard turns each feedback into a task): every feedback created at or after
+ * `since` (inclusive: the client dedupes on id), oldest first. The caller's `oc_pat_…` token needs the admin:read scope;
+ * anything else gets the same answer as a route that does not exist.
+ */
+export async function feedbackFeed(caller: ApiCaller, since: Date) {
+  if (!caller.scopes.includes("admin:read")) throw new AppError("NOT_FOUND");
+  const rows = await prisma.feedback.findMany({
+    where: { createdAt: { gte: since } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: FEED_PAGE,
+    include: { user: { select: { username: true } } },
+  });
+  const url = `${appUrl()}/#admin=feedback`;
+  return rows.map((f) => ({
+    id: f.id, kind: f.kind, message: f.message, page: f.page, status: f.status, from: f.user.username, createdAt: f.createdAt.toISOString(), url,
+  }));
 }
 
 export async function listFeedback(status: FeedbackStatus) {
