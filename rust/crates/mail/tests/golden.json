@@ -285,6 +285,314 @@
    }
   },
   {
+   "name": "featureCommented",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "Yes <please>!\nTwo lines",
+     "reply": false
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "New comment on “Dark <mode>”",
+    "text": "@ana_b commented on the feature request “Dark <mode>”:\n\n« Yes <please>!\nTwo lines »\n\nRead the discussion and answer on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "Short",
+     "reply": true
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "New comment on “Dark <mode>”",
+    "text": "@ana_b replied in the discussion of the feature request “Dark <mode>”:\n\n« Short »\n\nRead the discussion and answer on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀 and more",
+     "reply": false
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "New comment on “Dark <mode>”",
+    "text": "@ana_b commented on the feature request “Dark <mode>”:\n\n« aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d… »\n\nRead the discussion and answer on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "reply": true
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "New comment on “Dark <mode>”",
+    "text": "@ana_b replied in the discussion of the feature request “Dark <mode>”:\n\n« bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb »\n\nRead the discussion and answer on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SUBMITTED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Waiting for review.\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SUBMITTED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Waiting for review.\n\nThe team's answer:\n« Planned for <December>\nsecond line »\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "ACCEPTED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Accepted.\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "ACCEPTED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Accepted.\n\nThe team's answer:\n« Planned for <December>\nsecond line »\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "IN_PROGRESS",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: In development.\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "IN_PROGRESS",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: In development.\n\nThe team's answer:\n« Planned for <December>\nsecond line »\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "TESTING",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Testing.\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "TESTING",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Testing.\n\nThe team's answer:\n« Planned for <December>\nsecond line »\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SHIPPED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Shipped.\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SHIPPED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Shipped.\n\nThe team's answer:\n« Planned for <December>\nsecond line »\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "REJECTED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Rejected.\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "REJECTED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Feature request update: Dark mode",
+    "text": "The feature request “Dark mode” is now: Rejected.\n\nThe team's answer:\n« Planned for <December>\nsecond line »\n\nFollow it on the board:\nhttps://onlycase.fr/#feature=r1\n\nYou get this email because you follow this request (you suggested it, commented on it or voted for it). To stop, open it on the board and click “Unfollow”."
+   }
+  },
+  {
    "name": "selfExclusion",
    "locale": "en",
    "input": {
@@ -833,6 +1141,314 @@
     "kind": "FEATURE_REQUESTED",
     "subject": "Nouvelle demande de fonctionnalité : Dark <mode>",
     "text": "@ana a proposé une fonctionnalité :\n\nDark <mode>\n\nPlease\nadd it\n\nPièces jointes :\n- a.png\n- notes.zip\n\nAcceptez-la, refusez-la ou mettez à jour son avancement sur le tableau :\nhttps://onlycase.fr/?beta=features"
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "Yes <please>!\nTwo lines",
+     "reply": false
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "Nouveau commentaire sur « Dark <mode> »",
+    "text": "@ana_b a commenté la demande de fonctionnalité « Dark <mode> » :\n\n« Yes <please>!\nTwo lines »\n\nLisez la discussion et répondez sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "Short",
+     "reply": true
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "Nouveau commentaire sur « Dark <mode> »",
+    "text": "@ana_b a répondu dans la discussion de la demande de fonctionnalité « Dark <mode> » :\n\n« Short »\n\nLisez la discussion et répondez sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀 and more",
+     "reply": false
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "Nouveau commentaire sur « Dark <mode> »",
+    "text": "@ana_b a commenté la demande de fonctionnalité « Dark <mode> » :\n\n« aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d… »\n\nLisez la discussion et répondez sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureCommented",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark <mode>",
+     "author": "ana_b",
+     "body": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "reply": true
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_COMMENTED",
+    "subject": "Nouveau commentaire sur « Dark <mode> »",
+    "text": "@ana_b a répondu dans la discussion de la demande de fonctionnalité « Dark <mode> » :\n\n« bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb »\n\nLisez la discussion et répondez sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SUBMITTED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : En attente.\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SUBMITTED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : En attente.\n\nLa réponse de l'équipe :\n« Planned for <December>\nsecond line »\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "ACCEPTED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : Acceptée.\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "ACCEPTED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : Acceptée.\n\nLa réponse de l'équipe :\n« Planned for <December>\nsecond line »\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "IN_PROGRESS",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : En développement.\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "IN_PROGRESS",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : En développement.\n\nLa réponse de l'équipe :\n« Planned for <December>\nsecond line »\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "TESTING",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : En test.\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "TESTING",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : En test.\n\nLa réponse de l'équipe :\n« Planned for <December>\nsecond line »\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SHIPPED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : Livrée.\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "SHIPPED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : Livrée.\n\nLa réponse de l'équipe :\n« Planned for <December>\nsecond line »\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "REJECTED",
+     "response": null
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : Refusée.\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
+   }
+  },
+  {
+   "name": "featureStatusChanged",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "c": {
+     "title": "Dark mode",
+     "status": "REJECTED",
+     "response": "Planned for <December>\nsecond line"
+    },
+    "link": "https://onlycase.fr/#feature=r1"
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "FEATURE_STATUS_CHANGED",
+    "subject": "Du nouveau sur la demande « Dark mode »",
+    "text": "La demande de fonctionnalité « Dark mode » est maintenant : Refusée.\n\nLa réponse de l'équipe :\n« Planned for <December>\nsecond line »\n\nSuivez-la sur le tableau :\nhttps://onlycase.fr/#feature=r1\n\nVous recevez cet e-mail parce que vous suivez cette demande (vous l'avez proposée, commentée ou soutenue). Pour ne plus en recevoir, ouvrez-la sur le tableau et cliquez sur « Ne plus suivre »."
    }
   },
   {

@@ -64,6 +64,18 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
         r#"DELETE FROM "Feedback" WHERE "userId" = $1"#,
         // Attachments go with them (cascade), files right after the transaction.
         r#"DELETE FROM "FeatureRequest" WHERE "userId" = $1"#,
+    ] {
+        sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
+    }
+    // Comments keep their place in other members' threads, emptied like a removed comment; votes and follows go.
+    sqlx::query(r#"UPDATE "FeatureComment" SET "body" = '', "deletedAt" = $2 WHERE "userId" = $1 AND "deletedAt" IS NULL"#)
+        .bind(user_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    for sql in [
+        r#"DELETE FROM "FeatureVote" WHERE "userId" = $1"#,
+        r#"DELETE FROM "FeatureFollow" WHERE "userId" = $1"#,
         r#"DELETE FROM "BetaPoint" WHERE "userId" = $1"#,
         r#"DELETE FROM "UserBlock" WHERE "blockerId" = $1 OR "blockedId" = $1"#,
         r#"DELETE FROM "Session" WHERE "userId" = $1"#,

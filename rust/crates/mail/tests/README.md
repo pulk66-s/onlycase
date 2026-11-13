@@ -30,7 +30,7 @@ cargo test -p mail --test golden     # un seul fichier
 
 | Test | Comportement attendu |
 |---|---|
-| `every_template_matches_the_typescript_email` | Les 57 e-mails de référence (vérification, réinitialisation, accès bêta accordé / approuvé / refusé / demandé, demande de fonctionnalité, alertes de modération (photo et collection signalées), auto-exclusion, reçu, alerte de dépense, broadcast texte et HTML, bienvenue bêta), en anglais et en français : même destinataire, type, sujet, texte et HTML |
+| `every_template_matches_the_typescript_email` | Les 89 e-mails de référence (vérification, réinitialisation, accès bêta accordé / approuvé / refusé / demandé, demande de fonctionnalité, commentaire et nouveau statut d'une demande suivie (extrait de 500 unités UTF-16 qui peut couper un emoji, comme `slice`), alertes de modération (photo et collection signalées), auto-exclusion, reçu, alerte de dépense, broadcast texte et HTML, bienvenue bêta), en anglais et en français : même destinataire, type, sujet, texte et HTML |
 | `beta_welcome_matches` | Le texte et le HTML de bienvenue avec une autre URL (l'hôte affiché sans `http://`) |
 | `html_to_text_matches` | La conversion HTML → texte : blocs cachés, commentaires, liens, sauts de ligne, listes, entités nommées / décimales / hexadécimales / inconnues, espaces |
 | `rich_text_esc_and_personalize_match` | Liens cliquables, échappement HTML, et `{username}` remplacé avec la sémantique JavaScript |

@@ -149,7 +149,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `deletes_messages_and_conversations_but_keeps_those_a_report_relies_on` | Message signalé vidé (« [deleted] »), instantané intact, autres messages et fils supprimés |
 | `takes_a_creators_draws_off_sale` | Collections archivées, drops et formules désactivés, profil « Deleted creator » |
 | `a_banned_account_can_not_erase_itself` | `FORBIDDEN` |
-| `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, points bêta, blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
+| `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
 | `erases_the_request_on_account_deletion_and_includes_it_in_the_data_export` | Portage de `beta.test.ts` : l'export contient la demande et le feedback, l'effacement les retire |
 
 ## `profile.rs`, profil, limites et réglages
@@ -166,6 +166,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `the_profile_reports_the_spending_alert_level` | Niveau d'alerte selon la dépense et la limite |
 | `exports_the_users_data_only` | L'export ne contient que les données du membre |
 | `includes_messages_and_never_leaks_an_unrevealed_server_seed` | Messages « me / them » ; graine active jamais exportée, graine révélée oui |
+| `exports_feature_comments_and_votes` | Commentaires (sauf supprimés) et votes du membre sur le tableau des demandes, avec le titre de la demande, du plus ancien au plus récent |
 | `the_export_has_the_shape_of_the_node_export` | Clés et ordre de l'export Node |
 | `paginates_and_filters_the_history` | Pagination (5 à 100), lots, recherche par numéro, titre, caisse, collection, dates, ordre |
 | `changes_the_username_with_format_and_uniqueness_checked` | Format et unicité du pseudo |

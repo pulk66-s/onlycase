@@ -57,5 +57,35 @@ const dict: Record<string, string> = {
   "Remove {name}": "Retirer {name}",
   "Sending…": "Envoi…",
   "Thank you! Your request is on the board.": "Merci ! Votre demande est sur le tableau.",
+
+  // Votes and sorting
+  "Sort by": "Trier par",
+  "🔥 Hot": "🔥 Populaires",
+  "⬆️ Top": "⬆️ Mieux notées",
+  "🕒 New": "🕒 Récentes",
+  "Vote up": "Voter pour",
+  "Vote down": "Voter contre",
+  "Score: {n}": "Score : {n}",
+  "You can't vote on your own request.": "Vous ne pouvez pas voter pour votre propre demande.",
+
+  // Following
+  "🔔 Follow": "🔔 Suivre",
+  "🔕 Unfollow": "🔕 Ne plus suivre",
+  "You get an email for each new comment or status.": "Vous recevez un e-mail à chaque nouveau commentaire ou changement de statut.",
+  "Follow it to get an email for each new comment or status.": "Suivez-la pour recevoir un e-mail à chaque nouveau commentaire ou changement de statut.",
+  "You'll get an email for each new comment or status.": "Vous recevrez un e-mail à chaque nouveau commentaire ou changement de statut.",
+  "You won't get emails about this request any more.": "Vous ne recevrez plus d'e-mails sur cette demande.",
+
+  // Discussion
+  "Discussion": "Discussion",
+  "Comment": "Commenter",
+  "Reply": "Répondre",
+  "Delete": "Supprimer",
+  "Your reply": "Votre réponse",
+  "Your opinion, a use case, an idea to make it better…": "Votre avis, un cas d'usage, une idée pour l'améliorer…",
+  "No comment yet: start the discussion!": "Aucun commentaire pour l'instant : lancez la discussion !",
+  "Delete this comment?": "Supprimer ce commentaire ?",
+  "[deleted]": "[supprimé]",
+  "team": "équipe",
 };
 export default dict;

@@ -267,6 +267,40 @@ La suppression de compte (qui efface les points) relève du service identité.
 | `requests_are_deleted_with_their_files` | Supprimée avec ses fichiers ; auteur supprimé : sans nom |
 | `the_board_is_newest_first` | Le tableau commence par la plus récente |
 
+## `feature_discussion.rs`, votes, discussions et e-mails aux abonnés d'une demande
+
+**Fonctionnalité.**
+- Un membre vote pour (1) ou contre (-1) une demande, pas la sienne, et peut retirer son vote (0). Le tableau montre le
+  score, le vote du lecteur, le nombre de commentaires non supprimés et s'il suit la demande.
+- Les commentaires forment des fils (une réponse porte l'id de son parent). Un commentaire supprimé (par son auteur ou
+  un modérateur) reste en place, vide, et n'est plus compté.
+- L'auteur, les commentateurs et ceux qui votent pour suivent la demande. Un désabonnement est retenu : voter à nouveau
+  ne le défait pas, commenter si.
+- Les abonnés reçoivent un e-mail à chaque commentaire (au plus un par heure et par demande, créneau réservé en base
+  avant l'envoi) et à chaque nouveau statut ou nouvelle réponse (toujours, sans consommer le créneau des commentaires).
+  Jamais celui qui agit, ni les comptes supprimés ou suspendus. Les envois partent en arrière-plan.
+
+Port des `describe("votes")`, `describe("comments")` et `describe("follower emails")` de `feature-requests.test.ts` (le
+cas de l'effacement de compte est dans `identity`, `account_deletion.rs`). Les vrais gabarits sont utilisés (le TS les
+simule), donc les sujets attendus sont ceux des vrais e-mails.
+
+| Test | Comportement attendu |
+|---|---|
+| `votes_up_or_down_changes_or_takes_the_vote_back` | Port : score et vote renvoyés à chaque vote ; le tableau montre le score, le vote du lecteur et 0 commentaire |
+| `refuses_a_vote_on_ones_own_request_or_on_an_unknown_one` | Port : sa propre demande → `FORBIDDEN` « You can't vote on your own request. » ; inconnue → `NOT_FOUND` ; aucun vote enregistré |
+| `an_up_vote_follows_a_down_vote_doesnt_and_an_unfollow_is_remembered` | Port : l'auteur suit sa demande ; un vote contre ne suit pas, un vote pour suit ; après un désabonnement, revoter ne réabonne pas ; demande inconnue → `NOT_FOUND` ; suivre à la main |
+| `builds_a_thread_with_replies_and_keeps_removed_comments_as_placeholders` | Port : texte nettoyé, réponse de l'admin marquée `team` ; commentaire supprimé vide, sans auteur, non compté ; y répondre ou le resupprimer → `NOT_FOUND` |
+| `the_thread_as_each_viewer_sees_it` | `mine` selon le lecteur, ni `mine` ni `team` sur un commentaire supprimé, auteur effacé sans nom, date ISO, `parentId` vide = commentaire de premier niveau |
+| `checks_the_text_the_request_and_the_parent` | Port : vide → « Write a comment. », > 2 000 caractères (après trim) → « At most 2000 characters. », demande inconnue, parent d'une autre demande ou inconnu → `NOT_FOUND` |
+| `only_its_author_or_a_moderator_removes_a_comment` | Port : un autre membre → `FORBIDDEN` ; l'admin le vide en base ; inconnu → `NOT_FOUND` |
+| `commenting_follows_the_request_again` | Commenter réabonne après un désabonnement |
+| `a_comment_emails_every_follower_but_its_writer_at_most_once_an_hour` | Port : chaque abonné sauf l'auteur du commentaire, texte « commented » ou « replied », extrait, lien `#feature=<id>` ; un seul e-mail par heure ; une heure plus tard, de nouveau |
+| `just_under_an_hour_nobody_is_emailed_again` | Une heure moins une seconde après : pas d'e-mail |
+| `a_new_status_or_answer_emails_the_followers` | Port : nouveau statut ou réponse → abonnés (même dans l'heure), ni l'admin qui agit, ni le désabonné, ni le suspendu ; même décision → rien ; nouvelle réponse seule → envoyé |
+| `a_status_email_doesnt_use_up_the_hourly_comment_email` | Port : l'e-mail de statut ne touche pas `notifiedAt`, le commentaire suivant part quand même |
+| `followers_are_emailed_in_their_language` | Un abonné francophone reçoit « Nouveau commentaire sur « Dark mode » » |
+| `notifying_about_a_removed_request_sends_nothing` | Demande disparue : rien n'est envoyé, aucune erreur |
+
 ## `case_page.rs`, la page d'une caisse
 
 **Fonctionnalité.** `GET /api/cases/{slug}` montre :
@@ -298,6 +332,7 @@ traduction.
 | `api_streaks_referrals.rs` | Objectifs, check-ins, profil, ouverture de récompense ; flag avant session ; 60 check-ins par minute ; visite de parrainage (cookie `oc_ref` exact, Secure en prod, 404, 30 par heure et par IP) ; `GET /api/me/referrals` ; ouverture avec crédits |
 | `api_beta.rs` | Quêtes et score (flags, sauf admins) ; variantes du corps de réclamation et corps invalides ; retours (navigateur enregistré, enum) ; routes admin (`status` par défaut OPEN, invalide → 400, 404 pour les membres) ; messages traduits avec `oc_locale=fr` |
 | `api_feature_requests.rs` | Multipart (fichiers vides ignorés, fichier à la place du titre, > 8 fichiers, corps non multipart → 500) ; en-têtes de téléchargement (inline WebP, zip nommé en ASCII et UTF-8, cache privé, nosniff) ; flag sauf admins ; routes admin |
+| `api_feature_discussion.rs` | Vote, suivi, fil et suppression de commentaire : 401 sans session (avant le flag), 503 flag coupé pour un membre mais pas pour un admin ; corps invalides (vote hors -1/0/1 ou en chaîne, booléen manquant, commentaire > 2 000, `parentId` > 64) → 400, corps non JSON → 500 ; JSON exact (`{ score, myVote }`, `{ following }`, commentaire, `{ comments }`, `{ ok: true }`) ; 403 / 404 ; 300 votes et 30 commentaires par heure, vérifiés avant le corps |
 
 ---
 

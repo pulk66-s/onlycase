@@ -80,6 +80,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [betaSection, setBetaSection] = useState<BetaSection>("quests");
+  const [featureFocus, setFeatureFocus] = useState<string | null>(null);
   const [sound, setSound] = useState(true);
   const [collVersion, setCollVersion] = useState(0);
   /** Subscription offer waiting for the member's confirmation. */
@@ -124,6 +125,13 @@ export function App({ onLogout }: { onLogout: () => void }) {
     const creator = /^#creator=([a-z0-9_]{3,24})$/.exec(hash)?.[1];
     if (creator) {
       queueMicrotask(() => { setCreatorHandle(creator); setCaseSlug(null); setTab("explore"); });
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      return;
+    }
+    // From a follower email (#feature=<id>): the feature board, with that request open.
+    const feature = /^#feature=([a-z0-9]{1,64})$/.exec(hash)?.[1];
+    if (feature) {
+      queueMicrotask(() => { setFeatureFocus(feature); setBetaSection("features"); setTab("beta"); });
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
@@ -385,7 +393,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} initialSection={adminSection} />}
-          {tab === "beta" && <BetaHub key={betaSection} section={betaSection} toast={toast} admin={me?.role === "ADMIN"} />}
+          {tab === "beta" && <BetaHub key={betaSection} section={betaSection} focus={featureFocus} toast={toast} admin={me?.role === "ADMIN"} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
           {tab === "help" && <HelpView toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}

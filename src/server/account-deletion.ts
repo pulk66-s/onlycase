@@ -38,6 +38,10 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.accessRequest.deleteMany({ where: { OR: [{ userId }, { email: user.email }] } });
     await tx.feedback.deleteMany({ where: { userId } });
     await tx.featureRequest.deleteMany({ where: { userId } }); // attachments go with them (cascade), files right after
+    // Comments keep their place in other members' threads, emptied like a removed comment; votes and follows go.
+    await tx.featureComment.updateMany({ where: { userId, deletedAt: null }, data: { body: "", deletedAt: now } });
+    await tx.featureVote.deleteMany({ where: { userId } });
+    await tx.featureFollow.deleteMany({ where: { userId } });
     await tx.betaPoint.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });

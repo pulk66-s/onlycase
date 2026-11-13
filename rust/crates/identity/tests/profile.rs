@@ -211,6 +211,26 @@ async fn includes_messages_and_never_leaks_an_unrevealed_server_seed() {
     assert_eq!(export_user_data(&t.ctx.p, &owner.id).await.unwrap().conversations[0].with, "p");
 }
 
+/// The feature board: the member's comments (removed ones left out) and votes, with the request's title, oldest first.
+#[tokio::test]
+async fn exports_feature_comments_and_votes() {
+    let t = profile_setup().await;
+    let owner = t.ctx.member("gus", None).await;
+    let (me, o) = (&t.user, &owner.id);
+    for sql in [
+        format!(r#"INSERT INTO "FeatureRequest" ("id", "userId", "title", "description") VALUES ('fr', '{o}', 'Dark mode', 'D')"#),
+        format!(r#"INSERT INTO "FeatureComment" ("id", "requestId", "userId", "body", "createdAt") VALUES ('c1', 'fr', '{me}', 'Yes please', '2026-11-01T10:00:00')"#),
+        format!(r#"INSERT INTO "FeatureComment" ("id", "requestId", "userId", "body", "createdAt", "deletedAt") VALUES ('c2', 'fr', '{me}', '', '2026-11-02T10:00:00', now())"#),
+        format!(r#"INSERT INTO "FeatureComment" ("id", "requestId", "userId", "body") VALUES ('c3', 'fr', '{o}', 'Thanks')"#),
+        format!(r#"INSERT INTO "FeatureVote" ("requestId", "userId", "value", "createdAt") VALUES ('fr', '{me}', -1, '2026-11-03T10:00:00')"#),
+    ] {
+        t.ctx.exec(&sql).await;
+    }
+    let v = serde_json::to_value(export_user_data(&t.ctx.p, me).await.unwrap()).unwrap();
+    assert_eq!(v["featureComments"], serde_json::json!([{ "request": "Dark mode", "body": "Yes please", "createdAt": "2026-11-01T10:00:00.000Z" }]));
+    assert_eq!(v["featureVotes"], serde_json::json!([{ "request": "Dark mode", "value": -1, "createdAt": "2026-11-03T10:00:00.000Z" }]));
+}
+
 /// The export's JSON has the keys of the Node export, in its order.
 #[tokio::test]
 async fn the_export_has_the_shape_of_the_node_export() {
@@ -218,7 +238,7 @@ async fn the_export_has_the_shape_of_the_node_export() {
     t.open(1).await.unwrap();
     let v = serde_json::to_value(export_user_data(&t.ctx.p, &t.user).await.unwrap()).unwrap();
     let text = serde_json::to_string(&export_user_data(&t.ctx.p, &t.user).await.unwrap()).unwrap();
-    let order = ["exportedAt", "user", "purchases", "openings", "inventory", "shardBalances", "shardTransactions", "fairnessSeeds", "conversations", "blockedUsers", "reportsFiled", "invoices", "creator", "betaAccessRequest", "feedback", "featureRequests", "trades"];
+    let order = ["exportedAt", "user", "purchases", "openings", "inventory", "shardBalances", "shardTransactions", "fairnessSeeds", "conversations", "blockedUsers", "reportsFiled", "invoices", "creator", "betaAccessRequest", "feedback", "featureRequests", "featureComments", "featureVotes", "trades"];
     let positions: Vec<usize> = order.iter().map(|k| text.find(&format!("\"{k}\":")).unwrap()).collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "keys out of order");
     assert_eq!(v["user"]["referredBy"], serde_json::Value::Null);

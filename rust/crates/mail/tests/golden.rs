@@ -21,7 +21,7 @@ use common::{golden, golden_settings, offline};
 use mail::access_email::{access_requested_html, decision_page_html, esc, sign_access_action, verify_access_action, AccessAction, AccessLinks, DecisionPage, RequestInfo};
 use mail::beta_welcome_email::{beta_welcome_html, beta_welcome_text, BETA_WELCOME_SUBJECT};
 use mail::broadcast_email::{broadcast_footer, broadcast_html, html_to_text, personalize, rich_text};
-use mail::mails::{self, BroadcastMessage, BroadcastRecipient, FeatureRequestInfo, Receipt, SellerSnapshot, SpendAlertLevel};
+use mail::mails::{self, BroadcastMessage, BroadcastRecipient, FeatureCommentInfo, FeatureRequestInfo, FeatureStatusInfo, Receipt, SellerSnapshot, SpendAlertLevel};
 use mail::Mail;
 use platform::{Locale, Settings};
 use serde_json::{json, Value};
@@ -67,6 +67,14 @@ fn render(name: &str, loc: Option<Locale>, input: &Value) -> Mail {
         "featureRequested" => {
             let req: FeatureRequestInfo = serde_json::from_value(from(&input["req"])).unwrap();
             mails::feature_requested(to, &req, s(input, "link"), loc.unwrap())
+        }
+        "featureCommented" => {
+            let c: FeatureCommentInfo = serde_json::from_value(from(&input["c"])).unwrap();
+            mails::feature_commented(to, &c, s(input, "link"), loc.unwrap())
+        }
+        "featureStatusChanged" => {
+            let c: FeatureStatusInfo = serde_json::from_value(from(&input["c"])).unwrap();
+            mails::feature_status_changed(to, &c, s(input, "link"), loc.unwrap())
         }
         "selfExclusion" => mails::self_exclusion(&p, to, &date(&input["until"]), loc.unwrap()),
         "receipt" => {
@@ -142,13 +150,13 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
     }
 }
 
-/// Every template, in both languages and with several inputs (57 emails): same `to`, `kind`, `subject`, `text`, `html`.
+/// Every template, in both languages and with several inputs (89 emails): same `to`, `kind`, `subject`, `text`, `html`.
 #[tokio::test]
 async fn every_template_matches_the_typescript_email() {
     let g = golden();
     assert_eq!((g["tz"].as_str(), g["appUrl"].as_str()), (Some("Europe/Paris"), Some("https://onlycase.fr")));
     let templates = g["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 57);
+    assert_eq!(templates.len(), 89);
     for t in templates {
         let name = s(t, "name");
         let loc = t["locale"].as_str().map(|l| Locale::parse(l).unwrap());

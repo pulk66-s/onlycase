@@ -196,6 +196,8 @@ const dict: Record<string, string> = {
   "Zip file too large (50 MB maximum).": "Fichier zip trop lourd (50 Mo maximum).",
   "Unsupported file: attach JPEG, PNG, WebP or GIF images, or a zip archive.": "Fichier non pris en charge : joignez des images JPEG, PNG, WebP ou GIF, ou une archive zip.",
   "Say why the request is turned down.": "Indiquez pourquoi la demande est refusée.",
+  "You can't vote on your own request.": "Vous ne pouvez pas voter pour votre propre demande.",
+  "Write a comment.": "Écrivez un commentaire.",
 
   // referrals
   "Not enough referral credits left.": "Il ne vous reste pas assez de crédits de parrainage.",

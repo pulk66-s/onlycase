@@ -50,6 +50,17 @@ for (const locale of LOCALES) {
     const req = { title: "Dark <mode>", description: "Please\nadd it", author: "ana", files };
     add("featureRequested", locale, { to: "boss@x.fr", req, link: "https://onlycase.fr/?beta=features" }, mails.featureRequested("boss@x.fr", req, "https://onlycase.fr/?beta=features", locale));
   }
+  // Comments are quoted up to 500 UTF-16 units: the long one cuts an emoji in half, like String.prototype.slice.
+  for (const [body, reply] of [["Yes <please>!\nTwo lines", false], ["Short", true], [`${"a".repeat(499)}😀 and more`, false], ["b".repeat(500), true]] as const) {
+    const c = { title: "Dark <mode>", author: "ana_b", body, reply };
+    add("featureCommented", locale, { to: "a@x.fr", c, link: "https://onlycase.fr/#feature=r1" }, mails.featureCommented("a@x.fr", c, "https://onlycase.fr/#feature=r1", locale));
+  }
+  for (const status of ["SUBMITTED", "ACCEPTED", "IN_PROGRESS", "TESTING", "SHIPPED", "REJECTED"] as const) {
+    for (const response of [null, "Planned for <December>\nsecond line"]) {
+      const c = { title: "Dark mode", status, response };
+      add("featureStatusChanged", locale, { to: "a@x.fr", c, link: "https://onlycase.fr/#feature=r1" }, mails.featureStatusChanged("a@x.fr", c, "https://onlycase.fr/#feature=r1", locale));
+    }
+  }
   for (const until of [new Date(Date.UTC(2026, 9, 18, 12)), new Date(Date.UTC(2026, 11, 31, 23, 30)), new Date(Date.UTC(2027, 6, 1, 22, 15))]) {
     add("selfExclusion", locale, { to: "a@x.fr", until: ms(until) }, mails.selfExclusion("a@x.fr", until, locale));
   }
