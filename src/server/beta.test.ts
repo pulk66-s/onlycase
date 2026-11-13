@@ -3,7 +3,8 @@ import { resetDb } from "../../test/db";
 import { deleteAccount } from "./account-deletion";
 import { login, loginWithGoogle, register } from "./accounts";
 import { decideAccessRequest, invitation, listAccessRequests, requestAccess } from "./access-requests";
-import { betaCounts, listFeedback, sendFeedback, setFeedbackStatus } from "./beta";
+import { type ApiScope, authenticateBearer, createApiToken } from "./api-tokens";
+import { betaCounts, feedbackFeed, listFeedback, sendFeedback, setFeedbackStatus } from "./beta";
 import { prisma } from "./db";
 import { setFlag } from "./flags";
 import { exportUserData } from "./profile";
@@ -146,5 +147,31 @@ describe("beta feedback", () => {
     await setFeedbackStatus(adminId, f.id, "OPEN");
     expect(await listFeedback("OPEN")).toMatchObject([{ resolvedAt: null }]);
     await expect(setFeedbackStatus(adminId, "nope", "OPEN")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("feeds an admin:read token every feedback since a date (inclusive), oldest first", async () => {
+    const verified = (email: string, username: string, role: "USER" | "ADMIN") =>
+      createUser({ email, username }).then((u) => prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date(), role } }));
+    const boss = await verified("boss@test.local", "boss", "ADMIN"), member = await verified("m@test.local", "member", "USER");
+    const at = (s: string) => new Date(`2026-11-10T10:00:${s}Z`);
+    for (const [message, createdAt] of [["second", at("02")], ["first", at("01")], ["third", at("03")]] as const) {
+      await prisma.feedback.create({ data: { userId: member.id, kind: "BUG", message, createdAt } });
+    }
+    const caller = (id: string, scopes: ApiScope[]) => createApiToken(id, { name: "my_world", scopes }).then((t) => authenticateBearer(`Bearer ${t.token}`));
+
+    const admin = await caller(boss.id, ["admin:read"]);
+    expect((await feedbackFeed(admin, new Date(0))).map((f) => f.message)).toEqual(["first", "second", "third"]);
+    const feed = await feedbackFeed(admin, at("02"));
+    expect(feed.map((f) => f.message)).toEqual(["second", "third"]);
+    expect(feed[0]).toEqual({
+      id: expect.any(String), kind: "BUG", message: "second", page: null, status: "OPEN", from: "member",
+      createdAt: "2026-11-10T10:00:02.000Z", url: expect.stringMatching(/\/#admin=feedback$/),
+    });
+
+    await expect(feedbackFeed(await caller(boss.id, ["read"]), new Date(0))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // A moderator demoted after making the token loses the feed.
+    const t = await createApiToken(boss.id, { name: "old", scopes: ["admin:read"] });
+    await prisma.user.update({ where: { id: boss.id }, data: { role: "USER" } });
+    await expect(feedbackFeed(await authenticateBearer(`Bearer ${t.token}`), new Date(0))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
