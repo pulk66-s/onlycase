@@ -443,6 +443,12 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
   .layout { height: 100dvh; overflow: hidden; }
   .rail { height: 100dvh; overflow-y: auto; scrollbar-width: thin; }
   .rail:has(.rail-coll) { overflow-y: hidden; }
+  /* A short window: the menu scrolls as a whole and the list keeps a fixed height, nothing overlaps the account row. */
+  @media (max-height: 640px) {
+    .rail:has(.rail-coll) { overflow-y: auto; }
+    .rail-nav { flex: none; }
+    .rail-coll { flex: none; height: 220px; min-height: 0; }
+  }
   .content { height: 100dvh; min-height: 0; overflow: hidden; }
   .topbar { position: relative; flex: none; }
   .scroll { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #c3ccd6 transparent; overscroll-behavior: contain; }
@@ -498,7 +504,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .casebuy { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ---------- Collection tab: list of collections (side menu / sheet), one collection's cards, « Complete the collection » ---------- */
-:root { --shard: #8b3dff; --shard-text: #6a1fd6; --shard-bg: color-mix(in srgb, #8b3dff 11%, var(--bg)); --shard-track: #ede4ff; --stripe: rgba(25, 25, 23, .055); --stripe-2: #ebeae6; --tile-cap: rgba(0, 0, 0, .72); --accent-text: color-mix(in oklab, var(--accent) 72%, black); }
+:root { --shard: #8b3dff; --shard-text: #6a1fd6; --shard-bg: color-mix(in srgb, #8b3dff 11%, var(--bg)); --shard-track: #ede4ff; --stripe: rgba(25, 25, 23, .055); --stripe-2: #ebeae6; --accent-text: color-mix(in oklab, var(--accent) 72%, black); }
 :root[data-theme="dark"] { --shard-text: #b794ff; --shard-bg: color-mix(in srgb, #8b3dff 22%, var(--bg)); --shard-track: #2c1c47; --stripe: rgba(236, 235, 232, .05); --stripe-2: #262624; --accent-text: color-mix(in oklab, var(--accent) 82%, white); }
 .btn-shard { background: var(--shard); color: #fff; width: 100%; font-weight: 800; font-size: 14px; padding: 11px 8px; }
 .btn-shard:hover:not(:disabled) { background: #7a2fe6; }
@@ -592,15 +598,15 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 button.ctile-in { cursor: zoom-in; }
 .ctile-in img, .ctile-in video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .ctile.top.own .ctile-in::before, .ctile.bonus.own .ctile-in::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .32) 46%, transparent 60%); }
-.ctile-num, .ctile-dup { position: absolute; top: 5px; z-index: 2; padding: 2px 5px; border-radius: var(--r-s); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.ctile-num { left: 5px; background: rgba(15, 15, 14, .6); }
-.ctile-dup { right: 5px; background: var(--shard); }
-.ctile-vid { position: absolute; top: 27px; left: 5px; z-index: 2; width: 18px; height: 18px; border-radius: 50%; background: rgba(15, 15, 14, .6); display: grid; place-items: center; }
-.ctile-cap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 18px 6px 6px; background: linear-gradient(180deg, transparent 0%, var(--tile-cap) 100%); display: flex; flex-direction: column; gap: 2px; }
-.ctile-cap > span { font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ctile-cap small { display: flex; align-items: center; gap: 4px; color: rgba(255, 255, 255, .92); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; overflow: hidden; }
-.ctile-cap small i { width: 5px; height: 5px; flex: none; transform: rotate(45deg); background: var(--c, #ffb800); outline: 1px solid rgba(255, 255, 255, .7); }
-.ctile .removed-tag { z-index: 3; top: 26px; left: 5px; font-size: 9.5px; padding: 2px 6px; }
+.ctile-dup { position: absolute; top: 5px; right: 5px; z-index: 2; padding: 2px 5px; border-radius: var(--r-s); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; background: var(--shard); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+/* Caption under the card (never over the photo): « #N title » when owned, the rarity when missing; one line, cut with … */
+.ctile-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ctile-lbl { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 2px; font-size: 11px; line-height: 1.3; color: var(--text-2); white-space: nowrap; }
+.ctile-lbl-n { flex: none; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.ctile-lbl-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ctile-dot { width: 6px; height: 6px; flex: none; transform: rotate(45deg); background: var(--c, #ffb800); }
+.ctile-vid { position: absolute; top: 5px; left: 5px; z-index: 2; width: 18px; height: 18px; border-radius: 50%; background: rgba(15, 15, 14, .6); display: grid; place-items: center; }
+.ctile .removed-tag { z-index: 3; top: auto; bottom: 5px; left: 5px; font-size: 9.5px; padding: 2px 6px; }
 .ctile.miss:not(.bonus) .ctile-in { background: repeating-linear-gradient(135deg, var(--bg-2) 0 7px, var(--stripe-2) 7px 14px); color: var(--text-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
 .ctile.miss:not(.bonus) .ctile-in i { width: 9px; height: 9px; transform: rotate(45deg); background: var(--c); }
 .ctile.miss:not(.bonus) .ctile-in b { font-size: 18px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -608,7 +614,7 @@ button.ctile-in { cursor: zoom-in; }
 .ctile-in.ctile-lock { background: radial-gradient(circle at 50% 35%, #2e2d2a 0%, #171716 72%); color: #ecebe8; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; padding-bottom: 9px; }
 .ctile-lock b { font-size: 12px; font-weight: 800; } .ctile-lock small { font-size: 10px; font-weight: 600; color: #b5b3ad; }
 .ctile-lockpill { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--r-s); background: rgba(255, 255, 255, .12); font-size: 10px; font-weight: 700; white-space: nowrap; }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { .ctile:has(button.ctile-in) { transition: transform .15s; } .ctile:has(button.ctile-in):hover { transform: translateY(-2px); } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .ctile-cell:has(button.ctile-in) { transition: transform .15s; } .ctile-cell:has(button.ctile-in):hover { transform: translateY(-2px); } }
 button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* « Complete the collection »: computer's right panel, phone's sheet */
@@ -675,6 +681,10 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
 .cconfirm .get-legal { font-size: 12.5px; }
 .cconfirm-odds { align-self: flex-start; color: var(--accent-text) !important; font-size: 13px !important; font-weight: 600 !important; }
 .cconfirm .consent { font-size: 12px; }
+.cconfirm-ten, .cconfirm-waiver { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.cconfirm-ten b { color: var(--text); }
+.cconfirm-cancel:disabled, .sheet-x:disabled { opacity: .4; cursor: not-allowed; }
+.cfoot { min-width: 0; }
 .cconfirm .check { display: flex; font-size: 12.5px; margin: 0; }
 .cconfirm-pay { height: 52px; font-size: 16px; font-weight: 800; border-radius: var(--r-m); }
 .cconfirm-cancel { height: 44px; margin-top: -6px; border: 0; background: transparent; font-size: 14px; font-weight: 600; color: var(--text-2); }
@@ -691,11 +701,15 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
   .ctiers { padding: 0; flex-wrap: wrap; overflow: visible; }
   .ctiers button { height: 28px; padding: 0 9px; font-size: 12px; }
   .cgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; padding: 4px 0 0; }
-  .ctile-cap > span { font-size: 10.5px; }
+  .cmain { grid-column: 1; grid-row: 1; }
+  .cfoot { grid-column: 1; grid-row: 2; }
+  .cfoot .footer { margin-top: 8px; }
+  .cempty { margin: 28px 40px 20px; }
+  /* The panel's grid area runs down beside the footer too: it stays on screen to the very bottom of the page. */
+  .cpanel { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
   .cpanel { position: sticky; top: 0; height: calc(100dvh - 72px); overflow-y: auto; scrollbar-width: thin; border-left: 1px solid var(--line); background: var(--bg); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .cpanel h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
   .content:has(.cbuy) { padding-bottom: 0; }
-  .main-coll ~ .footer { margin-top: 0; }
 }
 
 /* ---------- Simple collection editor ---------- */

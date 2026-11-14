@@ -310,6 +310,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
         await api("/api/me/withdrawal-waiver", { method: "POST" });
         setMe((m) => m && { ...m, withdrawalWaived: true });
         waived = true;
+        // Read again after that await: the member may have left the collection, or an opening started meanwhile.
+        if (tabRef.current !== "collection" || jobRef.current) return;
       }
       buy(d, q, c, { confirmed: how.confirmed, waived });
     } catch (e) {
@@ -334,6 +336,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
 
   /** Crafts a case: spends the collection's shards on a free opening, shown on the same stage as a purchased one. */
   function craft(c: Collection, k: CraftCase) {
+    // One opening at a time: a second tap while one is on stage (or a purchase is starting) crafts nothing.
+    if (jobRef.current || buyingRef.current) return;
     unlockAudio();
     setJobCase(null);
     setJobSeries({ title: c.series.title, total: c.total, owned: c.owned, fx: k.openingFx });
@@ -347,7 +351,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
     const id = crypto.randomUUID();
     jobIdRef.current = id;
-    setJob({ kind: "open", id, quantity: 1, promise, free: true });
+    const j: Job = { kind: "open", id, quantity: 1, promise, free: true };
+    jobRef.current = j; // set now, not after the next render, so the guard above holds right away
+    setJob(j);
   }
   /** Subscribing is a purchase: same withdrawal waiver first, then an explicit confirmation of the recurring terms. A free plan sells nothing: no waiver. */
   function subscribeTo(p: PlanOffer) {
@@ -421,6 +427,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   /** The side menu shows the profile as the account row at its bottom. */
   const railItems = navItems.filter((n) => n.key !== "profile");
+  const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />;
   const goTab = (k: Tab) => { setTab(k); if (k === "explore") backToList(); if (k === "messages") setChatId(null); toTop(); };
 
   return (
@@ -492,7 +499,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying}
-            waiverNeeded={!!me && !me.withdrawalWaived} railSlot={railSlot} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
+            waiverNeeded={!!me && !me.withdrawalWaived} railSlot={railSlot} footer={footer} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
@@ -502,7 +509,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "help" && <HelpView toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
-        <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />
+        {/* The Collection tab places the footer itself (under its cards, beside its sticky panel). */}
+        {tab !== "collection" && footer}
         </div>
 
         {showBuy && flags.purchases && data && (
@@ -628,7 +636,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
 }) {
   const t = useT();
   const locale = useLocale();
-  const save = Math.round((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
+  const save = Math.floor((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
   const missing = coll.total - coll.owned;
   const [reporting, setReporting] = useState(false);
   return (

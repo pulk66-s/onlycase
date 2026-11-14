@@ -6,9 +6,9 @@ import { useT } from "@/i18n/provider";
 import { MARK, MARK2 } from "./marks";
 import { eur } from "./types";
 
-/** Saving of a ×10 over ten ×1, in whole percent (0 when there is none). */
+/** Saving of a ×10 over ten ×1, in whole percent rounded down (never overstated; 0 when there is none). */
 export const bundleSaving = (priceCents: number, bundlePriceCents: number) =>
-  priceCents > 0 ? Math.max(0, Math.round((1 - bundlePriceCents / (priceCents * 10)) * 100)) : 0;
+  priceCents > 0 ? Math.max(0, Math.floor((1 - bundlePriceCents / (priceCents * 10)) * 100)) : 0;
 
 /**
  * ×1 and ×10 purchase buttons of a case, independent of the page they sit on (the collection today).

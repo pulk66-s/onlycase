@@ -9,7 +9,7 @@ import { useFlags } from "./flags";
 import { MARK } from "./marks";
 import { Media } from "./media";
 import { ReportDialog } from "./report";
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type MyCollection, type Photo } from "./types";
 
@@ -47,6 +47,16 @@ function useStickyTop() {
   return top;
 }
 
+const DESKTOP = "(min-width: 1024px)";
+/** Computer layout (side menu shown): the list of collections goes into the menu only there. */
+function useDesktop() {
+  return useSyncExternalStore(
+    (cb) => { const m = window.matchMedia(DESKTOP); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => window.matchMedia(DESKTOP).matches,
+    () => false,
+  );
+}
+
 const isComplete = (c: MyCollection) => c.completedAt !== null || (c.total > 0 && c.owned >= c.total);
 /** Lower case, without accents: what the series search compares. */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -60,7 +70,7 @@ type BuyFn = (k: BuyCase, q: 1 | 10, how?: BuyHow) => void | Promise<void>;
  * next to the album of the one picked. Phone: the album, whose title opens the list of collections in a sheet.
  * In both, collections in progress come first (most recently obtained first, as listed), complete ones at the bottom.
  */
-export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore, limits, buying, waiverNeeded, railSlot }: {
+export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore, limits, buying, waiverNeeded, railSlot, footer }: {
   version: number;
   onCraft: (c: Collection, k: CraftCase) => void;
   /** Buys and opens cases of the collection shown (the app's purchase flow). */
@@ -75,8 +85,11 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
   waiverNeeded: boolean;
   /** Where the side menu holds the list of collections (computer). */
   railSlot: HTMLElement | null;
+  /** The app's footer: placed under the cards, so the sticky panel beside them never scrolls away (computer). */
+  footer: ReactNode;
 }) {
   const t = useT();
+  const desktop = useDesktop();
   const rootRef = useRef<HTMLDivElement>(null);
   // Data already seen: shown immediately, then refreshed in the background.
   const [list, setList] = useState<MyCollection[] | null>(() => cachedListing()?.collections ?? null);
@@ -125,15 +138,18 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
     loadListing().then((l) => setList(l.collections)).catch(() => {});
   };
 
-  const rail = railSlot && list && list.length > 0 && createPortal(<SeriesList list={list} current={shown} onPick={go} variant="rail" />, railSlot);
-  if (list === null) return <CollectionSkeleton />;
+  const rail = desktop && railSlot && list && list.length > 0 && createPortal(<SeriesList list={list} current={shown} onPick={go} variant="rail" />, railSlot);
+  if (list === null) return <><CollectionSkeleton />{footer}</>;
   if (list.length === 0) {
     return (
-      <section className="section">
-        <h2>{t("Your collection is empty")}</h2>
-        <p className="sub">{t("Open your first case to get a photo.")}</p>
-        <button className="btn btn-primary" onClick={onExplore}>{t("Explore drops")}</button>
-      </section>
+      <>
+        <section className="section cempty">
+          <h2>{t("Your collection is empty")}</h2>
+          <p className="sub">{t("Open your first case to get a photo.")}</p>
+          <button className="btn btn-primary" onClick={onExplore}>{t("Explore drops")}</button>
+        </section>
+        {footer}
+      </>
     );
   }
   const coll = shown ? details[shown] ?? null : null;
@@ -143,8 +159,8 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
       {coll && coll.series.slug === shown
         ? <CollectionView key={shown} coll={coll} info={list.find((c) => c.slug === shown)} list={list} onPick={go}
             onCraft={(k) => onCraft(coll, k)} onChange={changed} onBuy={(k, q, how) => onBuy(coll, k, q, how)}
-            onOpenCase={onOpenCase} limits={limits} buying={buying} waiverNeeded={waiverNeeded} />
-        : <CollectionSkeleton />}
+            onOpenCase={onOpenCase} limits={limits} buying={buying} waiverNeeded={waiverNeeded} footer={footer} />
+        : <><CollectionSkeleton />{footer}</>}
     </div>
   );
 }
@@ -224,27 +240,41 @@ function SeriesList({ list, current, onPick, variant }: { list: MyCollection[]; 
 }
 
 /** Bottom sheet of the phone layout: closes with its ✕, the backdrop or Escape; the page behind does not scroll. */
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
+  /** Something is in progress (a payment starting): the sheet cannot be closed meanwhile. */
+  locked?: boolean;
+}) {
   const t = useT();
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose);
-  useEffect(() => { close.current = onClose; });
+  const lock = useRef(locked);
+  useEffect(() => { close.current = onClose; lock.current = locked; });
+  const tryClose = () => { if (!lock.current) close.current(); };
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close.current(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { if (!lock.current) close.current(); return; }
+      // aria-modal: Tab cycles inside the sheet.
+      if (e.key !== "Tab" || !ref.current) return;
+      const items = [...ref.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")];
+      if (items.length === 0) { e.preventDefault(); return; }
+      const first = items[0], last = items[items.length - 1], at = document.activeElement;
+      if (e.shiftKey && (at === first || at === ref.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (at === last || !ref.current.contains(at))) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", key);
     const html = document.documentElement, overflow = html.style.overflow;
     html.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", key); html.style.overflow = overflow; before?.focus?.(); };
   }, []);
   return createPortal(
-    <div className="sheet-back" onClick={onClose}>
+    <div className="sheet-back" onClick={tryClose}>
       <section ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <span className="sheet-grip" aria-hidden="true" />
         <div className="sheet-h">
           <h2>{label}</h2>
-          <button className="sheet-x" onClick={onClose} aria-label={t("Close")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          <button className="sheet-x" onClick={tryClose} disabled={locked} aria-label={t("Close")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
         </div>
         {children}
       </section>
@@ -261,7 +291,7 @@ type SheetState = null | "series" | "get" | { k: BuyCase; q: 1 | 10 };
  * and the « Complete the collection » panel on the right. Phone: the title opens the list of collections, a 3-column
  * grid, and a buy bar above the tab bar; its ×1 / ×10 open a confirmation step (legal sentence, odds, consent) first.
  */
-function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, onOpenCase, limits, buying, waiverNeeded }: {
+function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, onOpenCase, limits, buying, waiverNeeded, footer }: {
   coll: Collection;
   /** The collection's line in "my collections" (creator, cover), when known. */
   info?: MyCollection;
@@ -276,9 +306,12 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   limits: BuyLimits | null;
   buying: boolean;
   waiverNeeded: boolean;
+  footer: ReactNode;
 }) {
   const t = useT();
   const locale = useLocale();
+  /** The confirmation step's « Pay » is running: that sheet stays open until it is done. */
+  const [paying, setPaying] = useState(false);
   const flags = useFlags();
   const stickyTop = useStickyTop();
   const [filter, setFilter] = useState<Filter>("all");
@@ -376,7 +409,7 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
     <GetPanel mode={mode} coll={coll} cover={cover} complete={complete} canBuy={canBuy} canCraft={canCraft} buyCase={buyCase} craftCase={craftCase}
       onPickCase={setCaseSlug} blocked={blocked} buyOff={buyOff} onOpenCase={onOpenCase}
       onBuy={mode === "panel" ? (k, q) => onBuy(k, q) : (k, q) => setSheet({ k, q })}
-      onCraft={onCraft} dupes={dupes} sparesValue={sparesValue} decrafting={decrafting} onDecraftAll={decraftAll} decraftMsg={decraftMsg} />
+      onCraft={(k) => { setSheet(null); onCraft(k); }} dupes={dupes} sparesValue={sparesValue} decrafting={decrafting} onDecraftAll={decraftAll} decraftMsg={decraftMsg} />
   );
 
   const tile = (p: Photo) => {
@@ -437,6 +470,7 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
         </div>
         {ownedList.length + missingList.length === 0 && <p className="note">{t("No photo matches this filter.")}</p>}
       </div>
+      <div className="cfoot">{footer}</div>
 
       {panelOn && <aside className="cpanel desktop-only" aria-labelledby="cpanel-h"><h2 id="cpanel-h">{t("Complete the collection")}</h2>{panel("panel")}</aside>}
 
@@ -461,10 +495,14 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
       )}
       {sheet === "get" && <Sheet label={t("Complete the collection")} onClose={() => setSheet(null)}>{panel("sheet")}</Sheet>}
       {sheet && typeof sheet === "object" && (
-        <Sheet label={t("Confirm the purchase")} onClose={() => setSheet(null)}>
+        <Sheet label={t("Confirm the purchase")} onClose={() => setSheet(null)} locked={paying}>
           <ConfirmBuy k={sheet.k} q={sheet.q} seriesTitle={title} creator={info?.creator.displayName} cover={cover} waiverNeeded={waiverNeeded}
-            disabled={buyOff(sheet.k, sheet.q)} onOpenCase={onOpenCase} onCancel={() => setSheet(null)}
-            onPay={async (waiver) => { await onBuy(sheet.k, sheet.q, { confirmed: true, waiver }); setSheet(null); }} />
+            disabled={buyOff(sheet.k, sheet.q)} paying={paying} onOpenCase={onOpenCase} onCancel={() => setSheet(null)}
+            onPay={async (waiver) => {
+              setPaying(true);
+              try { await onBuy(sheet.k, sheet.q, { confirmed: true, waiver }); } finally { setPaying(false); }
+              setSheet(null);
+            }} />
         </Sheet>
       )}
 
@@ -488,46 +526,57 @@ function withMark(s: string, node: ReactNode) {
 const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
 /**
- * One card of the grid, framed in its rarity's colour (the two rarest glow). Owned: the photo, its number, ×N when
- * there are spare copies, opens the zoom. Missing: striped, with its number. The bonus stays locked until the series is complete.
+ * One card of the grid, framed in its rarity's colour (the two rarest glow), with a one-line caption under it.
+ * Owned: the photo alone (only ×N for spare copies, and a play mark for a video), opens the zoom; caption « #N title ».
+ * Missing: striped, with its number; caption: its rarity. The bonus stays locked until the series is complete.
+ * Nothing is printed over an owned photo: the creator's image keeps all its room (some already carry their own text).
  */
 function Tile({ p, label, color, top, total, onOpen }: { p: Photo; label: string; color: string | null; top: boolean; total: number; onOpen: () => void }) {
   const t = useT();
   const owned = p.quantity > 0;
   const cls = `ctile${owned ? " own" : " miss"}${top ? " top" : ""}${p.isBonus ? " bonus" : ""}`;
   const style = color ? ({ "--c": color } as CSSProperties) : undefined;
+  const cell = (frame: ReactNode, caption: ReactNode, title?: string) => (
+    <div className="ctile-cell" style={style} title={title}>
+      {frame}
+      <span className="ctile-lbl">{caption}</span>
+    </div>
+  );
   if (!owned) {
     if (p.isBonus) {
-      return (
+      return cell(
         <div className={cls} role="img" aria-label={t("Bonus photo, locked until {n}/{n}", { n: total })}>
           <div className="ctile-in ctile-lock">
             <span className="ctile-lockpill"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{t("Locked")}</span>
             <b>{t("Bonus photo")}</b><small>{t("at {n}/{n}", { n: total })}</small>
           </div>
-        </div>
+        </div>,
+        <span className="ctile-lbl-t">{t("Bonus")}</span>,
       );
     }
-    return (
-      <div className={cls} style={style} role="img" aria-label={t("#{n}, missing", { n: p.number })} title={`#${pad(p.number)} · ${label} · ${t("To find")}`}>
+    return cell(
+      <div className={cls} role="img" aria-label={t("#{n}, missing", { n: p.number })}>
         <div className="ctile-in"><i aria-hidden="true" /><b>#{pad(p.number)}</b><small>{t("To find")}</small></div>
-      </div>
+      </div>,
+      <><i className="ctile-dot" aria-hidden="true" /><span className="ctile-lbl-t">{label}</span></>,
+      `#${pad(p.number)} · ${label} · ${t("To find")}`,
     );
   }
   const body = (
     <>
       {p.imageUrl && <Media src={p.thumbUrl ?? p.imageUrl} kind={p.kind} alt="" thumb />}
-      <span className="ctile-num">{p.isBonus ? t("Bonus") : `#${pad(p.number)}`}</span>
       {p.quantity > 1 && <span className="ctile-dup">×{p.quantity}</span>}
       {p.kind === "video" && <span className="ctile-vid" aria-hidden="true"><svg width="8" height="8" viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="#fff" /></svg></span>}
       {p.removed && <span className="removed-tag" title={t("Taken down by a moderator")}>{t("Removed")}</span>}
-      <span className="ctile-cap"><span>{p.title}</span><small><i aria-hidden="true" />{label}</small></span>
     </>
   );
   const name = `#${p.number} ${p.title}, ${label}${p.quantity > 1 ? ` ×${p.quantity}` : ""}`;
-  return (
-    <div className={cls} style={style}>
+  return cell(
+    <div className={cls}>
       {p.imageUrl ? <button className="ctile-in" onClick={onOpen} aria-label={name}>{body}</button> : <div className="ctile-in" role="img" aria-label={name}>{body}</div>}
-    </div>
+    </div>,
+    <><b className="ctile-lbl-n">{p.isBonus ? t("Bonus") : `#${pad(p.number)}`}</b><span className="ctile-lbl-t">{p.title}</span></>,
+    `${p.isBonus ? t("Bonus") : `#${pad(p.number)}`} · ${p.title} · ${label}`,
   );
 }
 
@@ -622,18 +671,14 @@ function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craf
  * photo, the odds and the consent note; before the first purchase it also holds the waiver box (no second dialog).
  * Paying runs the app's purchase flow as already confirmed (no extra ×10 dialog).
  */
-function ConfirmBuy({ k, q, seriesTitle, creator, cover, waiverNeeded, disabled, onOpenCase, onCancel, onPay }: {
-  k: BuyCase; q: 1 | 10; seriesTitle: string; creator?: string; cover: CSSProperties; waiverNeeded: boolean; disabled: boolean;
+function ConfirmBuy({ k, q, seriesTitle, creator, cover, waiverNeeded, disabled, paying, onOpenCase, onCancel, onPay }: {
+  k: BuyCase; q: 1 | 10; seriesTitle: string; creator?: string; cover: CSSProperties; waiverNeeded: boolean; disabled: boolean; paying: boolean;
   onOpenCase: (slug: string) => void; onCancel: () => void; onPay: (waiver: boolean) => Promise<void>;
 }) {
   const t = useT();
   const [ticked, setTicked] = useState(false);
-  const [paying, setPaying] = useState(false);
   const price = q === 10 ? k.bundlePriceCents : k.priceCents;
-  const pay = async () => {
-    setPaying(true);
-    try { await onPay(waiverNeeded && ticked); } finally { setPaying(false); }
-  };
+  const pay = () => void onPay(waiverNeeded && ticked);
   return (
     <div className="cconfirm">
       <div className="cconfirm-item">
@@ -643,15 +688,17 @@ function ConfirmBuy({ k, q, seriesTitle, creator, cover, waiverNeeded, disabled,
       </div>
       <p className="get-legal">{t("Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.")}</p>
       <button className="auth-link inline cconfirm-odds" onClick={() => onOpenCase(k.slug)}>{t("See the odds")}</button>
+      {q === 10 && <p className="cconfirm-ten">{withMark(t("You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.", { price: MARK, title: seriesTitle }), <b>{eur(price)}</b>)}</p>}
       <PurchaseConsent />
+      {waiverNeeded && <p className="cconfirm-waiver">{t("The content is delivered digitally as soon as you open a case. By law, you can only get it immediately if you give up your 14-day right of withdrawal.")}</p>}
       {waiverNeeded && (
         <label className="check">
           <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
           <span>{withMark(t("I request immediate delivery of the digital content and I acknowledge that I lose my right of withdrawal once it is delivered ({link}).", { link: MARK }), <Link href="/legal/cgv" target="_blank">{t("Terms of Sale")}</Link>)}</span>
         </label>
       )}
-      <button className="btn btn-primary cconfirm-pay" disabled={disabled || paying || (waiverNeeded && !ticked)} onClick={() => void pay()}>{t("Pay {price}", { price: eur(price) })}</button>
-      <button className="cconfirm-cancel" onClick={onCancel}>{t("Cancel")}</button>
+      <button className="btn btn-primary cconfirm-pay" disabled={disabled || paying || (waiverNeeded && !ticked)} onClick={pay}>{t("Pay {price}", { price: eur(price) })}</button>
+      <button className="cconfirm-cancel" onClick={onCancel} disabled={paying}>{t("Cancel")}</button>
     </div>
   );
 }
