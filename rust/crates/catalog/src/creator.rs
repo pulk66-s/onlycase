@@ -1438,7 +1438,7 @@ pub struct MyCollection {
     /// Spare copies (bonus excluded).
     pub duplicates: i64,
     /// Thumbnails of the (up to) 4 photos obtained last (images still online), for the cover.
-    pub thumbs: Vec<String>,
+    pub thumb_urls: Vec<String>,
     /// Photos owned out of the total per rarity (bonus excluded), from most common to rarest.
     pub tiers: Vec<MyCollectionTier>,
 }
@@ -1532,7 +1532,7 @@ pub async fn list_my_collections(p: &Platform, user_id: &str) -> Result<Vec<MyCo
     for (series_id, photo_id, key) in recent {
         let list = thumbs.entry(series_id).or_default();
         if list.len() < 4 && media_kind_of(&key) == "image" {
-            list.push(format!("/api/photos/{photo_id}/image?size=thumb"));
+            list.push(format!("{}?size=thumb", economy::collection::photo_image_url(&photo_id)));
         }
     }
     let mut out = Vec::with_capacity(owned.len());
@@ -1561,7 +1561,7 @@ pub async fn list_my_collections(p: &Platform, user_id: &str) -> Result<Vec<MyCo
             shard_balance: balances.get(&id).copied().unwrap_or(0),
             completed_at: completions.get(&id).copied(),
             duplicates: spares,
-            thumbs: thumbs.remove(&id).unwrap_or_default(),
+            thumb_urls: thumbs.remove(&id).unwrap_or_default(),
             tiers,
         });
     }

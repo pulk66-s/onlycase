@@ -39,8 +39,8 @@ describe("my collections (the Collection tab's series cards)", () => {
     expect(ca.tiers[4]).toEqual({ key: "LEGENDARY", label: "Legendary", color: "#f5b301", owned: 0, total: 1 });
     // Spare copies and the thumbnails of the photos obtained last (never the bonus).
     expect(ca.duplicates).toBe(2);
-    expect([...ca.thumbs].sort()).toEqual([common[0].id, common[1].id, rare.id].map((id) => `/api/photos/${id}/image?size=thumb`).sort());
-    expect({ duplicates: cb.duplicates, thumbs: cb.thumbs }).toEqual({ duplicates: 0, thumbs: [`/api/photos/${pb[0].id}/image?size=thumb`] });
+    expect([...ca.thumbUrls].sort()).toEqual([common[0].id, common[1].id, rare.id].map((id) => `/api/photos/${id}/image?size=thumb`).sort());
+    expect({ duplicates: cb.duplicates, thumbUrls: cb.thumbUrls }).toEqual({ duplicates: 0, thumbUrls: [`/api/photos/${pb[0].id}/image?size=thumb`] });
     expect({ shardBalance: cb.shardBalance, completedAt: cb.completedAt }).toEqual({ shardBalance: 0, completedAt: new Date("2026-11-01T10:00:00Z") });
   });
 
@@ -50,7 +50,7 @@ describe("my collections (the Collection tab's series cards)", () => {
     for (let i = 0; i < 6; i++) await give(photos[i].id, 1, new Date(Date.UTC(2026, 0, 1 + i)));
     await prisma.photo.update({ where: { id: photos[5].id }, data: { hiddenAt: new Date() } });
     const [c] = await listMyCollections(userId);
-    expect(c.thumbs).toEqual([4, 3, 2, 1].map((i) => `/api/photos/${photos[i].id}/image?size=thumb`));
+    expect(c.thumbUrls).toEqual([4, 3, 2, 1].map((i) => `/api/photos/${photos[i].id}/image?size=thumb`));
   });
 
   it("leaves out photos still waiting for a moderator from the totals", async () => {

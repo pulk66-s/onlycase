@@ -826,11 +826,11 @@ async fn my_collections() {
     assert_eq!(mine[1]["tiers"][2], json!({ "key": "RARE", "label": "Rare", "color": "#3b82f6", "owned": 0, "total": 1 }));
     assert_eq!(mine[1]["tiers"].as_array().unwrap().len(), 5);
     // Spare copies, and the thumbnails of the photos obtained last (never the bonus).
-    assert_eq!((mine[1]["duplicates"].clone(), mine[1]["thumbs"].clone()), (json!(0), json!([format!("/api/photos/{}/image?size=thumb", pa[0].0)])));
+    assert_eq!((mine[1]["duplicates"].clone(), mine[1]["thumbUrls"].clone()), (json!(0), json!([format!("/api/photos/{}/image?size=thumb", pa[0].0)])));
     exec(&ctx, &format!(r#"UPDATE "InventoryItem" SET "quantity" = 3 WHERE "photoId" = '{}'"#, pa[0].0)).await;
     exec(&ctx, &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{}'"#, pb[0].0)).await;
     let again = serde_json::to_value(creator::list_my_collections(&ctx.p, &ctx.buyer).await.unwrap()).unwrap();
-    assert_eq!((again[1]["duplicates"].clone(), again[0]["thumbs"].clone()), (json!(2), json!([])));
+    assert_eq!((again[1]["duplicates"].clone(), again[0]["thumbUrls"].clone()), (json!(2), json!([])));
     assert_eq!((mine[1]["shardBalance"].clone(), mine[1]["completedAt"].clone()), (json!(0), Value::Null));
     exec(&ctx, &format!(r#"INSERT INTO "ShardBalance" ("userId", "seriesId", "balance") VALUES ('{}', '{a}', 23)"#, ctx.buyer)).await;
     exec(&ctx, &format!(r#"INSERT INTO "SeriesCompletion" ("userId", "seriesId", "completedAt") VALUES ('{}', '{b}', '2026-11-01 10:00:00')"#, ctx.buyer)).await;

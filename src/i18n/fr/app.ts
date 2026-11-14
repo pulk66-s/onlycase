@@ -182,7 +182,7 @@ const dict: Record<string, string> = {
   "No duplicate to turn into shards.": "Aucun doublon à transformer.",
   "Series complete.": "Série complète.",
   "Further openings would only give duplicates, so shards.": "Les prochaines ouvertures ne donneraient que des doublons, donc des éclats.",
-  "See the cases": "Voir les cases",
+  "Craft / duplicates": "Fabriquer / doublons",
 
   // Explore
   "View {name}": "Voir {name}",

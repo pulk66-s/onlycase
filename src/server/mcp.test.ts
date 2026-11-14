@@ -90,7 +90,7 @@ describe("API tokens", () => {
 
 describe("redact", () => {
   it("drops media URLs and e-mail addresses at any depth", () => {
-    expect(redact({ a: 1, imageUrl: "/x", photos: [{ thumbUrl: "/y", title: "t" }], user: { email: "e@x", username: "u" }, at: new Date(0) }))
+    expect(redact({ a: 1, imageUrl: "/x", photos: [{ thumbUrl: "/y", title: "t" }], thumbUrls: ["/z"], user: { email: "e@x", username: "u" }, at: new Date(0) }))
       .toEqual({ a: 1, photos: [{ title: "t" }], user: { username: "u" }, at: "1970-01-01T00:00:00.000Z" });
   });
 });
@@ -141,8 +141,11 @@ describe("MCP server", () => {
     await connect(userId, ["read"]);
 
     expect((await call("whoami")).data).toMatchObject({ username: "member", scopes: ["read"] });
-    const collections = (await call("list_my_collections")).data;
+    const listed = await call("list_my_collections");
+    const collections = listed.data;
     expect(collections).toHaveLength(1);
+    // The covers' thumbnails (thumbUrls) are media URLs too: never handed to the model.
+    expect(listed.text).not.toMatch(/\/api\/photos/);
     const col = await call("get_collection", { seriesSlug: collections[0].slug });
     expect(col.data.owned).toBeGreaterThan(0);
     expect(col.text).not.toMatch(/\/api\/photos|Url"/);

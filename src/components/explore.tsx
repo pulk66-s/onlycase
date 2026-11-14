@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useT } from "@/i18n/provider";
 import type { BuyLimits } from "./case-buy";
-import { CollectionView, coverBackground, Ring, scrollToTop } from "./collection";
+import { CollectionView, coverBackground, Ring, scrollToTop, seriesGradient } from "./collection";
 import { Pack } from "./pack";
 import { SearchBar } from "./search-bar";
 import { useFlags } from "./flags";
 import { StreakPanel } from "./streaks";
 import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
-import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail } from "./collections-cache";
+import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail, storeDetail } from "./collections-cache";
 import { api, eur, type BuyCase, type Collection, type CraftCase, type CreatorPublic, type MarketCase, type MyCollection, type PlanOffer, type RecoCase, type RecoReason } from "./types";
 
 /** Preview card of a drop: cover, price, rarities. */
@@ -169,11 +169,11 @@ function SeriesCard({ c, onOpen }: { c: MyCollection; onOpen: () => void }) {
     <button className="scard" onClick={onOpen} onMouseEnter={() => prefetchDetail(c.slug)} onFocus={() => prefetchDetail(c.slug)} onTouchStart={() => prefetchDetail(c.slug)}
       aria-label={t("Open the {title} album", { title: c.title })}>
       <span className="scover" style={coverBackground(c.slug, c.coverUrl)}>
-        {/* The photos obtained last, 2×2 over the series' cover (which shows through the empty cells). */}
-        {c.thumbs.length > 0 && (
+        {/* The photos obtained last, 2×2; empty cells get the plain placeholder gradient (not the cover and its text). */}
+        {c.thumbUrls.length > 0 && (
           <span className="scover-fan" aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {[0, 1, 2, 3].map((i) => <span key={i}>{c.thumbs[i] && <img src={c.thumbs[i]} alt="" loading="lazy" decoding="async" />}</span>)}
+            {[0, 1, 2, 3].map((i) => <span key={i} style={c.thumbUrls[i] ? undefined : { background: seriesGradient(c.slug) }}>{c.thumbUrls[i] && <img src={c.thumbUrls[i]} alt="" loading="lazy" decoding="async" />}</span>)}
           </span>
         )}
         {done &&<span className="scover-done">{t("Complete ✓")}</span>}
@@ -251,6 +251,8 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
   const several = (list?.length ?? 0) > 1;
   /** The album shown: the one opened, otherwise (computer, or a single collection) the first of the list's order. */
   const shown = open ?? (list && (desktop || !several) ? (inProgress[0] ?? done[0])?.slug ?? null : null);
+  // Computer: the album picked by default stays put (a purchase that completes it must not jump to another collection).
+  if (desktop && open === null && shown) setOpen(shown);
 
   // Details of the album shown (after tapping its cover) and refresh after a purchase.
   useEffect(() => {
@@ -264,6 +266,12 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
     if (slug) { const c = cachedDetail(slug); if (c) setDetails((d) => ({ ...d, [slug]: c })); }
     setOpen(slug);
     scrollToTop(rootRef.current);
+  };
+  /** A collection changed here (decraft): kept in the shared cache too, and the covers (shards, duplicates) refreshed. */
+  const changed = (c: Collection) => {
+    storeDetail(c);
+    setDetails((d) => ({ ...d, [c.series.slug]: c }));
+    loadListing().then((l) => setList(l.collections)).catch(() => {});
   };
 
   if (list === null) return <CollectionSkeleton />;
@@ -298,7 +306,7 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
   const coll = details[shown] ?? null;
   const album = coll && coll.series.slug === shown
     ? <CollectionView key={shown} coll={coll} info={list.find((c) => c.slug === shown)} onBack={several && !desktop ? () => go(null) : undefined}
-        onCraft={(k) => onCraft(coll, k)} onChange={(c) => setDetails((d) => ({ ...d, [c.series.slug]: c }))} onBuy={(k, q) => onBuy(coll, k, q)}
+        onCraft={(k) => onCraft(coll, k)} onChange={changed} onBuy={(k, q) => onBuy(coll, k, q)}
         onOpenCase={onOpenCase} limits={limits} buying={buying} />
     : <CollectionSkeleton grid />;
   if (!desktop || !several) return <div ref={rootRef}>{album}</div>;

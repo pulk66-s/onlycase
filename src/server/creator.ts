@@ -6,7 +6,7 @@ import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_T
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
-import { releasedPhoto } from "./collection";
+import { photoImageUrl, releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
@@ -634,7 +634,7 @@ export async function listMyCollections(userId: string) {
   const thumbsOf = new Map<string, string[]>();
   for (const r of recent) {
     const list = thumbsOf.get(r.photo.seriesId) ?? [];
-    if (list.length < 4 && mediaKindOf(r.photo.storageKey) === "image") list.push(`/api/photos/${r.photoId}/image?size=thumb`);
+    if (list.length < 4 && mediaKindOf(r.photo.storageKey) === "image") list.push(`${photoImageUrl(r.photoId)}?size=thumb`);
     thumbsOf.set(r.photo.seriesId, list);
   }
   const ownedOf = new Map(perRarity.map((r) => [`${r.seriesId}/${r.rarity}`, Number(r.owned)]));
@@ -650,7 +650,7 @@ export async function listMyCollections(userId: string) {
       shardBalance: balanceOf.get(s.id) ?? 0,
       completedAt: completedOf.get(s.id) ?? null,
       duplicates: Number(o.spares),
-      thumbs: thumbsOf.get(s.id) ?? [],
+      thumbUrls: thumbsOf.get(s.id) ?? [],
       // From most common to rarest, like the collection's rarities.
       tiers: parseTiers(s.rarities).map((t) => ({
         key: t.key, label: t.label, color: t.color,

@@ -545,11 +545,14 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 :root[data-theme="dark"] .get-cur { color: var(--accent); }
 .get-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .get-body .warn { margin: 0; }
-.get-cases { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.get-cases { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-right: 28px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 .get-cases .fchip { flex: none; padding: 6px 11px; font-size: 12.5px; }
 .get-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
 .get-row b { font-weight: 700; } .get-row .auth-link { font-size: 12.5px; white-space: nowrap; }
 .get .casebuy { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* ×10 stays a neutral outline: no more weight than ×1. */
+.get .casebuy .btn-gold { background: var(--bg-2); color: var(--text); border-color: var(--line); }
+.get .casebuy .btn-gold:hover:not(:disabled) { background: var(--bg-2); border-color: var(--text-2); }
 .get .casebuy .btn { padding: 11px 8px; font-size: 14px; font-weight: 800; border-radius: var(--r-m); font-variant-numeric: tabular-nums; }
 .get-hint { display: flex; gap: 7px; align-items: flex-start; font-size: 12px; color: var(--text-2); line-height: 1.4; margin: 0; }
 .get-i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); font-size: 10px; font-weight: 800; display: grid; place-items: center; margin-top: 1px; font-style: normal; }
@@ -1100,7 +1103,9 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 @media (min-width: 900px) { .czoom-slide { padding-left: 72px; padding-right: 72px; } .czoom.full .czoom-slide { padding: 0; } }
 .czoom-tier { display: inline-flex; align-items: center; gap: 6px; color: var(--rc); font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
 .czoom-tier .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); box-shadow: 0 0 8px var(--rc); }
-.czoom-extra { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.czoom-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+/* A main action under the card (e.g. decrafting a spare copy): its own full-width line, below the badge and Report. */
+.czoom-extra .czoom-wide { flex: 1 1 100%; order: 3; }
 
 /* ---------- Touch devices: lighter effects ---------- */
 /* Phones drop frames on anything repainted every frame: animated box-/text-shadows and filters, large blurs, blend modes,

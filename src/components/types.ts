@@ -196,7 +196,7 @@ export type MyCollection = {
   slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null;
   shardBalance: number; completedAt: string | null;
   /** Spare copies (bonus excluded), and thumbnails of the (up to) 4 photos obtained last, for the cover. */
-  duplicates: number; thumbs: string[];
+  duplicates: number; thumbUrls: string[];
   /** Photos owned out of the total per rarity (bonus excluded), from most common to rarest. */
   tiers: (TierRef & { owned: number; total: number })[];
 };

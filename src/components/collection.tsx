@@ -6,7 +6,7 @@ import { CardZoom, type ZoomCard } from "./card-zoom";
 import { useFlags } from "./flags";
 import { Media } from "./media";
 import { ReportDialog } from "./report";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
 import { decraftCopies, tierOf, type BuyCase, type Collection, type CraftCase, type MyCollection, type Photo } from "./types";
 
 /** Placeholder cover of a series without one: a gradient whose hues come from its slug (always the same for a series). */
@@ -204,7 +204,7 @@ export function CollectionView({ coll, info, onBack, onCraft, onChange, onBuy, o
         actions={(c) => {
           const p = coll.photos.find((x) => x.id === c.key);
           if (!flags.decraft || !p || p.isBonus || p.quantity < 2) return null;
-          return <button className="btn btn-ghost btn-sm" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
+          return <button className="btn btn-shard czoom-wide" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
         }} />}
       {reporting && <ReportDialog target={{ photoId: reporting }} onClose={() => setReporting(null)} />}
     </div>
@@ -261,6 +261,7 @@ function GetPhotos({ coll, missing, onBuy, onCraft, onOpenCase, limits, buying, 
   const locale = useLocale();
   const flags = useFlags();
   const [tab, setTab] = useState<"buy" | "craft">("buy");
+  const ids = useId();
   const [caseSlug, setCaseSlug] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState(false);
   const canBuy = flags.purchases && !!onBuy && coll.buyCases.length > 0 && missing > 0;
@@ -273,7 +274,7 @@ function GetPhotos({ coll, missing, onBuy, onCraft, onOpenCase, limits, buying, 
       <div className="get">
         <div className="get-done">
           <span><b>{t("Series complete.")}</b> {t("Further openings would only give duplicates, so shards.")}</span>
-          <button className="auth-link inline" onClick={() => setUnfolded(true)}>{t("See the cases")}</button>
+          <button className="auth-link inline" onClick={() => setUnfolded(true)}>{t("Craft / duplicates")}</button>
         </div>
       </div>
     );
@@ -291,13 +292,13 @@ function GetPhotos({ coll, missing, onBuy, onCraft, onOpenCase, limits, buying, 
       <div className="get-h"><b>{t("Complete the collection")}</b>{single && <span className="get-case">{single.name}</span>}</div>
       {canBuy && canCraft && (
         <div className="get-seg" role="tablist">
-          <button role="tab" aria-selected={active === "buy"} onClick={() => setTab("buy")}><span className="get-cur">€</span>{t("Buy")}</button>
-          <button role="tab" aria-selected={active === "craft"} onClick={() => setTab("craft")}><span className="get-sh">✦</span>{t("Craft")}</button>
+          <button role="tab" id={`${ids}-buy-tab`} aria-controls={`${ids}-buy`} aria-selected={active === "buy"} onClick={() => setTab("buy")}><span className="get-cur">€</span>{t("Buy")}</button>
+          <button role="tab" id={`${ids}-craft-tab`} aria-controls={`${ids}-craft`} aria-selected={active === "craft"} onClick={() => setTab("craft")}><span className="get-sh">✦</span>{t("Craft")}</button>
         </div>
       )}
 
       {active === "buy" && onBuy && buyCase && (
-        <div className="get-body" role={canCraft ? "tabpanel" : undefined}>
+        <div className="get-body" id={`${ids}-buy`} role={canCraft ? "tabpanel" : undefined} aria-labelledby={canCraft ? `${ids}-buy-tab` : undefined}>
           <CaseChips cases={coll.buyCases} current={buyCase.slug} onPick={setCaseSlug} />
           <div className="get-row">
             <b>{buyCase.name}</b>
@@ -313,7 +314,7 @@ function GetPhotos({ coll, missing, onBuy, onCraft, onOpenCase, limits, buying, 
       )}
 
       {active === "craft" && (
-        <div className="get-body" role={canBuy ? "tabpanel" : undefined}>
+        <div className="get-body" id={`${ids}-craft`} role={canBuy ? "tabpanel" : undefined} aria-labelledby={canBuy ? `${ids}-craft-tab` : undefined}>
           {flags.craft && (coll.craftCases.length === 0 || !craftCase
             ? <p className="note">{t("No case of this collection is available to craft right now.")}</p>
             : <>
