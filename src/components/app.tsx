@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invalidateCases, loadCase } from "./case-cache";
-import { CollectionsTab } from "./explore";
+import { CollectionsTab, type BuyHow } from "./collection";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
 import { AdminView } from "./admin";
@@ -263,12 +263,17 @@ export function App({ onLogout }: { onLogout: () => void }) {
       run?.();
     } catch (e) { toast((e as Error).message); }
   }
-  /** Buys `q` cases of `d`; `progress`: the buyer's collection of its series before the opening (shown on the stage). */
-  function buy(d: CaseData, q: 1 | 10, progress: { total: number; owned: number }) {
-    withWaiver(() => {
-      if (q === 10 && d.case.active && canBuyOf(d, 10)) { setConfirmTen({ run: () => doBuy(d, 10, progress), priceCents: priceOf(d, 10), title: d.series.title }); return; }
+  /**
+   * Buys `q` cases of `d`; `progress`: the buyer's collection of its series before the opening (shown on the stage).
+   * `confirmed`: the member already confirmed this purchase (the phone's confirmation step of the collection), so no
+   * second ×10 dialog; `waived`: they just waived their right of withdrawal in that step.
+   */
+  function buy(d: CaseData, q: 1 | 10, progress: { total: number; owned: number }, how: { confirmed?: boolean; waived?: boolean } = {}) {
+    const go = () => {
+      if (q === 10 && !how.confirmed && d.case.active && canBuyOf(d, 10)) { setConfirmTen({ run: () => doBuy(d, 10, progress), priceCents: priceOf(d, 10), title: d.series.title }); return; }
       doBuy(d, q, progress);
-    });
+    };
+    if (how.waived) go(); else withWaiver(go);
   }
   function doBuy(d: CaseData, q: 1 | 10, progress: { total: number; owned: number }) {
     if (!canBuyOf(d, q)) { toast(d.me?.selfExcludedUntil ? t("You are self-excluded: purchases are unavailable.") : d.case.active ? t("Weekly spending limit reached.") : t("This drop is no longer on sale.")); return; }
@@ -284,8 +289,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
    * A price that changed since the collection was shown stops it: the member sees the new price first.
    * Invariant: `buyingRef` covers the loadCase phase only (every purchase entry point checks it); once `buy` runs, the
    * waiver, the ×10 confirmation or the opening (full-screen, all set synchronously) take over, so the lock is released.
+   * `how` (phone): the member confirmed in the collection's confirmation step, where they may also have ticked the
+   * waiver box (recorded here, before the purchase, like the waiver dialog does).
    */
-  async function buyFromCollection(c: Collection, k: BuyCase, q: 1 | 10) {
+  async function buyFromCollection(c: Collection, k: BuyCase, q: 1 | 10, how: BuyHow = {}) {
     if (buyingRef.current) return;
     buyingRef.current = true;
     setBuying(true);
@@ -298,7 +305,15 @@ export function App({ onLogout }: { onLogout: () => void }) {
         setCollVersion((v) => v + 1);
         return;
       }
-      buy(d, q, c);
+      let waived = false;
+      if (how.waiver && me && !me.withdrawalWaived) {
+        await api("/api/me/withdrawal-waiver", { method: "POST" });
+        setMe((m) => m && { ...m, withdrawalWaived: true });
+        waived = true;
+        // Read again after that await: the member may have left the collection, or an opening started meanwhile.
+        if (tabRef.current !== "collection" || jobRef.current) return;
+      }
+      buy(d, q, c, { confirmed: how.confirmed, waived });
     } catch (e) {
       toast((e as Error).message);
     } finally {
@@ -321,6 +336,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
 
   /** Crafts a case: spends the collection's shards on a free opening, shown on the same stage as a purchased one. */
   function craft(c: Collection, k: CraftCase) {
+    // One opening at a time: a second tap while one is on stage (or a purchase is starting) crafts nothing.
+    if (jobRef.current || buyingRef.current) return;
     unlockAudio();
     setJobCase(null);
     setJobSeries({ title: c.series.title, total: c.total, owned: c.owned, fx: k.openingFx });
@@ -334,7 +351,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
     promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
     const id = crypto.randomUUID();
     jobIdRef.current = id;
-    setJob({ kind: "open", id, quantity: 1, promise, free: true });
+    const j: Job = { kind: "open", id, quantity: 1, promise, free: true };
+    jobRef.current = j; // set now, not after the next render, so the guard above holds right away
+    setJob(j);
   }
   /** Subscribing is a purchase: same withdrawal waiver first, then an explicit confirmation of the recurring terms. A free plan sells nothing: no waiver. */
   function subscribeTo(p: PlanOffer) {
@@ -404,22 +423,35 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
+  /** Computer: the side menu's slot under « Collection » that holds the member's collections. */
+  const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
+  /** The side menu shows the profile as the account row at its bottom. */
+  const railItems = navItems.filter((n) => n.key !== "profile");
+  const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />;
+  const goTab = (k: Tab) => { setTab(k); if (k === "explore") backToList(); if (k === "messages") setChatId(null); toTop(); };
+
   return (
     <div className="layout">
       <aside className="rail">
         <button type="button" className="logo logo-home" aria-label={t("Back to the main menu")} onClick={() => { setTab("explore"); backToList(); setChatId(null); toTop(); }}>Only<b>Case</b></button>
-        <nav>
-          {navItems.map((n) => (
-            <button key={n.key} className={`nav-item${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
-            </button>
+        <nav className="rail-nav">
+          {railItems.map((n) => (
+            <Fragment key={n.key}>
+              <button className={`nav-item${tab === n.key ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
+                aria-expanded={n.key === "collection" ? tab === "collection" : undefined} onClick={() => goTab(n.key)}>
+                <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
+                {n.key === "collection" && <svg className="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><path d={tab === "collection" ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} /></svg>}
+              </button>
+              {/* The member's collections, listed (and scrolled) right under « Collection » while it is open. */}
+              {n.key === "collection" && tab === "collection" && <div className="rail-coll" ref={setRailSlot} />}
+            </Fragment>
           ))}
         </nav>
         <div className="rail-foot">
           {me && (
-            <button type="button" className={`usercard${tab === "profile" ? " active" : ""}`} title={t("My profile")} aria-label={t("My profile")} onClick={() => { setTab("profile"); toTop(); }}>
+            <button type="button" className={`usercard${tab === "profile" ? " active" : ""}`} title={t("My profile")} aria-current={tab === "profile" ? "page" : undefined} onClick={() => { setTab("profile"); toTop(); }}>
               <span className="avatar sm">{me.username.slice(0, 2).toUpperCase()}</span>
-              <b>@{me.username}</b>
+              <span className="usercard-txt"><b>@{me.username}</b><small>{t("Profile")}</small></span>
             </button>
           )}
           <button type="button" className="iconbtn soundbtn" onClick={toggleSound} title={sound ? t("Sound on") : t("Sound off")} aria-label={t("Sound")}>{sound ? "🔊" : "🔇"}</button>
@@ -456,7 +488,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         </header>
 
         <div className="scroll" ref={scrollRef}>
-        <main>
+        <main className={tab === "collection" ? "main-coll" : undefined}>
           {tab === "explore" && (
             caseSlug ? (
               !data || !coll || data.case.slug !== caseSlug ? <CaseSkeleton /> :
@@ -466,7 +498,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
             ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
-          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
+          {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying}
+            waiverNeeded={!!me && !me.withdrawalWaived} railSlot={railSlot} footer={footer} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
@@ -476,7 +509,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "help" && <HelpView toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
-        <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />
+        {/* The Collection tab places the footer itself (under its cards, beside its sticky panel). */}
+        {tab !== "collection" && footer}
         </div>
 
         {showBuy && flags.purchases && data && (
@@ -487,7 +521,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         )}
         <nav className="tabbar">
           {navItems.map((n) => (
-            <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} onClick={() => { setTab(n.key); if (n.key === "explore") backToList(); if (n.key === "messages") setChatId(null); toTop(); }}>
+            <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined} onClick={() => goTab(n.key)}>
               <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
             </button>
           ))}
@@ -545,7 +579,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         </div>
       )}
       {unread > 0 && tab !== "messages" && !job && flags.messaging && (
-        <MessageBubble count={unread} lifted={showBuy} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
+        <MessageBubble count={unread} lifted={showBuy || tab === "collection"} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
     </div>
@@ -602,7 +636,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
 }) {
   const t = useT();
   const locale = useLocale();
-  const save = Math.round((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
+  const save = Math.floor((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
   const missing = coll.total - coll.owned;
   const [reporting, setReporting] = useState(false);
   return (

@@ -8,12 +8,14 @@ import { eur } from "./types";
 
 /**
  * ×1 and ×10 purchase buttons of a case, independent of the page they sit on (the collection today).
- * `onBuy` runs the app's purchase flow (waiver, ×10 confirmation, opening); the buttons stay disabled while it starts.
- * `disabled`: every button, or per quantity (e.g. only ×10 above the weekly limit).
+ * `onBuy` runs the app's purchase flow (waiver, ×10 confirmation, opening) or opens a confirmation step first; the
+ * buttons stay disabled while it starts. `disabled`: every button, or per quantity (e.g. only ×10 above the weekly limit).
+ * `variant`: "big" (two lines, quantity then price) or "bar" (compact two lines, for the phone's buy bar).
  */
-export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disabled = false }: {
+export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disabled = false, variant }: {
   name: string; priceCents: number; bundlePriceCents: number;
   onBuy: (q: 1 | 10) => void | Promise<void>; disabled?: boolean | ((q: 1 | 10) => boolean);
+  variant?: "big" | "bar";
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -22,6 +24,19 @@ export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disa
     setBusy(true);
     try { await onBuy(q); } finally { setBusy(false); }
   };
+  if (variant) {
+    const bar = variant === "bar";
+    return (
+      <div className={`casebuy casebuy-${variant}`} role="group" aria-label={name}>
+        <button className="cbtn one" disabled={off(1)} onClick={() => void run(1)}>
+          <span>{bar ? "×1" : t("Open ×1")}</span><b>{eur(priceCents)}</b>
+        </button>
+        <button className="cbtn ten" disabled={off(10)} onClick={() => void run(10)}>
+          <span>{bar ? "×10" : t("Open ×10")}</span><b>{eur(bundlePriceCents)}</b>
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="casebuy" role="group" aria-label={name}>
       <button className="btn btn-primary btn-sm" disabled={off(1)} onClick={() => void run(1)}>{t("Open · {price}", { price: eur(priceCents) })}</button>
