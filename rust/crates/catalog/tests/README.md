@@ -100,7 +100,7 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `the_studio` | Studio vide pour un non-créateur ; collections de la plus récente à la plus ancienne ; photos masquées signalées ; cotes suggérées |
 | `the_marketplace` | Seuls les drops actifs des collections en ligne de créateurs actifs, avec le nombre de photos par rareté |
 | `a_creators_shop` | Boutique d'un créateur actif (handle sans casse) ; l'id interne n'est jamais envoyé |
-| `my_collections` | Une ligne par collection avec au moins une photo (bonus exclus), la plus récente d'abord |
+| `my_collections` | Une ligne par collection avec au moins une photo (bonus exclus), la plus récente d'abord, avec par rareté les photos possédées sur le total, le solde d'éclats et la complétion |
 | `an_added_photo_joins_an_existing_rarity_and_stays_editable_while_pending` | Après publication, une photo ne rejoint qu'une rareté qui a déjà des photos, jamais comme bonus ; en attente, elle peut changer de rareté (parmi celles-là) ou être supprimée, mais pas devenir un aperçu ; le studio la montre en attente ; les photos déjà publiées restent verrouillées |
 | `a_pending_photo_does_not_count_anywhere_public` | Une photo en attente ne change ni la vitrine, ni les contrôles de cotes des drops |
 | `a_collection_in_review_can_be_withdrawn` | Une collection en relecture refuse les ajouts, peut être retirée en brouillon puis modifiée ; la retirer une seconde fois est refusé (« This collection is not being reviewed. ») |

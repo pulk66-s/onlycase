@@ -6,7 +6,7 @@ import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_T
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
-import { releasedPhoto } from "./collection";
+import { photoImageUrl, releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
@@ -594,23 +594,70 @@ export async function getCreatorPublic(handle: string) {
   };
 }
 
-/** Collections in which the user owns at least one photo. */
+/**
+ * Collections in which the user owns at least one photo, most recently obtained first.
+ * Each one also carries its shard balance, its completion, its spare copies, per rarity the photos owned out of the total
+ * (bonus excluded) and the thumbnails of the (up to) 4 photos obtained last: enough for the Collection tab's series
+ * cards without loading every collection.
+ */
 export async function listMyCollections(userId: string) {
   // One row per collection (counted in the database), rather than loading every photo of every series for each owned item.
-  const owned = await prisma.$queryRaw<{ seriesId: string; owned: bigint; last: Date }[]>`
-    SELECT p."seriesId", count(*) AS owned, max(i."firstObtainedAt") AS last
+  const owned = await prisma.$queryRaw<{ seriesId: string; owned: bigint; spares: bigint; last: Date }[]>`
+    SELECT p."seriesId", count(*) AS owned, sum(i."quantity" - 1) AS spares, max(i."firstObtainedAt") AS last
     FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
     WHERE i."userId" = ${userId} AND p."isBonus" = false
     GROUP BY p."seriesId" ORDER BY last DESC`;
   if (owned.length === 0) return [];
-  const series = await prisma.series.findMany({
-    where: { id: { in: owned.map((o) => o.seriesId) } },
-    select: { id: true, slug: true, title: true, coverKey: true, creator: { select: { displayName: true, handle: true } }, _count: { select: { photos: { where: { isBonus: false, ...releasedPhoto } } } } },
-  });
+  const ids = owned.map((o) => o.seriesId);
+  const [perRarity, series, balances, completions, recent] = await Promise.all([
+    prisma.$queryRaw<{ seriesId: string; rarity: string; owned: bigint }[]>`
+      SELECT p."seriesId", p."rarity", count(*) AS owned
+      FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
+      WHERE i."userId" = ${userId} AND p."isBonus" = false
+      GROUP BY p."seriesId", p."rarity"`,
+    prisma.series.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true, slug: true, title: true, coverKey: true, rarities: true, creator: { select: { displayName: true, handle: true } },
+        photos: { where: { isBonus: false, ...releasedPhoto }, select: { rarity: true } },
+      },
+    }),
+    prisma.shardBalance.findMany({ where: { userId, seriesId: { in: ids } }, select: { seriesId: true, balance: true } }),
+    prisma.seriesCompletion.findMany({ where: { userId, seriesId: { in: ids } }, select: { seriesId: true, completedAt: true } }),
+    // Owned photos with a thumbnail (images still online), most recently obtained first.
+    prisma.inventoryItem.findMany({
+      where: { userId, photo: { seriesId: { in: ids }, isBonus: false, hiddenAt: null } },
+      orderBy: [{ firstObtainedAt: "desc" }, { photo: { number: "asc" } }],
+      select: { photoId: true, photo: { select: { seriesId: true, storageKey: true } } },
+    }),
+  ]);
+  const thumbsOf = new Map<string, string[]>();
+  for (const r of recent) {
+    const list = thumbsOf.get(r.photo.seriesId) ?? [];
+    if (list.length < 4 && mediaKindOf(r.photo.storageKey) === "image") list.push(`${photoImageUrl(r.photoId)}?size=thumb`);
+    thumbsOf.set(r.photo.seriesId, list);
+  }
+  const ownedOf = new Map(perRarity.map((r) => [`${r.seriesId}/${r.rarity}`, Number(r.owned)]));
   const byId = new Map(series.map((s) => [s.id, s]));
+  const balanceOf = new Map(balances.map((b) => [b.seriesId, b.balance]));
+  const completedOf = new Map(completions.map((c) => [c.seriesId, c.completedAt]));
   return owned.flatMap((o) => {
     const s = byId.get(o.seriesId);
-    return s ? [{ slug: s.slug, title: s.title, creator: s.creator, owned: Number(o.owned), total: s._count.photos, coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null }] : [];
+    if (!s) return [];
+    return [{
+      slug: s.slug, title: s.title, creator: s.creator, owned: Number(o.owned), total: s.photos.length,
+      coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null,
+      shardBalance: balanceOf.get(s.id) ?? 0,
+      completedAt: completedOf.get(s.id) ?? null,
+      duplicates: Number(o.spares),
+      thumbUrls: thumbsOf.get(s.id) ?? [],
+      // From most common to rarest, like the collection's rarities.
+      tiers: parseTiers(s.rarities).map((t) => ({
+        key: t.key, label: t.label, color: t.color,
+        owned: ownedOf.get(`${s.id}/${t.key}`) ?? 0,
+        total: s.photos.filter((p) => p.rarity === t.key).length,
+      })),
+    }];
   });
 }
 

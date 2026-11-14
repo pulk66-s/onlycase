@@ -30,7 +30,7 @@ Prices are in euro cents.`;
 const SERVER_INFO = { name: "onlycase", version: "0.1.0" };
 
 /**
- * What a tool hands back to the model: media URLs only work with a browser session, and e-mail addresses are personal data the
+ * What a tool hands back to the model: media URLs (keys ending in url or urls) only work with a browser session, and e-mail addresses are personal data the
  * model doesn't need, so both are dropped at any depth.
  */
 export function redact(value: unknown): unknown {
@@ -39,7 +39,7 @@ export function redact(value: unknown): unknown {
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([k]) => !/url$/i.test(k) && k.toLowerCase() !== "email")
+        .filter(([k]) => !/urls?$/i.test(k) && k.toLowerCase() !== "email")
         .map(([k, v]) => [k, redact(v)]),
     );
   }

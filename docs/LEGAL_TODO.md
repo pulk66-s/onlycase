@@ -128,6 +128,10 @@ Déjà en place : même parcours d'achat que la page case (même route serveur, 
 - [ ] Incitation à la complétion (« N photos manquantes » à côté d'un bouton d'achat de tirages aléatoires) : à faire valider (incitation, public vulnérable), comme les abonnements et les séries
 - [ ] Vérifier que l'affichage des probabilités à un clic (et non sur la même page que le bouton) suffit
 
+### Collection en album (proposition B)
+Le bloc « Compléter la collection » devient une carte à deux onglets (Acheter / Fabriquer) en haut de l'album d'une série ; boutons ×1 et ×10, mention de consentement, lien vers les probabilités, phrase « impossible de choisir une photo », limite hebdomadaire et auto-exclusion inchangés. Le compteur « N photos manquantes » disparaît du bloc d'achat ; la progression s'affiche dans l'en-tête de l'album (anneau x/total). La carte se replie quand la série est complète (rien n'y est plus à vendre).
+- [ ] Incitation à la complétion : compteurs par rareté (« Légendaire 0/1 »), mini-barre par rareté sur les couvertures et anneau x/total, à faire valider comme le point ci-dessus
+
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
 - La renonciation à la rétractation est-elle une vraie case à cocher ?

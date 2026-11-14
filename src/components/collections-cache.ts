@@ -31,4 +31,7 @@ export function loadDetail(slug: string): Promise<Collection> {
   return p;
 }
 
+/** A collection changed on this side (e.g. after a decraft): what is shown again later must be this copy. */
+export const storeDetail = (c: Collection) => { details.set(c.series.slug, c); };
+
 export const prefetchDetail = (slug: string) => { if (!details.has(slug)) void loadDetail(slug).catch(() => {}); };

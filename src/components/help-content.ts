@@ -140,13 +140,13 @@ const FR: Record<string, HelpText> = {
     where: "Onglet **Collection**",
     sections: [
       { h: "Parcourir", steps: [
-        ["Ouvrez l'onglet [[Collection]] et choisissez une collection parmi les puces (titre, créateur, photos possédées / total).", "Collection vide ? [[Explorer les tirages]] vous emmène aux cases."],
-        ["L'en-tête montre votre progression, vos éclats et combien de photos il manque pour la photo bonus.", "Quand c'est fait : Série complète, photo bonus débloquée 🎉."],
-        ["Filtrez avec [[Toutes]], [[Possédées]] ou [[Manquantes]].", "La photo bonus reste verrouillée tant que la série n'est pas complète."],
+        ["Ouvrez l'onglet [[Collection]] : chaque collection a sa couverture (photos possédées / total, avancement par rareté, éclats). Touchez-en une pour ouvrir son album.", "Les séries complètes sont rangées en bas. Avec une seule collection, l'album s'ouvre directement ; sur ordinateur, les collections sont listées à gauche. Collection vide ? [[Explorer les tirages]] vous emmène aux cases."],
+        ["L'en-tête de l'album montre votre progression, vos doublons et vos éclats.", "Quand c'est fait : Complète ✓ · bonus débloqué."],
+        ["Les photos sont rangées par rareté, de la plus rare à la plus commune ; filtrez avec [[Toutes]], [[Possédées]] ou [[Manquantes]].", "La photo bonus ferme l'album et reste verrouillée tant que la série n'est pas complète."],
         ["Touchez une photo pour la voir en grand.", "Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran."],
       ] },
       { h: "Compléter la collection", steps: [
-        ["Sous l'en-tête, [[Compléter la collection]] indique combien de photos il vous manque et liste les cases en vente de cette collection.", "[[Voir les probabilités]] ouvre la page de la case avec ses taux."],
+        ["Sous l'en-tête, la carte [[Compléter la collection]] propose, onglet [[Acheter]], les cases en vente de cette collection.", "[[Voir les probabilités]] ouvre la page de la case avec ses taux. Une fois la série complète, la carte se replie."],
         ["Touchez [[Ouvrir · prix]] ou [[×10 · prix]] : c'est le même achat que sur la page de la case (confirmation pour ×10, limite hebdomadaire, auto-exclusion).", "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier."],
       ] },
     ],
@@ -163,12 +163,12 @@ const FR: Record<string, HelpText> = {
       ] },
       { h: "Décrafter ses doublons", steps: [
         ["Juste après une ouverture, touchez [[Transformer les doublons en éclats (+n ✦)]].", "Ou plus tard, depuis l'onglet Collection."],
-        ["Dans la collection, touchez une photo en plusieurs exemplaires puis [[Transformer un doublon en éclats]], ou tout d'un coup avec le bouton en haut.", "Une confirmation s'affiche avant de valider."],
+        ["Dans l'album, touchez une photo en plusieurs exemplaires puis [[Transformer un doublon en éclats]], ou tout d'un coup avec [[Tout transformer]] dans l'onglet [[Fabriquer]].", "Une confirmation s'affiche avant de valider."],
       ], after: "Vous gardez toujours au moins un exemplaire de chaque photo : votre progression ne recule jamais." },
       { h: "Fabriquer une case (craft)", steps: [
-        ["Dans [[Collection]], descendez jusqu'à [[Fabriquer une case]].", "Chaque tirage affiche son coût en ✦, environ dix doublons moyens."],
-        ["S'il vous manque des éclats, le bouton indique [[encore N ✦]]. Sinon, touchez [[Fabriquer et ouvrir]].", "L'ouverture se déroule comme une ouverture normale, gratuitement."],
-      ], after: "Pas assez d'éclats ? Juste au-dessus, [[Compléter la collection]] permet aussi d'acheter ces cases." },
+        ["Dans l'album d'une collection, carte [[Compléter la collection]], onglet [[Fabriquer]].", "Chaque tirage affiche votre solde et son coût en ✦, environ dix doublons moyens."],
+        ["S'il vous manque des éclats, le bouton indique [[Il manque N ✦]]. Sinon, touchez [[Fabriquer et ouvrir]].", "L'ouverture se déroule comme une ouverture normale, gratuitement."],
+      ], after: "Pas assez d'éclats ? L'onglet [[Acheter]] de la même carte permet aussi d'acheter ces cases." },
     ],
   },
   trades: {
@@ -591,13 +591,13 @@ const EN: Record<string, HelpText> = {
     where: "**Collection** tab",
     sections: [
       { h: "Browse", steps: [
-        ["Open the [[Collection]] tab and pick a collection from the chips (title, creator, photos owned / total).", "Empty collection? [[Explore drops]] takes you to the cases."],
-        ["The header shows your progress, your shards and how many photos are left before the bonus photo.", "Once done: Series complete, bonus photo unlocked 🎉."],
-        ["Filter with [[All]], [[Owned]] or [[Missing]].", "The bonus photo stays locked until the series is complete."],
+        ["Open the [[Collection]] tab: each collection has its cover (photos owned / total, progress per rarity, shards). Tap one to open its album.", "Complete series are at the bottom. With a single collection, the album opens straight away; on a computer, the collections are listed on the left. Empty collection? [[Explore drops]] takes you to the cases."],
+        ["The album's header shows your progress, your duplicates and your shards.", "Once done: Complete ✓ · bonus unlocked."],
+        ["Photos are sorted by rarity, rarest first; filter with [[All]], [[Owned]] or [[Missing]].", "The bonus photo closes the album and stays locked until the series is complete."],
         ["Tap a photo to see it full size.", "Arrows, swipe or mouse wheel to move to the next one, and a full-screen button."],
       ] },
       { h: "Completing the collection", steps: [
-        ["Below the header, [[Complete the collection]] shows how many photos you are missing and lists this collection's cases on sale.", "[[See the odds]] opens the case's page with its rates."],
+        ["Below the header, the [[Complete the collection]] card lists this collection's cases on sale, in its [[Buy]] tab.", "[[See the odds]] opens the case's page with its rates. Once the series is complete, the card folds away."],
         ["Tap [[Open · price]] or [[×10 · price]]: it is the same purchase as on the case's page (confirmation for ×10, weekly limit, self-exclusion).", "Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first."],
       ] },
     ],
@@ -614,12 +614,12 @@ const EN: Record<string, HelpText> = {
       ] },
       { h: "Decrafting duplicates", steps: [
         ["Right after an opening, tap [[Turn duplicates into shards (+n ✦)]].", "Or later, from the Collection tab."],
-        ["In the collection, tap a photo you own several times, then [[Turn a copy into shards]], or all at once with the button at the top.", "A confirmation shows before it goes through."],
+        ["In the album, tap a photo you own several times, then [[Turn a copy into shards]], or all at once with [[Turn all into shards]] in the [[Craft]] tab.", "A confirmation shows before it goes through."],
       ], after: "You always keep at least one copy of every photo: your progress never goes backwards." },
       { h: "Crafting a case", steps: [
-        ["In [[Collection]], scroll down to [[Craft a case]].", "Each drop shows its cost in ✦, about ten average duplicates."],
-        ["If you are short of shards, the button says [[N ✦ more]]. Otherwise, tap [[Craft & open]].", "The opening plays like a normal one, for free."],
-      ], after: "Not enough shards? Just above, [[Complete the collection]] lets you buy these cases too." },
+        ["In a collection's album, [[Complete the collection]] card, [[Craft]] tab.", "Each drop shows your balance and its cost in ✦, about ten average duplicates."],
+        ["If you are short of shards, the button says [[Missing N ✦]]. Otherwise, tap [[Craft & open]].", "The opening plays like a normal one, for free."],
+      ], after: "Not enough shards? The [[Buy]] tab of the same card lets you buy these cases too." },
     ],
   },
   trades: {

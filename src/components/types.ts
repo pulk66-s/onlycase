@@ -192,7 +192,14 @@ export type MyReferrals = {
   referees: { username: string; joinedAt: string; credits: number | null }[];
 };
 export type CreatorSummary = { handle: string; displayName: string; verified: boolean; seriesCount: number };
-export type MyCollection = { slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null };
+export type MyCollection = {
+  slug: string; title: string; creator: { displayName: string; handle: string }; owned: number; total: number; coverUrl: string | null;
+  shardBalance: number; completedAt: string | null;
+  /** Spare copies (bonus excluded), and thumbnails of the (up to) 4 photos obtained last, for the cover. */
+  duplicates: number; thumbUrls: string[];
+  /** Photos owned out of the total per rarity (bonus excluded), from most common to rarest. */
+  tiers: (TierRef & { owned: number; total: number })[];
+};
 
 export type StudioPhoto = { id: string; number: number; title: string; rarity: string; isBonus: boolean; isPreview: boolean; hidden: boolean; imageUrl: string; kind: MediaKind;
   /** Added after publication, waiting for a moderator: not in the draw yet. */
