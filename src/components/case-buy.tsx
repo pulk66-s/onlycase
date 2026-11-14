@@ -6,10 +6,6 @@ import { useT } from "@/i18n/provider";
 import { MARK, MARK2 } from "./marks";
 import { eur } from "./types";
 
-/** Saving of a ×10 over ten ×1, in whole percent rounded down (never overstated; 0 when there is none). */
-export const bundleSaving = (priceCents: number, bundlePriceCents: number) =>
-  priceCents > 0 ? Math.max(0, Math.floor((1 - bundlePriceCents / (priceCents * 10)) * 100)) : 0;
-
 /**
  * ×1 and ×10 purchase buttons of a case, independent of the page they sit on (the collection today).
  * `onBuy` runs the app's purchase flow (waiver, ×10 confirmation, opening) or opens a confirmation step first; the
@@ -29,7 +25,6 @@ export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disa
     try { await onBuy(q); } finally { setBusy(false); }
   };
   if (variant) {
-    const saving = bundleSaving(priceCents, bundlePriceCents);
     const bar = variant === "bar";
     return (
       <div className={`casebuy casebuy-${variant}`} role="group" aria-label={name}>
@@ -37,7 +32,7 @@ export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disa
           <span>{bar ? "×1" : t("Open ×1")}</span><b>{eur(priceCents)}</b>
         </button>
         <button className="cbtn ten" disabled={off(10)} onClick={() => void run(10)}>
-          <span>{bar ? "×10" : t("Open ×10")}{saving > 0 && <i className="cbtn-off">{t("−{n}%", { n: saving })}</i>}</span><b>{eur(bundlePriceCents)}</b>
+          <span>{bar ? "×10" : t("Open ×10")}</span><b>{eur(bundlePriceCents)}</b>
         </button>
       </div>
     );

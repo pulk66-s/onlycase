@@ -192,7 +192,6 @@ const dict: Record<string, string> = {
   "Bonus photo, locked until {n}/{n}": "Photo bonus, verrouillée jusqu'à {n}/{n}",
   "Open ×1": "Ouvrir ×1",
   "Open ×10": "Ouvrir ×10",
-  "−{n}%": "−{n} %",
   "Confirm the purchase": "Confirmer l'achat",
   "Pay {price}": "Payer {price}",
 

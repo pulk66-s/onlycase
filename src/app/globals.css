@@ -655,7 +655,6 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
 .cbtn span { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .cbtn b { font-size: 16px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cbtn.ten { background: var(--accent); color: var(--on-accent); } .cbtn.ten b { color: var(--on-accent); }
-.cbtn-off { padding: 1px 4px; border-radius: var(--r-s); background: var(--gold); color: #191917; font-size: 10px; font-weight: 800; font-style: normal; }
 .cbtn:disabled { opacity: .45; cursor: not-allowed; }
 .cbtn:hover:not(:disabled) { filter: brightness(1.06); }
 .get-sheet .cbtn { height: 56px; } .get-sheet .cbtn span { font-size: 12.5px; } .get-sheet .cbtn b { font-size: 17px; }
@@ -669,7 +668,7 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
 .cbuy-l button.warn-t { color: var(--warn); font-size: 11px; line-height: 1.2; height: auto; min-height: 26px; }
 .cbuy .casebuy-bar { display: flex; gap: 8px; flex: none; }
 .cbuy .cbtn { height: 46px; width: 76px; gap: 0; } .cbuy .cbtn.ten { width: 98px; }
-.cbuy .cbtn span { font-size: 11px; } .cbuy .cbtn b { font-size: 14px; } .cbuy .cbtn-off { font-size: 9.5px; padding: 0 4px; line-height: 1.5; }
+.cbuy .cbtn span { font-size: 11px; } .cbuy .cbtn b { font-size: 14px; }
 
 /* Phone: confirmation step before paying */
 .cconfirm { display: flex; flex-direction: column; gap: 12px; }
