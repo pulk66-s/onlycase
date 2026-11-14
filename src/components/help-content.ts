@@ -147,7 +147,7 @@ const FR: Record<string, HelpText> = {
       ] },
       { h: "Compléter la collection", steps: [
         ["Sur ordinateur, le panneau [[Compléter la collection]] est à droite des photos : Acheter (×1 et ×10), Fabriquer, Doublons. Sur téléphone, une barre au-dessus des onglets garde ×1 et ×10 à portée ; [[Fabriquer · Doublons]] ouvre le panneau complet.", "[[Voir les probabilités]] ouvre la page de la case avec ses taux. Une fois la série complète, le panneau se replie."],
-        ["Touchez [[Ouvrir ×1]] ou [[Ouvrir ×10]] : c'est le même achat que sur la page de la case (limite hebdomadaire, auto-exclusion). Sur ordinateur, ×10 demande une confirmation ; sur téléphone, chaque achat passe d'abord par l'écran [[Confirmer l'achat]] (prix, probabilités, mention de consentement), puis [[Payer]].", "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes sortent en premier."],
+        ["Touchez [[Ouvrir ×1]] ou [[Ouvrir ×10]] : c'est le même achat que sur la page de la case (limite hebdomadaire, auto-exclusion). Sur ordinateur, ×10 demande une confirmation ; sur téléphone, chaque achat passe d'abord par l'écran [[Confirmer l'achat]] (prix, probabilités, mention de consentement), puis [[Payer]].", "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier."],
       ] },
     ],
   },

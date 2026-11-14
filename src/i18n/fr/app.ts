@@ -165,7 +165,7 @@ const dict: Record<string, string> = {
   "Buy": "Acheter",
   "Craft": "Fabriquer",
   "Choose a case": "Choisir une case",
-  "Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.": "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes sortent en premier.",
+  "Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.": "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier.",
   "Missing {n} ✦": "Il manque {n} ✦",
   "Turn all into shards": "Tout transformer en éclats",
   "No duplicate to turn into shards.": "Aucun doublon à transformer.",
