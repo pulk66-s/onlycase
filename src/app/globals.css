@@ -1515,3 +1515,13 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 .auth-locale { display: flex; gap: 8px; align-items: center; }
 /* Phones and tablets: the gear is not at the screen edge, so the panel spans the screen below the top bar. */
 @media (max-width: 1023px) { .theme-menu { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; } }
+
+/* Age gate (ageGate flag, src/components/age-gate.tsx): over everything, the design switch included; the page stays underneath. */
+.age-gate-page { display: contents; }
+.age-gate { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10,14,20,.94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.age-gate-box { background: var(--bg); color: var(--text); border-radius: 16px; padding: 24px 20px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.age-gate-box h2 { margin: 0; font-size: 22px; }
+.age-gate-box p { margin: 0; }
+.age-gate-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.age-gate-actions .btn { justify-content: center; text-align: center; text-decoration: none; }
+.age-gate-box small { color: var(--muted); }

@@ -20,6 +20,7 @@ export const FLAGS = {
   trading: { default: true, label: "Trading", description: "Members swap their spare copies with each other (photos for photos, never money)." },
   referrals: { default: true, label: "Referrals", description: "Members share a referral link; each account created through it and verified earns them a credit that opens any case for free." },
   streaks: { default: true, label: "Streaks", description: "Members check in on a creator's page every day; creators reward streaks with free cases." },
+  ageGate: { default: false, label: "Age gate", description: "Visitors who are not signed in confirm they are 18 or older before seeing the public pages (home page, creator pages); the choice is remembered for a year and refusing leaves the site. The pages stay in the HTML under the gate, for search engines. Off by default." },
   mcp: { default: false, label: "AI assistants (MCP)", description: "Assistants such as Claude read their own account (collections, history, draws, catalogue) and, for you, the beta queues, through /api/mcp with a token made by npm run mcp:token. Read-only. Off by default." },
 } as const satisfies Record<string, { default: boolean; label: string; description: string }>;
 
