@@ -3,7 +3,8 @@ import { resetDb } from "../../test/db";
 import { DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
 import { getCollection } from "./collection";
 import { prisma } from "./db";
-import { decraft } from "./decraft";
+import { decraft, MAX_DECRAFT_ITEMS } from "./decraft";
+import { DECRAFT_BATCH_SIZE, runDecraftBatches } from "@/lib/decraft-batches";
 import { createDemoSeries } from "./demo";
 import { createUser } from "./users";
 
@@ -71,6 +72,23 @@ describe("decraft", () => {
     await expect(decraft(userId, [{ photoId: "nope", count: 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
     await expect(decraft(userId, [])).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
     await expect(decraft(userId, [{ photoId: common, count: 0 }])).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
+  });
+
+  it("decrafts more than 200 copies in batches, the way the collection's \"decraft everything\" sends them", async () => {
+    expect(DECRAFT_BATCH_SIZE).toBe(MAX_DECRAFT_ITEMS);
+    await give(common, 260);
+    await give(legendary, 3);
+    const ids = [...Array<string>(259).fill(common), legendary, legendary];
+    // One request with all 261 copies is refused.
+    await expect(decraft(userId, [{ photoId: common, count: 259 }, { photoId: legendary, count: 2 }])).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
+    let requests = 0;
+    const r = await runDecraftBatches(ids, (items) => { requests++; return decraft(userId, items); });
+    expect(requests).toBe(2);
+    expect(r.gained).toBe(259 * COMMON + 2 * LEGENDARY);
+    expect(r.balances[seriesId]).toBe(259 * COMMON + 2 * LEGENDARY);
+    expect(r.quantities).toEqual({ [common]: 1, [legendary]: 1 });
+    expect(await qty(common)).toBe(1);
+    expect(await balance()).toBe(259 * COMMON + 2 * LEGENDARY);
   });
 
   it("never decrafts more than the spares when two requests race", async () => {

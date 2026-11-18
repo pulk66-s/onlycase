@@ -552,6 +552,7 @@ export function Trash() {
             os.bump(); os.reloadMe(); setSel(null);
             os.alert({ title: "Corbeille", icon: "info", text: <p>{r.gained} éclats récupérés.</p>, buttons: [{ label: "OK" }] });
           } catch (e) {
+            if ((e as { partial?: unknown }).partial) { os.bump(); os.reloadMe(); } // the requests before the failure went through
             os.alert({ title: "Erreur", icon: "warn", text: <p>{(e as Error).message}</p>, buttons: [{ label: "OK" }] });
           } finally { setBusy(false); }
         } },

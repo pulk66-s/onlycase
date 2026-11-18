@@ -3,6 +3,7 @@ import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
 import { translate } from "@/i18n/translate";
 import type { MediaKind } from "@/lib/media";
 import type { OpeningFx } from "@/lib/opening-fx";
+import { runDecraftBatches } from "@/lib/decraft-batches";
 
 /** Rarity of a collection (name and color chosen by its creator). */
 export type TierRef = { key: string; label: string; color: string };
@@ -101,14 +102,16 @@ export type OpenResult = {
 };
 /** Answer of POST /api/decraft. */
 export type DecraftResult = { gained: number; balances: Record<string, number>; quantities: Record<string, number> };
-/** Decrafts spare copies, one per entry of `photoIds` (repeats allowed): they become shards of their collection. */
-export function decraftCopies(photoIds: string[]) {
-  const counts = new Map<string, number>();
-  for (const id of photoIds) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return api<DecraftResult>("/api/decraft", {
+/**
+ * Decrafts spare copies, one per entry of `photoIds` (repeats allowed): they become shards of their collection.
+ * The server takes at most 200 copies per request, so a bigger lot goes in several requests whose results add up.
+ * On failure, the error's `partial` holds what the earlier requests already decrafted (null when none did).
+ */
+export function decraftCopies(photoIds: string[]): Promise<DecraftResult> {
+  return runDecraftBatches(photoIds, (items) => api<DecraftResult>("/api/decraft", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items: [...counts].map(([photoId, count]) => ({ photoId, count })) }),
-  });
+    body: JSON.stringify({ items }),
+  }));
 }
 export type Fairness = {
   activeSeedHash: string; nextNonce: number; clientSeed: string | null; clientSeedBound: boolean;
