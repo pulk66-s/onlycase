@@ -85,7 +85,9 @@ export type Photo = {
 /** A case of the collection that can be crafted with shards (a free opening). */
 export type CraftCase = { slug: string; name: string; cost: number; openingFx: OpeningFx | null };
 /** A case of the collection that can be bought straight from it (same eligibility as crafting): what its page shows publicly. */
-export type BuyCase = { slug: string; name: string; priceCents: number; bundlePriceCents: number };
+/** Odds of one rarity, as the case page publishes them: advertised rate and real long-term rate, pity included. */
+export type RarityRate = TierRef & { baseRate: number; consolidatedRate: number };
+export type BuyCase = { slug: string; name: string; priceCents: number; bundlePriceCents: number; rates: RarityRate[] };
 export type Collection = {
   series: { id: string; slug: string; title: string };
   /** `shards`: what decrafting a spare copy of this rarity gives. */

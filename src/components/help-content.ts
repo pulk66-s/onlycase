@@ -146,7 +146,7 @@ const FR: Record<string, HelpText> = {
         ["Touchez une photo pour la voir en grand.", "Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran."],
       ] },
       { h: "Compléter la collection", steps: [
-        ["Sur ordinateur, le panneau [[Compléter la collection]] est à droite des photos : Acheter (×1 et ×10), Fabriquer, Doublons. Sur téléphone, une barre au-dessus des onglets garde ×1 et ×10 à portée ; [[Fabriquer · Doublons]] ouvre le panneau complet.", "[[Voir les probabilités]] ouvre la page de la case avec ses taux. Une fois la série complète, le panneau se replie."],
+        ["Sur ordinateur, le panneau [[Compléter la collection]] est à droite des photos : Acheter (×1 et ×10), Fabriquer, Doublons. Sur téléphone, une barre au-dessus des onglets garde ×1 et ×10 à portée ; [[Fabriquer · Doublons]] ouvre le panneau complet.", "Sous les boutons, une ligne donne le taux réel de chaque rareté, pitié comprise ; [[Voir les probabilités]] ouvre la page de la case avec le tableau complet. Une fois la série complète, le panneau se replie."],
         ["Touchez [[Ouvrir ×1]] ou [[Ouvrir ×10]] : c'est le même achat que sur la page de la case (limite hebdomadaire, auto-exclusion). Sur ordinateur, ×10 demande une confirmation ; sur téléphone, chaque achat passe d'abord par l'écran [[Confirmer l'achat]] (prix, probabilités, mention de consentement), puis [[Payer]].", "Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier."],
       ] },
     ],
@@ -597,7 +597,7 @@ const EN: Record<string, HelpText> = {
         ["Tap a photo to see it full size.", "Arrows, swipe or mouse wheel to move to the next one, and a full-screen button."],
       ] },
       { h: "Completing the collection", steps: [
-        ["On a computer, the [[Complete the collection]] panel sits right of the photos: Buy (×1 and ×10), Craft, Duplicates. On a phone, a bar above the tabs keeps ×1 and ×10 within reach; [[Craft · Duplicates]] opens the full panel.", "[[See the odds]] opens the case's page with its rates. Once the series is complete, the panel folds away."],
+        ["On a computer, the [[Complete the collection]] panel sits right of the photos: Buy (×1 and ×10), Craft, Duplicates. On a phone, a bar above the tabs keeps ×1 and ×10 within reach; [[Craft · Duplicates]] opens the full panel.", "Under the buttons, one line gives each rarity's actual rate, pity included; [[See the odds]] opens the case's page with the full table. Once the series is complete, the panel folds away."],
         ["Tap [[Open ×1]] or [[Open ×10]]: it is the same purchase as on the case's page (weekly limit, self-exclusion). On a computer, ×10 asks for a confirmation; on a phone, every purchase first goes through the [[Confirm the purchase]] screen (price, odds, consent note), then [[Pay]].", "Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first."],
       ] },
     ],

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLocale, useT } from "@/i18n/provider";
-import { CaseBuyButtons, PurchaseConsent, type BuyLimits } from "./case-buy";
+import { CaseBuyButtons, CaseRates, PurchaseConsent, type BuyLimits } from "./case-buy";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail, storeDetail } from "./collections-cache";
 import { useFlags } from "./flags";
@@ -623,6 +623,7 @@ function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craf
           {blocked && <p className="warn">{blocked}</p>}
           <CaseBuyButtons key={buyCase.slug} variant="big" name={buyCase.name} priceCents={buyCase.priceCents} bundlePriceCents={buyCase.bundlePriceCents}
             onBuy={(q) => onBuy(buyCase, q)} disabled={(q) => buyOff(buyCase, q)} />
+          <CaseRates rates={buyCase.rates} />
           {(mode === "panel" || coll.buyCases.length > 1) && <button className="auth-link inline get-odds" onClick={() => onOpenCase(buyCase.slug)}>{t("See the odds")}</button>}
           <PurchaseConsent />
           {mode === "sheet" && legal}
@@ -687,6 +688,7 @@ function ConfirmBuy({ k, q, seriesTitle, creator, cover, waiverNeeded, disabled,
         <b className="cconfirm-p">{eur(price)}</b>
       </div>
       <p className="get-legal">{t("Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.")}</p>
+      <CaseRates rates={k.rates} />
       <button className="auth-link inline cconfirm-odds" onClick={() => onOpenCase(k.slug)}>{t("See the odds")}</button>
       {q === 10 && <p className="cconfirm-ten">{withMark(t("You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.", { price: MARK, title: seriesTitle }), <b>{eur(price)}</b>)}</p>}
       <PurchaseConsent />
