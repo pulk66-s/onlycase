@@ -6,6 +6,7 @@ import { CaseBuyButtons, PurchaseConsent, type BuyLimits } from "./case-buy";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail, storeDetail } from "./collections-cache";
 import { useFlags } from "./flags";
+import { collectionOffer } from "@/lib/collection-offer";
 import { MARK } from "./marks";
 import { Media } from "./media";
 import { ReportDialog } from "./report";
@@ -387,10 +388,9 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   const index = list.findIndex((c) => c.slug === coll.series.slug);
 
   // What the panel offers.
-  const canBuy = flags.purchases && coll.buyCases.length > 0 && missing > 0;
+  const { canBuy, canCraft } = collectionOffer(coll, flags);
   const buyCase = coll.buyCases.find((k) => k.slug === caseSlug) ?? coll.buyCases[0];
   const craftCase = coll.craftCases.find((k) => k.slug === caseSlug) ?? coll.craftCases[0];
-  const canCraft = flags.craft && !complete;
   const remaining = limits?.remainingCents ?? Infinity;
   const excludedUntil = limits?.selfExcludedUntil ?? null;
   const cheapest = Math.min(...coll.buyCases.map((k) => k.priceCents));
@@ -597,7 +597,7 @@ function CaseName<K extends { slug: string; name: string }>({ cases, current, on
 
 /**
  * « Complete the collection »: Buy (×1 / ×10, odds, consent, limits), Craft (shards gauge), Duplicates, and the
- * sentence that a draw cannot target a photo. Folds to « Series complete » plus Duplicates once nothing is missing.
+ * sentence that a draw cannot target a photo. Folds to « Series complete » plus Craft and Duplicates once nothing is missing.
  * `mode`: the computer's right panel (buys straight through the app's flow) or the phone's sheet (×1 / ×10 ask first).
  */
 function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craftCase, onPickCase, blocked, buyOff, onOpenCase, onBuy, onCraft,
