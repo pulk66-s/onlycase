@@ -1,38 +1,87 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useT } from "@/i18n/provider";
 import { Pack } from "./pack";
-import { SearchBar } from "./search-bar";
 import { useFlags } from "./flags";
 import { StreakPanel } from "./streaks";
 import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
-import { api, eur, type CreatorPublic, type MarketCase, type PlanOffer, type RecoCase, type RecoReason } from "./types";
+import { FavStar, StarIcon, useFavourites } from "./favourites";
+import {
+  ActiveChips, defaultSort, FilterBar, FilterSheet, NO_FILTERS, searchQueryOf, SortSelect, useActiveFilters, useSortLabel,
+  type Filters, type Mode,
+} from "./explore-filters";
+import {
+  api, eur, type CaseHit, type CreatorPublic, type CreatorSummary, type MarketCase, type PlanOffer, type RecoCase, type RecoReason,
+  type SearchResult, type SeriesHit,
+} from "./types";
 
-/** Preview card of a drop: cover, price, rarities. */
-function CaseCard({ c, onOpen, onCreator, badge }: { c: MarketCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void; badge?: string }) {
+type CardCase = MarketCase & Partial<Pick<CaseHit, "onSale" | "isNew" | "collection">>;
+
+/** What the member has of the case's series, or « new »: the only badges a card carries (nothing about stock or trends). */
+function useCaseBadge() {
   const t = useT();
+  return (c: CardCase) => {
+    const k = c.collection;
+    if (k && k.complete) return t("Complete · {owned}/{total}", { owned: k.owned, total: k.total });
+    if (k && k.owned > 0) return t("Continue · {owned}/{total}", { owned: k.owned, total: k.total });
+    if (c.isNew) return t("New drop");
+    return undefined;
+  };
+}
+
+/**
+ * A case, as a card (computer) or a row (phone): cover, ☆, name, series and creator, rarities, both prices written the
+ * same way, and « Voir la case ». A case no longer on sale keeps its place with its image greyed and « Plus en vente ».
+ */
+function CaseCard({ c, onOpen, onCreator, onCollection, badge }: {
+  c: CardCase; onOpen: (slug: string) => void; onCreator?: (handle: string) => void; onCollection?: () => void; badge?: string;
+}) {
+  const t = useT();
+  const off = c.onSale === false;
+  const owns = (c.collection?.owned ?? 0) > 0;
+  const prefetch = off ? undefined : () => prefetchCase(c.slug);
   return (
-    <article className="mcase" onMouseEnter={() => prefetchCase(c.slug)} onFocus={() => prefetchCase(c.slug)} onTouchStart={() => prefetchCase(c.slug)}>
+    <article className={`mcase${off ? " off" : ""}`} onMouseEnter={prefetch} onFocus={prefetch} onTouchStart={prefetch}>
       <button className="mcase-cover" onClick={() => onOpen(c.slug)} aria-label={t("View {name}", { name: c.name })}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {c.series.coverUrl ? <img src={c.series.coverUrl} alt="" /> : <Pack title={c.series.title} still />}
-        <span className="mcase-price">{eur(c.priceCents)}</span>
         {badge && <span className="mcase-badge">{badge}</span>}
       </button>
+      <FavStar slug={c.slug} className="mcase-star" />
       <div className="mcase-body">
-        <h3>{c.name}</h3>
-        <p className="note">
-          {c.series.title} · {c.series.photoCount === 1 ? t("{n} photo", { n: c.series.photoCount }) : t("{n} photos", { n: c.series.photoCount })}
-          {onCreator && <> · <button className="auth-link inline" onClick={() => onCreator(c.creator.handle)}>{c.creator.displayName}</button></>}
+        {badge && <span className="mcase-tag">{badge}</span>}
+        <h3><button className="mcase-name" onClick={() => onOpen(c.slug)}>{c.name}</button></h3>
+        <p className="mcase-meta">
+          <span>{c.series.title}<span className="mcase-dot"> · {c.series.photoCount === 1 ? t("{n} photo", { n: c.series.photoCount }) : t("{n} photos", { n: c.series.photoCount })}</span></span>
+          {onCreator
+            ? <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><button className="mcase-creator" onClick={() => onCreator(c.creator.handle)}>{c.creator.displayName}</button></span>
+            : <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><b>{c.creator.displayName}</b></span>}
         </p>
-        <div className="dots">
-          {c.tiers.filter((t) => t.count > 0).map((t) => (
-            <span key={t.label} className="rate" style={{ "--c": t.color } as CSSProperties} title={t.label}><i className="dot" />{t.count} {t.label}</span>
+        <div className="dots" role="img" aria-label={c.tiers.filter((x) => x.count > 0).map((x) => `${x.count} ${x.label}`).join(", ")}>
+          {c.tiers.filter((x) => x.count > 0).map((x) => (
+            <span key={x.label} className="rate" style={{ "--c": x.color } as CSSProperties} title={x.label}><i className="dot" />{x.count}</span>
           ))}
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => onOpen(c.slug)}>{t("View · ×10 {price}", { price: eur(c.bundlePriceCents) })}</button>
+        {off ? (
+          <>
+            <p className="mcase-off"><b>{t("No longer on sale.")}</b>{owns && <> {t("Your photos stay in your collection.")}</>}</p>
+            {owns && onCollection
+              ? <button className="btn btn-outline btn-sm mcase-cta" onClick={onCollection}>{t("See my collection")}</button>
+              : <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(c.slug)}>{t("See the case")}</button>}
+          </>
+        ) : (
+          <>
+            {/* Both prices in the same size and weight: the bundle is not pushed over the single case. */}
+            <p className="mcase-prices">
+              <span>{t("{price} per case", { price: eur(c.priceCents) })}</span>
+              <span className="mcase-sep" aria-hidden> · </span>
+              <span>{t("{price} for 10", { price: eur(c.bundlePriceCents) })}</span>
+            </p>
+            <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(c.slug)}>{t("See the case")}</button>
+          </>
+        )}
       </div>
     </article>
   );
@@ -44,7 +93,8 @@ function useReasonLabel() {
     switch (r.kind) {
       case "continue": return t("Continue · {owned}/{total}", { owned: r.owned, total: r.total });
       case "creator": return t("Because you open {name}", { name: r.displayName });
-      case "trending": return t("Trending this month");
+      // No « trending » badge: it would push buying (legal rule of the Explorer).
+      case "trending": return undefined;
       case "new": return t("New drop");
     }
   };
@@ -64,74 +114,262 @@ function Recommended({ items, onOpen, onCreator }: { items: RecoCase[]; onOpen: 
   );
 }
 
-export function ExploreView({ creatorHandle, onOpenCase, onOpenCreator, onMessage, onBack, onSubscribe, subscribedPlans, toast }: {
-  creatorHandle: string | null; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onMessage: (handle: string) => void; onBack: () => void;
+export function ExploreView({ creatorHandle, mode, onMode, onOpenCase, onOpenCreator, onOpenCollection, onMessage, onBack, onSubscribe, subscribedPlans, toast }: {
+  creatorHandle: string | null; mode: Mode; onMode: (m: Mode) => void;
+  onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onOpenCollection: () => void; onMessage: (handle: string) => void; onBack: () => void;
   onSubscribe: (p: PlanOffer) => void; subscribedPlans: Set<string>; toast: (m: string) => void;
 }) {
   const t = useT();
   const flags = useFlags();
-  const [cases, setCases] = useState<MarketCase[] | null>(null);
   const [creator, setCreator] = useState<CreatorPublic | null>(null);
-  const [reco, setReco] = useState<RecoCase[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
+    if (!creatorHandle) return;
     setError("");
-    try {
-      if (creatorHandle) setCreator(await api<CreatorPublic>(`/api/creators/${creatorHandle}`));
-      else {
-        setCases((await api<{ cases: MarketCase[] }>("/api/cases")).cases);
-        // The shelf is a bonus: a failure here must not break the page.
-        api<{ recommendations: RecoCase[] }>("/api/cases/recommended").then((r) => setReco(r.recommendations)).catch(() => setReco([]));
-      }
-    } catch (e) { setError((e as Error).message); }
+    try { setCreator(await api<CreatorPublic>(`/api/creators/${creatorHandle}`)); } catch (e) { setError((e as Error).message); }
   }, [creatorHandle]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
 
-  if (creatorHandle) {
-    return (
-      <>
-        <section className="section">
-          <button className="auth-link" onClick={onBack}>{t("← All drops")}</button>
-          {error && <p className="auth-msg error">{error}</p>}
-          {creator && (
-            <div className="profile-head">
-              <div className="avatar">{creator.displayName.slice(0, 2).toUpperCase()}</div>
-              <div>
-                <h1>{creator.displayName} {creator.verified && <span className="status ok" title={t("Identity verified")}>{t("✓ verified")}</span>}</h1>
-                <p className="note">@{creator.handle}</p>
-                {creator.bio && <p className="sub">{creator.bio}</p>}
-                <button className="btn btn-outline btn-sm" onClick={() => onMessage(creator.handle)}>{t("✉ Message")}</button>
-              </div>
-            </div>
-          )}
-        </section>
-        {creator?.streak && flags.streaks && <StreakPanel handle={creator.handle} streak={creator.streak} toast={toast} onChanged={() => void load()} />}
-        {creator && flags.purchases && <PlanList plans={creator.plans} mine={subscribedPlans} onSubscribe={onSubscribe} />}
-        <div className="mcases">
-          {creator?.cases.length === 0 && <p className="section note">{t("No drops on sale right now.")}</p>}
-          {creator?.cases.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} />)}
-        </div>
-      </>
-    );
-  }
+  if (!creatorHandle) return <ExploreSearch mode={mode} onMode={onMode} onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} onOpenCollection={onOpenCollection} />;
 
   return (
     <>
-      <section className="section explore-hero">
-        <div className="eyebrow">{t("Explore")}</div>
-        <h1>{t("All drops")}</h1>
-        <p className="sub">{t("Pick a creator, pick a drop, and open a case: you get a random photo from their collection.")}</p>
-        <SearchBar onSelect={onOpenCreator} />
+      <section className="section">
+        <button className="auth-link" onClick={onBack}>{t("← All drops")}</button>
         {error && <p className="auth-msg error">{error}</p>}
+        {creator && (
+          <div className="profile-head">
+            <div className="avatar">{creator.displayName.slice(0, 2).toUpperCase()}</div>
+            <div>
+              <h1>{creator.displayName} {creator.verified && <span className="status ok" title={t("Identity verified")}>{t("✓ verified")}</span>}</h1>
+              <p className="note">@{creator.handle}</p>
+              {creator.bio && <p className="sub">{creator.bio}</p>}
+              <button className="btn btn-outline btn-sm" onClick={() => onMessage(creator.handle)}>{t("✉ Message")}</button>
+            </div>
+          </div>
+        )}
       </section>
-      {reco.length > 0 && <Recommended items={reco} onOpen={onOpenCase} onCreator={onOpenCreator} />}
-      {reco.length > 0 && cases && cases.length > 0 && <h2 className="reco-all">{t("All drops")}</h2>}
+      {creator?.streak && flags.streaks && <StreakPanel handle={creator.handle} streak={creator.streak} toast={toast} onChanged={() => void load()} />}
+      {creator && flags.purchases && <PlanList plans={creator.plans} mine={subscribedPlans} onSubscribe={onSubscribe} />}
       <div className="mcases">
-        {cases === null && !error && <p className="section note">{t("Loading…")}</p>}
-        {cases?.length === 0 && <p className="section note">{t("No drops on sale right now. Creators publish from the Studio tab.")}</p>}
-        {cases?.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} onCreator={onOpenCreator} />)}
+        {creator?.cases.length === 0 && <p className="section note">{t("No drops on sale right now.")}</p>}
+        {creator?.cases.map((c) => <CaseCard key={c.slug} c={c} onOpen={onOpenCase} />)}
       </div>
     </>
   );
 }
 
+/** Filters and text kept while the member opens a case and comes back. */
+let kept: { q: string; f: Filters } = { q: "", f: NO_FILTERS };
+
+const SearchIcon = () => <svg className="sb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" /></svg>;
+
+/** Explorer: « Tout | ★ Favoris », the search over creators, series and cases, the filters and the sort, all on the server. */
+function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollection }: {
+  mode: Mode; onMode: (m: Mode) => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onOpenCollection: () => void;
+}) {
+  const t = useT();
+  const fav = useFavourites();
+  const badge = useCaseBadge();
+  const sortLabel = useSortLabel();
+  const [q, setQ] = useState(kept.q);
+  const [f, setF] = useState<Filters>(kept.f);
+  const [res, setRes] = useState<SearchResult | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [reco, setReco] = useState<RecoCase[]>([]);
+  const seq = useRef(0);
+  useEffect(() => { kept = { q, f }; }, [q, f]);
+  const set = useCallback((patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch })), []);
+  const chips = useActiveFilters(f, mode, set);
+  const sort = f.sort || defaultSort(mode);
+  const query = searchQueryOf(q, f, mode);
+  // The Favoris list follows the stars (a case un-starred here leaves it, « Annuler » brings it back).
+  const favVersion = mode === "favourites" ? fav.version : 0;
+
+  useEffect(() => {
+    const id = ++seq.current;
+    queueMicrotask(() => { if (id === seq.current) setLoading(true); });
+    const timer = setTimeout(async () => {
+      try {
+        const r = await api<SearchResult>(`/api/search?${query}`);
+        if (id === seq.current) { setRes(r); setError(""); }
+      } catch (e) { if (id === seq.current) setError((e as Error).message); }
+      finally { if (id === seq.current) setLoading(false); }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [query, favVersion]);
+
+  const plain = mode === "all" && !q.trim() && chips.length === 0 && !f.sort;
+  useEffect(() => {
+    if (!plain) return;
+    // The shelf is a bonus: a failure here must not break the page.
+    api<{ recommendations: RecoCase[] }>("/api/cases/recommended").then((r) => setReco(r.recommendations)).catch(() => setReco([]));
+  }, [plain]);
+
+  const switchMode = (m: Mode) => { if (m !== mode) { set({ sort: "" }); onMode(m); } };
+  const reset = () => setF({ ...NO_FILTERS });
+  const total = res ? res.total.creators + res.total.series + res.total.cases : null;
+  const onlyCases = !!res && res.creators.length === 0 && res.series.length === 0;
+  const resetVisible = chips.length > 0 || !!f.sort;
+
+  let summary: string | null = null;
+  if (res && total !== null) {
+    if (mode === "favourites") {
+      const off = res.cases.filter((c) => !c.onSale).length, on = res.cases.length - off;
+      summary = total === 1 ? t("{n} favourite", { n: total }) : t("{n} favourites", { n: total });
+      if (total > 0) summary += ` · ${t("{on} on sale, {off} no longer on sale", { on, off })}`;
+    } else {
+      summary = onlyCases ? (total === 1 ? t("{n} case", { n: total }) : t("{n} cases", { n: total })) : (total === 1 ? t("{n} result", { n: total }) : t("{n} results", { n: total }));
+    }
+  }
+  const [summaryCount, ...summaryRest] = (summary ?? "").split(" · ");
+
+  const tabs = (
+    <div className="xtabs" role="tablist" aria-label={t("Show")}>
+      <button type="button" role="tab" aria-selected={mode === "all"} className={mode === "all" ? "on" : undefined} onClick={() => switchMode("all")}>{t("Everything")}</button>
+      <button type="button" role="tab" aria-selected={mode === "favourites"} className={mode === "favourites" ? "on" : undefined} onClick={() => switchMode("favourites")}>
+        <StarIcon on={false} size={14} />{t("Favourites")} <span className="xtabs-n">{fav.count}</span>
+      </button>
+    </div>
+  );
+  const search = (
+    <div className="sb xsearch">
+      <div className="sb-field">
+        <SearchIcon />
+        <input type="search" enterKeyHint="search" autoComplete="off" spellCheck={false} value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder={mode === "favourites" ? t("Search your favourites") : t("Search for a creator, a series or a case")}
+          aria-label={mode === "favourites" ? t("Search your favourites") : t("Search for a creator, a series or a case")} />
+        {loading && <span className="sb-spin" role="status" aria-label={t("Searching")} />}
+        {q && (
+          <button className="sb-clear" aria-label={t("Clear search")} onClick={() => setQ("")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  const noFavourites = mode === "favourites" && fav.count === 0 && res?.total.cases === 0 && !q.trim() && chips.length === 0;
+  const empty = res && total === 0 && !noFavourites;
+
+  return (
+    <div className="explore">
+      <h1 className="xtitle mobile-only">{t("Explore")}</h1>
+      <div className="xhead explore-hero">
+        <div className="xhead-desk desktop-only">{tabs}{search}</div>
+        <div className="xhead-mob mobile-only">{search}{tabs}</div>
+      </div>
+      {!noFavourites && (
+        <>
+          <div className="desktop-only"><FilterBar f={f} set={set} mode={mode} /></div>
+          <div className="xmchips mobile-only">
+            <button type="button" className="xfilters-btn" onClick={() => setSheet(true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4" /></svg>
+              {t("Filters")}{chips.length > 0 && <> · {chips.length}</>}
+            </button>
+            <ActiveChips chips={chips} />
+          </div>
+          <div className="xbar">
+            <span className="xsum">{summary && <><b>{summaryCount}</b>{summaryRest.length > 0 && <> · {summaryRest.join(" · ")}</>}{mode === "all" && <span className="desktop-only"> · {sortLabel(mode, sort).toLowerCase()}</span>}</>}</span>
+            {resetVisible && <button type="button" className="xreset" onClick={reset}><span className="desktop-only">{t("Reset the filters")}</span><span className="mobile-only">{t("Reset")}</span></button>}
+            <span className="desktop-only"><SortSelect mode={mode} sort={sort} onChange={(s) => set({ sort: s === defaultSort(mode) ? "" : s })} /></span>
+          </div>
+        </>
+      )}
+      {error && <p className="auth-msg error">{error}</p>}
+
+      {noFavourites && (
+        <div className="xempty">
+          <span className="xempty-i"><StarIcon on={false} size={26} /></span>
+          <h2>{t("No favourites yet.")}</h2>
+          <p>{t("Tap ☆ on a case to find it here.")}</p>
+          <button type="button" className="btn btn-outline" onClick={() => switchMode("all")}>{t("Browse the cases")}</button>
+        </div>
+      )}
+      {empty && (
+        <div className="xempty">
+          <svg className="xempty-glass" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6" /></svg>
+          <h2>{q.trim()
+            ? (chips.length ? t("No result for “{q}” with these filters", { q: q.trim() }) : t("No result for “{q}”", { q: q.trim() }))
+            : t("No result with these filters")}</h2>
+          {chips.length > 0 && (
+            <>
+              <p>{t("Try removing a filter:")}</p>
+              <div className="xempty-chips">
+                <ActiveChips chips={chips} className="plain" />
+                <button type="button" className="btn btn-primary btn-sm" onClick={reset}>{t("Reset the filters")}</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {plain && reco.length > 0 && <Recommended items={reco} onOpen={onOpenCase} onCreator={onOpenCreator} />}
+      {res && res.creators.length > 0 && (
+        <section className="xsec">
+          <h2 className="xsec-h">{t("Creators")} · {res.total.creators}</h2>
+          <div className="xcreators">{res.creators.map((c) => <CreatorRow key={c.handle} c={c} onOpen={onOpenCreator} />)}</div>
+        </section>
+      )}
+      {res && res.series.length > 0 && (
+        <section className="xsec">
+          <h2 className="xsec-h">{t("Series")} · {res.total.series}</h2>
+          <div className="mcases">{res.series.map((s) => <SeriesCard key={s.slug} s={s} onOpen={onOpenCase} onCreator={onOpenCreator} />)}</div>
+        </section>
+      )}
+      {res && res.cases.length > 0 && (
+        <section className="xsec">
+          {!onlyCases ? <h2 className="xsec-h">{t("Cases")} · {res.total.cases}</h2> : plain && reco.length > 0 ? <h2 className="reco-all">{t("All drops")}</h2> : null}
+          <div className="mcases">
+            {res.cases.map((c) => <CaseCard key={c.slug} c={c} badge={badge(c)} onOpen={onOpenCase} onCreator={onOpenCreator} onCollection={onOpenCollection} />)}
+          </div>
+          {res.total.cases > res.cases.length && <p className="note xmore">{t("Showing {n} of {total}: refine the search to see the others.", { n: res.cases.length, total: res.total.cases })}</p>}
+        </section>
+      )}
+      {res === null && !error && <p className="section note">{t("Loading…")}</p>}
+
+      {sheet && <FilterSheet f={f} set={set} mode={mode} results={total} onReset={reset} onClose={() => setSheet(false)} />}
+    </div>
+  );
+}
+
+function CreatorRow({ c, onOpen }: { c: CreatorSummary; onOpen: (handle: string) => void }) {
+  const t = useT();
+  return (
+    <button type="button" className="xcreator" onClick={() => onOpen(c.handle)}>
+      <span className="avatar sm">{c.displayName.slice(0, 2).toUpperCase()}</span>
+      <span className="xcreator-t">
+        <b>{c.displayName}{c.verified && <i className="vbadge" title={t("Identity verified")}>✓</i>}</b>
+        <small>@{c.handle} · {t("{n} series", { n: c.seriesCount })}</small>
+      </span>
+      <svg className="xcreator-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+    </button>
+  );
+}
+
+function SeriesCard({ s, onOpen, onCreator }: { s: SeriesHit; onOpen: (slug: string) => void; onCreator: (handle: string) => void }) {
+  const t = useT();
+  const k = s.collection;
+  const badge = k.complete ? t("Complete · {owned}/{total}", { owned: k.owned, total: k.total }) : k.owned > 0 ? t("Continue · {owned}/{total}", { owned: k.owned, total: k.total }) : undefined;
+  return (
+    <article className="mcase series">
+      <button className="mcase-cover" onClick={() => onOpen(s.caseSlug)} aria-label={t("View {name}", { name: s.title })}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {s.coverUrl ? <img src={s.coverUrl} alt="" /> : <Pack title={s.title} still />}
+        {badge && <span className="mcase-badge">{badge}</span>}
+      </button>
+      <div className="mcase-body">
+        {badge && <span className="mcase-tag">{badge}</span>}
+        <h3><button className="mcase-name" onClick={() => onOpen(s.caseSlug)}>{s.title}</button></h3>
+        <p className="mcase-meta">
+          <span>{s.photoCount === 1 ? t("{n} photo", { n: s.photoCount }) : t("{n} photos", { n: s.photoCount })}<span className="mcase-dot"> · {s.caseCount === 1 ? t("{n} case", { n: s.caseCount }) : t("{n} cases", { n: s.caseCount })}</span></span>
+          <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><button className="mcase-creator" onClick={() => onCreator(s.creator.handle)}>{s.creator.displayName}</button></span>
+        </p>
+        <p className="mcase-prices"><span>{t("from {price} per case", { price: eur(s.fromPriceCents) })}</span></p>
+        <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(s.caseSlug)}>{t("See the case")}</button>
+      </div>
+    </article>
+  );
+}

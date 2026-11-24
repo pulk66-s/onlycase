@@ -144,3 +144,12 @@ Aucun compteur « Plus que N » ou « N manquantes » à côté des boutons d'ac
 - La renonciation à la rétractation est-elle une vraie case à cocher ?
 - Comportement des clés étrangères à la suppression d'une photo (Photo → InventoryItem / Opening)
 - Contenu du dossier `prototype/`
+
+## Favoris et filtres de l'Explorer (24 novembre 2026)
+Une étoile ☆/★ sur chaque case (cartes, lignes, en-tête de la page case « Dans tes favoris »), un onglet « Tout | ★ Favoris » dans l'Explorer et « Favoris (N) » dans le menu de gauche. Recherche sur les créateurs, les séries et les cases ; filtres type, prix d'une case, nouveautés (30 jours), ma collection, mes abonnements, fabricable avec tes éclats ; tris pertinence, plus récentes, prix, nom (et « ajoutées récemment » dans les favoris). Données existantes seulement, sauf la table `Favourite` (membre, case, date), comprise dans l'export RGPD et effacée avec le compte. Pas de flag.
+Déjà en place :
+- Rien ne pousse à l'achat : ni badge d'urgence, ni stock, ni « Tendance » (le badge « Tendance ce mois-ci » des recommandations est retiré de l'Explorer) ; seuls badges : progression de la collection du membre (« À continuer · 17/30 », « Complète ») et « Nouveauté ».
+- Prix écrits en clair sur chaque carte : « X € la case · Y € les 10 », même taille, même graisse, même couleur ; plus de prix en pastille sur la couverture ni de bouton « Voir · ×10 Y € ».
+- Pas de bouton d'achat sur les cartes : seulement « Voir la case » ; l'étoile n'achète rien et ne déclenche aucune relance ni notification.
+- Une case favorite qui n'est plus en vente reste dans les favoris avec « Plus en vente » (image grisée), sans aucun appel à l'achat.
+- [ ] Faire relire les textes (tutoiement) avec les autres textes destinés aux membres
