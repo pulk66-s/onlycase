@@ -241,7 +241,7 @@ function SeriesList({ list, current, onPick, variant }: { list: MyCollection[]; 
 }
 
 /** Bottom sheet of the phone layout: closes with its ✕, the backdrop or Escape; the page behind does not scroll. */
-function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
+export function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
   /** Something is in progress (a payment starting): the sheet cannot be closed meanwhile. */
   locked?: boolean;
 }) {

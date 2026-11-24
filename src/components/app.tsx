@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab, useDesktop, type BuyHow } from "./collection";
 import { ExploreView } from "./explore";
+import { FavButton, FavouriteToast, loadFavourites, StarIcon, useFavourites } from "./favourites";
 import { Footer } from "./footer";
 import { AdminView } from "./admin";
 import { DevSwitcher } from "./dev-switcher";
@@ -77,6 +78,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("explore");
   const [caseSlug, setCaseSlug] = useState<string | null>(null);
   const [creatorHandle, setCreatorHandle] = useState<string | null>(null);
+  /** Explorer's tab: everything on sale, or the member's favourites (also reached from the side menu). */
+  const [exploreMode, setExploreMode] = useState<"all" | "favourites">("all");
+  const favourites = useFavourites();
+  useEffect(() => { void loadFavourites(); }, []);
   const [chatId, setChatId] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const [data, setData] = useState<CaseData | null>(null);
@@ -442,7 +447,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   /** The side menu shows the profile as the account row at its bottom. */
   const railItems = navItems.filter((n) => n.key !== "profile");
   const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "help") setHelpTopic(null); if (k === "explore") backToList(); toTop(); }} />;
-  const goTab = (k: Tab) => { setTab(k); if (k === "explore") backToList(); if (k === "messages") setChatId(null); toTop(); };
+  const goTab = (k: Tab) => { setTab(k); if (k === "explore") { backToList(); setExploreMode("all"); } if (k === "messages") setChatId(null); toTop(); };
+  const exploreList = tab === "explore" && !caseSlug && !creatorHandle;
   const openHelp = (topic: string | null = null) => { setHelpTopic(topic); setTab("help"); toTop(); };
 
   /** Onboarding: the screen on show, and the tip due there (none while an opening or a dialog is on screen). */
@@ -467,11 +473,17 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav className="rail-nav">
           {railItems.map((n) => (
             <Fragment key={n.key}>
-              <button className={`nav-item${tab === n.key ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
+              <button className={`nav-item${tab === n.key && !(n.key === "explore" && exploreList && exploreMode === "favourites") ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
                 aria-expanded={n.key === "collection" ? tab === "collection" : undefined} onClick={() => goTab(n.key)}>
                 <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
                 {n.key === "collection" && <svg className="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><path d={tab === "collection" ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} /></svg>}
               </button>
+              {n.key === "explore" && (
+                <button className={`nav-item${exploreList && exploreMode === "favourites" ? " active" : ""}`} aria-current={exploreList && exploreMode === "favourites" ? "page" : undefined}
+                  onClick={() => { setTab("explore"); backToList(); setExploreMode("favourites"); toTop(); }}>
+                  <StarIcon on={false} /><span>{t("Favourites")}</span><span className="nav-count">{favourites.count}</span>
+                </button>
+              )}
               {/* The member's collections, listed (and scrolled) right under « Collection » while it is open. */}
               {n.key === "collection" && tab === "collection" && <div className="rail-coll" ref={setRailSlot} />}
             </Fragment>
@@ -525,7 +537,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
                 <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buyHere} remaining={remaining} onBack={backToList} onCreator={openCreator}
                   subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak}
                   onOpenReferral={flags.referrals ? openWithReferral : null} />
-            ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
+            ) : <ExploreView creatorHandle={creatorHandle} mode={exploreMode} onMode={setExploreMode} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
+                  onOpenCollection={() => { setTab("collection"); backToList(); toTop(); }}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying}
@@ -609,6 +622,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       )}
+      <FavouriteToast />
       {unread > 0 && tab !== "messages" && !job && flags.messaging && (
         <MessageBubble count={unread} lifted={showBuy || tab === "collection"} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
@@ -682,7 +696,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
       <section className="section hero-sec">
         <button className="auth-link" onClick={onBack}>{t("← All drops")}</button>
         <div className="eyebrow">{t("{title} collection", { title: data.series.title })}</div>
-        <h1>{data.case.name}</h1>
+        <div className="case-title"><h1>{data.case.name}</h1><FavButton slug={data.case.slug} /></div>
         <p className="by">{withNode(t("by {name}", { name: MARK }), <button className="auth-link inline" onClick={() => onCreator(data.creator.handle)}>{data.creator.displayName}</button>)}</p>
         {data.series.description && <p className="sub">{data.series.description}</p>}
         {/* Onboarding (phone): the odds before the pack and the buy bar. */}

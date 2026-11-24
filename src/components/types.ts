@@ -167,7 +167,27 @@ export type MarketCase = {
   creator: { handle: string; displayName: string };
   tiers: { label: string; color: string; count: number }[];
 };
-export type RecoReason = { kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
+/** A case found by the Explorer search (GET /api/search), or one of the member's favourites. */
+export type CaseHit = MarketCase & {
+  createdAt: string;
+  /** False for a favourite no longer on sale (case withdrawn, series archived or suspended, creator disabled). */
+  onSale: boolean;
+  /** Put on sale in the last 30 days. */
+  isNew: boolean;
+  favourite: boolean; favouritedAt: string | null;
+  /** The member's progress in the case's series (bonus photos aside). */
+  collection: { owned: number; total: number; complete: boolean };
+};
+export type SeriesHit = {
+  slug: string; title: string; coverUrl: string | null; creator: { handle: string; displayName: string };
+  photoCount: number; caseCount: number; caseSlug: string; fromPriceCents: number; collection: CaseHit["collection"];
+};
+export type SearchSort = "relevance" | "newest" | "price_asc" | "price_desc" | "name" | "recent";
+export type SearchResult = {
+  creators: CreatorSummary[]; series: SeriesHit[]; cases: CaseHit[];
+  total: { creators: number; series: number; cases: number }; sort: SearchSort;
+};
+export type RecoReason ={ kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
 export type RecoCase = MarketCase & { reason: RecoReason };
 export type CreatorPublic = {
   handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[]; plans: PlanOffer[];
