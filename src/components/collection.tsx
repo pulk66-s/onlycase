@@ -11,7 +11,7 @@ import { Media } from "./media";
 import { ReportDialog } from "./report";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type MyCollection, type Photo } from "./types";
+import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type DecraftResult, type MyCollection, type Photo } from "./types";
 
 /** Placeholder cover of a series without one: a gradient whose hues come from its slug (always the same for a series). */
 export function seriesGradient(slug: string) {
@@ -333,17 +333,21 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   const spareIds = spares.flatMap((p) => Array<string>(p.quantity - 1).fill(p.id));
   const dupes = spareIds.length;
   /** Turns spare copies into shards: one copy per entry of `photoIds`. */
+  const apply = (r: DecraftResult) => onChange({
+    ...coll,
+    shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
+    photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
+  });
   async function decraft(photoIds: string[]) {
     setDecrafting(true);
     try {
       const r = await decraftCopies(photoIds);
-      onChange({
-        ...coll,
-        shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
-        photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
-      });
+      apply(r);
       setDecraftMsg(t("+{n} ✦ shards", { n: r.gained }));
     } catch (e) {
+      // A big lot goes in several requests: the ones before the failure did go through.
+      const partial = (e as { partial?: DecraftResult | null }).partial;
+      if (partial) apply(partial);
       setDecraftMsg((e as Error).message);
     } finally {
       setDecrafting(false);
