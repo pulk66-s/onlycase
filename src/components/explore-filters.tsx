@@ -46,7 +46,7 @@ export const defaultSort = (mode: Mode): SearchSort => (mode === "favourites" ? 
 function useLabels() {
   const t = useT();
   return {
-    types: [["all", t("Everything")], ["creators", t("Creators")], ["series", t("Series")], ["cases", t("Cases")]] as [Filters["type"], string][],
+    types: [["all", t("Everything")], ["creators", t("Creators")], ["series", t("Collections")], ["cases", t("Cases")]] as [Filters["type"], string][],
     collections: [["", t("All")], ["started", t("In progress")], ["not_started", t("Not started")], ["complete", t("Complete")]] as [Filters["collection"], string][],
     sorts: (mode: Mode) => [
       ...(mode === "favourites" ? [["recent", t("Recently added")]] : []),

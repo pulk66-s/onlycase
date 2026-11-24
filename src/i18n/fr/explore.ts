@@ -44,7 +44,7 @@ const explore: Record<string, string> = {
   "Filters": "Filtres",
   "Type": "Type",
   "Type:": "Type :",
-  "Series": "Séries",
+  "Collections": "Séries",
   "Cases": "Cases",
   "Price": "Prix",
   "Price:": "Prix :",

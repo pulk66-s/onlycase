@@ -315,7 +315,7 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
       )}
       {res && res.series.length > 0 && (
         <section className="xsec">
-          <h2 className="xsec-h">{t("Series")} · {res.total.series}</h2>
+          <h2 className="xsec-h">{t("Collections")} · {res.total.series}</h2>
           <div className="mcases">{res.series.map((s) => <SeriesCard key={s.slug} s={s} onOpen={onOpenCase} onCreator={onOpenCreator} />)}</div>
         </section>
       )}
