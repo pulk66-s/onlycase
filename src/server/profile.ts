@@ -58,6 +58,9 @@ export async function getProfile(userId: string) {
     pendingLimit: user.pendingWeeklySpendLimitCents !== null && user.pendingLimitAt ? { cents: user.pendingWeeklySpendLimitCents, effectiveAt: user.pendingLimitAt } : null,
     maxWeeklyLimitCents: MAX_WEEKLY_LIMIT_CENTS,
     weeklySpentCents: spentWeek,
+    /** Onboarding tips already seen, and whether the member turned them off (src/lib/tips.ts). */
+    tipsSeen: user.tipsSeen,
+    tipsOff: user.tipsOff,
     stats: {
       openings,
       purchases,
