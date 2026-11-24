@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import { useT } from "@/i18n/provider";
 import { applyTipsAction, type TipId, type TipsAction, type TipsState } from "@/lib/tips";
+import { useFlags } from "./flags";
 import { pct, PITY_DISABLED, type CaseData } from "./types";
 
 /**
@@ -29,19 +30,22 @@ export const useTips = () => useContext(Ctx);
 export function useTipsState() {
   const [state, setState] = useState<TipsState | null>(null);
   const load = useCallback((m: { tipsSeen?: string[] | null; tipsOff?: boolean }) => setState({ seen: m.tipsSeen ?? [], off: !!m.tipsOff }), []);
+  /** Number of the latest request: an older answer arriving late must not bring back a tip dismissed since. */
+  const seq = useRef(0);
   const act = useCallback((action: TipsAction) => {
     setState((s) => (s ? applyTipsAction(s, action) : s));
+    const n = ++seq.current;
     fetch("/api/me/tips", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) })
       .then((r) => (r.ok ? r.json() : null))
-      .then((r: { tipsSeen: string[]; tipsOff: boolean } | null) => { if (r) setState({ seen: r.tipsSeen, off: r.tipsOff }); })
+      .then((r: { tipsSeen: string[]; tipsOff: boolean } | null) => { if (r && n === seq.current) setState({ seen: r.tipsSeen, off: r.tipsOff }); })
       // Offline or refused: the change stays on screen for this visit, the account keeps its state.
       .catch(() => {});
   }, []);
   return { state, load, act };
 }
 
-/** Never covered by a tip: whatever buys or opens a case. */
-const AVOID = ".buybar, .cbuy, .buy-row, .case-hero, .peek-cta, .casebuy, .get-craft, .cconfirm-pay, .sub-credits .btn, .topbar .btn-primary";
+/** Never covered by a tip: whatever buys or opens a case, and the odds of a case page. */
+const AVOID = ".buybar, .cbuy, .buy-row, .case-hero, .peek-cta, .casebuy, .get-craft, .cconfirm-pay, .sub-credits .btn, .topbar .btn-primary, .odds-sec, .pity-sec";
 const GAP = 12;
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -69,8 +73,10 @@ function place(card: HTMLElement, anchor: string | undefined, prefer: "top" | "b
   const spots: [number, number][] = [];
   if (desktop) {
     const a = anchor ? document.querySelector(anchor)?.getBoundingClientRect() : undefined;
-    if (a && a.width > 0 && a.bottom > ceil && a.top < floor) {
+    if (a && a.width > 0 && a.bottom > 0 && a.top < floor) {
       const x = clamp(a.left, minX, vw - w - 16), y = clamp(a.top, ceil, floor - h);
+      // An anchor of the top bar (the shards chip): right under it, aligned on its right edge.
+      if (a.bottom <= ceil) spots.push([clamp(a.right - w, minX, vw - w - 16), ceil]);
       spots.push([x, a.bottom + GAP], [x, a.top - h - GAP], [a.left - w - 16, y], [a.right + 16, y]);
     }
     const corners: [number, number][] = [[vw - w - 24, floor - h - GAP], [vw - w - 24, ceil]];
@@ -125,7 +131,9 @@ export function FloatingTip({ anchor, highlight, requires, prefer = "bottom", on
 }
 
 /** Escape dismisses the tip, unless the member is typing in a field elsewhere (the field keeps its Escape). */
-function useEscape(onEscape: () => void) {
+function useEscape(onEscape: () => void, active: () => boolean = () => true) {
+  const isActive = useRef(active);
+  useEffect(() => { isActive.current = active; });
   const cb = useRef(onEscape);
   useEffect(() => { cb.current = onEscape; });
   useEffect(() => {
@@ -133,7 +141,7 @@ function useEscape(onEscape: () => void) {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const el = document.activeElement as HTMLElement | null;
       const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && !el.closest(".tip");
-      if (typing || document.querySelector("[aria-modal='true']")) return;
+      if (typing || document.querySelector("[aria-modal='true']") || !isActive.current()) return;
       cb.current();
     };
     document.addEventListener("keydown", onKey);
@@ -163,9 +171,17 @@ export function TipCard({ id, where, title, children, inline }: { id: TipId; whe
   );
   return inline ? <InlineTip onEscape={seen}>{card}</InlineTip> : card;
 }
+/** A tip drawn inside the page: Escape is for it only while it is on screen or holds the focus. */
 function InlineTip({ onEscape, children }: { onEscape: () => void; children: ReactNode }) {
-  useEscape(onEscape);
-  return <div className="tip-inline">{children}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(onEscape, () => {
+    const el = ref.current;
+    if (!el) return false;
+    if (el.contains(document.activeElement)) return true;
+    const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight;
+  });
+  return <div ref={ref} className="tip-inline">{children}</div>;
 }
 
 /** A small chain of steps: Creator → Series → Case. */
@@ -248,10 +264,10 @@ export function CollectionTip() {
   const t = useT();
   const { act } = useTips();
   return (
-    <FloatingTip anchor=".cpanel" highlight=".cpanel, .cbuy-l" requires=".cfilters" onEscape={() => act({ seen: "collection" })}>
+    <FloatingTip anchor=".cfilters" highlight=".cseg" requires=".cfilters" onEscape={() => act({ seen: "collection" })}>
       <TipCard id="collection" where={t("Collection")} title={t("Your photos, and the missing ones")}>
         <div className="tip-legend"><span><i className="owned" aria-hidden="true" />{t("Owned photo")}</span><span><i className="missing" aria-hidden="true" />{t("Missing photo")}</span></div>
-        <p>{t("The « Complete the collection » panel shows what you are missing, and leads to the odds of each case.")}</p>
+        <p>{t("Your photos come first, then the missing ones, hatched with their number. « Complete the collection » also gives the odds of each case.")}</p>
       </TipCard>
     </FloatingTip>
   );
@@ -261,12 +277,14 @@ export function CollectionTip() {
 export function DuplicateTip({ shards }: { shards: number }) {
   const t = useT();
   const { act } = useTips();
+  // Crafting can be switched off: then shards are not said to open anything.
+  const { craft } = useFlags();
   return (
     <FloatingTip anchor=".chip.shards" onEscape={() => act({ seen: "duplicate" })}>
       <TipCard id="duplicate" where={t("First duplicate")} title={t("A duplicate is never lost")}>
-        <TipFlow steps={[{ label: t("Duplicate photo") }, { label: t("✦ Shards"), shard: true }, { label: t("Crafted case") }]} />
-        <p>{shards === 1 ? t("Your duplicate gave you {n} shard ✦.", { n: shards }) : t("Your duplicates gave you {n} shards ✦.", { n: shards })}{" "}
-          {t("With enough shards, you craft a case without paying, from Collection.")}</p>
+        <TipFlow steps={[{ label: t("Duplicate photo") }, { label: t("✦ Shards"), shard: true }, ...(craft ? [{ label: t("Crafted case") }] : [])]} />
+        <p>{shards === 1 ? t("Your duplicate gave you {n} shard ✦.", { n: shards }) : t("Your duplicates gave you {n} shards ✦.", { n: shards })}
+          {craft && <>{" "}{t("With enough shards, you craft a case without paying, from Collection.")}</>}</p>
       </TipCard>
     </FloatingTip>
   );
@@ -276,9 +294,19 @@ export function DuplicateTip({ shards }: { shards: number }) {
 export function ProfileTip({ limitLabel, feedback }: { limitLabel: string; feedback: boolean }) {
   const t = useT();
   const { act } = useTips();
+  // The tip talks about the spending limit and self-exclusion: bring them on screen (once the sections above have loaded),
+  // unless the member already scrolled somewhere.
+  useEffect(() => {
+    const startY = window.scrollY + (document.querySelector(".scroll")?.scrollTop ?? 0);
+    const id = setTimeout(() => {
+      if (window.scrollY + (document.querySelector(".scroll")?.scrollTop ?? 0) !== startY) return;
+      document.querySelector("#limite")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 500);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <FloatingTip anchor="#limite" highlight="#limite, #exclusion" requires="#limite" onEscape={() => act({ seen: "profile" })}>
-      <TipCard id="profile" where={t("Profile")} title={t("You stay in control")}>
+      <TipCard id="profile" where={t("Profile")} title={t("You stay in control of your spending")}>
         <p>{t("Set a spending limit over 7 days, or exclude yourself for 7 to 180 days. OnlyCase applies them without exception.")}</p>
         <p className="tip-note">{limitLabel}</p>
         {feedback && <p className="tip-line"><span aria-hidden="true">🐞</span>{t("A bug, an idea? Report it with the « Beta · Feedback » button at the top: every report earns beta points.")}</p>}

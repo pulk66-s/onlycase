@@ -27,7 +27,7 @@ const dict: Record<string, string> = {
   "Your photos, and the missing ones": "Tes photos, et celles qui manquent",
   "Owned photo": "Possédée",
   "Missing photo": "Manquante",
-  "The « Complete the collection » panel shows what you are missing, and leads to the odds of each case.": "Le panneau « Compléter la collection » montre ce qu'il te manque, et mène aux probabilités de chaque case.",
+  "Your photos come first, then the missing ones, hatched with their number. « Complete the collection » also gives the odds of each case.": "Tes photos viennent d'abord, puis les manquantes, hachurées avec leur numéro. « Compléter la collection » donne aussi les probabilités de chaque case.",
   // first duplicate
   "First duplicate": "Premier doublon",
   "A duplicate is never lost": "Un doublon n'est jamais perdu",
@@ -38,7 +38,7 @@ const dict: Record<string, string> = {
   "Your duplicates gave you {n} shards ✦.": "Tes doublons t'ont rapporté {n} éclats ✦.",
   "With enough shards, you craft a case without paying, from Collection.": "Avec assez d'éclats, tu fabriques une case sans payer, depuis Collection.",
   // Profile
-  "You stay in control": "Tu gardes le contrôle",
+  "You stay in control of your spending": "Tu gardes le contrôle",
   "Set a spending limit over 7 days, or exclude yourself for 7 to 180 days. OnlyCase applies them without exception.": "Fixe une limite de dépense sur 7 jours, ou exclus-toi de 7 à 180 jours. OnlyCase les applique sans exception.",
   "You have no spending limit for now.": "Tu n'as pas encore de limite de dépense.",
   "Your current limit: {amount} per week.": "Ta limite actuelle : {amount} par semaine.",

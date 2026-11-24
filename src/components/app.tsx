@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invalidateCases, loadCase } from "./case-cache";
-import { CollectionsTab, type BuyHow } from "./collection";
+import { CollectionsTab, useDesktop, type BuyHow } from "./collection";
 import { ExploreView } from "./explore";
 import { Footer } from "./footer";
 import { AdminView } from "./admin";
@@ -146,7 +146,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     const hash = window.location.hash;
     if (hash === "#help") {
-      queueMicrotask(() => setTab("help"));
+      queueMicrotask(() => { setHelpTopic(null); setTab("help"); });
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
@@ -441,7 +441,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   /** The side menu shows the profile as the account row at its bottom. */
   const railItems = navItems.filter((n) => n.key !== "profile");
-  const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />;
+  const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "help") setHelpTopic(null); if (k === "explore") backToList(); toTop(); }} />;
   const goTab = (k: Tab) => { setTab(k); if (k === "explore") backToList(); if (k === "messages") setChatId(null); toTop(); };
   const openHelp = (topic: string | null = null) => { setHelpTopic(topic); setTab("help"); toTop(); };
 
@@ -450,7 +450,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
     : tab === "collection" ? "collection" : tab === "profile" ? "profile" : null;
   const tipBlocked = !!job || !!waiverGate || !!confirmTen || !!confirmPlan || feedbackOpen;
   const tipsAct = tipsStore.act;
-  const actTips = useCallback((a: TipsAction) => { tipsAct(a); if (a.seen === "duplicate" || a.off || a.reset) setDupShards(null); }, [tipsAct]);
+  const actTips = useCallback((a: TipsAction) => { tipsAct(a); if (a.seen === "duplicate" || a.off !== undefined || a.reset) setDupShards(null); }, [tipsAct]);
   const learnMore = useCallback((id: TipId) => {
     actTips({ seen: id }); setHelpTopic(TIP_HELP[id]); setTab("help");
     window.scrollTo({ top: 0 }); scrollRef.current?.scrollTo({ top: 0 });
@@ -676,6 +676,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
   const missing = coll.total - coll.owned;
   const [reporting, setReporting] = useState(false);
   const tips = useTips();
+  const desktop = useDesktop();
   return (
     <div className="case-page">
       <section className="section hero-sec">
@@ -684,6 +685,8 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         <h1>{data.case.name}</h1>
         <p className="by">{withNode(t("by {name}", { name: MARK }), <button className="auth-link inline" onClick={() => onCreator(data.creator.handle)}>{data.creator.displayName}</button>)}</p>
         {data.series.description && <p className="sub">{data.series.description}</p>}
+        {/* Onboarding (phone): the odds before the pack and the buy bar. */}
+        {tips.current === "case" && !desktop && <CaseTip data={data} />}
         <p className="sub">
           {data.series.photoCount === 1 ? t("{n} photo to collect", { n: data.series.photoCount }) : t("{n} photos to collect", { n: data.series.photoCount })} · {missing > 0 ? <b>{t("{n} missing", { n: missing })}</b> : <b>{t("series complete 🎉")}</b>}.{" "}
           {t("Every duplicate gives you shards ✦ to craft free case openings.")}
@@ -742,7 +745,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
 
       <div className="case-col">
       {/* Onboarding: first visit to a case, its odds first (in the page, away from the buy buttons). */}
-      {tips.current === "case" && <CaseTip data={data} />}
+      {tips.current === "case" && desktop && <CaseTip data={data} />}
       {data.previews.length > 0 && (
         <section className="section">
           <h2>{t("Sneak peek")}</h2>
@@ -763,7 +766,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
 
       {buyable && <PlanList plans={data.plans} mine={subscribedPlans} onSubscribe={onSubscribe} title={t("Subscribe to this drop")} />}
 
-      <section className="section">
+      <section className="section odds-sec">
         <h2>{t("Your odds")}</h2>
         <p className="sub">{t("Advertised rates and actual rates, pity included.")}</p>
         <div className="rates">
