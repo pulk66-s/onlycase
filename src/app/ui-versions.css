@@ -5,11 +5,27 @@
  * replace, and win because this file loads after globals.css.
  */
 
-/* ---------- Version switch (labelled as in development) ---------- */
-.ui-switch { position: fixed; left: 64px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px); z-index: 1000; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-family: system-ui, sans-serif; }
-@media (min-width: 1024px) { .ui-switch { bottom: 12px; } }
-.ui-switch-btn { border: 1px solid #000; background: #111; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
-.ui-switch-menu { list-style: none; margin: 0; padding: 4px; background: #111; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); width: 260px; }
+/* ---------- Version switch (labelled as in development, moderators only: ui-switcher-gate.tsx) ---------- */
+/* Mobile: a small pill at the left edge, right above the tab bar, lifted above the buy bars (.buybar, the Collection
+   .cbuy) when the page has one; the content gets the same extra bottom padding so its end is never hidden under it.
+   It sits under the sheets, modals, toasts and the opening stage (z-index 45, like the message bubble). */
+:root { --uisw-h: 30px; }
+.ui-switch { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); font-family: system-ui, sans-serif; }
+body:has(.buybar) .ui-switch { bottom: calc(var(--tabbar-h) + var(--buybar-h) + env(safe-area-inset-bottom) + 8px); }
+body:has(.cbuy) .ui-switch { bottom: calc(var(--tabbar-h) + 64px + env(safe-area-inset-bottom) + 8px); }
+@media (max-width: 1023px) {
+  body:has(.ui-switch) .content { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--uisw-h) + 16px); }
+  body:has(.ui-switch) .content:has(.buybar) { padding-bottom: calc(var(--tabbar-h) + var(--buybar-h) + env(safe-area-inset-bottom) + var(--uisw-h) + 16px); }
+  body:has(.ui-switch) .content:has(.cbuy) { padding-bottom: calc(var(--tabbar-h) + 64px + env(safe-area-inset-bottom) + var(--uisw-h) + 16px); }
+}
+/* Desktop: under the account row of the side menu, which gets the room for it (the rail is 288px wide). */
+@media (min-width: 1024px) {
+  .ui-switch, body:has(.buybar) .ui-switch, body:has(.cbuy) .ui-switch { left: 12px; bottom: 8px; max-width: 264px; }
+  body:has(.ui-switch) .rail { padding-bottom: calc(var(--uisw-h) + 16px); }
+}
+.ui-switch-btn { height: var(--uisw-h); border: 1px solid #000; background: #111; color: #fff; border-radius: 6px; padding: 0 10px; font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.25); opacity: .85; }
+.ui-switch-btn:hover, .ui-switch-btn[aria-expanded="true"] { opacity: 1; }
+.ui-switch-menu { list-style: none; margin: 0; padding: 4px; background: #111; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); width: 260px; max-width: 100%; max-height: calc(100dvh - var(--tabbar-h) - var(--buybar-h) - 80px); overflow-y: auto; }
 .ui-switch-menu button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; border: 0; background: none; color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
 .ui-switch-menu a { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; color: #fff; text-decoration: none; font-size: 13px; border-top: 1px solid #2b2b2b; }
 .ui-switch-menu button:hover, .ui-switch-menu a:hover { background: #222; } .ui-switch-menu button.on { background: #2b2b2b; }
