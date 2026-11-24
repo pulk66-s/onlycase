@@ -4,7 +4,8 @@ import { createApiToken, listApiTokens, revokeApiToken, type ApiScope } from "..
 import { prisma } from "../src/server/db";
 
 const USAGE = `Usage:
-  npm run mcp:token -- <email> [--name "Claude Code"] [--admin] [--days 90]   creates a token (shown once)
+  npm run mcp:token -- <email> [--name "Claude Code"] [--admin] [--write] [--days 90]   creates a token (shown once;
+                                                                                      --write: admin:write too, for my_world)
   npm run mcp:token -- <email> --list                                         lists the account's tokens
   npm run mcp:token -- <email> --revoke <id>                                  revokes one`;
 
@@ -12,7 +13,7 @@ const USAGE = `Usage:
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, admin: { type: "boolean" }, days: { type: "string" }, list: { type: "boolean" }, revoke: { type: "string" } },
+    options: { name: { type: "string" }, admin: { type: "boolean" }, write: { type: "boolean" }, days: { type: "string" }, list: { type: "boolean" }, revoke: { type: "string" } },
   });
   const email = positionals[0];
   if (!email) throw new Error(USAGE);
@@ -31,7 +32,7 @@ async function main() {
     return;
   }
 
-  const scopes: ApiScope[] = values.admin ? ["read", "admin:read"] : ["read"];
+  const scopes: ApiScope[] = values.admin ? ["read", "admin:read", ...(values.write ? ["admin:write" as const] : [])] : ["read"];
   const t = await createApiToken(user.id, { name: values.name ?? "Claude Code", scopes, days: values.days ? Number(values.days) : undefined });
   const url = new URL("/api/mcp", process.env.APP_URL ?? "http://localhost:3000").toString();
   console.log(`Token for @${user.username} [${t.scopes.join(", ")}], valid until ${t.expiresAt.toISOString().slice(0, 10)}. It won't be shown again.\n`);

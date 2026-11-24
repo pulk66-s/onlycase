@@ -223,7 +223,8 @@ model ApiToken {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name       String
   tokenHash  String    @unique
-  /// "read" (own data and public catalogue), "admin:read" (moderation queues and beta, re-checked against mayModerate on every call).
+  /// "read" (own data and public catalogue), "admin:read" (moderation queues and beta), "admin:write" (feedback and
+  /// feature request status); admin scopes are re-checked against mayModerate on every call.
   scopes     String[]
   lastUsedAt DateTime?
   expiresAt  DateTime
