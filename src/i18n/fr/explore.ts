@@ -23,6 +23,8 @@ const explore: Record<string, string> = {
   "{price} for 10": "{price} les 10",
   "from {price} per case": "à partir de {price} la case",
   "See the case": "Voir la case",
+  "See its cases": "Voir ses cases",
+  "See the cases of {name}": "Voir les cases de {name}",
   "No longer on sale.": "Plus en vente.",
   "Your photos stay in your collection.": "Tes photos restent dans ta collection.",
   "See my collection": "Voir ma collection",

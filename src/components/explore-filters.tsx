@@ -5,6 +5,9 @@ import { useT } from "@/i18n/provider";
 import { Sheet } from "./collection";
 import { eur, type SearchSort } from "./types";
 
+/** « 5 € » rather than « 5,00 € » when the amount is whole (filter chips). */
+const euros = (cents: number) => (cents % 100 === 0 ? eur(cents).replace(/[.,]00(?=\D*$)/, "") : eur(cents));
+
 /** The Explorer's filters (all of them read data that already exists, see src/server/search.ts). Prices are typed in euros. */
 export type Filters = {
   type: "all" | "creators" | "series" | "cases";
@@ -54,9 +57,9 @@ function useLabels() {
     ] as [SearchSort, string][],
     price: (f: Filters) => {
       const min = toCents(f.min), max = toCents(f.max);
-      if (min !== null && max !== null) return t("{min} to {max}", { min: eur(min), max: eur(max) });
-      if (max !== null) return t("up to {price}", { price: eur(max) });
-      if (min !== null) return t("from {price}", { price: eur(min) });
+      if (min !== null && max !== null) return t("{min} to {max}", { min: euros(min), max: euros(max) });
+      if (max !== null) return t("up to {price}", { price: euros(max) });
+      if (min !== null) return t("from {price}", { price: euros(min) });
       return null;
     },
   };

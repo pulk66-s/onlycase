@@ -28,29 +28,34 @@ function showToast(text: string, undo: (() => void) | null, star = false) {
   emit({ toast: { id, text, star, undo } });
 }
 
-/** Reads the member's favourites (on sign-in). */
+/** Reads the member's favourites (on sign-in, and to resync after a failed write). */
 export async function loadFavourites() {
   try {
-    const r = await api<{ cases: { slug: string }[]; count: number }>("/api/me/favourites");
-    emit({ slugs: new Set(r.cases.map((c) => c.slug)), count: r.count, version: state.version + 1 });
-  } catch { /* the stars simply start empty */ }
+    const r = await api<{ slugs: string[]; count: number }>("/api/me/favourites");
+    emit({ slugs: new Set(r.slugs), count: r.count, version: state.version + 1 });
+  } catch { /* the stars simply keep what they show */ }
 }
 
+/** Stars with a write on its way: a second click waits for the server's answer, so the star always matches it. */
+const inFlight = new Set<string>();
+
 async function write(slug: string, on: boolean) {
+  if (inFlight.has(slug)) return false;
+  inFlight.add(slug);
   const slugs = new Set(state.slugs);
   if (on) slugs.add(slug); else slugs.delete(slug);
-  const before = state;
-  emit({ slugs, count: Math.max(0, state.count + (on === before.slugs.has(slug) ? 0 : on ? 1 : -1)) });
+  emit({ slugs, count: Math.max(0, state.count + (on === state.slugs.has(slug) ? 0 : on ? 1 : -1)) });
   try {
     const r = await api<{ favourite: boolean; count: number }>(`/api/me/favourites/${encodeURIComponent(slug)}`, { method: on ? "PUT" : "DELETE" });
     emit({ count: r.count, version: state.version + 1 });
     return true;
   } catch (e) {
-    const back = new Set(state.slugs);
-    if (before.slugs.has(slug)) back.add(slug); else back.delete(slug);
-    emit({ slugs: back, count: before.count });
+    // Back to what the server holds (not to a count read before other stars changed meanwhile).
+    await loadFavourites();
     showToast((e as Error).message, null);
     return false;
+  } finally {
+    inFlight.delete(slug);
   }
 }
 

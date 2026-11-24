@@ -415,15 +415,16 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .fav-star { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); background: var(--bg); color: var(--text-2); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .fav-star:hover { color: var(--text); } .fav-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mcase-tag, .mcase-sep { display: none; }
-.mcase-name { all: unset; cursor: pointer; } .mcase-name:hover { text-decoration: underline; } .mcase-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mcase-body h3 { font-weight: 800; letter-spacing: -.02em; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcase-name { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; } .mcase-name:hover { text-decoration: underline; } .mcase-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The title is cut with « … »: the h3 spans the card and its button is the block that ellipsizes. */
+.mcase-body h3 { align-self: stretch; min-width: 0; font-weight: 800; letter-spacing: -.02em; }
 .mcase-meta { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); min-width: 0; max-width: 100%; }
 .mcase-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcase-by b, .mcase-creator { color: var(--text-2); font-weight: 600; }
 .mcase-creator { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; } .mcase-creator:hover { text-decoration: underline; }
 .mcase-body .dots { font-size: 12px; font-variant-numeric: tabular-nums; }
 /* Both prices: same size, same weight, same colour. */
-.mcase-prices { margin: 0; align-self: stretch; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; } .mcase-prices > span { white-space: nowrap; }
+.mcase-prices { margin: 0; align-self: stretch; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 400; color: var(--text); } .mcase-prices > span { white-space: nowrap; }
 .mcase-off { margin: 0; align-self: stretch; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); line-height: 1.4; }
 .mcase-cta { align-self: stretch; text-align: center; }
 /* Off sale: only the image is greyed, the text stays readable. */
@@ -442,13 +443,13 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .xtabs-n { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .xhead-mob .xtabs button { flex: 1; }
 
-.xfilters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
-.xchip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; }
+.xfilters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 14px 0; }
+.xchip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; flex: none; }
 .xchip:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line)); }
 .xchip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-b); }
 :root[data-theme="dark"] .xchip.on { color: var(--accent-hi); }
 .xchip.plain { border-color: var(--line); background: var(--bg); color: var(--text); }
-.xchip-k { font-weight: 500; }
+.xchip-k { font-weight: 500; } .xchip { gap: 4px; }
 .xchev { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .xpop { position: relative; }
 .xpop-panel { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; min-width: 220px; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 14px 40px rgba(20, 30, 45, .16); }
@@ -507,6 +508,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .fav-pill.on { background: var(--warn-bg); border-color: color-mix(in oklab, var(--gold) 55%, var(--line)); }
 .nav-item > span.nav-count { flex: none; } .nav-count { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .toast.fav-toast { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; text-align: left; white-space: nowrap; font-weight: 600; }
+.fav-toast > span { flex: 1; min-width: 0; text-align: left; }
 .fav-toast button { border: 0; background: none; color: #7fd6ff; font-weight: 700; padding: 8px 10px; border-radius: var(--r-s); }
 .fav-toast button:hover { background: rgba(255,255,255,.1); }
 
@@ -668,7 +670,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .srow-bar { width: 40px; height: 4px; flex: none; border-radius: 999px; background: var(--line); overflow: hidden; }
 .srow-bar i { display: block; height: 100%; background: var(--accent-text); }
 .srow-bar.ok i { background: #22c55e; }
-.srow-n { min-width: 34px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; font-size: 11px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; } .mcase-prices > span { white-space: nowrap; }
+.srow-n { min-width: 34px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; font-size: 11px; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .srow-n.ok { color: var(--ok); }
 .slist-sheet { gap: 0; }
 .slist-sheet .slist-search { height: 40px; border: 0; background: var(--bg-2); border-radius: var(--r-m); margin-bottom: 6px; padding: 0 12px; }
@@ -707,7 +709,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .chead-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .chead-id h2 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.025em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chead-c { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .chead-c b { color: var(--text); font-weight: 600; }
-.cstats { display: flex; align-items: center; gap: 10px; flex: none; font-variant-numeric: tabular-nums; } .mcase-prices > span { white-space: nowrap; }
+.cstats { display: flex; align-items: center; gap: 10px; flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cstats-n { font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
 .cstats-bar { width: 48px; height: 5px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .cstats-bar i { display: block; height: 100%; background: var(--accent-text); } .cstats-bar.ok i { background: #22c55e; }
@@ -775,7 +777,7 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
 .get-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); }
 .get-row b { color: var(--text); font-weight: 700; }
 .get .shards, .get-row .shards { color: var(--shard-text); font-weight: 700; }
-.get-gauge { display: flex; align-items: center; gap: 10px; } .get-gauge b { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; } .mcase-prices > span { white-space: nowrap; }
+.get-gauge { display: flex; align-items: center; gap: 10px; } .get-gauge b { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .get-meter { flex: 1; height: 6px; border-radius: 999px; background: var(--shard-track); overflow: hidden; }
 .get-meter i { display: block; height: 100%; background: var(--shard); border-radius: 999px; }
 .get-craft { height: 36px; border-radius: var(--r-m); border: 0; background: var(--shard); color: #fff; font-size: 12.5px; font-weight: 700; }
@@ -793,7 +795,7 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
 .casebuy-big, .casebuy-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .cbtn { height: 52px; border-radius: var(--r-m); border: 1.5px solid var(--accent); background: var(--bg); color: var(--accent-text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0 4px; }
 .cbtn span { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
-.cbtn b { font-size: 16px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; } .mcase-prices > span { white-space: nowrap; }
+.cbtn b { font-size: 16px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cbtn.ten { background: var(--accent); color: var(--on-accent); } .cbtn.ten b { color: var(--on-accent); }
 .cbtn:disabled { opacity: .45; cursor: not-allowed; }
 .cbtn:hover:not(:disabled) { filter: brightness(1.06); }
@@ -816,7 +818,7 @@ button.ctile-in:focus-visible { outline: 2px solid var(--text); outline-offset: 
 .cconfirm-th { width: 40px; height: 50px; border-radius: var(--r-s); flex: none; box-shadow: 3px 3px 0 var(--line); }
 .cconfirm-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .cconfirm-txt b { font-size: 15px; }
 .cconfirm-txt small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cconfirm-p { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; } .mcase-prices > span { white-space: nowrap; }
+.cconfirm-p { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cconfirm .get-legal { font-size: 12.5px; }
 .cconfirm-odds { align-self: flex-start; color: var(--accent-text) !important; font-size: 13px !important; font-weight: 600 !important; }
 .cconfirm .consent { font-size: 12px; }

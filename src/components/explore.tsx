@@ -8,6 +8,7 @@ import { StreakPanel } from "./streaks";
 import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
 import { FavStar, StarIcon, useFavourites } from "./favourites";
+import { MARK } from "./marks";
 import {
   ActiveChips, defaultSort, FilterBar, FilterSheet, NO_FILTERS, searchQueryOf, SortSelect, useActiveFilters, useSortLabel,
   type Filters, type Mode,
@@ -26,9 +27,16 @@ function useCaseBadge() {
     const k = c.collection;
     if (k && k.complete) return t("Complete · {owned}/{total}", { owned: k.owned, total: k.total });
     if (k && k.owned > 0) return t("Continue · {owned}/{total}", { owned: k.owned, total: k.total });
-    if (c.isNew) return t("New drop");
+    // « Nouveauté » only for a case one can still open.
+    if (c.isNew && c.onSale !== false) return t("New drop");
     return undefined;
   };
+}
+
+/** « 2,99 € la case »: the amount in bold, the words regular; both prices of a card are written the same way. */
+function Price({ text, cents }: { text: (price: string) => string; cents: number }) {
+  const [before, after] = text(MARK).split(MARK);
+  return <span>{before}<b>{eur(cents)}</b>{after}</span>;
 }
 
 /**
@@ -75,9 +83,9 @@ function CaseCard({ c, onOpen, onCreator, onCollection, badge }: {
           <>
             {/* Both prices in the same size and weight: the bundle is not pushed over the single case. */}
             <p className="mcase-prices">
-              <span>{t("{price} per case", { price: eur(c.priceCents) })}</span>
+              <Price text={(price) => t("{price} per case", { price })} cents={c.priceCents} />
               <span className="mcase-sep" aria-hidden> · </span>
-              <span>{t("{price} for 10", { price: eur(c.bundlePriceCents) })}</span>
+              <Price text={(price) => t("{price} for 10", { price })} cents={c.bundlePriceCents} />
             </p>
             <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(c.slug)}>{t("See the case")}</button>
           </>
@@ -174,7 +182,9 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
   const sortLabel = useSortLabel();
   const [q, setQ] = useState(kept.q);
   const [f, setF] = useState<Filters>(kept.f);
-  const [res, setRes] = useState<SearchResult | null>(null);
+  /** The last answer, with the tab it was asked for: the Favoris tab never shows « Tout » results, even for an instant. */
+  const [answer, setAnswer] = useState<{ mode: Mode; r: SearchResult } | null>(null);
+  const res = answer?.mode === mode ? answer.r : null;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -194,12 +204,12 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
     const timer = setTimeout(async () => {
       try {
         const r = await api<SearchResult>(`/api/search?${query}`);
-        if (id === seq.current) { setRes(r); setError(""); }
+        if (id === seq.current) { setAnswer({ mode, r }); setError(""); }
       } catch (e) { if (id === seq.current) setError((e as Error).message); }
       finally { if (id === seq.current) setLoading(false); }
     }, 220);
     return () => clearTimeout(timer);
-  }, [query, favVersion]);
+  }, [query, favVersion, mode]);
 
   const plain = mode === "all" && !q.trim() && chips.length === 0 && !f.sort;
   useEffect(() => {
@@ -208,6 +218,11 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
     api<{ recommendations: RecoCase[] }>("/api/cases/recommended").then((r) => setReco(r.recommendations)).catch(() => setReco([]));
   }, [plain]);
 
+  /** A series result lists that series' cases (its title as the search, cases only), without picking one for the member. */
+  const openSeries = (s: SeriesHit) => {
+    setQ(s.title); set({ type: "cases" });
+    window.scrollTo({ top: 0 }); document.querySelector(".scroll")?.scrollTo({ top: 0 });
+  };
   const switchMode = (m: Mode) => { if (m !== mode) { set({ sort: "" }); onMode(m); } };
   const reset = () => setF({ ...NO_FILTERS });
   const total = res ? res.total.creators + res.total.series + res.total.cases : null;
@@ -272,7 +287,7 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
             <ActiveChips chips={chips} />
           </div>
           <div className="xbar">
-            <span className="xsum">{summary && <><b>{summaryCount}</b>{summaryRest.length > 0 && <> · {summaryRest.join(" · ")}</>}{mode === "all" && <span className="desktop-only"> · {sortLabel(mode, sort).toLowerCase()}</span>}</>}</span>
+            <span className="xsum">{summary && <><b>{summaryCount}</b>{summaryRest.length > 0 && <> · {summaryRest.join(" · ")}</>}{mode === "all" && <span className="desktop-only"> · {lowerFirst(sortLabel(mode, sort))}</span>}</>}</span>
             {resetVisible && <button type="button" className="xreset" onClick={reset}><span className="desktop-only">{t("Reset the filters")}</span><span className="mobile-only">{t("Reset")}</span></button>}
             <span className="desktop-only"><SortSelect mode={mode} sort={sort} onChange={(s) => set({ sort: s === defaultSort(mode) ? "" : s })} /></span>
           </div>
@@ -316,7 +331,7 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
       {res && res.series.length > 0 && (
         <section className="xsec">
           <h2 className="xsec-h">{t("Collections")} · {res.total.series}</h2>
-          <div className="mcases">{res.series.map((s) => <SeriesCard key={s.slug} s={s} onOpen={onOpenCase} onCreator={onOpenCreator} />)}</div>
+          <div className="mcases">{res.series.map((s) => <SeriesCard key={s.slug} s={s} onOpen={openSeries} onCreator={onOpenCreator} />)}</div>
         </section>
       )}
       {res && res.cases.length > 0 && (
@@ -349,26 +364,28 @@ function CreatorRow({ c, onOpen }: { c: CreatorSummary; onOpen: (handle: string)
   );
 }
 
-function SeriesCard({ s, onOpen, onCreator }: { s: SeriesHit; onOpen: (slug: string) => void; onCreator: (handle: string) => void }) {
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+function SeriesCard({ s, onOpen, onCreator }: { s: SeriesHit; onOpen: (s: SeriesHit) => void; onCreator: (handle: string) => void }) {
   const t = useT();
   const k = s.collection;
   const badge = k.complete ? t("Complete · {owned}/{total}", { owned: k.owned, total: k.total }) : k.owned > 0 ? t("Continue · {owned}/{total}", { owned: k.owned, total: k.total }) : undefined;
   return (
     <article className="mcase series">
-      <button className="mcase-cover" onClick={() => onOpen(s.caseSlug)} aria-label={t("View {name}", { name: s.title })}>
+      <button className="mcase-cover" onClick={() => onOpen(s)} aria-label={t("See the cases of {name}", { name: s.title })}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {s.coverUrl ? <img src={s.coverUrl} alt="" /> : <Pack title={s.title} still />}
         {badge && <span className="mcase-badge">{badge}</span>}
       </button>
       <div className="mcase-body">
         {badge && <span className="mcase-tag">{badge}</span>}
-        <h3><button className="mcase-name" onClick={() => onOpen(s.caseSlug)}>{s.title}</button></h3>
+        <h3><button className="mcase-name" onClick={() => onOpen(s)}>{s.title}</button></h3>
         <p className="mcase-meta">
           <span>{s.photoCount === 1 ? t("{n} photo", { n: s.photoCount }) : t("{n} photos", { n: s.photoCount })}<span className="mcase-dot"> · {s.caseCount === 1 ? t("{n} case", { n: s.caseCount }) : t("{n} cases", { n: s.caseCount })}</span></span>
           <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><button className="mcase-creator" onClick={() => onCreator(s.creator.handle)}>{s.creator.displayName}</button></span>
         </p>
-        <p className="mcase-prices"><span>{t("from {price} per case", { price: eur(s.fromPriceCents) })}</span></p>
-        <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(s.caseSlug)}>{t("See the case")}</button>
+        <p className="mcase-prices"><Price text={(price) => t("from {price} per case", { price })} cents={s.fromPriceCents} /></p>
+        <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(s)}>{s.caseCount === 1 ? t("See the case") : t("See its cases")}</button>
       </div>
     </article>
   );
