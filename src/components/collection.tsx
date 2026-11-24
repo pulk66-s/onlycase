@@ -50,7 +50,7 @@ function useStickyTop() {
 
 const DESKTOP = "(min-width: 1024px)";
 /** Computer layout (side menu shown): the list of collections goes into the menu only there. */
-function useDesktop() {
+export function useDesktop() {
   return useSyncExternalStore(
     (cb) => { const m = window.matchMedia(DESKTOP); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
     () => window.matchMedia(DESKTOP).matches,

@@ -1515,3 +1515,70 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 .auth-locale { display: flex; gap: 8px; align-items: center; }
 /* Phones and tablets: the gear is not at the screen edge, so the panel spans the screen below the top bar. */
 @media (max-width: 1023px) { .theme-menu { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; } }
+
+/* ---------- Onboarding tips (src/components/tips.tsx) ---------- */
+.tip-float { position: fixed; z-index: 60; width: min(366px, calc(100vw - 24px)); }
+@media (min-width: 1024px) { .tip-float { width: 372px; } }
+.tip { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 12px 32px rgba(25, 25, 23, .16); padding: 14px 16px 16px; }
+:root[data-theme="dark"] .tip { background: var(--bg-2); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+.tip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.tip-eyebrow { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
+.tip-eyebrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tip-skip { flex: none; white-space: nowrap; background: none; border: 0; padding: 6px 0; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.tip-skip:hover { color: var(--text); text-decoration: underline; }
+.tip h3 { margin: 0 0 8px; font-size: 17px; font-weight: 800; line-height: 1.25; letter-spacing: -.01em; }
+.tip p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.tip .tip-note { font-size: 12.5px; color: var(--muted); }
+.tip .tip-line { display: flex; gap: 8px; }
+.tip-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.tip-ok { background: var(--accent); color: var(--on-accent); padding: 11px 20px; font-weight: 700; }
+.tip-ok:hover:not(:disabled) { background: var(--accent-2); }
+.tip-more { background: none; border: 0; padding: 10px 0; color: var(--accent-text); font-size: 14px; font-weight: 700; }
+.tip-more:hover { text-decoration: underline; }
+.tip button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tip-flow { display: flex; align-items: center; gap: 6px; margin: 2px 0 10px; }
+.tip-flow-i { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.tip-chip { flex: 1 1 auto; min-width: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px; border-radius: var(--r-m); background: var(--bg-2); font-size: 12.5px; font-weight: 700; line-height: 1.15; text-align: center; white-space: nowrap; }
+:root[data-theme="dark"] .tip-chip { background: var(--bg); }
+.tip-chip i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.tip-chip.shard { color: var(--shard-text); background: var(--shard-bg); }
+.tip-arrow { color: var(--muted); font-size: 12px; }
+.tip-legend { display: flex; gap: 16px; margin: 2px 0 10px; font-size: 13px; font-weight: 700; }
+.tip-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.tip-legend i { width: 20px; height: 20px; border-radius: var(--r-s); }
+.tip-legend i.owned { background: linear-gradient(135deg, #ffd27a, #f0786a); }
+.tip-legend i.missing { background: var(--bg-2); border: 1px dashed var(--muted); }
+.tip-rbar { display: flex; height: 8px; margin: 2px 0 8px; border-radius: 99px; overflow: hidden; background: var(--bg-2); }
+.tip-rbar i { display: block; height: 100%; min-width: 2px; }
+.tip-rlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; font-size: 12.5px; color: var(--text-2); }
+.tip-rlegend span { display: inline-flex; align-items: center; gap: 5px; }
+.tip-rlegend i { width: 8px; height: 8px; border-radius: 50%; }
+.tip-rlegend b { color: var(--text); }
+.tip .tip-pity { font-size: 13px; }
+.tip-inline { padding: 14px 16px 0; }
+.tip-inline .tip { border: 2px solid var(--accent); box-shadow: none; }
+@media (min-width: 1024px) { .tip-inline { padding: 0; margin-bottom: 20px; } }
+.hero-sec .tip-inline { padding: 0; margin: 14px 0; }
+#limite, #exclusion { scroll-margin-top: 72px; }
+.tip-welcome { background: var(--text); color: var(--bg); border-color: transparent; }
+:root[data-theme="dark"] .tip-welcome { background: var(--text); }
+.tip-welcome p { color: color-mix(in srgb, var(--bg) 85%, var(--text)); }
+.tip-welcome .tip-ok { background: var(--bg); color: var(--text); }
+.tip-welcome .tip-ok:hover:not(:disabled) { background: var(--bg-2); }
+.tip-welcome .tip-more { color: var(--bg); font-weight: 500; font-size: 13px; text-decoration: underline; }
+.tip-target { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent); }
+@media (prefers-reduced-motion: no-preference) { .tip-float .tip { animation: tip-in .2s ease-out; } }
+@keyframes tip-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Profile → Help and tips */
+.help-tips .ht-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.help-tips .ht-switch div { display: flex; flex-direction: column; gap: 2px; }
+.help-tips .ht-switch small { color: var(--muted); font-size: 12.5px; }
+.ht-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.ht-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.ht-list li b { font-size: 13px; font-weight: 500; color: var(--muted); }
+.ht-list li b.ok { color: var(--ok); font-weight: 700; }
+.ht-links { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.ht-link { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 13px 14px; background: none; border: 0; font-size: 14px; font-weight: 600; text-align: left; }
+.ht-link + .ht-link { border-top: 1px solid var(--line); }
+.ht-link:hover { background: var(--bg-2); }
+.ht-link span { color: var(--muted); }

@@ -155,6 +155,10 @@ model User {
   referredBy                   User?     @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   /// Referral credits not used yet: each one opens any case for free (see src/server/referrals.ts). They never expire.
   referralCredits              Int       @default(0)
+  /// Onboarding tips already shown to the member (ids of src/lib/tips.ts). Accounts that existed before the tips start with all of them.
+  tipsSeen                     String[]  @default([])
+  /// The member turned the onboarding tips off (« Passer les astuces »); « Revoir toutes les astuces » turns them back on.
+  tipsOff                      Boolean   @default(false)
   createdAt                    DateTime  @default(now())
 
   creator           Creator?

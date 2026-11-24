@@ -20,3 +20,26 @@ describe("French server dictionary", () => {
     for (const [en, fr] of Object.entries(server)) expect({ en, vars: names(fr) }).toEqual({ en, vars: names(en) });
   });
 });
+
+describe("French dictionaries", () => {
+  /** Keys translated differently by two areas before this guard existed; the last file spread in fr/index.ts wins. */
+  const KNOWN = new Set([
+    "Terms of Sale", "Terms of Use", "Actual rate with pity", "Weekly spending limit reached.", "The bundle of 10 cannot cost more than 10 single openings.",
+    "Unwanted sexual content or requests", "beta access requests", "Declined", "Withdrawn",
+  ]);
+  it("never give one English key two different translations (a later file would silently override the other)", async () => {
+    const { readdirSync } = await import("node:fs");
+    const dir = new URL("../i18n/fr/", import.meta.url);
+    const first = new Map<string, [string, string]>();
+    const clashes: string[] = [];
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "index.ts").sort()) {
+      const dict = (await import(`../i18n/fr/${file.replace(/\.ts$/, "")}.ts`)).default as Record<string, string>;
+      for (const [en, fr] of Object.entries(dict)) {
+        const prev = first.get(en);
+        if (!prev) first.set(en, [file, fr]);
+        else if (prev[1] !== fr && !KNOWN.has(en)) clashes.push(`${en}: ${prev[0]} « ${prev[1]} » / ${file} « ${fr} »`);
+      }
+    }
+    expect(clashes).toEqual([]);
+  });
+});
