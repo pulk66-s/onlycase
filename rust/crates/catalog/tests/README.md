@@ -2,14 +2,15 @@
 
 Ces tests vérifient le **studio créateur** (mode créateur, collections, photos, raretés, drops, publication), le
 **stockage privé des médias** (images réencodées, vidéos, miniatures, teasers floutés, pièces jointes), la
-**découverte** (recherche de créateurs, pages publiques, recommandations), le **tableau de bord des ventes**, et toutes
-les **routes HTTP** correspondantes. Ils reprennent tous les tests de `creator.test.ts`, `creator-search.test.ts`,
-`public-creators.test.ts`, `recommendations.test.ts`, `storage.test.ts`, `dashboard.test.ts` (partie créateur),
+**découverte** (recherche de créateurs, pages publiques, recommandations), la **recherche de l'Explorer et les favoris**,
+le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes. Ils reprennent tous les tests de
+`creator.test.ts`, `creator-search.test.ts`, `public-creators.test.ts`, `recommendations.test.ts`, `search.test.ts`,
+`favourites.test.ts`, `storage.test.ts`, `dashboard.test.ts` (partie créateur),
 `src/lib/dashboard.test.ts` et `src/lib/opening-fx.test.ts`, puis couvrent chaque refus et chaque route.
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (103 tests)
+cargo test -p catalog                    # tout (122 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -152,6 +153,43 @@ qu'on ouvre souvent, puis les tendances (membres payants sur 30 jours) et les no
 | `trending_counts_paying_members_not_free_openings` | Deux payeurs > une baleine qui ouvre 3 fois > trois ouvertures gratuites (aucun score) |
 | `own_drops_and_finished_collections_are_never_recommended` | Jamais ses propres drops, jamais une collection terminée |
 
+## `search.rs`, la recherche de l'Explorer et les favoris
+
+**Fonctionnalité.** La recherche (`GET /api/search`) ne montre que les cases en vente (case active, collection `LIVE`,
+créateur actif). Le texte ignore la casse et les accents : une case par son nom, le titre de sa série ou son créateur ;
+une série par son titre ou son créateur ; un créateur par son nom ou son handle. Sans texte ni type, seules les cases
+sont listées. Tous les filtres portent sur les cases (prix d'une case, mises en vente depuis 30 jours, ma collection en
+cours / pas commencée / complète, abonnements actifs, fabricable avec les éclats de la série, jamais sa propre case) ;
+une série ou un créateur apparaît dès qu'une de ses cases passe. Tris : pertinence, plus récentes, prix, nom ; à
+égalité, la plus récente puis le slug. Les favoris : ajout idempotent (première date gardée), retrait, case inconnue ou
+en brouillon refusée ; une case qui n'est plus en vente reste listée (`onSale: false`), ajoutées récemment d'abord ;
+personne ne voit les favoris d'un autre. Port de `search.test.ts` et `favourites.test.ts` (l'effacement du compte et
+l'export sont testés dans `identity`).
+
+**Méthode.** Trois collections de démo renommées et datées en SQL ; possession, complétions, soldes d'éclats et
+abonnements écrits en SQL.
+
+| Test | Comportement attendu |
+|---|---|
+| `lists_cases_on_sale_only_newest_first` | Cases en vente seulement, plus récentes d'abord ; ni créateurs ni séries sans texte ; case retirée ou créateur désactivé : disparaît |
+| `searches_titles_and_creators_ignoring_case_and_accents` | « ete » trouve « Backstage Été » (série et case) ; « INES » trouve Inès K., sa série et sa case ; « @noah » ; rien pour « polaroid » |
+| `filters_by_type` | Créateurs seuls (triés par nom), séries seules, cases seules |
+| `filters_by_case_price` | Minimum et maximum inclus ; un créateur apparaît s'il a une case dans la fourchette |
+| `new_drops_are_the_last_30_days` | « Nouveautés » : mises en vente depuis moins de 30 jours |
+| `filters_by_the_members_collection` | En cours, pas commencées, complètes ; progression `{ owned, total, complete }` ; la collection d'un autre membre ne compte pas |
+| `filters_by_active_subscriptions` | Abonnement `ACTIVE` seulement (ni `INCOMPLETE`, ni `ENDED`) |
+| `filters_cases_craftable_with_the_members_shards` | Solde de la série ≥ coût de fabrication de la case ; jamais sa propre case |
+| `sorts_by_relevance_newest_price_and_name` | Plus récentes, prix croissant et décroissant, nom ; pertinence : nom de la case, puis titre de la série, puis créateur ; séries triées par prix et par nom |
+| `the_favourites_tab_lists_only_the_members_favourites` | Onglet Favoris : ses favoris seulement, hors vente compris, filtres appliqués, tri « ajoutées récemment » par défaut |
+| `caps_the_results` | 20 créateurs au plus, avec le total avant plafond |
+| `reads_its_query_string` | Première valeur de chaque paramètre, valeurs vides ignorées ; type, prix, tri ou drapeau invalide refusé |
+| `adds_and_removes_a_favourite` | `{ favourite, count }` ; la liste porte les données de carte de la recherche |
+| `starring_is_idempotent` | Une ligne par membre et case, même en parallèle ; première date gardée ; retirer deux fois est sans effet ; la table refuse un doublon |
+| `refuses_an_unknown_or_draft_case` | Case inconnue ou collection en brouillon : `NOT_FOUND` |
+| `keeps_a_favourite_no_longer_on_sale_flagged` | Case retirée, collection archivée, créateur désactivé : toujours listée, `onSale: false`, ajoutées récemment d'abord |
+| `only_shows_a_member_their_own_favourites` | Les favoris d'un autre membre ne sont ni listés ni touchés |
+| `deleting_a_case_removes_its_stars` | Suppression d'une case : ses favoris partent avec elle (cascade) |
+
 ## `dashboard.rs`, le tableau de bord des ventes
 
 **Fonctionnalité.** Sur N jours comparés aux N précédents : chiffre d'affaires (achats payés seulement), part du
@@ -196,19 +234,20 @@ corps, puis règles. Les messages d'erreur sont dans la langue du membre.
 
 ## `api_catalog.rs`, catalogue et médias en HTTP
 
-**Fonctionnalité.** Recherche, marketplace, recommandations et « mes collections » sont réservés aux membres
-connectés. L'image d'une photo n'est servie qu'à ses propriétaires et à son créateur (les modérateurs voient tout).
+**Fonctionnalité.** Recherche, marketplace, recommandations, recherche de l'Explorer, favoris et « mes collections »
+sont réservés aux membres connectés. L'image d'une photo n'est servie qu'à ses propriétaires et à son créateur (les modérateurs voient tout).
 Les vidéos sont servies par plages ; le teaser n'est servi que si la collection est en vente ; la couverture d'un
 brouillon n'est visible que par son créateur ; une collection suspendue montre l'image de remplacement.
 
 | Test | Comportement attendu |
 |---|---|
-| `catalogue_routes_need_a_session` | 401 sans session sur les 7 routes |
+| `catalogue_routes_need_a_session` | 401 sans session sur les 9 routes |
 | `search_marketplace_recommendations_and_my_collections` | Formes JSON exactes ; `?first=1` ajoute la collection la plus récente |
 | `photo_images_are_served_to_owners_and_the_creator_only` | Créateur et propriétaires seulement, en-têtes de cache privés, miniature ; photo masquée : modérateurs seulement |
 | `videos_are_served_by_byte_ranges` | 206 exact, plage ouverte = 1 Mo, plage suffixe, 416 hors limites, plage vide ou d'une autre unité = fichier entier |
 | `seeded_photos_get_a_placeholder` | Photo de démo sans fichier : SVG de remplacement, `no-store` |
 | `teasers_are_served_for_collections_on_sale` | Photo marquée teaser, collection en vente ou la sienne, jamais masquée ni en attente de validation ; modérateurs ; SVG pour la démo |
+| `search_and_favourites_routes` | `GET /api/search` (formes JSON, 400 `INVALID_BODY` sur un paramètre invalide), `PUT`/`DELETE /api/me/favourites/{slug}` (`{ favourite, count }`, 401 sans session, 404 case inconnue, 403 depuis un autre site, 429 après 300 par heure), `GET /api/me/favourites` |
 | `collection_covers` | Brouillon : son créateur seulement ; couverture stockée ; suspendue : remplacement pour les membres, vraie couverture pour le créateur et les modérateurs |
 
 ## `kyc.rs`, la vérification d'identité des créateurs (Didit)

@@ -231,6 +231,18 @@ async fn exports_feature_comments_and_votes() {
     assert_eq!(v["featureVotes"], serde_json::json!([{ "request": "Dark mode", "value": -1, "createdAt": "2026-11-03T10:00:00.000Z" }]));
 }
 
+/// Favourite cases: slug and name, oldest first; another member's are not in the export.
+#[tokio::test]
+async fn exports_favourite_cases() {
+    let t = profile_setup().await;
+    let other = t.ctx.member("gus", None).await;
+    let case_id: String = sqlx::query_scalar(r#"SELECT "id" FROM "Case" LIMIT 1"#).fetch_one(t.ctx.pool()).await.unwrap();
+    let (me, o) = (&t.user, &other.id);
+    t.ctx.exec(&format!(r#"INSERT INTO "Favourite" ("userId", "caseId", "createdAt") VALUES ('{me}', '{case_id}', '2026-11-04T10:00:00'), ('{o}', '{case_id}', '2026-11-05T10:00:00')"#)).await;
+    let v = serde_json::to_value(export_user_data(&t.ctx.p, me).await.unwrap()).unwrap();
+    assert_eq!(v["favourites"], serde_json::json!([{ "case": "golden-hour", "name": "Case Golden Hour", "createdAt": "2026-11-04T10:00:00.000Z" }]));
+}
+
 /// The export's JSON has the keys of the Node export, in its order.
 #[tokio::test]
 async fn the_export_has_the_shape_of_the_node_export() {
@@ -238,7 +250,7 @@ async fn the_export_has_the_shape_of_the_node_export() {
     t.open(1).await.unwrap();
     let v = serde_json::to_value(export_user_data(&t.ctx.p, &t.user).await.unwrap()).unwrap();
     let text = serde_json::to_string(&export_user_data(&t.ctx.p, &t.user).await.unwrap()).unwrap();
-    let order = ["exportedAt", "user", "purchases", "openings", "inventory", "shardBalances", "shardTransactions", "fairnessSeeds", "conversations", "blockedUsers", "reportsFiled", "invoices", "creator", "betaAccessRequest", "feedback", "featureRequests", "featureComments", "featureVotes", "trades"];
+    let order = ["exportedAt", "user", "purchases", "openings", "inventory", "shardBalances", "shardTransactions", "fairnessSeeds", "conversations", "blockedUsers", "reportsFiled", "invoices", "creator", "betaAccessRequest", "feedback", "featureRequests", "featureComments", "featureVotes", "favourites", "trades"];
     let positions: Vec<usize> = order.iter().map(|k| text.find(&format!("\"{k}\":")).unwrap()).collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "keys out of order");
     assert_eq!(v["user"]["referredBy"], serde_json::Value::Null);

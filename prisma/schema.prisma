@@ -201,6 +201,7 @@ model User {
   featureComments   FeatureComment[]
   featureFollows    FeatureFollow[]
   betaPoints        BetaPoint[]
+  favourites        Favourite[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -377,6 +378,7 @@ model Case {
   subscriptionPlans SubscriptionPlan[]
   streakGoals       StreakGoal[]
   streakRewards     StreakReward[]
+  favourites        Favourite[]
 }
 
 /// Server seed of the verifiable draw. Only one active (revealedAt null) per user,
@@ -1179,4 +1181,17 @@ model BetaPoint {
 
   @@unique([reason, sourceId])
   @@index([userId])
+}
+
+/// A case a member starred to find it again (Explorer › Favoris). It stays listed once the case is off sale, flagged « Plus en vente ».
+model Favourite {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, caseId])
+  @@index([userId, createdAt])
+  @@index([caseId])
 }

@@ -4,7 +4,7 @@
 //! pseudonymised (`deleted-<id>@deleted.invalid`), so the draw log, purchases and moderation evidence stay
 //! consistent; everything that identifies the person goes: sessions, email tokens, email log, beta access request,
 //! feedback, feature requests and their files, feature votes and follows (comments emptied in place), beta points,
-//! blocks, open trades, messages (except those a report relies
+//! favourite cases, blocks, open trades, messages (except those a report relies
 //! on, blanked), conversations no report points to. Subscriptions end (`ACCOUNT_CLOSED`). A creator's collections and
 //! drops go off sale, the profile becomes "Deleted creator". The address can be used again. A banned account can't
 //! erase itself, and an erased one is gone (`NOT_FOUND`).
@@ -131,6 +131,8 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
         format!(r#"INSERT INTO "FeatureComment" ("id", "requestId", "userId", "parentId", "body") VALUES ('c2', 'fr2', '{oid}', 'c1', 'thanks')"#),
         format!(r#"INSERT INTO "FeatureVote" ("requestId", "userId", "value") VALUES ('fr2', '{id}', 1)"#),
         format!(r#"INSERT INTO "FeatureFollow" ("requestId", "userId") VALUES ('fr2', '{id}'), ('fr2', '{oid}')"#),
+        // Favourite cases: hers go, the other member's stay.
+        format!(r#"INSERT INTO "Favourite" ("userId", "caseId") VALUES ('{id}', '{0}'), ('{oid}', '{0}')"#, demo.case_id),
     ] {
         ctx.exec(&sql).await;
     }
@@ -147,6 +149,8 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
     assert_eq!(comments, vec![("c1".into(), String::new(), true), ("c2".into(), "thanks".into(), false)]);
     let follows: Vec<String> = sqlx::query_scalar(r#"SELECT "userId" FROM "FeatureFollow""#).fetch_all(ctx.pool()).await.unwrap();
     assert_eq!(follows, vec![oid.clone()]);
+    let favourites: Vec<String> = sqlx::query_scalar(r#"SELECT "userId" FROM "Favourite""#).fetch_all(ctx.pool()).await.unwrap();
+    assert_eq!(favourites, vec![oid.clone()]);
     assert_eq!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await, 0);
     assert!(!dir.join(key).exists(), "the attachment file is deleted");
     let (status, reason): (String, Option<String>) = sqlx::query_as(r#"SELECT "status"::text, "endReason" FROM "Subscription""#).fetch_one(ctx.pool()).await.unwrap();

@@ -219,12 +219,13 @@ export async function exportUserData(userId: string) {
     }),
     prisma.apiToken.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { name: true, scopes: true, createdAt: true, lastUsedAt: true, expiresAt: true } }),
   ]);
-  const [featureComments, featureVotes] = await Promise.all([
+  const [featureComments, featureVotes, favourites] = await Promise.all([
     prisma.featureComment.findMany({
       where: { userId, deletedAt: null }, orderBy: { createdAt: "asc" },
       select: { body: true, createdAt: true, request: { select: { title: true } } },
     }),
     prisma.featureVote.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { value: true, createdAt: true, request: { select: { title: true } } } }),
+    prisma.favourite.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { createdAt: true, case: { select: { slug: true, name: true } } } }),
   ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
@@ -257,6 +258,7 @@ export async function exportUserData(userId: string) {
     featureRequests,
     featureComments: featureComments.map((c) => ({ request: c.request.title, body: c.body, createdAt: c.createdAt })),
     featureVotes: featureVotes.map((v) => ({ request: v.request.title, value: v.value, createdAt: v.createdAt })),
+    favourites: favourites.map((f) => ({ case: f.case.slug, name: f.case.name, createdAt: f.createdAt })),
     apiTokens,
     trades: trades.map((t) => {
       const sent = t.senderId === userId;
