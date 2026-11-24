@@ -228,6 +228,9 @@ async fn search_and_favourites_routes() {
     let del = send(&ctx, "DELETE", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[]).await;
     assert_eq!(del.json(), json!({ "favourite": false, "count": 0 }));
     assert_eq!(send(&ctx, "PUT", "/api/me/favourites/nope", Some(&cookie), None, Vec::new(), &[]).await.status, StatusCode::NOT_FOUND);
+    // Un-starring an unknown slug answers like any other un-star.
+    assert_eq!(send(&ctx, "DELETE", "/api/me/favourites/nope", Some(&cookie), None, Vec::new(), &[]).await.json(), json!({ "favourite": false, "count": 0 }));
+    assert_eq!(get(&ctx, "/api/me/favourites", Some(&cookie)).await.json()["slugs"], json!([]));
     let evil = send(&ctx, "PUT", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[("origin", "https://evil.example")]).await;
     assert_eq!((evil.status, evil.code()), (StatusCode::FORBIDDEN, json!("FORBIDDEN_ORIGIN")));
 
@@ -235,4 +238,11 @@ async fn search_and_favourites_routes() {
     exec(&ctx, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") SELECT 'favourite:{}', now() FROM generate_series(1, 300)"#, ctx.buyer)).await;
     let limited = send(&ctx, "PUT", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[]).await;
     assert_eq!((limited.status, limited.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
+
+    // The search: 120 a minute per member (the requests above count), then 429; another member is not affected.
+    exec(&ctx, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") SELECT 'search:{}', now() FROM generate_series(1, 120)"#, ctx.buyer)).await;
+    let limited = get(&ctx, "/api/search", Some(&cookie)).await;
+    assert_eq!((limited.status, limited.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
+    let other = new_user(&ctx.p, "o@test.local", "o").await;
+    assert_eq!(get(&ctx, "/api/search", Some(&cookie_for(&ctx, &other).await)).await.status, StatusCode::OK);
 }

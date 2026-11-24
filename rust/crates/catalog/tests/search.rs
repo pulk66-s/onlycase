@@ -240,6 +240,43 @@ async fn the_favourites_tab_lists_only_the_members_favourites() {
     assert!(all.cases.iter().find(|c| c.slug == "golden-hour").unwrap().favourite);
 }
 
+/// Port of "lists every starred slug, even beyond the cards it returns".
+#[tokio::test]
+async fn lists_every_starred_slug() {
+    let ctx = setup().await;
+    create_demo_series(&ctx.p.pool, "", None).await;
+    create_demo_series(&ctx.p.pool, "-b", None).await;
+    add_favourite(&ctx.p, &ctx.buyer, "golden-hour").await.unwrap();
+    pause().await;
+    add_favourite(&ctx.p, &ctx.buyer, "golden-hour-b").await.unwrap();
+    assert_eq!(list_favourites(&ctx.p, &ctx.buyer).await.unwrap().slugs, ["golden-hour-b", "golden-hour"]);
+}
+
+/// Port of "never shows a series waiting for review, by its title or by type".
+#[tokio::test]
+async fn never_shows_a_series_in_review() {
+    let ctx = setup().await;
+    let cat = catalogue(&ctx).await;
+    exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'IN_REVIEW' WHERE "id" = '{}'"#, cat.tokyo.series_id)).await;
+    let r = search_catalog(&ctx.p, &ctx.buyer, &SearchFilters { q: "tokyo".into(), ..filters() }).await.unwrap();
+    assert!(r.series.is_empty() && r.cases.is_empty());
+    let r = search_catalog(&ctx.p, &ctx.buyer, &SearchFilters { kind: SearchType::Series, ..filters() }).await.unwrap();
+    assert_eq!(r.series.iter().map(|s| s.slug.as_str()).collect::<Vec<_>>(), ["backstage", "golden-hour"]);
+    let r = search_catalog(&ctx.p, &ctx.buyer, &SearchFilters { q: "ines".into(), kind: SearchType::Creators, ..filters() }).await.unwrap();
+    assert!(r.creators.is_empty());
+}
+
+/// Port of "treats a case whose draw settings can't be read as not craftable, without failing the search".
+#[tokio::test]
+async fn an_unreadable_draw_config_is_not_craftable() {
+    let ctx = setup().await;
+    let cat = catalogue(&ctx).await;
+    exec(&ctx, &format!(r#"INSERT INTO "ShardBalance" ("userId", "seriesId", "balance") VALUES ('{}', '{}', 10000)"#, ctx.buyer, cat.golden.series_id)).await;
+    exec(&ctx, &format!(r#"UPDATE "Case" SET "drawConfig" = '{{"broken": true}}' WHERE "id" = '{}'"#, cat.golden.case_id)).await;
+    assert_eq!(slugs(&ctx, filters()).await, ["backstage", "tokyo", "golden-hour"]);
+    assert!(slugs(&ctx, SearchFilters { craftable: true, ..filters() }).await.is_empty());
+}
+
 /// Port of "caps the results".
 #[tokio::test]
 async fn caps_the_results() {
@@ -309,15 +346,19 @@ async fn starring_is_idempotent() {
     assert!(sqlx::query(&insert).execute(&ctx.p.pool).await.is_err());
 }
 
-/// Port of "refuses an unknown case or a draft one".
+/// Port of "refuses to star an unknown case or a draft one; un-starring never tells them apart".
 #[tokio::test]
 async fn refuses_an_unknown_or_draft_case() {
     let ctx = setup().await;
     let demo = create_demo_series(&ctx.p.pool, "", None).await;
     assert_eq!(code(add_favourite(&ctx.p, &ctx.buyer, "nope").await), ErrorCode::NOT_FOUND);
-    assert_eq!(code(remove_favourite(&ctx.p, &ctx.buyer, "nope").await), ErrorCode::NOT_FOUND);
     exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'DRAFT' WHERE "id" = '{}'"#, demo.series_id)).await;
     assert_eq!(code(add_favourite(&ctx.p, &ctx.buyer, "golden-hour").await), ErrorCode::NOT_FOUND);
+    // Un-starring answers the same for an unknown, a draft or a not-starred case.
+    for slug in ["nope", "golden-hour"] {
+        let r = remove_favourite(&ctx.p, &ctx.buyer, slug).await.unwrap();
+        assert_eq!((r.favourite, r.count), (false, 0));
+    }
 }
 
 /// Port of "keeps a case no longer on sale in the list, flagged, and starred last first".
@@ -351,7 +392,7 @@ async fn only_shows_a_member_their_own_favourites() {
     let other = new_user(&ctx.p, "other@test.local", "other").await;
     add_favourite(&ctx.p, &other, "golden-hour").await.unwrap();
     let mine = list_favourites(&ctx.p, &ctx.buyer).await.unwrap();
-    assert_eq!((mine.cases.len(), mine.count), (0, 0));
+    assert_eq!((mine.cases.len(), mine.count, mine.slugs.len()), (0, 0, 0));
     assert_eq!(list_favourites(&ctx.p, &other).await.unwrap().count, 1);
     remove_favourite(&ctx.p, &ctx.buyer, "golden-hour").await.unwrap();
     assert_eq!(list_favourites(&ctx.p, &other).await.unwrap().count, 1);

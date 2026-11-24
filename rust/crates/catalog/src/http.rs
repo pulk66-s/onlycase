@@ -452,6 +452,7 @@ async fn my_collections(State(p): State<AppState>, RawQuery(query): RawQuery, he
 /// Explorer search: creators, series and cases on sale (or the member's favourites), filtered and sorted.
 async fn search(State(p): State<AppState>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
+    rate_limit(&p, &format!("search:{}", user.id), crate::search::SEARCHES_PER_MINUTE, Duration::from_secs(60)).await?;
     let filters = crate::search::parse_search_params(query.as_deref())?;
     Ok(Json(crate::search::search_catalog(&p, &user.id, &filters).await?).into_response())
 }

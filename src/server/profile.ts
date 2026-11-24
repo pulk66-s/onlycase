@@ -225,7 +225,7 @@ export async function exportUserData(userId: string) {
       select: { body: true, createdAt: true, request: { select: { title: true } } },
     }),
     prisma.featureVote.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { value: true, createdAt: true, request: { select: { title: true } } } }),
-    prisma.favourite.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { createdAt: true, case: { select: { slug: true, name: true } } } }),
+    prisma.favourite.findMany({ where: { userId }, orderBy: [{ createdAt: "asc" }, { caseId: "asc" }], select: { createdAt: true, case: { select: { slug: true, name: true } } } }),
   ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },

@@ -10,7 +10,7 @@ le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (122 tests)
+cargo test -p catalog                    # tout (125 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -185,7 +185,10 @@ abonnements écrits en SQL.
 | `reads_its_query_string` | Première valeur de chaque paramètre, valeurs vides ignorées ; type, prix, tri ou drapeau invalide refusé |
 | `adds_and_removes_a_favourite` | `{ favourite, count }` ; la liste porte les données de carte de la recherche |
 | `starring_is_idempotent` | Une ligne par membre et case, même en parallèle ; première date gardée ; retirer deux fois est sans effet ; la table refuse un doublon |
-| `refuses_an_unknown_or_draft_case` | Case inconnue ou collection en brouillon : `NOT_FOUND` |
+| `refuses_an_unknown_or_draft_case` | Mettre en favori une case inconnue ou en brouillon : `NOT_FOUND` ; retirer répond pareil pour une case inconnue, en brouillon ou non favorite (aucun oracle) |
+| `lists_every_starred_slug` | La liste donne aussi tous les slugs favoris (`slugs`), même au-delà des 500 cartes |
+| `never_shows_a_series_in_review` | Une série en relecture ne ressort ni par son titre, ni par type, ni par son créateur |
+| `an_unreadable_draw_config_is_not_craftable` | Une case aux réglages de tirage illisibles reste listée mais n'est pas « fabricable » ; la recherche ne tombe pas en 500 |
 | `keeps_a_favourite_no_longer_on_sale_flagged` | Case retirée, collection archivée, créateur désactivé : toujours listée, `onSale: false`, ajoutées récemment d'abord |
 | `only_shows_a_member_their_own_favourites` | Les favoris d'un autre membre ne sont ni listés ni touchés |
 | `deleting_a_case_removes_its_stars` | Suppression d'une case : ses favoris partent avec elle (cascade) |
@@ -247,7 +250,7 @@ brouillon n'est visible que par son créateur ; une collection suspendue montre 
 | `videos_are_served_by_byte_ranges` | 206 exact, plage ouverte = 1 Mo, plage suffixe, 416 hors limites, plage vide ou d'une autre unité = fichier entier |
 | `seeded_photos_get_a_placeholder` | Photo de démo sans fichier : SVG de remplacement, `no-store` |
 | `teasers_are_served_for_collections_on_sale` | Photo marquée teaser, collection en vente ou la sienne, jamais masquée ni en attente de validation ; modérateurs ; SVG pour la démo |
-| `search_and_favourites_routes` | `GET /api/search` (formes JSON, 400 `INVALID_BODY` sur un paramètre invalide), `PUT`/`DELETE /api/me/favourites/{slug}` (`{ favourite, count }`, 401 sans session, 404 case inconnue, 403 depuis un autre site, 429 après 300 par heure), `GET /api/me/favourites` |
+| `search_and_favourites_routes` | `GET /api/search` (formes JSON, 400 `INVALID_BODY` sur un paramètre invalide), `PUT`/`DELETE /api/me/favourites/{slug}` (`{ favourite, count }`, 401 sans session, 404 à l'ajout d'une case inconnue, retrait identique pour tout slug, 403 depuis un autre site, 429 après 300 par heure), `GET /api/me/favourites` (`slugs`) ; recherche limitée à 120 par minute et par membre (429) |
 | `collection_covers` | Brouillon : son créateur seulement ; couverture stockée ; suspendue : remplacement pour les membres, vraie couverture pour le créateur et les modérateurs |
 
 ## `kyc.rs`, la vérification d'identité des créateurs (Didit)

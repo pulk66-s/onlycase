@@ -1,6 +1,6 @@
 import { requireUser } from "@/server/auth";
 import { handle } from "@/server/http";
-import { parseSearchParams, searchCatalog } from "@/server/search";
+import { limitSearch, parseSearchParams, searchCatalog } from "@/server/search";
 
 /**
  * Explorer search: `?q=&type=all|creators|series|cases&minCents=&maxCents=&new=1&collection=started|not_started|complete
@@ -8,5 +8,6 @@ import { parseSearchParams, searchCatalog } from "@/server/search";
  */
 export const GET = handle(async (req) => {
   const user = await requireUser();
+  await limitSearch(user.id);
   return Response.json(await searchCatalog(user.id, parseSearchParams(new URL(req.url).searchParams)));
 });

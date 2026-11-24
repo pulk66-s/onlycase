@@ -28,6 +28,8 @@ pub const LIMIT_CREATORS: usize = 20;
 pub const LIMIT_SERIES: usize = 24;
 pub const LIMIT_CASES: usize = 60;
 pub const LIMIT_FAVOURITES: usize = 500;
+/// Searches per member and minute (`SEARCHES_PER_MINUTE`): every call reads the whole catalogue.
+pub const SEARCHES_PER_MINUTE: i64 = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SearchType {
@@ -333,8 +335,9 @@ pub async fn search_catalog(p: &Platform, user_id: &str, f: &SearchFilters) -> R
         let mine = owned_of.get(&r.series_id).copied().unwrap_or(0);
         let complete = completed.contains(&r.series_id) || (total > 0 && mine >= total);
         let on_sale = r.active && r.series_status == "LIVE" && r.creator_active;
-        let cost = case_craft_cost(&DrawConfig::parse(&r.draw_config)?, &ShardConfig::parse(&r.shard_config)?);
-        let craftable = on_sale && r.creator_user_id != user_id && balances.get(&r.series_id).copied().unwrap_or(0) >= cost;
+        // A case whose draw settings can't be read is simply not craftable (it must not break the whole search).
+        let cost = DrawConfig::parse(&r.draw_config).ok().zip(ShardConfig::parse(&r.shard_config).ok()).map(|(d, s)| case_craft_cost(&d, &s));
+        let craftable = on_sale && r.creator_user_id != user_id && cost.is_some_and(|c| balances.get(&r.series_id).copied().unwrap_or(0) >= c);
         let tiers = parse_tiers(&r.rarities)?
             .into_iter()
             .map(|t| MarketTier { count: series_photos.iter().filter(|k| **k == t.key).count(), label: t.label, color: t.color })
@@ -523,6 +526,8 @@ pub struct FavouriteState {
 pub struct Favourites {
     pub cases: Vec<CaseHit>,
     pub count: usize,
+    /// Every starred case, starred last first (the cards stop at 500).
+    pub slugs: Vec<String>,
 }
 
 async fn count_of(p: &Platform, user_id: &str) -> Result<i64> {
@@ -549,16 +554,25 @@ pub async fn add_favourite(p: &Platform, user_id: &str, case_slug: &str) -> Resu
     Ok(FavouriteState { favourite: true, count: count_of(p, user_id).await? })
 }
 
-/// `removeFavourite`: un-stars a case (nothing happens if it was not starred).
+/// `removeFavourite`: un-stars a case. Idempotent, and the same answer whatever the slug (unknown, draft, not starred).
 pub async fn remove_favourite(p: &Platform, user_id: &str, case_slug: &str) -> Result<FavouriteState> {
-    let case_id: Option<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Case" WHERE "slug" = $1"#).bind(case_slug).fetch_optional(&p.pool).await?;
-    let case_id = case_id.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
-    sqlx::query(r#"DELETE FROM "Favourite" WHERE "userId" = $1 AND "caseId" = $2"#).bind(user_id).bind(&case_id).execute(&p.pool).await?;
+    sqlx::query(r#"DELETE FROM "Favourite" WHERE "userId" = $1 AND "caseId" IN (SELECT "id" FROM "Case" WHERE "slug" = $2)"#)
+        .bind(user_id)
+        .bind(case_slug)
+        .execute(&p.pool)
+        .await?;
     Ok(FavouriteState { favourite: false, count: count_of(p, user_id).await? })
 }
 
 /// `listFavourites`: starred last first, with the search's card data.
 pub async fn list_favourites(p: &Platform, user_id: &str) -> Result<Favourites> {
     let r = search_catalog(p, user_id, &SearchFilters { favourites: true, sort: Some(Sort::Recent), ..Default::default() }).await?;
-    Ok(Favourites { count: r.total.cases, cases: r.cases })
+    let slugs: Vec<String> = sqlx::query_scalar(
+        r#"SELECT c."slug" FROM "Favourite" f JOIN "Case" c ON c."id" = f."caseId" JOIN "Series" s ON s."id" = c."seriesId"
+           WHERE f."userId" = $1 AND s."status" <> 'DRAFT' ORDER BY f."createdAt" DESC, f."caseId" ASC"#,
+    )
+    .bind(user_id)
+    .fetch_all(&p.pool)
+    .await?;
+    Ok(Favourites { count: r.total.cases, cases: r.cases, slugs })
 }

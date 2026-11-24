@@ -3,6 +3,7 @@ import { craftCostOf } from "@/lib/draw/config";
 import { parseTiers } from "@/lib/rarity";
 import { releasedPhoto } from "./collection";
 import { prisma } from "./db";
+import { rateLimit } from "./ratelimit";
 
 /**
  * Explorer search (`GET /api/search`): creators, series and cases on sale, filtered on data that already exists and sorted
@@ -21,6 +22,14 @@ export const COLLECTION_FILTERS = ["started", "not_started", "complete"] as cons
 /** « Nouveautés »: cases put on sale in the last 30 days. */
 export const NEW_DAYS = 30;
 export const SEARCH_LIMITS = { creators: 20, series: 24, cases: 60, favourites: 500 } as const;
+/** Searches per member and minute: every call reads the whole catalogue, but the field waits for a pause in the typing. */
+export const SEARCHES_PER_MINUTE = 120;
+export const limitSearch = (userId: string) => rateLimit(`search:${userId}`, SEARCHES_PER_MINUTE, 60_000);
+
+/** A case whose draw settings can't be read is simply not craftable (it must not break the whole search). */
+function craftCostOrNull(kase: Parameters<typeof craftCostOf>[0]) {
+  try { return craftCostOf(kase); } catch { return null; }
+}
 const DAY = 86_400_000;
 
 const flag = z.enum(["1", "true"]).optional().transform((v) => v !== undefined);
@@ -105,6 +114,7 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
 
   const items = rows.map((r) => {
     const s = r.series;
+    const cost = craftCostOrNull({ drawConfig: r.drawConfig, series: s });
     const total = s.photos.length;
     const mine = ownedOf.get(s.id) ?? 0;
     const complete = completed.has(s.id) || (total > 0 && mine >= total);
@@ -113,7 +123,7 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
       row: r,
       onSale,
       status: complete ? "complete" : mine > 0 ? "started" : "not_started",
-      craftable: onSale && s.creator.userId !== userId && (balanceOf.get(s.id) ?? 0) >= craftCostOf({ drawConfig: r.drawConfig, series: s }),
+      craftable: onSale && s.creator.userId !== userId && cost !== null && (balanceOf.get(s.id) ?? 0) >= cost,
       hit: {
         slug: r.slug, name: r.name, priceCents: r.priceCents, bundlePriceCents: r.bundlePriceCents, createdAt: r.createdAt,
         series: { slug: s.slug, title: s.title, photoCount: total, coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null },

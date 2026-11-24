@@ -23,16 +23,20 @@ export async function addFavourite(userId: string, caseSlug: string) {
   return { favourite: true, count: await countOf(userId) };
 }
 
-/** Un-stars a case (nothing happens if it was not starred). */
+/** Un-stars a case. Idempotent, and the same answer whatever the slug (unknown, draft or not starred): no oracle. */
 export async function removeFavourite(userId: string, caseSlug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug: caseSlug }, select: { id: true } });
-  if (!kase) throw new AppError("NOT_FOUND");
-  await prisma.favourite.deleteMany({ where: { userId, caseId: kase.id } });
+  await prisma.favourite.deleteMany({ where: { userId, case: { slug: caseSlug } } });
   return { favourite: false, count: await countOf(userId) };
 }
 
-/** The member's favourites, starred last first, with the same card data as the search. */
+/**
+ * The member's favourites, starred last first, with the same card data as the search (500 at most), and `slugs`: every
+ * starred case, so the stars are right even beyond the cards listed.
+ */
 export async function listFavourites(userId: string) {
-  const { cases, total } = await searchCatalog(userId, { favourites: true, sort: "recent" });
-  return { cases, count: total.cases };
+  const [{ cases, total }, all] = await Promise.all([
+    searchCatalog(userId, { favourites: true, sort: "recent" }),
+    prisma.favourite.findMany({ where: { userId, case: { series: { status: { not: "DRAFT" } } } }, orderBy: [{ createdAt: "desc" }, { caseId: "asc" }], select: { case: { select: { slug: true } } } }),
+  ]);
+  return { cases, count: total.cases, slugs: all.map((f) => f.case.slug) };
 }

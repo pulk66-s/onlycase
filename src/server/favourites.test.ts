@@ -47,12 +47,14 @@ describe("favourites", () => {
     await expect(prisma.favourite.create({ data: { userId: fan, caseId: kase.id } })).rejects.toMatchObject({ code: "P2002" });
   });
 
-  it("refuses an unknown case or a draft one", async () => {
+  it("refuses to star an unknown case or a draft one; un-starring never tells them apart", async () => {
     const { series } = await createDemoSeries();
     await expect(addFavourite(fan, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(removeFavourite(fan, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
     await prisma.series.update({ where: { id: series.id }, data: { status: "DRAFT" } });
     await expect(addFavourite(fan, "golden-hour")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // Un-starring answers the same for an unknown, a draft or a not-starred case: it tells nothing about the catalogue.
+    expect(await removeFavourite(fan, "nope")).toEqual({ favourite: false, count: 0 });
+    expect(await removeFavourite(fan, "golden-hour")).toEqual({ favourite: false, count: 0 });
   });
 
   it("keeps a case no longer on sale in the list, flagged, and starred last first", async () => {
@@ -78,10 +80,19 @@ describe("favourites", () => {
     await createDemoSeries();
     const other = (await createUser({ email: "other@test.local", username: "other" })).id;
     await addFavourite(other, "golden-hour");
-    expect(await listFavourites(fan)).toEqual({ cases: [], count: 0 });
+    expect(await listFavourites(fan)).toEqual({ cases: [], count: 0, slugs: [] });
     expect((await listFavourites(other)).count).toBe(1);
     await removeFavourite(fan, "golden-hour"); // removing mine does not touch theirs
     expect((await listFavourites(other)).count).toBe(1);
+  });
+
+  it("lists every starred slug, even beyond the cards it returns", async () => {
+    await createDemoSeries();
+    await createDemoSeries({ suffix: "-b" });
+    await addFavourite(fan, "golden-hour");
+    await new Promise((r) => setTimeout(r, 5));
+    await addFavourite(fan, "golden-hour-b");
+    expect((await listFavourites(fan)).slugs).toEqual(["golden-hour-b", "golden-hour"]);
   });
 
   it("is exported with the member's data and erased with the account; deleting a case removes its stars", async () => {

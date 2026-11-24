@@ -4,7 +4,7 @@ import { craftCostOf } from "@/lib/draw/config";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { addFavourite } from "./favourites";
-import { parseSearchParams, searchCatalog, SEARCH_LIMITS, type SearchFilters } from "./search";
+import { limitSearch, parseSearchParams, searchCatalog, SEARCH_LIMITS, SEARCHES_PER_MINUTE, type SearchFilters } from "./search";
 import { createUser } from "./users";
 
 let fan: string;
@@ -170,6 +170,31 @@ describe("explore search", () => {
     expect(await slugs({ favourites: true, maxCents: 300 })).toEqual(["golden-hour"]);
     // The flag also shows in the normal search.
     expect((await searchCatalog(fan, {})).cases.find((c) => c.slug === "golden-hour")?.favourite).toBe(true);
+  });
+
+  it("never shows a series waiting for review, by its title or by type", async () => {
+    const { tokyo } = await catalogue();
+    await prisma.series.update({ where: { id: tokyo.series.id }, data: { status: "IN_REVIEW" } });
+    const byTitle = await searchCatalog(fan, { q: "tokyo" });
+    expect({ s: byTitle.series, c: byTitle.cases }).toEqual({ s: [], c: [] });
+    expect((await searchCatalog(fan, { type: "series" })).series.map((s) => s.slug)).toEqual(["backstage", "golden-hour"]);
+    expect((await searchCatalog(fan, { q: "ines", type: "creators" })).creators).toEqual([]);
+  });
+
+  it("treats a case whose draw settings can't be read as not craftable, without failing the search", async () => {
+    const { golden } = await catalogue();
+    await prisma.shardBalance.create({ data: { userId: fan, seriesId: golden.series.id, balance: 10_000 } });
+    await prisma.case.update({ where: { id: golden.case.id }, data: { drawConfig: { broken: true } } });
+    expect(await slugs({})).toEqual(["backstage", "tokyo", "golden-hour"]);
+    expect(await slugs({ craftable: true })).toEqual([]);
+  });
+
+  it("is rate limited per member, generously", async () => {
+    const other = (await createUser({ email: "o@test.local", username: "o" })).id;
+    await prisma.rateLimitHit.createMany({ data: Array.from({ length: SEARCHES_PER_MINUTE - 1 }, () => ({ key: `search:${fan}` })) });
+    await expect(limitSearch(fan)).resolves.toBeUndefined();
+    await expect(limitSearch(fan)).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    await expect(limitSearch(other)).resolves.toBeUndefined();
   });
 
   it("caps the results", async () => {
