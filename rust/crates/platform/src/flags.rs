@@ -50,6 +50,7 @@ flags! {
     (Referrals, "referrals", true, "Referrals", "Members share a referral link; each account created through it and verified earns them a credit that opens any case for free."),
     (Streaks, "streaks", true, "Streaks", "Members check in on a creator's page every day; creators reward streaks with free cases."),
     (Mcp, "mcp", false, "AI assistants (MCP)", "Assistants such as Claude read their own account (collections, history, draws, catalogue) and, for you, the beta queues, through /api/mcp with a token made by npm run mcp:token. Read-only. Off by default."),
+    (OnboardingTips, "onboardingTips", false, "Onboarding tips", "Onboarding tips: a welcome card, then one short tip the first time a member opens Explore, a case, Collection, a first duplicate and Profile. Accounts that existed before the tips start with every tip seen, so switching this on only reaches new members; to try them yourself, switch it on, then Profile → Help and tips → Replay all tips. Off by default."),
 }
 
 /// One line of the admin listing (`listFlags`).

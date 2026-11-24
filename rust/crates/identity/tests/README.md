@@ -2,7 +2,7 @@
 
 Ces tests vérifient les comptes : inscription par mot de passe ou Google, vérification de l'adresse, connexion, mot de
 passe oublié, bêta fermée (demandes d'accès, décisions, invitations), profil et réglages, export des données et
-suppression du compte, avec les 30 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
+suppression du compte, avec les 31 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
 `access-requests.test.ts`, `account-deletion.test.ts` et `profile.test.ts`, plus ce qui concerne l'identité dans
 `flags.test.ts` (Google et `signups`), `moderation.test.ts` (connexion refusée après bannissement), `referrals.test.ts`
 (parrainage à l'inscription) et `beta.test.ts` (invitations, export et effacement des données bêta).
@@ -175,7 +175,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 
 ## Les routes : `api_auth.rs`, `api_google.rs`, `api_access.rs`, `api_me.rs`
 
-**Fonctionnalité.** Le contrat HTTP des 30 routes : ordre des vérifications (flag, limite de débit, corps), statuts,
+**Fonctionnalité.** Le contrat HTTP des 31 routes : ordre des vérifications (flag, limite de débit, corps), statuts,
 JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de décision.
 
 ### `api_auth.rs` — Inscription, connexion et comptes (`/api/auth/*`)
@@ -230,6 +230,9 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 |---|---|
 | `every_me_route_needs_a_session` | Every `/api/me` route answers 401 without a session. |
 | `me_returns_the_profile_and_follows_the_language_cookie` | The profile route returns the profile and aligns the account's language with the cookie. |
+| `the_tips_route_marks_turns_off_and_resets` | The tips route: the `onboardingTips` flag first (503 while off), then the body (400); marks a tip seen once, turns tips off and on, starts over; `/api/me` follows. |
+| `the_tips_route_is_rate_limited` | The tips route: 120 changes per hour, then 429. |
+| `the_migration_marks_existing_accounts_as_having_seen_every_tip` | The migration's backfill marks every existing account as having seen all the tips; a later account starts with none. |
 | `the_settings_routes_validate_and_apply` | Limit, self-exclusion, waiver, terms and username routes validate their body and answer like the service. |
 | `the_password_route_keeps_this_device_signed_in` | Changing the password opens a fresh session on this device and ends the others; 10 per hour. |
 | `the_delete_route_erases_the_account_and_signs_out` | Erasing: the password is checked; a body that is not JSON reads as `{}`; the cookie is cleared. |
