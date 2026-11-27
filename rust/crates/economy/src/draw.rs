@@ -11,7 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgConnection;
 
-use crate::collection::{complete_series_if_done, media_kind, photo_image_url};
+use crate::collection::{complete_series_if_done, media_kind};
+use platform::media_url::MediaUrls;
 use platform::error::{Error, ErrorCode, Result};
 use crate::seeds::lock_active_seed;
 use platform::{Flag, Platform};
@@ -123,8 +124,8 @@ struct PhotoRow {
 }
 
 impl PhotoRow {
-    fn drawn(&self) -> DrawnPhoto {
-        DrawnPhoto { id: self.id.clone(), number: self.number, title: self.title.clone(), image_url: photo_image_url(&self.id), kind: media_kind(&self.storage_key) }
+    fn drawn(&self, urls: &MediaUrls) -> DrawnPhoto {
+        DrawnPhoto { id: self.id.clone(), number: self.number, title: self.title.clone(), image_url: urls.photo(&self.id), kind: media_kind(&self.storage_key) }
     }
 }
 
@@ -146,12 +147,13 @@ struct Draw {
 /// function (its shards are debited here, after the balance lock), so crafts and purchases can never deadlock each other.
 pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &str) -> Result<FulfillResult> {
     let purchase = lock_purchase(&mut *conn, purchase_id).await?;
+    let urls = MediaUrls::for_user(p, &purchase.user_id).await?;
     // A subscription period is fulfilled by crediting the subscription, never by drawing.
     if purchase.kind != "CASES" {
         return Err(Error::app(ErrorCode::NOT_FOUND));
     }
     if purchase.status == "FULFILLED" {
-        return load_fulfilled(conn, &purchase).await;
+        return load_fulfilled(conn, &purchase, &urls).await;
     }
     if purchase.status != "PAID" {
         return Err(Error::app(ErrorCode::PURCHASE_NOT_PAID));
@@ -339,7 +341,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
                 nonce: d.nonce,
                 rarity: d.rarity.clone(),
                 tier: tier_info(&tiers, &d.rarity),
-                photo: d.photo.drawn(),
+                photo: d.photo.drawn(&urls),
                 is_new: d.is_new,
                 foil: d.foil,
                 shards_gained: d.shards_gained,
@@ -399,7 +401,7 @@ struct FulfilledOpening {
 }
 
 /// Response for an already-dealt purchase (replayed webhook or request).
-async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase) -> Result<FulfillResult> {
+async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls: &MediaUrls) -> Result<FulfillResult> {
     let p: FulfilledPurchase = sqlx::query_as(
         r#"SELECT p."fulfilledAt", c."seriesId", s."rarities" FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" JOIN "Series" s ON s."id" = c."seriesId"
            WHERE p."id" = $1"#,
@@ -441,7 +443,7 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase) -> R
                 nonce: o.nonce,
                 rarity: o.rarity.clone(),
                 tier: tier_info(&tiers, &o.rarity),
-                photo: o.photo.drawn(),
+                photo: o.photo.drawn(urls),
                 is_new: o.is_new,
                 foil: o.foil,
                 shards_gained: o.shards_gained,

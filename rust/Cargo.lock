@@ -1753,6 +1753,7 @@ dependencies = [
  "chrono",
  "draw-engine",
  "hex",
+ "hmac",
  "http-body-util",
  "lettre",
  "rand 0.8.8",

@@ -10,6 +10,7 @@ use platform::ratelimit::rate_limit;
 use platform::text::{js_slice, js_trim, note};
 use platform::time::iso;
 use platform::i18n::translate;
+use platform::media_url::{series_cover_url, MediaUrls};
 use platform::{vars, AppState, Error, ErrorCode, Platform, Result};
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -331,7 +332,9 @@ struct ReportRow {
 
 /// `listReportQueue`: one entry per reported photo, with all its reports. `open` = awaiting review, `done` = already
 /// handled (latest first). Any other view is `done` here; the route maps its query to one of the two.
-pub async fn list_report_queue(p: &Platform, open_view: bool) -> Result<Vec<ReportQueueItem>> {
+/// `viewer_id`: the moderator the photo URLs are signed for.
+pub async fn list_report_queue(p: &Platform, open_view: bool, viewer_id: &str) -> Result<Vec<ReportQueueItem>> {
+    let urls = MediaUrls::for_user(p, viewer_id).await?;
     let (filter, order) = if open_view {
         (r#"EXISTS (SELECT 1 FROM "Report" r WHERE r."photoId" = p."id" AND r."status" = 'OPEN')"#, "ASC")
     } else {
@@ -375,7 +378,7 @@ pub async fn list_report_queue(p: &Platform, open_view: bool) -> Result<Vec<Repo
                         created_at: iso::format(&r.created_at),
                     })
                     .collect(),
-                photo: QueuePhoto { image_url: format!("/api/photos/{}/image", ph.id), id: ph.id, number: ph.number, title: ph.title, hidden: ph.hidden_at.is_some() },
+                photo: QueuePhoto { image_url: urls.photo(&ph.id), id: ph.id, number: ph.number, title: ph.title, hidden: ph.hidden_at.is_some() },
                 series: QueueSeries { id: ph.series_id, slug: ph.series_slug, title: ph.series_title, status: ph.series_status },
                 creator: QueueCreator { handle: ph.handle, display_name: ph.display_name, user_id: ph.creator_user_id, banned: ph.creator_banned_at.is_some() },
             }
@@ -481,7 +484,7 @@ pub async fn list_series_report_queue(p: &Platform, open_view: bool) -> Result<V
                         created_at: iso::format(&r.created_at),
                     })
                     .collect(),
-                series: SeriesQueueSeries { cover_url: format!("/api/series/{}/cover", s.slug), id: s.id, slug: s.slug, title: s.title, status: s.status, photo_count: s.photo_count },
+                series: SeriesQueueSeries { cover_url: series_cover_url(&s.slug), id: s.id, slug: s.slug, title: s.title, status: s.status, photo_count: s.photo_count },
                 creator: QueueCreator { handle: s.handle, display_name: s.display_name, user_id: s.creator_user_id, banned: s.creator_banned_at.is_some() },
             }
         })
@@ -738,6 +741,7 @@ pub struct PendingPhoto {
     pub rarity: String,
     pub is_bonus: bool,
     pub image_url: String,
+    pub full_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -768,7 +772,8 @@ struct PendingRow {
 }
 
 /// `listPendingSeries`: collections submitted by their creators, oldest first, with what a reviewer needs to decide.
-pub async fn list_pending_series(p: &Platform) -> Result<Vec<PendingSeries>> {
+pub async fn list_pending_series(p: &Platform, viewer_id: &str) -> Result<Vec<PendingSeries>> {
+    let urls = MediaUrls::for_user(p, viewer_id).await?;
     let rows: Vec<PendingRow> = sqlx::query_as(
         r#"SELECT s."id", s."title", s."description", s."rightsAttestedAt", c."handle", c."displayName", c."kycVerifiedAt"
            FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."status" = 'IN_REVIEW' ORDER BY s."createdAt" ASC"#,
@@ -794,7 +799,7 @@ pub async fn list_pending_series(p: &Platform) -> Result<Vec<PendingSeries>> {
             cases,
             photos: photos
                 .into_iter()
-                .map(|(id, number, title, rarity, is_bonus)| PendingPhoto { image_url: format!("/api/photos/{id}/image?size=thumb"), id, number, title, rarity, is_bonus })
+                .map(|(id, number, title, rarity, is_bonus)| PendingPhoto { image_url: urls.thumb(&id), full_url: urls.photo(&id), id, number, title, rarity, is_bonus })
                 .collect(),
         });
     }
@@ -847,6 +852,7 @@ pub struct AddedPhoto {
     #[serde(with = "iso")]
     pub added_at: NaiveDateTime,
     pub image_url: String,
+    pub full_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -876,7 +882,8 @@ struct AddedPhotoRow {
 
 /// `listPendingPhotos`: photos added to live collections and waiting for a moderator, grouped by collection, oldest
 /// first.
-pub async fn list_pending_photos(p: &Platform) -> Result<Vec<PendingPhotosOfSeries>> {
+pub async fn list_pending_photos(p: &Platform, viewer_id: &str) -> Result<Vec<PendingPhotosOfSeries>> {
+    let urls = MediaUrls::for_user(p, viewer_id).await?;
     let rows: Vec<AddedPhotoRow> = sqlx::query_as(
         r#"SELECT p."id", p."number", p."title", p."rarity", p."pendingAt", s."id" AS "seriesId", s."title" AS "seriesTitle", s."rarities",
                   c."handle", c."displayName"
@@ -894,7 +901,7 @@ pub async fn list_pending_photos(p: &Platform) -> Result<Vec<PendingPhotosOfSeri
             .and_then(|t| t.get("label").and_then(|l| l.as_str()))
             .map(str::to_string)
             .unwrap_or_else(|| r.rarity.clone());
-        let photo = AddedPhoto { image_url: format!("/api/photos/{}/image?size=thumb", r.id), id: r.id, number: r.number, title: r.title, rarity: label, added_at: r.pending_at };
+        let photo = AddedPhoto { image_url: urls.thumb(&r.id), full_url: urls.photo(&r.id), id: r.id, number: r.number, title: r.title, rarity: label, added_at: r.pending_at };
         match out.iter_mut().find(|s| s.id == r.series_id) {
             Some(s) => s.photos.push(photo),
             None => out.push(PendingPhotosOfSeries { id: r.series_id, title: r.series_title, creator: r.handle, creator_name: r.display_name, photos: vec![photo] }),
@@ -1159,10 +1166,12 @@ pub struct TakedownSeries {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TakedownPhoto {
     pub id: String,
     pub label: String,
     pub series: String,
+    pub image_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1172,7 +1181,8 @@ pub struct Takedowns {
 }
 
 /// `listTakedowns`: series and photos currently taken down (50 of each, latest first), so they can be restored.
-pub async fn list_takedowns(p: &Platform) -> Result<Takedowns> {
+pub async fn list_takedowns(p: &Platform, viewer_id: &str) -> Result<Takedowns> {
+    let urls = MediaUrls::for_user(p, viewer_id).await?;
     let series: Vec<(String, String, String)> = sqlx::query_as(
         r#"SELECT s."id", s."title", c."handle" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId"
            WHERE s."status" = 'SUSPENDED' ORDER BY s."createdAt" DESC LIMIT 50"#,
@@ -1187,7 +1197,7 @@ pub async fn list_takedowns(p: &Platform) -> Result<Takedowns> {
     .await?;
     Ok(Takedowns {
         series: series.into_iter().map(|(id, title, creator)| TakedownSeries { id, title, creator }).collect(),
-        photos: photos.into_iter().map(|(id, number, title, series)| TakedownPhoto { id, label: format!("#{number} {title}"), series }).collect(),
+        photos: photos.into_iter().map(|(id, number, title, series)| TakedownPhoto { image_url: urls.photo(&id), id, label: format!("#{number} {title}"), series }).collect(),
     })
 }
 

@@ -10,7 +10,7 @@ pub(crate) fn case_available(active: bool, series_status: &str, creator_active: 
 
 /// `coverUrl`.
 pub(crate) fn cover_url(slug: &str, cover_key: Option<&str>) -> Option<String> {
-    cover_key.map(|_| format!("/api/series/{slug}/cover"))
+    cover_key.map(|_| platform::media_url::series_cover_url(slug))
 }
 
 /// `IDEMPOTENCY_KEY_RE.test(key)`, else the error every opening throws.
