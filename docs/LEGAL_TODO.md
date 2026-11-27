@@ -106,7 +106,7 @@ Déjà en place : récapitulatif explicite avant paiement, résiliation en un cl
 - [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur)
 - [ ] Vérifier l'obligation de bouton de résiliation « en trois clics » (L.215-1-1 C. conso) et l'information avant reconduction
 - [ ] Facturation récurrente chez le PSP (le renouvellement est aujourd'hui déclenché par le serveur avec le paiement simulé)
-- [ ] E-mail au membre quand un abonnement s'arrête (limite, auto-exclusion, offre retirée, paiement refusé)
+- [x] E-mail au membre quand un abonnement s'arrête (limite, auto-exclusion, offre retirée, tirage retiré de la vente, compte fermé, paiement refusé) : envoyé dans sa langue après la clôture, avec la raison et le rappel que les cases déjà créditées restent utilisables ; pas d'e-mail pour une résiliation demandée par le membre (il n'existe pas d'e-mail de confirmation de résiliation)
 - [ ] Risque jeu de hasard : un abonnement à des tirages aléatoires renforce l'argument d'incitation — à faire valider
 
 ## Abonnements gratuits et séries (15 octobre 2026)
