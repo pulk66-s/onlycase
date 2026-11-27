@@ -1,11 +1,13 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installShutdown } from "./shutdown";
+import { installShutdown, isStopping } from "./shutdown";
 
 /** A stand-in for `process`: records the signal listeners and the exit code. */
 function fakeProcess() {
   const listeners: Record<string, (s: NodeJS.Signals) => void> = {};
   const exits: (number | string | null | undefined)[] = [];
-  const proc = {
+  const proc: { on: (e: string, l: (s: NodeJS.Signals) => void) => void; exit: (code?: number | string | null) => never; exitCode?: number } = {
     on: (event: string, l: (s: NodeJS.Signals) => void) => {
       listeners[event] = l;
     },
@@ -23,6 +25,41 @@ describe("graceful shutdown", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("onlycase.shutdown.stopping")];
+  });
+
+  it("tells long background work that the server is stopping", () => {
+    const { proc, signal } = fakeProcess();
+    installShutdown({ disconnect: async () => {}, proc, log });
+    expect(isStopping()).toBe(false);
+    signal("SIGTERM");
+    expect(isStopping()).toBe(true);
+  });
+
+  it("reads process.exitCode when exit() gets no code", async () => {
+    const { proc, exits, signal } = fakeProcess();
+    installShutdown({ disconnect: async () => {}, proc, log });
+    signal("SIGTERM");
+    proc.exitCode = 3;
+    proc.exit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(exits).toEqual([3]);
+  });
+
+  it("logs a disconnect that throws synchronously and still exits 0", async () => {
+    const { proc, exits, signal } = fakeProcess();
+    installShutdown({
+      disconnect: () => {
+        throw new Error("sync");
+      },
+      proc,
+      log,
+    });
+    signal("SIGTERM");
+    proc.exit(143);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log.error).toHaveBeenCalledWith("database disconnect failed", expect.any(Error));
+    expect(exits).toEqual([0]);
   });
 
   it("runs a job right away and then on its interval, and stops it on SIGTERM", async () => {
@@ -123,4 +160,35 @@ describe("graceful shutdown", () => {
     expect(log.error).toHaveBeenCalledWith("database disconnect failed", expect.any(Error));
     expect(exits).toEqual([0]);
   });
+});
+
+describe("graceful shutdown in a real process", () => {
+  it("answers the in-flight request, waits for the running job, disconnects, then exits 0", async () => {
+    const fixture = fileURLToPath(new URL("./shutdown.fixture.ts", import.meta.url));
+    const child = spawn(process.execPath, ["--import", "tsx", fixture], { stdio: ["ignore", "pipe", "inherit"] });
+    const lines: string[] = [];
+    let onLine: (line: string) => void = () => {};
+    let buffered = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      buffered += chunk.toString();
+      for (let i = buffered.indexOf("\n"); i >= 0; i = buffered.indexOf("\n")) {
+        const line = buffered.slice(0, i);
+        buffered = buffered.slice(i + 1);
+        lines.push(line);
+        onLine(line);
+      }
+    });
+    const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+    const port = await new Promise<string>((resolve) => {
+      onLine = (line) => line.startsWith("listening ") && resolve(line.split(" ")[1]);
+    });
+
+    const answer = fetch(`http://127.0.0.1:${port}/`).then((r) => r.text());
+    await new Promise((r) => setTimeout(r, 50));
+    child.kill("SIGTERM");
+
+    expect(await answer).toBe("done");
+    expect(await exited).toBe(0);
+    expect(lines.slice(1)).toEqual(["SIGTERM", "request answered", "job done", "disconnect"]);
+  }, 15_000);
 });

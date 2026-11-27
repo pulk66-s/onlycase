@@ -8,7 +8,7 @@
  * NEXT_MANUAL_SIG_HANDLE would turn that handler off and lose the `after()` flush, which the broadcasts rely on. So this
  * module only adds what Next doesn't do:
  *
- * - on the signal, the periodic jobs stop (no new run starts);
+ * - on the signal, the periodic jobs stop (no new run starts) and `isStopping()` turns true for long background work;
  * - once Next has drained and calls `process.exit`, the running jobs get a moment to finish, the database pool is
  *   closed, and the process exits 0 instead of 128 + signal;
  * - if the drain lasts longer than `drainMs` (a request that hangs), the same close-down runs anyway, before systemd's
@@ -16,7 +16,11 @@
  */
 
 type Exit = (code?: number | string | null) => never;
-type Proc = { on(event: "SIGTERM" | "SIGINT", listener: (signal: NodeJS.Signals) => void): unknown; exit: Exit };
+type Proc = {
+  on(event: "SIGTERM" | "SIGINT", listener: (signal: NodeJS.Signals) => void): unknown;
+  exit: Exit;
+  exitCode?: number | string | null;
+};
 type Log = Pick<Console, "log" | "error">;
 
 export type ShutdownOptions = {
@@ -41,6 +45,13 @@ export type Shutdown = {
 /** Exit codes Next uses after its own graceful stop (128 + SIGINT, 128 + SIGTERM). */
 const SIGNAL_EXITS = new Set([130, 143]);
 
+/** Shared through globalThis: the route handlers and instrumentation.ts are separate bundles, each with its own module copy. */
+const STOPPING = Symbol.for("onlycase.shutdown.stopping");
+const flags = globalThis as unknown as Record<symbol, boolean | undefined>;
+
+/** True once SIGTERM / SIGINT came: long background work (a broadcast) stops at its next step and resumes after the restart. */
+export const isStopping = () => flags[STOPPING] === true;
+
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms).unref?.();
@@ -64,7 +75,8 @@ export function installShutdown({
     finishing = true;
     const settled = (async () => {
       await Promise.allSettled([...running]);
-      await disconnect().catch((e) => log.error("database disconnect failed", e));
+      // Promise.resolve().then: a synchronous throw becomes a logged rejection too.
+      await Promise.resolve().then(disconnect).catch((e) => log.error("database disconnect failed", e));
     })();
     await Promise.race([settled, wait(settleMs)]);
     realExit(code);
@@ -73,12 +85,15 @@ export function installShutdown({
   const begin = (signal: NodeJS.Signals) => {
     if (stopping) return;
     stopping = true;
+    flags[STOPPING] = true;
     log.log(`${signal}: stopping (draining requests, up to ${drainMs / 1000} s)`);
     for (const t of timers) clearInterval(t);
     timers.clear();
     // Next exits once drained: close down first, then exit 0 (any other code, e.g. a crash, is kept).
     proc.exit = ((code?: number | string | null) => {
-      const n = typeof code === "number" ? code : Number(code ?? 0) || 0;
+      // exit() with no code means process.exitCode, as in Node.
+      const c = code ?? proc.exitCode ?? 0;
+      const n = typeof c === "number" ? c : Number(c) || 0;
       void finish(SIGNAL_EXITS.has(n) ? 0 : n);
     }) as Exit;
     // Unref'd: the open connections keep the process alive while Next drains, not this timer.
