@@ -4,6 +4,7 @@ import { parseTiers } from "@/lib/rarity";
 import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { rarityRates } from "./stats";
 
 /** Photos members can see and draw: not those added after publication that a moderator hasn't approved yet. */
 export const releasedPhoto = { pendingAt: null } as const;
@@ -54,6 +55,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
     prisma.seriesCompletion.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
+  const foilsOf = new Map(items.map((i) => [i.photoId, i.foils]));
   const tiers = parseTiers(series.rarities);
   const { perDuplicate } = parseShardConfig(series.shardConfig);
 
@@ -66,6 +68,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
       rarity: p.rarity,
       isBonus: p.isBonus,
       quantity,
+      /** How many of these copies are foil. */
+      foils: foilsOf.get(p.id) ?? 0,
       removed: p.hiddenAt !== null,
       imageUrl: quantity > 0 && !p.hiddenAt ? photoImageUrl(p.id) : null,
       kind: mediaKindOf(p.storageKey),
@@ -76,8 +80,12 @@ export async function getCollection(userId: string, seriesSlug: string) {
   // Cases the user can craft with this collection's shards (a creator can't open their own).
   const craftable = series.status === "LIVE" && series.creator.active && series.creator.userId !== userId;
   const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }), openingFx: readOpeningFx(c.openingFx) })) : [];
-  // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices).
-  const buyCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents })) : [];
+  // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices,
+  // and the odds per rarity, computed exactly as on the case page, so they sit next to the buy buttons).
+  const buyCases = craftable ? series.cases.map((c) => ({
+    slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
+    rates: rarityRates(c.drawConfig, series.rarities),
+  })) : [];
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },
@@ -85,6 +93,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
     tiers: tiers.map(({ key, label, color }, i) => ({ key, label, color, shards: perDuplicate[i] ?? 0 })),
     owned: drawable.filter((p) => p.quantity > 0).length,
     total: drawable.length,
+    /** Photos owned in foil at least once. */
+    foils: photos.filter((p) => p.foils > 0).length,
     shardBalance: balance?.balance ?? 0,
     completedAt: completion?.completedAt ?? null,
     craftCases,

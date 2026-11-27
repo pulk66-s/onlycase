@@ -151,6 +151,7 @@ const dict: Record<string, string> = {
   "Owned": "Possédées",
   "Missing": "Manquantes",
   "See the odds": "Voir les probabilités",
+  "Odds, pity included:": "Probabilités, pitié comprise :",
   "This case's price has changed: check the new price before buying.": "Le prix de cette case a changé : vérifiez le nouveau prix avant d'acheter.",
   "No case of this collection is available to craft right now.": "Aucune case de cette collection ne peut être fabriquée pour le moment.",
   "Craft & open": "Fabriquer et ouvrir",
@@ -220,11 +221,24 @@ const dict: Record<string, string> = {
   "{n} series": "{n} série(s)",
   // Decrafting
   "Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.": "Transformer vos {n} doublons en {shards} ✦ éclats ? Vous gardez un exemplaire de chaque photo.",
+  "Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo, and all your foils.": "Transformer vos {n} doublons en {shards} ✦ éclats ? Vous gardez un exemplaire de chaque photo, et toutes vos foils.",
   "Turn a copy into shards (+{n} ✦)": "Transformer un doublon en éclats (+{n} ✦)",
   "Turn the duplicate into shards (+{n} ✦)": "Transformer le doublon en éclats (+{n} ✦)",
   "Turn the {count} duplicates into shards (+{n} ✦)": "Transformer les {count} doublons en éclats (+{n} ✦)",
   "Turn into shards (+{n} ✦)": "Transformer en éclats (+{n} ✦)",
   "Turned into shards": "Transformé en éclats",
   "Turned into shards · +{n} ✦": "Transformé en éclats · +{n} ✦",
+
+  // foil cards
+  "Foil cards": "Cartes foil",
+  "Every draw has a 1 in 20 chance of giving the shiny (foil) version of its photo. When off, new draws are never foil; foils already owned stay foil, can still be traded and are never decrafted.": "Chaque tirage a 1 chance sur 20 de donner la version brillante (foil) de sa photo. Coupé, aucun nouveau tirage n'est foil ; les foils déjà possédées le restent, s'échangent toujours et ne sont jamais transformées en éclats.",
+  "Foil": "Foil",
+  "FOIL!": "FOIL !",
+  "{n} foils!": "{n} foils !",
+  "Owned ×{n}, {foils} foil": "Possédée ×{n}, dont {foils} foil",
+  "{n} foil": "{n} foil",
+  "{n} foils": "{n} foils",
+  "Your foils are kept: they are never turned into shards.": "Vos foils sont conservées : elles ne sont jamais transformées en éclats.",
+  "every draw also has a {pct} chance of being foil, a shiny version of the photo, whatever its rarity.": "chaque tirage a aussi {pct} de chances d'être foil : une version brillante de la photo, quelle que soit sa rareté.",
 };
 export default dict;

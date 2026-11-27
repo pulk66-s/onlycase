@@ -3,10 +3,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { addPhoto, createCase, createSeries, disableCreator, enableCreator, publishSeries } from "./creator";
 import { prisma } from "./db";
+import * as mail from "./mail";
 import { approveSeries } from "./moderation";
 import { checkoutSubscription } from "./payments";
 import { weeklySpendCents } from "./purchases";
@@ -329,5 +330,79 @@ describe("free plans", () => {
     await expire(sub.id);
     await renewDueSubscriptions();
     expect(await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: "ENDED", endReason: "SELF_EXCLUDED" });
+  });
+});
+
+describe("end of subscription email", () => {
+  let sendMail: MockInstance<typeof mail.sendMail>;
+  beforeEach(() => { sendMail = vi.spyOn(mail, "sendMail").mockResolvedValue(undefined); });
+  afterEach(() => { sendMail.mockRestore(); });
+  const endedMails = () => sendMail.mock.calls.map((c) => c[0]).filter((m) => m.kind === "SUBSCRIPTION_ENDED");
+
+  /** Subscribes a new member, lets `stop` break the renewal, renews, and returns the ending email(s) sent to that member. */
+  async function endWith(username: string, stop: (ctx: { userId: string; subId: string; planId: string }) => Promise<unknown>, opts: { locale?: string } = {}) {
+    const userId = await newUser(`${username}@test.local`, username);
+    if (opts.locale) await prisma.user.update({ where: { id: userId }, data: { locale: opts.locale } });
+    const p = await plan({ name: `Plan ${username}` });
+    const sub = await subscribeAndPay(p.id, userId);
+    await stop({ userId, subId: sub.id, planId: p.id });
+    await expire(sub.id);
+    await renewDueSubscriptions();
+    const ended = await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } });
+    return { ended, mails: endedMails().filter((m) => m.to === `${username}@test.local`) };
+  }
+
+  it("is sent once for every reason the member did not choose, with the reason and the credited cases", async () => {
+    const cases: [string, string, (c: { userId: string; subId: string; planId: string }) => Promise<unknown>][] = [
+      ["SPEND_LIMIT_REACHED", "weekly spending limit", ({ userId }) => prisma.user.update({ where: { id: userId }, data: { weeklySpendLimitCents: 600 } })],
+      ["SELF_EXCLUDED", "self-exclusion", ({ userId }) => prisma.user.update({ where: { id: userId }, data: { selfExcludedUntil: new Date(Date.now() + 86_400_000) } })],
+      ["PLAN_WITHDRAWN", "no longer offers", ({ planId }) => updatePlan(creatorUserId, planId, { active: false })],
+      ["CASE_UNAVAILABLE", "no longer on sale", () => prisma.case.update({ where: { id: caseId }, data: { active: false } })],
+      ["ACCOUNT_CLOSED", "can no longer make purchases", ({ userId }) => prisma.user.update({ where: { id: userId }, data: { bannedAt: new Date() } })],
+    ];
+    for (const [i, [reason, sentence, stop]] of cases.entries()) {
+      const { ended, mails } = await endWith(`m${i}`, stop);
+      expect(ended).toMatchObject({ status: "ENDED", endReason: reason, credits: 2 });
+      expect(mails).toHaveLength(1);
+      expect(mails[0].subject).toBe(`Your subscription “Plan m${i}” has ended`);
+      expect(mails[0].text).toContain(sentence);
+      expect(mails[0].text).toContain("2 cases left to open");
+      await prisma.case.update({ where: { id: caseId }, data: { active: true } });
+    }
+    // Sending again (another sweep) does not happen: the subscription is no longer active.
+    await renewDueSubscriptions();
+    expect(endedMails()).toHaveLength(cases.length);
+  });
+
+  it("is sent when the renewal payment fails, in the member's language", async () => {
+    try {
+      // Subscribed before the test budget applies, which then cannot cover the renewal.
+      const { ended, mails } = await endWith("fanfr", async () => { process.env.TEST_BUDGET = "1"; }, { locale: "fr" });
+      expect(ended).toMatchObject({ status: "ENDED", endReason: "PAYMENT_FAILED" });
+      expect(mails).toHaveLength(1);
+      expect(mails[0].subject).toBe("Votre abonnement « Plan fanfr » est terminé");
+      expect(mails[0].text).toContain("le paiement du renouvellement n'a pas abouti.");
+      expect(mails[0].text).toContain("Les cases déjà créditées restent utilisables : 2 cases à ouvrir");
+    } finally {
+      delete process.env.TEST_BUDGET;
+    }
+  });
+
+  it("is not sent when the member cancelled", async () => {
+    const { ended, mails } = await endWith("quitter", ({ userId, subId }) => cancelSubscription(userId, subId));
+    expect(ended).toMatchObject({ status: "ENDED", endReason: "CANCELED" });
+    expect(mails).toHaveLength(0);
+  });
+
+  it("failing does not undo the ending", async () => {
+    sendMail.mockRejectedValue(new Error("SMTP down"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { ended } = await endWith("unlucky", ({ planId }) => updatePlan(creatorUserId, planId, { active: false }));
+      expect(ended).toMatchObject({ status: "ENDED", endReason: "PLAN_WITHDRAWN", credits: 2 });
+      expect(errors).toHaveBeenCalledWith("subscription ended mail failed", ended.id, expect.any(Error));
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

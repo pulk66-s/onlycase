@@ -80,6 +80,9 @@ pub struct Profile {
     pub pending_limit: Option<PendingLimit>,
     pub max_weekly_limit_cents: i64,
     pub weekly_spent_cents: i64,
+    /// Onboarding tips already seen, and whether the member turned them off (`src/lib/tips.ts`).
+    pub tips_seen: Vec<String>,
+    pub tips_off: bool,
     pub stats: ProfileStats,
 }
 
@@ -131,6 +134,7 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         }
     }
     let openings = counts_by_level.iter().sum();
+    let tips = crate::tips::read_tips(p, user_id).await?;
     Ok(Profile {
         username: user.username,
         role: user.role,
@@ -152,6 +156,8 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         },
         max_weekly_limit_cents: MAX_WEEKLY_LIMIT_CENTS,
         weekly_spent_cents: spent_week,
+        tips_seen: tips.tips_seen,
+        tips_off: tips.tips_off,
         stats: ProfileStats {
             openings,
             purchases,
@@ -239,6 +245,7 @@ pub struct HistoryLine {
     pub photo: PhotoRef,
     pub case_name: String,
     pub is_new: bool,
+    pub foil: bool,
     pub shards_gained: i32,
     pub nonce: i32,
     pub bundle: i32,
@@ -263,6 +270,7 @@ struct HistoryRow {
     title: String,
     case_name: String,
     is_new: bool,
+    foil: bool,
     shards_gained: i32,
     nonce: i32,
     quantity: i32,
@@ -317,7 +325,7 @@ pub async fn search_history(p: &Platform, user_id: &str, query: &HistoryQuery) -
     let total: i64 = count.build_query_scalar().fetch_one(&p.pool).await?;
     let order = if query.order.as_deref() == Some("asc") { "ASC" } else { "DESC" };
     let mut select = QueryBuilder::<Postgres>::new(format!(
-        r#"SELECT o."id", o."createdAt", o."rarity", ph."number", ph."title", c."name" AS "caseName", o."isNew", o."shardsGained", o."nonce",
+        r#"SELECT o."id", o."createdAt", o."rarity", ph."number", ph."title", c."name" AS "caseName", o."isNew", o."foil", o."shardsGained", o."nonce",
                   pu."quantity", s."rarities"{from}"#
     ));
     filters(&mut select);
@@ -336,6 +344,7 @@ pub async fn search_history(p: &Platform, user_id: &str, query: &HistoryQuery) -
             photo: PhotoRef { number: o.number, title: o.title },
             case_name: o.case_name,
             is_new: o.is_new,
+            foil: o.foil,
             shards_gained: o.shards_gained,
             nonce: o.nonce,
             bundle: o.quantity,

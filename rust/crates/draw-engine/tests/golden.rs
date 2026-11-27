@@ -7,8 +7,8 @@
 //! ## What is tested
 //! Every function of the engine against `golden.json`: HMAC floats (72 inputs), server seed derivation and hashes,
 //! legendary chance and rolled rarity (3 796 cases over 4 configurations and 13 pity states), craft costs, config
-//! validation, effects levels, 420 chained draws (rarity, photo, "new" flag, pity before each draw) and 200 000-draw
-//! simulations.
+//! validation, effects levels, 420 chained draws (rarity, photo, "new" flag, foil, pity before each draw), 200 000-draw
+//! simulations, the foil chance and the spare copies (regular and foil) of a holding.
 //!
 //! ## How
 //! `golden.json` is produced by running the TypeScript code itself (`npx tsx rust/tools/gen-golden.ts` from the
@@ -20,6 +20,7 @@ use std::collections::{HashMap, HashSet};
 use draw_engine::config::{case_craft_cost, DrawConfig, ShardConfig};
 use draw_engine::engine::{legendary_chance, next_pity, pick_photo, roll_rarity, simulate, Pity};
 use draw_engine::fairness::{derive_server_seed, draw_floats, hash_seed};
+use draw_engine::foil::{is_foil, spare_foils, spare_regular, FOIL_CHANCE};
 use draw_engine::rarity::fx_level;
 use serde_json::Value;
 
@@ -38,12 +39,12 @@ fn pity(v: &Value) -> Pity {
     serde_json::from_value(v.clone()).unwrap()
 }
 
-/// u1/u2 of HMAC-SHA256(serverSeed, "clientSeed:nonce") are those of Node, for 3 seeds × 3 client seeds × 8 nonces.
+/// u1/u2/u3 of HMAC-SHA256(serverSeed, "clientSeed:nonce") are those of Node, for 3 seeds × 3 client seeds × 8 nonces.
 #[test]
 fn draw_floats_match_the_typescript_hmac() {
     for v in golden()["fairness"].as_array().unwrap() {
-        let (u1, u2) = draw_floats(v["serverSeed"].as_str().unwrap(), v["clientSeed"].as_str().unwrap(), v["nonce"].as_i64().unwrap());
-        assert_eq!((u1, u2), (v["u1"].as_f64().unwrap(), v["u2"].as_f64().unwrap()), "{v}");
+        let (u1, u2, u3) = draw_floats(v["serverSeed"].as_str().unwrap(), v["clientSeed"].as_str().unwrap(), v["nonce"].as_i64().unwrap());
+        assert_eq!((u1, u2, u3), (v["u1"].as_f64().unwrap(), v["u2"].as_f64().unwrap(), v["u3"].as_f64().unwrap()), "{v}");
     }
 }
 
@@ -103,7 +104,8 @@ fn whole_draw_sequences_replay_identically() {
         for step in s["steps"].as_array().unwrap() {
             let nonce = step["nonce"].as_i64().unwrap();
             assert_eq!(p, pity(&step["pityBefore"]), "pity before nonce {nonce}");
-            let (u1, u2) = draw_floats(server_seed, client_seed, nonce);
+            let (u1, u2, u3) = draw_floats(server_seed, client_seed, nonce);
+            assert_eq!(is_foil(u3, FOIL_CHANCE), step["foil"].as_bool().unwrap(), "foil at nonce {nonce}");
             let rarity = roll_rarity(u1, p, cfg);
             assert_eq!(rarity, step["rarity"].as_u64().unwrap() as usize, "rarity at nonce {nonce}");
             let pool: Vec<&(String, usize)> = photos.iter().filter(|(_, r)| *r == rarity).collect();
@@ -143,5 +145,16 @@ fn effects_levels_match() {
     for v in golden()["fxLevels"].as_array().unwrap() {
         let level = fx_level(v["index"].as_u64().unwrap() as usize, v["count"].as_u64().unwrap() as usize);
         assert_eq!(u64::from(level), v["level"].as_u64().unwrap(), "{v}");
+    }
+}
+
+/// The foil chance, and the spare copies (regular and foil) of every holding up to 6 copies, are those of TypeScript.
+#[test]
+fn foil_chance_and_spares_match() {
+    assert_eq!(FOIL_CHANCE, golden()["foilChance"].as_f64().unwrap());
+    for v in golden()["spares"].as_array().unwrap() {
+        let (q, f) = (v["quantity"].as_i64().unwrap() as i32, v["foils"].as_i64().unwrap() as i32);
+        assert_eq!(spare_regular(q, f), v["regular"].as_i64().unwrap() as i32, "{v}");
+        assert_eq!(spare_foils(q, f), v["foil"].as_i64().unwrap() as i32, "{v}");
     }
 }

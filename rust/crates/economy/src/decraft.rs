@@ -91,8 +91,10 @@ impl Economy {
         photos.sort_by(|a, b| a.id.cmp(&b.id));
         for p in &photos {
             let count = counts[p.id.as_str()];
+            // What is left must still cover one copy and every foil (see `spare_regular`).
             let left: Option<i32> = sqlx::query_scalar(
-                r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - $3 WHERE "userId" = $1 AND "photoId" = $2 AND "quantity" > $3 RETURNING "quantity""#,
+                r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - $3
+                   WHERE "userId" = $1 AND "photoId" = $2 AND "quantity" - $3 >= GREATEST(1, "foils") RETURNING "quantity""#,
             )
             .bind(user_id)
             .bind(&p.id)

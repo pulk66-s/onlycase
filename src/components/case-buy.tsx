@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { useT } from "@/i18n/provider";
 import { MARK, MARK2 } from "./marks";
-import { eur } from "./types";
+import { eur, pct, type RarityRate } from "./types";
 
 /**
  * ×1 and ×10 purchase buttons of a case, independent of the page they sit on (the collection today).
@@ -42,6 +42,26 @@ export function CaseBuyButtons({ name, priceCents, bundlePriceCents, onBuy, disa
       <button className="btn btn-primary btn-sm" disabled={off(1)} onClick={() => void run(1)}>{t("Open · {price}", { price: eur(priceCents) })}</button>
       <button className="btn btn-gold btn-sm" disabled={off(10)} onClick={() => void run(10)}>×10 · {eur(bundlePriceCents)}</button>
     </div>
+  );
+}
+
+/**
+ * The case's odds in one compact line, right under its buy buttons (the full table stays on the case page): each
+ * rarity with its real rate, pity included, the same figure as the case page's « Your odds ».
+ */
+export function CaseRates({ rates }: { rates: RarityRate[] }) {
+  const t = useT();
+  if (rates.length === 0) return null;
+  return (
+    <p className="caserates">
+      <span className="caserates-k">{t("Odds, pity included:")}</span>{" "}
+      {rates.map((r, i) => (
+        <Fragment key={r.key}>
+          {i > 0 && " · "}
+          <span className="caserates-r" style={{ "--c": r.color } as CSSProperties}><i className="dot" aria-hidden />{r.label} <b>{pct(r.consolidatedRate)}</b></span>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 

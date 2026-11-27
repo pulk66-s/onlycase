@@ -184,6 +184,7 @@ export function HistorySection({ toast }: { toast: (m: string) => void }) {
               </div>
               <div className="lt-side">
                 <span className={`pill ${h.isNew ? "new" : "dup"}`}>{h.isNew ? t("NEW") : `+${h.shardsGained} ✦`}</span>
+                {h.foil && <span className="foil-tag">{t("Foil")}</span>}
                 <time>{dateFmt.format(new Date(h.at))}</time>
               </div>
             </li>

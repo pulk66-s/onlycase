@@ -32,11 +32,12 @@ type GoTo = (target: HelpTarget, betaSection?: BetaSection) => void;
  * In the app, `onGo` leads to the feature's tab. Without it (the public /aide page), the open topic follows the URL hash
  * (/aide#trades) so a topic can be linked to.
  */
-export function HelpView({ onGo, toTop = () => window.scrollTo({ top: 0 }) }: { onGo?: GoTo; toTop?: () => void }) {
+export function HelpView({ onGo, toTop = () => window.scrollTo({ top: 0 }), initialId = null }: { onGo?: GoTo; toTop?: () => void; initialId?: string | null }) {
   const t = useT();
   const locale = useLocale();
   const flags = useFlags();
-  const [openId, setOpenId] = useState<string | null>(null);
+  /** `initialId`: the page to open at once (« Learn more → » of an onboarding tip). */
+  const [openId, setOpenId] = useState<string | null>(initialId);
   const [query, setQuery] = useState("");
   const pages: Page[] = useMemo(
     () => HELP_PAGES.filter((p) => !p.flags || p.flags.every((f) => flags[f])).map((p) => ({ ...p, text: HELP_TEXT[locale][p.id] })),
@@ -115,6 +116,7 @@ export function HelpView({ onGo, toTop = () => window.scrollTo({ top: 0 }) }: { 
 
 function HelpPage({ page, pages, onOpen, onGo }: { page: Page; pages: Page[]; onOpen: (id: string | null) => void; onGo?: GoTo }) {
   const t = useT();
+  const flags = useFlags();
   const { text } = page;
   const i = pages.indexOf(page), prev = pages[i - 1], next = pages[i + 1];
   return (
@@ -127,7 +129,7 @@ function HelpPage({ page, pages, onOpen, onGo }: { page: Page; pages: Page[]; on
         <span className="help-where">{t("Where:")} {rich(text.where)}</span>
         {page.target && onGo && <button type="button" className="btn btn-outline btn-sm" onClick={() => onGo(page.target!, BETA_SECTION[page.id])}>{t("Go there →")}</button>}
       </div>
-      {text.sections.map((s) => (
+      {text.sections.filter((s) => !s.flags || s.flags.every((f) => flags[f])).map((s) => (
         <Fragment key={s.h}>
           <h2 className="help-h2">{s.h}</h2>
           {s.steps && (

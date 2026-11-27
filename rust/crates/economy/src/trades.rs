@@ -2,6 +2,7 @@
 //!
 //! Guardrails, so trading stays a collecting feature and never becomes a market:
 //! - only spare copies move: a member always keeps at least one copy of every photo, so a trade never undoes progress;
+//!   a foil copy can be offered as such (it stays foil for its new owner);
 //! - both sides give something (no gifts), at most MAX_PER_SIDE photos each, no money and no shards;
 //! - bonus photos, photos taken down and collections that are not public can't be traded;
 //! - both members must have opted in, be verified adults, not be banned and not have blocked each other;
@@ -12,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::NaiveDateTime;
+use draw_engine::foil::{spare_foils, spare_regular};
 use draw_engine::rarity::parse_tiers;
 use platform::db::new_id;
 use platform::error::{Error, ErrorCode, Result};
@@ -94,6 +96,9 @@ pub struct SeriesLabel {
 #[serde(rename_all = "camelCase")]
 pub struct TradePhoto {
     pub id: String,
+    /// The copy as the browser sends it back: the photo id, with ":foil" for a foil copy.
+    pub key: String,
+    pub foil: bool,
     pub number: i32,
     pub title: String,
     pub kind: &'static str,
@@ -103,11 +108,13 @@ pub struct TradePhoto {
     pub image_url: Option<String>,
 }
 
-fn photo_view(p: &PhotoRow, viewer_owns: bool) -> Result<TradePhoto> {
+fn photo_view(p: &PhotoRow, viewer_owns: bool, foil: bool) -> Result<TradePhoto> {
     let tier = parse_tiers(&p.rarities)?.into_iter().find(|t| t.key == p.rarity);
     let kind = media_kind(&p.storage_key);
     Ok(TradePhoto {
         id: p.id.clone(),
+        key: copy_key(&CopyRef { photo_id: p.id.clone(), foil }),
+        foil,
         number: p.number,
         title: p.title.clone(),
         kind,
@@ -121,14 +128,76 @@ fn photo_view(p: &PhotoRow, viewer_owns: bool) -> Result<TradePhoto> {
     })
 }
 
-async fn quantities(conn: &mut PgConnection, user_id: &str, photo_ids: &[String]) -> Result<HashMap<String, i32>> {
-    Ok(sqlx::query_as::<_, (String, i32)>(r#"SELECT "photoId", "quantity" FROM "InventoryItem" WHERE "userId" = $1 AND "photoId" = ANY($2)"#)
-        .bind(user_id)
-        .bind(photo_ids)
-        .fetch_all(conn)
-        .await?
-        .into_iter()
-        .collect())
+/// One copy in an offer: a photo, regular or foil. Sent by the browser as its `key`: the photo id, with ":foil" for a
+/// foil copy.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct CopyRef {
+    photo_id: String,
+    foil: bool,
+}
+
+fn copy_key(c: &CopyRef) -> String {
+    if c.foil { format!("{}:foil", c.photo_id) } else { c.photo_id.clone() }
+}
+
+fn parse_copy(key: &str) -> CopyRef {
+    match key.strip_suffix(":foil") {
+        Some(photo_id) => CopyRef { photo_id: photo_id.to_string(), foil: true },
+        None => CopyRef { photo_id: key.to_string(), foil: false },
+    }
+}
+
+/// What a member holds of a photo: their copies, and how many of them are foil.
+#[derive(Debug, Clone, Copy)]
+struct Holding {
+    quantity: i32,
+    foils: i32,
+}
+
+async fn quantities(conn: &mut PgConnection, user_id: &str, photo_ids: &[String]) -> Result<HashMap<String, Holding>> {
+    Ok(sqlx::query_as::<_, (String, i32, i32)>(
+        r#"SELECT "photoId", "quantity", "foils" FROM "InventoryItem" WHERE "userId" = $1 AND "photoId" = ANY($2)"#,
+    )
+    .bind(user_id)
+    .bind(photo_ids)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(|(id, quantity, foils)| (id, Holding { quantity, foils }))
+    .collect())
+}
+
+/// The spare copies of a member, regular and foil, one entry per kind they can give.
+fn spare_copies<'a>(photos: &'a [PhotoRow], held: &HashMap<String, Holding>) -> Vec<(&'a PhotoRow, bool)> {
+    photos
+        .iter()
+        .flat_map(|ph| {
+            let h = held.get(&ph.id);
+            let regular = h.is_some_and(|h| spare_regular(h.quantity, h.foils) > 0);
+            let foil = h.is_some_and(|h| spare_foils(h.quantity, h.foils) > 0);
+            [(regular, false), (foil, true)].into_iter().filter(|(ok, _)| *ok).map(move |(_, f)| (ph, f))
+        })
+        .collect()
+}
+
+/// Whether a member holding `h` can give away these copies of one photo and still keep one copy (and their other foils).
+fn can_give(h: Option<&Holding>, copies: &[bool]) -> bool {
+    let Some(h) = h else { return false };
+    let foils = copies.iter().filter(|f| **f).count() as i32;
+    let regular = copies.len() as i32 - foils;
+    foils <= h.foils && h.quantity - regular - foils >= (h.foils - foils).max(1)
+}
+
+/// The copies of an offer side, grouped by photo (first appearance order), as their foil flags.
+fn by_photo<'a>(copies: impl IntoIterator<Item = (&'a str, bool)>) -> Vec<(&'a str, Vec<bool>)> {
+    let mut out: Vec<(&str, Vec<bool>)> = Vec::new();
+    for (id, foil) in copies {
+        match out.iter_mut().find(|(x, _)| *x == id) {
+            Some((_, v)) => v.push(foil),
+            None => out.push((id, vec![foil])),
+        }
+    }
+    out
 }
 
 async fn blocked_between(p: &Platform, a: &str, b: &str) -> Result<bool> {
@@ -244,7 +313,7 @@ pub async fn find_partners(p: &Platform, user_id: &str, series_slug: &str) -> Re
     let photo_ids: Vec<String> = photos.iter().map(|ph| ph.id.clone()).collect();
     let mut conn = p.pool.acquire().await?;
     let mine = quantities(&mut conn, user_id, &photo_ids).await?;
-    let my_spares: Vec<&PhotoRow> = photos.iter().filter(|ph| mine.get(&ph.id).copied().unwrap_or(0) >= 2).collect();
+    let my_spares = spare_copies(&photos, &mine);
 
     let blocks: Vec<(String, String)> = sqlx::query_as(r#"SELECT "blockerId", "blockedId" FROM "UserBlock" WHERE "blockerId" = $1 OR "blockedId" = $1"#)
         .bind(user_id)
@@ -253,8 +322,8 @@ pub async fn find_partners(p: &Platform, user_id: &str, series_slug: &str) -> Re
     let mut excluded = vec![user_id.to_string()];
     excluded.extend(blocks.into_iter().map(|(blocker, blocked)| if blocker == user_id { blocked } else { blocker }));
     // Everything other traders own in this collection (their spares, and what they lack).
-    let rows: Vec<(String, String, i32, String)> = sqlx::query_as(&format!(
-        r#"SELECT i."userId", i."photoId", i."quantity", u."username" FROM "InventoryItem" i JOIN "User" u ON u."id" = i."userId"
+    let rows: Vec<(String, String, i32, i32, String)> = sqlx::query_as(&format!(
+        r#"SELECT i."userId", i."photoId", i."quantity", i."foils", u."username" FROM "InventoryItem" i JOIN "User" u ON u."id" = i."userId"
            WHERE i."photoId" = ANY($1) AND NOT (i."userId" = ANY($2)) AND {}"#,
         active_trader(p).await?
     ))
@@ -263,31 +332,34 @@ pub async fn find_partners(p: &Platform, user_id: &str, series_slug: &str) -> Re
     .fetch_all(&mut *conn)
     .await?;
     let mut order: Vec<String> = Vec::new();
-    let mut by_user: HashMap<String, (String, HashMap<String, i32>)> = HashMap::new();
-    for (uid, photo_id, qty, username) in rows {
+    let mut by_user: HashMap<String, (String, HashMap<String, Holding>)> = HashMap::new();
+    for (uid, photo_id, quantity, foils, username) in rows {
         let entry = by_user.entry(uid.clone()).or_insert_with(|| {
             order.push(uid.clone());
             (username, HashMap::new())
         });
-        entry.1.insert(photo_id, qty);
+        entry.1.insert(photo_id, Holding { quantity, foils });
     }
 
     let mut scored: Vec<((usize, usize), Partner)> = Vec::new();
     for uid in &order {
         let (username, qty) = &by_user[uid];
-        let their_spares: Vec<&PhotoRow> = photos.iter().filter(|ph| qty.get(&ph.id).copied().unwrap_or(0) >= 2).collect();
+        let their_spares = spare_copies(&photos, qty);
         if their_spares.is_empty() {
             continue;
         }
-        let for_them = my_spares.iter().filter(|ph| !qty.contains_key(&ph.id)).count();
-        let for_me = their_spares.iter().filter(|ph| !mine.contains_key(&ph.id)).count();
+        let for_them = my_spares.iter().filter(|(ph, _)| !qty.contains_key(&ph.id)).count();
+        let for_me = their_spares.iter().filter(|(ph, _)| !mine.contains_key(&ph.id)).count();
         let partner = Partner {
             username: username.clone(),
             their_spares: their_spares
                 .iter()
-                .map(|ph| Ok(TheirSpare { photo: photo_view(ph, mine.contains_key(&ph.id))?, missing_for_me: !mine.contains_key(&ph.id) }))
+                .map(|(ph, foil)| Ok(TheirSpare { photo: photo_view(ph, mine.contains_key(&ph.id), *foil)?, missing_for_me: !mine.contains_key(&ph.id) }))
                 .collect::<Result<_>>()?,
-            my_spares: my_spares.iter().map(|ph| Ok(MySpare { photo: photo_view(ph, true)?, missing_for_them: !qty.contains_key(&ph.id) })).collect::<Result<_>>()?,
+            my_spares: my_spares
+                .iter()
+                .map(|(ph, foil)| Ok(MySpare { photo: photo_view(ph, true, *foil)?, missing_for_them: !qty.contains_key(&ph.id) }))
+                .collect::<Result<_>>()?,
         };
         scored.push(((for_me, for_them), partner));
     }
@@ -317,14 +389,15 @@ pub struct Created {
 /// `createOffer`: my spare copies `give` for the recipient's spare copies `take`.
 pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> Result<Created> {
     require_trader(p, sender_id).await?;
-    let (give, take) = (uniq(&input.give), uniq(&input.take));
+    let give: Vec<CopyRef> = uniq(&input.give).iter().map(|k| parse_copy(k)).collect();
+    let take: Vec<CopyRef> = uniq(&input.take).iter().map(|k| parse_copy(k)).collect();
     if give.is_empty() || take.is_empty() {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "A trade needs at least one photo on each side."));
     }
     if give.len() > MAX_PER_SIDE || take.len() > MAX_PER_SIDE {
         return Err(Error::with_vars(ErrorCode::INVALID_INPUT, "At most {max} photos on each side.", vars! { "max" => MAX_PER_SIDE }));
     }
-    if give.iter().any(|id| take.contains(id)) {
+    if give.iter().any(|g| take.iter().any(|c| c.photo_id == g.photo_id)) {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "The same photo can't be on both sides."));
     }
 
@@ -341,7 +414,11 @@ pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> 
         _ => return Err(Error::msg(ErrorCode::NOT_FOUND, "This member isn't trading.")),
     };
 
-    let all: Vec<String> = give.iter().chain(&take).cloned().collect();
+    let give_by_photo = by_photo(give.iter().map(|c| (c.photo_id.as_str(), c.foil)));
+    let take_by_photo = by_photo(take.iter().map(|c| (c.photo_id.as_str(), c.foil)));
+    let give_ids: Vec<String> = give_by_photo.iter().map(|(id, _)| id.to_string()).collect();
+    let take_ids: Vec<String> = take_by_photo.iter().map(|(id, _)| id.to_string()).collect();
+    let all: Vec<String> = give_ids.iter().chain(&take_ids).cloned().collect();
     let tradable: i64 = sqlx::query_scalar(&format!(
         r#"SELECT count(*) FROM "Photo" ph JOIN "Series" s ON s."id" = ph."seriesId" WHERE ph."id" = ANY($1) AND {TRADABLE_PHOTO}"#
     ))
@@ -352,13 +429,13 @@ pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> 
         return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "One of these photos can't be traded."));
     }
     let mut conn = p.pool.acquire().await?;
-    let mine = quantities(&mut conn, sender_id, &give).await?;
-    let theirs = quantities(&mut conn, &recipient, &take).await?;
+    let mine = quantities(&mut conn, sender_id, &give_ids).await?;
+    let theirs = quantities(&mut conn, &recipient, &take_ids).await?;
     drop(conn);
-    if give.iter().any(|id| mine.get(id).copied().unwrap_or(0) < 2) {
+    if give_by_photo.iter().any(|(id, copies)| !can_give(mine.get(*id), copies)) {
         return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "You can only trade your spare copies."));
     }
-    if take.iter().any(|id| theirs.get(id).copied().unwrap_or(0) < 2) {
+    if take_by_photo.iter().any(|(id, copies)| !can_give(theirs.get(*id), copies)) {
         return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "This member no longer has a spare copy of one of these photos."));
     }
 
@@ -383,12 +460,13 @@ pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> 
         .bind(now + chrono::Duration::days(OFFER_DAYS))
         .execute(&mut *tx)
         .await?;
-    for (photo_id, from_sender) in give.iter().map(|g| (g, true)).chain(take.iter().map(|t| (t, false))) {
-        sqlx::query(r#"INSERT INTO "TradeItem" ("id", "tradeId", "photoId", "fromSender") VALUES ($1, $2, $3, $4)"#)
+    for (copy, from_sender) in give.iter().map(|g| (g, true)).chain(take.iter().map(|t| (t, false))) {
+        sqlx::query(r#"INSERT INTO "TradeItem" ("id", "tradeId", "photoId", "fromSender", "foil") VALUES ($1, $2, $3, $4, $5)"#)
             .bind(new_id())
             .bind(&id)
-            .bind(photo_id)
+            .bind(&copy.photo_id)
             .bind(from_sender)
+            .bind(copy.foil)
             .execute(&mut *tx)
             .await?;
     }
@@ -396,22 +474,29 @@ pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> 
     Ok(Created { id })
 }
 
-/// Moves one spare copy. Fails (rolling the whole trade back) if the giver no longer has a spare.
-async fn move_copy(conn: &mut PgConnection, from_id: &str, to_id: &str, photo_id: &str, now: NaiveDateTime) -> Result<()> {
-    let taken = sqlx::query(r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - 1 WHERE "userId" = $1 AND "photoId" = $2 AND "quantity" >= 2"#)
-        .bind(from_id)
-        .bind(photo_id)
-        .execute(&mut *conn)
-        .await?;
+/// Moves one spare copy (a foil one when `foil`). Fails (rolling the whole trade back) if the giver no longer has a spare.
+async fn move_copy(conn: &mut PgConnection, from_id: &str, to_id: &str, photo_id: &str, foil: bool, now: NaiveDateTime) -> Result<()> {
+    let f = i32::from(foil);
+    // The giver keeps one copy, and every foil they don't give (see `can_give`).
+    let taken = sqlx::query(
+        r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - 1, "foils" = "foils" - $3
+           WHERE "userId" = $1 AND "photoId" = $2 AND "foils" >= $3 AND "quantity" - 1 >= GREATEST(1, "foils" - $3)"#,
+    )
+    .bind(from_id)
+    .bind(photo_id)
+    .bind(f)
+    .execute(&mut *conn)
+    .await?;
     if taken.rows_affected() != 1 {
         return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "A spare copy in this offer is no longer available."));
     }
     sqlx::query(
-        r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source", "firstObtainedAt") VALUES ($1, $2, 1, 'TRADE', $3)
-           ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + 1"#,
+        r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "source", "firstObtainedAt") VALUES ($1, $2, 1, $3, 'TRADE', $4)
+           ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + 1, "foils" = "InventoryItem"."foils" + EXCLUDED."foils""#,
     )
     .bind(to_id)
     .bind(photo_id)
+    .bind(f)
     .bind(now)
     .execute(conn)
     .await?;
@@ -430,6 +515,7 @@ pub struct Accepted {
 struct AcceptItem {
     photo_id: String,
     from_sender: bool,
+    foil: bool,
     series_id: String,
     is_bonus: bool,
     hidden_at: Option<NaiveDateTime>,
@@ -472,7 +558,7 @@ async fn accept_tx(p: &Platform, user_id: &str, trade_id: &str) -> Result<Accept
     }
     let sender_id: String = sqlx::query_scalar(r#"SELECT "senderId" FROM "TradeOffer" WHERE "id" = $1"#).bind(trade_id).fetch_one(&mut *tx).await?;
     let items: Vec<AcceptItem> = sqlx::query_as(
-        r#"SELECT ti."photoId", ti."fromSender", ph."seriesId", ph."isBonus", ph."hiddenAt", s."status"::text AS "seriesStatus"
+        r#"SELECT ti."photoId", ti."fromSender", ti."foil", ph."seriesId", ph."isBonus", ph."hiddenAt", s."status"::text AS "seriesStatus"
            FROM "TradeItem" ti JOIN "Photo" ph ON ph."id" = ti."photoId" JOIN "Series" s ON s."id" = ph."seriesId" WHERE ti."tradeId" = $1"#,
     )
     .bind(trade_id)
@@ -490,9 +576,9 @@ async fn accept_tx(p: &Platform, user_id: &str, trade_id: &str) -> Result<Accept
             return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "One of these photos can't be traded anymore."));
         }
         if it.from_sender {
-            move_copy(&mut tx, &sender_id, user_id, &it.photo_id, now).await?;
+            move_copy(&mut tx, &sender_id, user_id, &it.photo_id, it.foil, now).await?;
         } else {
-            move_copy(&mut tx, user_id, &sender_id, &it.photo_id, now).await?;
+            move_copy(&mut tx, user_id, &sender_id, &it.photo_id, it.foil, now).await?;
         }
     }
     // A received photo can complete a collection (and unlock its bonus photos), for either member.
@@ -582,6 +668,7 @@ struct OfferRow {
 struct ItemRow {
     trade_id: String,
     from_sender: bool,
+    foil: bool,
     is_bonus: bool,
     hidden_at: Option<NaiveDateTime>,
     series_status: String,
@@ -616,7 +703,7 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
             .await?;
     let trade_ids: Vec<String> = open.iter().chain(&closed).map(|o| o.id.clone()).collect();
     let items: Vec<ItemRow> = sqlx::query_as(&format!(
-        r#"SELECT ti."tradeId", ti."fromSender", ph."isBonus", ph."hiddenAt", s."status"::text AS "seriesStatus", {PHOTO_COLUMNS}
+        r#"SELECT ti."tradeId", ti."fromSender", ti."foil", ph."isBonus", ph."hiddenAt", s."status"::text AS "seriesStatus", {PHOTO_COLUMNS}
            FROM "TradeItem" ti JOIN "Photo" ph ON ph."id" = ti."photoId" JOIN "Series" s ON s."id" = ph."seriesId" WHERE ti."tradeId" = ANY($1)"#
     ))
     .bind(&trade_ids)
@@ -627,18 +714,18 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
     let mut user_ids = vec![user_id.to_string()];
     user_ids.extend(open.iter().flat_map(|o| [o.sender_id.clone(), o.recipient_id.clone()]));
     let user_ids = uniq(&user_ids);
-    let inv: HashMap<(String, String), i32> = sqlx::query_as::<_, (String, String, i32)>(
-        r#"SELECT "userId", "photoId", "quantity" FROM "InventoryItem" WHERE "userId" = ANY($1) AND "photoId" = ANY($2)"#,
+    let inv: HashMap<(String, String), Holding> = sqlx::query_as::<_, (String, String, i32, i32)>(
+        r#"SELECT "userId", "photoId", "quantity", "foils" FROM "InventoryItem" WHERE "userId" = ANY($1) AND "photoId" = ANY($2)"#,
     )
     .bind(&user_ids)
     .bind(&photo_ids)
     .fetch_all(&p.pool)
     .await?
     .into_iter()
-    .map(|(u, ph, q)| ((u, ph), q))
+    .map(|(u, ph, quantity, foils)| ((u, ph), Holding { quantity, foils }))
     .collect();
-    let qty = |u: &str, ph: &str| inv.get(&(u.to_string(), ph.to_string())).copied().unwrap_or(0);
-    let owns = |ph: &str| qty(user_id, ph) > 0;
+    let holding = |u: &str, ph: &str| inv.get(&(u.to_string(), ph.to_string()));
+    let owns = |ph: &str| holding(user_id, ph).is_some_and(|h| h.quantity > 0);
 
     let view = |o: &OfferRow| -> Result<OfferView> {
         let sent = o.sender_id == user_id;
@@ -651,16 +738,19 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
             status: if o.status == "PENDING" && !pending { "EXPIRED".into() } else { o.status.clone() },
             created_at: iso::format(&o.created_at),
             expires_at: iso::format(&o.expires_at),
-            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&i.photo, owns(&i.photo.id))).collect::<Result<_>>()?,
+            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&i.photo, owns(&i.photo.id), i.foil)).collect::<Result<_>>()?,
             get: mine
                 .iter()
                 .filter(|i| i.from_sender != sent)
-                .map(|i| Ok(GetPhoto { photo: photo_view(&i.photo, owns(&i.photo.id))?, is_new: !owns(&i.photo.id) }))
+                .map(|i| Ok(GetPhoto { photo: photo_view(&i.photo, owns(&i.photo.id), i.foil)?, is_new: !owns(&i.photo.id) }))
                 .collect::<Result<_>>()?,
             available: pending
-                && mine.iter().all(|i| {
-                    let giver = if i.from_sender { &o.sender_id } else { &o.recipient_id };
-                    !i.is_bonus && i.hidden_at.is_none() && TRADABLE_SERIES.contains(&i.series_status.as_str()) && qty(giver, &i.photo.id) >= 2
+                && mine.iter().all(|i| !i.is_bonus && i.hidden_at.is_none() && TRADABLE_SERIES.contains(&i.series_status.as_str()))
+                && [true, false].into_iter().all(|from_sender| {
+                    let giver = if from_sender { &o.sender_id } else { &o.recipient_id };
+                    by_photo(mine.iter().filter(|i| i.from_sender == from_sender).map(|i| (i.photo.id.as_str(), i.foil)))
+                        .iter()
+                        .all(|(id, copies)| can_give(holding(giver, id), copies))
                 }),
         })
     };

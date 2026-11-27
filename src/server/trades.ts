@@ -1,4 +1,5 @@
 import type { Prisma, TradeStatus } from "@/generated/prisma/client";
+import { spareFoils, spareRegular } from "@/lib/draw/foil";
 import { mediaKindOf } from "@/lib/media";
 import { parseTiers } from "@/lib/rarity";
 import { completeSeriesIfDone, photoImageUrl } from "./collection";
@@ -12,6 +13,7 @@ import { rateLimit } from "./ratelimit";
  *
  * Guardrails, so trading stays a collecting feature and never becomes a market:
  * - only spare copies move: a member always keeps at least one copy of every photo, so a trade never undoes progress;
+ *   a foil copy can be offered as such (it stays foil for its new owner);
  * - both sides give something (no gifts), at most MAX_PER_SIDE photos each, no money and no shards;
  * - bonus photos, photos taken down and collections that are not public can't be traded;
  * - both members must have opted in, be verified adults, not be banned and not have blocked each other;
@@ -33,12 +35,17 @@ async function activeTrader(): Promise<Prisma.UserWhereInput> {
 const photoSelect = { id: true, number: true, title: true, rarity: true, storageKey: true, series: { select: { slug: true, title: true, rarities: true } } } as const;
 type PhotoRow = Prisma.PhotoGetPayload<{ select: typeof photoSelect }>;
 
+/** One copy in an offer: a photo, regular or foil. Sent by the browser as its `key`: the photo id, with ":foil" for a foil copy. */
+type CopyRef = { photoId: string; foil: boolean };
+const copyKey = (c: CopyRef) => (c.foil ? `${c.photoId}:foil` : c.photoId);
+const parseCopy = (key: string): CopyRef => (key.endsWith(":foil") ? { photoId: key.slice(0, -5), foil: true } : { photoId: key, foil: false });
+
 /** What a member sees of a photo: its label, and its media (thumbnail and full size) only if they own it themselves. */
-function photoView(p: PhotoRow, viewerOwns: boolean) {
+function photoView(p: PhotoRow, viewerOwns: boolean, foil = false) {
   const tier = parseTiers(p.series.rarities).find((t) => t.key === p.rarity);
   const kind = mediaKindOf(p.storageKey);
   return {
-    id: p.id, number: p.number, title: p.title, kind,
+    id: p.id, key: copyKey({ photoId: p.id, foil }), foil, number: p.number, title: p.title, kind,
     rarity: { label: tier?.label ?? p.rarity, color: tier?.color ?? "#9aa5b1" },
     series: { slug: p.series.slug, title: p.series.title },
     thumbUrl: viewerOwns && kind === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
@@ -47,9 +54,35 @@ function photoView(p: PhotoRow, viewerOwns: boolean) {
 }
 export type TradePhoto = ReturnType<typeof photoView>;
 
+type Holding = { quantity: number; foils: number };
+
 async function quantities(userId: string, photoIds: string[]) {
-  const rows = await prisma.inventoryItem.findMany({ where: { userId, photoId: { in: photoIds } }, select: { photoId: true, quantity: true } });
-  return new Map(rows.map((r) => [r.photoId, r.quantity]));
+  const rows = await prisma.inventoryItem.findMany({ where: { userId, photoId: { in: photoIds } }, select: { photoId: true, quantity: true, foils: true } });
+  return new Map<string, Holding>(rows.map((r) => [r.photoId, { quantity: r.quantity, foils: r.foils }]));
+}
+
+/** The spare copies of a member, regular and foil, one entry per kind they can give. */
+function spareCopies(photos: PhotoRow[], held: Map<string, Holding>) {
+  return photos.flatMap((p) => {
+    const h = held.get(p.id);
+    if (!h) return [];
+    return [
+      ...(spareRegular(h.quantity, h.foils) > 0 ? [{ photo: p, foil: false }] : []),
+      ...(spareFoils(h.quantity, h.foils) > 0 ? [{ photo: p, foil: true }] : []),
+    ];
+  });
+}
+
+/** Whether a member holding `h` can give away these copies of one photo and still keep one copy (and their other foils). */
+function canGive(h: Holding | undefined, copies: CopyRef[]) {
+  if (!h) return false;
+  const foils = copies.filter((c) => c.foil).length, regular = copies.length - foils;
+  return foils <= h.foils && h.quantity - regular - foils >= Math.max(1, h.foils - foils);
+}
+function byPhoto(copies: CopyRef[]) {
+  const m = new Map<string, CopyRef[]>();
+  for (const c of copies) m.set(c.photoId, [...(m.get(c.photoId) ?? []), c]);
+  return m;
 }
 
 async function blockedBetween(a: string, b: string) {
@@ -100,33 +133,33 @@ export async function findPartners(userId: string, seriesSlug: string) {
   const photos = await prisma.photo.findMany({ where: { seriesId: series.id, ...tradablePhoto }, select: photoSelect, orderBy: { number: "asc" } });
   const photoIds = photos.map((p) => p.id);
   const mine = await quantities(userId, photoIds);
-  const mySpares = photos.filter((p) => (mine.get(p.id) ?? 0) >= 2);
+  const mySpares = spareCopies(photos, mine);
 
   const blocks = await prisma.userBlock.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } });
   const excluded = [userId, ...blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId))];
   // Everything other traders own in this collection (their spares, and what they lack).
   const rows = await prisma.inventoryItem.findMany({
     where: { photoId: { in: photoIds }, userId: { notIn: excluded }, user: await activeTrader() },
-    select: { userId: true, photoId: true, quantity: true, user: { select: { username: true } } },
+    select: { userId: true, photoId: true, quantity: true, foils: true, user: { select: { username: true } } },
   });
-  const byUser = new Map<string, { username: string; qty: Map<string, number> }>();
+  const byUser = new Map<string, { username: string; qty: Map<string, Holding> }>();
   for (const r of rows) {
     const u = byUser.get(r.userId) ?? { username: r.user.username, qty: new Map() };
-    u.qty.set(r.photoId, r.quantity);
+    u.qty.set(r.photoId, { quantity: r.quantity, foils: r.foils });
     byUser.set(r.userId, u);
   }
 
   const partners = [...byUser.values()].flatMap((u) => {
-    const theirSpares = photos.filter((p) => (u.qty.get(p.id) ?? 0) >= 2);
+    const theirSpares = spareCopies(photos, u.qty);
     if (theirSpares.length === 0) return [];
-    const forThem = mySpares.filter((p) => !u.qty.has(p.id));
-    const forMe = theirSpares.filter((p) => !mine.has(p.id));
+    const forThem = mySpares.filter((c) => !u.qty.has(c.photo.id));
+    const forMe = theirSpares.filter((c) => !mine.has(c.photo.id));
     return [{
       score: [forMe.length, forThem.length] as const,
       partner: {
         username: u.username,
-        theirSpares: theirSpares.map((p) => ({ ...photoView(p, mine.has(p.id)), missingForMe: !mine.has(p.id) })),
-        mySpares: mySpares.map((p) => ({ ...photoView(p, true), missingForThem: !u.qty.has(p.id) })),
+        theirSpares: theirSpares.map((c) => ({ ...photoView(c.photo, mine.has(c.photo.id), c.foil), missingForMe: !mine.has(c.photo.id) })),
+        mySpares: mySpares.map((c) => ({ ...photoView(c.photo, true, c.foil), missingForThem: !u.qty.has(c.photo.id) })),
       },
     }];
   });
@@ -144,20 +177,21 @@ const uniq = (ids: string[]) => [...new Set(ids)];
 /** Sends an offer: my spare copies `give` for the recipient's spare copies `take`. */
 export async function createOffer(senderId: string, input: { to: string; give: string[]; take: string[] }) {
   await requireTrader(senderId);
-  const give = uniq(input.give), take = uniq(input.take);
+  const give = uniq(input.give).map(parseCopy), take = uniq(input.take).map(parseCopy);
   if (give.length === 0 || take.length === 0) throw new AppError("INVALID_INPUT", "A trade needs at least one photo on each side.");
   if (give.length > MAX_PER_SIDE || take.length > MAX_PER_SIDE) throw new AppError("INVALID_INPUT", "At most {max} photos on each side.", { max: MAX_PER_SIDE });
-  if (give.some((id) => take.includes(id))) throw new AppError("INVALID_INPUT", "The same photo can't be on both sides.");
+  if (give.some((g) => take.some((c) => c.photoId === g.photoId))) throw new AppError("INVALID_INPUT", "The same photo can't be on both sides.");
 
   const recipient = await prisma.user.findFirst({ where: { username: { equals: input.to.trim(), mode: "insensitive" }, ...(await activeTrader()) }, select: { id: true } });
   // Same answer for an unknown member, one who doesn't trade and one who blocked me.
   if (!recipient || recipient.id === senderId || (await blockedBetween(senderId, recipient.id))) throw new AppError("NOT_FOUND", "This member isn't trading.");
 
-  const photos = await prisma.photo.count({ where: { id: { in: [...give, ...take] }, ...tradablePhoto } });
-  if (photos !== give.length + take.length) throw new AppError("TRADE_UNAVAILABLE", "One of these photos can't be traded.");
-  const [mine, theirs] = await Promise.all([quantities(senderId, give), quantities(recipient.id, take)]);
-  if (give.some((id) => (mine.get(id) ?? 0) < 2)) throw new AppError("TRADE_UNAVAILABLE", "You can only trade your spare copies.");
-  if (take.some((id) => (theirs.get(id) ?? 0) < 2)) throw new AppError("TRADE_UNAVAILABLE", "This member no longer has a spare copy of one of these photos.");
+  const giveByPhoto = byPhoto(give), takeByPhoto = byPhoto(take);
+  const photos = await prisma.photo.count({ where: { id: { in: [...giveByPhoto.keys(), ...takeByPhoto.keys()] }, ...tradablePhoto } });
+  if (photos !== giveByPhoto.size + takeByPhoto.size) throw new AppError("TRADE_UNAVAILABLE", "One of these photos can't be traded.");
+  const [mine, theirs] = await Promise.all([quantities(senderId, [...giveByPhoto.keys()]), quantities(recipient.id, [...takeByPhoto.keys()])]);
+  if ([...giveByPhoto].some(([id, copies]) => !canGive(mine.get(id), copies))) throw new AppError("TRADE_UNAVAILABLE", "You can only trade your spare copies.");
+  if ([...takeByPhoto].some(([id, copies]) => !canGive(theirs.get(id), copies))) throw new AppError("TRADE_UNAVAILABLE", "This member no longer has a spare copy of one of these photos.");
 
   const pending = await prisma.tradeOffer.count({ where: { senderId, status: "PENDING", expiresAt: { gt: new Date() } } });
   if (pending >= MAX_PENDING_SENT) throw new AppError("INVALID_INPUT", "You already have {max} offers waiting for an answer.", { max: MAX_PENDING_SENT });
@@ -166,20 +200,24 @@ export async function createOffer(senderId: string, input: { to: string; give: s
   const offer = await prisma.tradeOffer.create({
     data: {
       senderId, recipientId: recipient.id, expiresAt: new Date(Date.now() + OFFER_DAYS * 86_400_000),
-      items: { create: [...give.map((photoId) => ({ photoId, fromSender: true })), ...take.map((photoId) => ({ photoId, fromSender: false }))] },
+      items: { create: [...give.map((c) => ({ ...c, fromSender: true })), ...take.map((c) => ({ ...c, fromSender: false }))] },
     },
   });
   return { id: offer.id };
 }
 
-/** Moves one spare copy. Throws (rolling the whole trade back) if the giver no longer has a spare. */
-async function moveCopy(tx: Tx, fromId: string, toId: string, photoId: string, now: Date) {
-  const taken = await tx.inventoryItem.updateMany({ where: { userId: fromId, photoId, quantity: { gte: 2 } }, data: { quantity: { decrement: 1 } } });
-  if (taken.count !== 1) throw new AppError("TRADE_UNAVAILABLE", "A spare copy in this offer is no longer available.");
+/** Moves one spare copy (a foil one when `foil`). Throws (rolling the whole trade back) if the giver no longer has a spare. */
+async function moveCopy(tx: Tx, fromId: string, toId: string, { photoId, foil }: CopyRef, now: Date) {
+  const f = foil ? 1 : 0;
+  // The giver keeps one copy, and every foil they don't give (see canGive).
+  const taken = await tx.$executeRaw`
+    UPDATE "InventoryItem" SET "quantity" = "quantity" - 1, "foils" = "foils" - ${f}
+    WHERE "userId" = ${fromId} AND "photoId" = ${photoId} AND "foils" >= ${f} AND "quantity" - 1 >= GREATEST(1, "foils" - ${f})`;
+  if (taken !== 1) throw new AppError("TRADE_UNAVAILABLE", "A spare copy in this offer is no longer available.");
   await tx.inventoryItem.upsert({
     where: { userId_photoId: { userId: toId, photoId } },
-    create: { userId: toId, photoId, quantity: 1, source: "TRADE", firstObtainedAt: now },
-    update: { quantity: { increment: 1 } },
+    create: { userId: toId, photoId, quantity: 1, foils: f, source: "TRADE", firstObtainedAt: now },
+    update: { quantity: { increment: 1 }, foils: { increment: f } },
   });
 }
 
@@ -205,8 +243,8 @@ export async function acceptOffer(userId: string, tradeId: string) {
       for (const it of offer.items) {
         const p = it.photo;
         if (p.isBonus || p.hiddenAt || !(TRADABLE_SERIES as readonly string[]).includes(p.series.status)) throw new AppError("TRADE_UNAVAILABLE", "One of these photos can't be traded anymore.");
-        if (it.fromSender) await moveCopy(tx, offer.senderId, userId, it.photoId, now);
-        else await moveCopy(tx, userId, offer.senderId, it.photoId, now);
+        if (it.fromSender) await moveCopy(tx, offer.senderId, userId, it, now);
+        else await moveCopy(tx, userId, offer.senderId, it, now);
       }
       // A received photo can complete a collection (and unlock its bonus photos), for either member.
       const completed: string[] = [];
@@ -253,9 +291,9 @@ export async function listTrades(userId: string) {
 
   const photoIds = uniq([...open, ...closed].flatMap((o) => o.items.map((i) => i.photoId)));
   const userIds = uniq(open.flatMap((o) => [o.senderId, o.recipientId]));
-  const inv = await prisma.inventoryItem.findMany({ where: { userId: { in: uniq([userId, ...userIds]) }, photoId: { in: photoIds } }, select: { userId: true, photoId: true, quantity: true } });
-  const qty = (u: string, p: string) => inv.find((r) => r.userId === u && r.photoId === p)?.quantity ?? 0;
-  const owns = (p: string) => qty(userId, p) > 0;
+  const inv = await prisma.inventoryItem.findMany({ where: { userId: { in: uniq([userId, ...userIds]) }, photoId: { in: photoIds } }, select: { userId: true, photoId: true, quantity: true, foils: true } });
+  const holding = (u: string, p: string) => inv.find((r) => r.userId === u && r.photoId === p);
+  const owns = (p: string) => (holding(userId, p)?.quantity ?? 0) > 0;
 
   const view = (o: (typeof open)[number]) => {
     const sent = o.senderId === userId;
@@ -269,13 +307,14 @@ export async function listTrades(userId: string) {
       createdAt: o.createdAt.toISOString(),
       expiresAt: o.expiresAt.toISOString(),
       // From my point of view: what I give and what I get.
-      give: o.items.filter((i) => i.fromSender === sent).map((i) => photoView(i.photo, owns(i.photoId))),
-      get: o.items.filter((i) => i.fromSender !== sent).map((i) => ({ ...photoView(i.photo, owns(i.photoId)), isNew: !owns(i.photoId) })),
+      give: o.items.filter((i) => i.fromSender === sent).map((i) => photoView(i.photo, owns(i.photoId), i.foil)),
+      get: o.items.filter((i) => i.fromSender !== sent).map((i) => ({ ...photoView(i.photo, owns(i.photoId), i.foil), isNew: !owns(i.photoId) })),
       // Still possible right now (spares still there, photos still tradable). Only meaningful while pending.
       available: pending && o.items.every((i) => {
         const p = i.photo;
-        return !p.isBonus && !p.hiddenAt && (TRADABLE_SERIES as readonly string[]).includes(p.series.status) && qty(giver(i.fromSender), i.photoId) >= 2;
-      }),
+        return !p.isBonus && !p.hiddenAt && (TRADABLE_SERIES as readonly string[]).includes(p.series.status);
+      }) && [true, false].every((fromSender) =>
+        [...byPhoto(o.items.filter((i) => i.fromSender === fromSender))].every(([id, copies]) => canGive(holding(giver(fromSender), id), copies))),
     };
   };
   const pendingViews = open.map(view);

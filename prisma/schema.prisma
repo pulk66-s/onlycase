@@ -155,6 +155,10 @@ model User {
   referredBy                   User?     @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   /// Referral credits not used yet: each one opens any case for free (see src/server/referrals.ts). They never expire.
   referralCredits              Int       @default(0)
+  /// Onboarding tips already shown to the member (ids of src/lib/tips.ts). Accounts that existed before the tips start with all of them.
+  tipsSeen                     String[]  @default([])
+  /// The member turned the onboarding tips off (« Passer les astuces »); « Revoir toutes les astuces » turns them back on.
+  tipsOff                      Boolean   @default(false)
   createdAt                    DateTime  @default(now())
 
   creator           Creator?
@@ -201,6 +205,7 @@ model User {
   featureComments   FeatureComment[]
   featureFollows    FeatureFollow[]
   betaPoints        BetaPoint[]
+  favourites        Favourite[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -378,6 +383,7 @@ model Case {
   subscriptionPlans SubscriptionPlan[]
   streakGoals       StreakGoal[]
   streakRewards     StreakReward[]
+  favourites        Favourite[]
 }
 
 /// Server seed of the verifiable draw. Only one active (revealedAt null) per user,
@@ -458,6 +464,10 @@ model Opening {
   photoId             String
   photo               Photo      @relation(fields: [photoId], references: [id])
   isNew               Boolean
+  /// Shiny version of the photo, drawn with the third number of the fair draw (see src/lib/draw/foil.ts).
+  foil                Boolean    @default(false)
+  /// Foil chance this opening was drawn with; null for openings made before foils existed (no foil roll to verify).
+  foilChance          Float?
   shardsGained        Int
   pityLegendaryBefore Int
   pityRareBefore      Int
@@ -489,6 +499,8 @@ model InventoryItem {
   photoId         String
   photo           Photo      @relation(fields: [photoId], references: [id])
   quantity        Int
+  /// How many of these copies are foil (0..quantity). Foil copies are never decrafted.
+  foils           Int        @default(0)
   /// How the photo was obtained the first time.
   source          ItemSource
   firstObtainedAt DateTime   @default(now())
@@ -782,8 +794,10 @@ model TradeItem {
   photoId    String
   photo      Photo      @relation(fields: [photoId], references: [id])
   fromSender Boolean
+  /// A foil copy changes hands instead of a regular one.
+  foil       Boolean    @default(false)
 
-  @@unique([tradeId, photoId])
+  @@unique([tradeId, photoId, foil])
 }
 
 enum AccessRequestStatus {
@@ -1180,4 +1194,17 @@ model BetaPoint {
 
   @@unique([reason, sourceId])
   @@index([userId])
+}
+
+/// A case a member starred to find it again (Explorer › Favoris). It stays listed once the case is off sale, flagged « Plus en vente ».
+model Favourite {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  caseId    String
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, caseId])
+  @@index([userId, createdAt])
+  @@index([caseId])
 }

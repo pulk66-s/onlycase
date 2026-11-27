@@ -325,6 +325,16 @@ pub struct ExportFeatureVote {
     pub created_at: NaiveDateTime,
 }
 
+/// A favourite case (Explorer › Favoris).
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportFavourite {
+    pub case: String,
+    pub name: String,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+}
+
 #[derive(Serialize, Clone)]
 pub struct TradePhoto {
     pub series: String,
@@ -367,6 +377,7 @@ pub struct UserExport {
     pub feature_requests: Vec<ExportFeatureRequest>,
     pub feature_comments: Vec<ExportFeatureComment>,
     pub feature_votes: Vec<ExportFeatureVote>,
+    pub favourites: Vec<ExportFavourite>,
     pub trades: Vec<ExportTrade>,
 }
 
@@ -612,6 +623,13 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     .bind(user_id)
     .fetch_all(pool)
     .await?;
+    let favourites: Vec<ExportFavourite> = sqlx::query_as(
+        r#"SELECT c."slug" AS "case", c."name", f."createdAt" AS "created_at" FROM "Favourite" f JOIN "Case" c ON c."id" = f."caseId"
+           WHERE f."userId" = $1 ORDER BY f."createdAt" ASC, f."caseId""#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
 
     let trades: Vec<(String, String, String, NaiveDateTime, Option<NaiveDateTime>, String, String)> = sqlx::query_as(
         r#"SELECT t."id", t."senderId", t."status"::text, t."createdAt", t."closedAt", s."username", r."username"
@@ -662,6 +680,7 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         feature_requests,
         feature_comments,
         feature_votes,
+        favourites,
         trades: out_trades,
     })
 }

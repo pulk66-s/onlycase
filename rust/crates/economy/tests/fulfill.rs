@@ -210,7 +210,7 @@ async fn the_draws_written_are_those_of_the_pure_engine() {
     let cfg = DrawConfig::default_config();
     let (mut pity, mut owned) = (Pity::default(), HashSet::new());
     for o in &res.openings {
-        let (u1, u2) = draw_floats(&seed, "test-seed", i64::from(o.nonce));
+        let (u1, u2, _) = draw_floats(&seed, "test-seed", i64::from(o.nonce));
         let rarity = roll_rarity(u1, pity, &cfg);
         let pool: Vec<&(String, String)> = photos.iter().filter(|(_, r)| r == keys[rarity]).collect();
         let (id, _) = pick_photo(u2, &pool, |(id, _)| owned.contains(id)).unwrap();

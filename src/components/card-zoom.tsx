@@ -2,9 +2,28 @@
 
 import type { MediaKind } from "@/lib/media";
 import { useT } from "@/i18n/provider";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type WheelEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 
-export type ZoomCard = { key: string; imageUrl: string; kind: MediaKind; title: string; number: number; tier: { label: string; color: string }; badge?: string };
+export type ZoomCard = {
+  key: string; imageUrl: string; kind: MediaKind; title: string; number: number; tier: { label: string; color: string }; badge?: string;
+  /** Shown with the foil sheen (the member owns a foil copy). */
+  foil?: boolean;
+};
+
+/** Tilts a card towards the pointer (mouse, or a finger dragged up and down: sideways swipes still browse). */
+function tiltTo(el: HTMLElement, e: PointerEvent) {
+  const b = el.getBoundingClientRect();
+  const px = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), py = Math.max(0, Math.min(1, (e.clientY - b.top) / b.height));
+  el.classList.add("tilting");
+  el.style.setProperty("--ry", `${(px - 0.5) * 22}deg`);
+  el.style.setProperty("--rx", `${(0.5 - py) * 22}deg`);
+  el.style.setProperty("--hx", `${px * 100}%`);
+  el.style.setProperty("--hy", `${py * 100}%`);
+}
+function untilt(el: HTMLElement) {
+  el.classList.remove("tilting");
+  for (const v of ["--rx", "--ry", "--hx", "--hy"]) el.style.removeProperty(v);
+}
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -104,12 +123,17 @@ export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
           <div key={c.key} className="czoom-slide" onClick={full ? undefined : onClose} style={{ "--rc": c.tier.color } as CSSProperties} aria-hidden={i !== idx}>
             {Math.abs(i - idx) <= 1 && (
               <figure className="czoom-card" onClick={(e) => e.stopPropagation()}>
-                {c.kind === "video"
-                  ? <video ref={(el) => { if (el) videos.current.set(i, el); else videos.current.delete(i); }} src={c.imageUrl} aria-label={c.title} controls autoPlay={i === idx} loop playsInline />
-                  // eslint-disable-next-line @next/next/no-img-element
-                  : <img src={c.imageUrl} alt={c.title} draggable={false} />}
+                <div className={`czoom-media${c.foil ? " foil" : ""}`}
+                  onPointerMove={full || reducedMotion() ? undefined : (e) => tiltTo(e.currentTarget, e)}
+                  onPointerLeave={(e) => untilt(e.currentTarget)} onPointerCancel={(e) => untilt(e.currentTarget)}>
+                  {c.kind === "video"
+                    ? <video ref={(el) => { if (el) videos.current.set(i, el); else videos.current.delete(i); }} src={c.imageUrl} aria-label={c.title} controls autoPlay={i === idx} loop playsInline />
+                    // eslint-disable-next-line @next/next/no-img-element
+                    : <img src={c.imageUrl} alt={c.title} draggable={false} />}
+                  {c.foil && <i className="foil-sheen" aria-hidden="true" />}
+                </div>
                 <figcaption>
-                  <span className="czoom-tier"><i className="dot" />{c.tier.label}</span>
+                  <span className="czoom-tier"><i className="dot" />{c.tier.label}{c.foil && <span className="foil-tag">{t("Foil")}</span>}</span>
                   <b>#{c.number} · {c.title}</b>
                   {(c.badge || onReport || actions) && (
                     <span className="czoom-extra">

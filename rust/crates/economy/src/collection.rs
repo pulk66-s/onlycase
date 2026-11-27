@@ -111,6 +111,8 @@ pub struct CollectionPhoto {
     pub rarity: String,
     pub is_bonus: bool,
     pub quantity: i32,
+    /// How many of these copies are foil.
+    pub foils: i32,
     pub removed: bool,
     /// Only for owned photos that are not hidden.
     pub image_url: Option<String>,
@@ -125,6 +127,8 @@ pub struct Collection {
     pub tiers: Vec<CollectionTier>,
     pub owned: usize,
     pub total: usize,
+    /// Photos owned in foil at least once.
+    pub foils: usize,
     pub shard_balance: i32,
     #[serde(with = "iso::option")]
     pub completed_at: Option<NaiveDateTime>,
@@ -194,14 +198,15 @@ impl Economy {
         .bind(&series.id)
         .fetch_all(&self.p.pool)
         .await?;
-        let quantities: HashMap<String, i32> = sqlx::query_as::<_, (String, i32)>(
-            r#"SELECT i."photoId", i."quantity" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
+        let quantities: HashMap<String, (i32, i32)> = sqlx::query_as::<_, (String, i32, i32)>(
+            r#"SELECT i."photoId", i."quantity", i."foils" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
         )
         .bind(user_id)
         .bind(&series.id)
         .fetch_all(&self.p.pool)
         .await?
         .into_iter()
+        .map(|(id, quantity, foils)| (id, (quantity, foils)))
         .collect();
         let balance: Option<i32> = sqlx::query_scalar(r#"SELECT "balance" FROM "ShardBalance" WHERE "userId" = $1 AND "seriesId" = $2"#)
             .bind(user_id)
@@ -220,7 +225,7 @@ impl Economy {
         let photos: Vec<CollectionPhoto> = photos
             .into_iter()
             .map(|p| {
-                let quantity = quantities.get(&p.id).copied().unwrap_or(0);
+                let (quantity, foils) = quantities.get(&p.id).copied().unwrap_or((0, 0));
                 let visible = quantity > 0 && p.hidden_at.is_none();
                 let kind = media_kind(&p.storage_key);
                 CollectionPhoto {
@@ -229,6 +234,7 @@ impl Economy {
                     removed: p.hidden_at.is_some(),
                     kind,
                     quantity,
+                    foils,
                     id: p.id,
                     number: p.number,
                     title: p.title,
@@ -267,6 +273,7 @@ impl Economy {
                 .collect(),
             owned: drawable.iter().filter(|p| p.quantity > 0).count(),
             total: drawable.len(),
+            foils: photos.iter().filter(|p| p.foils > 0).count(),
             shard_balance: balance.unwrap_or(0),
             completed_at,
             craft_cases,

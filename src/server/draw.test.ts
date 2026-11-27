@@ -2,10 +2,14 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { caseCraftCost, DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
+import { getCollection } from "./collection";
 import { craftCase } from "./craft";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { fulfillPurchase } from "./draw";
+import { resetFlagCache } from "./flags";
+import { drawFloats } from "@/lib/draw/fairness";
+import { FOIL_CHANCE, isFoil } from "@/lib/draw/foil";
 import { getProfile } from "./profile";
 import { confirmPayment, createPurchase, weeklySpendCents } from "./purchases";
 import { getFairnessState, rotateSeed, setClientSeed, verifySeed } from "./seeds";
@@ -262,6 +266,21 @@ describe("crafting cases with shards", () => {
     expect(await prisma.seriesCompletion.count()).toBe(1);
     expect((await buyAndOpen(1)).seriesCompleted).toBe(false);
   });
+
+  it("still crafts once the series is complete: the shards stay spendable, the opening is a duplicate", async () => {
+    const photos = await prisma.photo.findMany({ where: { seriesId, isBonus: false } });
+    await prisma.inventoryItem.createMany({ data: photos.map((p) => ({ userId, photoId: p.id, quantity: 1, source: "DRAW" as const })) });
+    await prisma.seriesCompletion.create({ data: { userId, seriesId } });
+    await giveShards(100);
+    const { slug } = await prisma.series.findUniqueOrThrow({ where: { id: seriesId } });
+    expect((await getCollection(userId, slug)).craftCases.map((c) => c.slug)).toEqual([CASE]);
+
+    const res = await craft();
+    expect(res.openings).toHaveLength(1);
+    expect(res.openings[0].isNew).toBe(false);
+    expect(res.seriesCompleted).toBe(false);
+    expect(res.shardBalance).toBe(100 - COST + res.openings[0].shardsGained);
+  });
 });
 
 describe("provably fair draw", () => {
@@ -360,5 +379,54 @@ describe("public stats", () => {
     expect(stats.rarities.reduce((s, r) => s + r.observedCount, 0)).toBe(10);
     expect(stats.rarities.find((r) => r.key === "LEGENDARY")!.consolidatedRate).toBeCloseTo(0.018, 2);
     expect(JSON.stringify(stats)).not.toContain(userId);
+  });
+});
+
+describe("foil cards", () => {
+  it("a draw is foil from the third fair number, counted in the inventory and verifiable", async () => {
+    for (let i = 0; i < 6; i++) await buyAndOpen(10);
+    const openings = await prisma.opening.findMany({ where: { userId }, orderBy: { nonce: "asc" } });
+    expect(openings.every((o) => o.foilChance === FOIL_CHANCE)).toBe(true);
+    const inv = await prisma.inventoryItem.findMany({ where: { userId } });
+    for (const it of inv) expect(it.foils).toBe(openings.filter((o) => o.photoId === it.photoId && o.foil).length);
+
+    const seedId = openings[0].serverSeedId;
+    const report = await rotateSeed(userId);
+    expect(report.foilMismatches).toEqual([]);
+    const seed = await prisma.serverSeed.findUniqueOrThrow({ where: { id: seedId } });
+    for (const o of openings) expect(o.foil).toBe(isFoil(drawFloats(seed.seed, o.clientSeed, o.nonce)[2], FOIL_CHANCE));
+  });
+
+  it("with the foils flag off, no draw is foil and none carries a foil roll", async () => {
+    await prisma.featureFlag.create({ data: { key: "foils", enabled: false } });
+    resetFlagCache();
+    try {
+      for (let i = 0; i < 6; i++) await buyAndOpen(10);
+    } finally {
+      await prisma.featureFlag.deleteMany({ where: { key: "foils" } });
+      resetFlagCache();
+    }
+    const openings = await prisma.opening.findMany({ where: { userId } });
+    expect(openings).toHaveLength(60);
+    // No roll at all (foilChance null), not just an unlucky one: like the openings made before foils.
+    expect(openings.every((o) => !o.foil && o.foilChance === null)).toBe(true);
+    expect(await prisma.inventoryItem.count({ where: { userId, foils: { gt: 0 } } })).toBe(0);
+    expect((await rotateSeed(userId)).foilMismatches).toEqual([]);
+  });
+
+  it("verification catches a foil that the draw didn't give, and skips openings made before foils", async () => {
+    await buyAndOpen(10);
+    const [a, b] = await prisma.opening.findMany({ where: { userId }, orderBy: { nonce: "asc" }, take: 2 });
+    // The trigger forbids modification: disabled for the duration of the test to simulate a tampered database.
+    await prisma.$executeRawUnsafe('ALTER TABLE "Opening" DISABLE TRIGGER "Opening_append_only"');
+    try {
+      await prisma.opening.update({ where: { id: a.id }, data: { foil: !a.foil } });
+      // An opening from before foils: no roll recorded, never foil.
+      await prisma.opening.update({ where: { id: b.id }, data: { foil: false, foilChance: null } });
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE "Opening" ENABLE TRIGGER "Opening_append_only"');
+    }
+    const report = await rotateSeed(userId);
+    expect(report.foilMismatches).toEqual([{ openingId: a.id, nonce: a.nonce, expected: a.foil, actual: !a.foil }]);
   });
 });

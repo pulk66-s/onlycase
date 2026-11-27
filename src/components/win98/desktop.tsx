@@ -8,6 +8,7 @@ import { CaseProps, Cases, Coll, Notes, Readme, Sys, Trash } from "./apps";
 import { Icon, type IconName } from "./icons";
 import { BlueScreen, Eula, revealMsg, Setup, Viewer } from "./setup";
 import { fileOf, OsProvider, quickOpen, Window, type App, type Job, type Msg, type Os, type Shot, type Win } from "./wm";
+import { spareRegular } from "@/lib/draw/foil";
 
 /* ---------- Routing: each main window has its address in the hash ---------- */
 
@@ -183,7 +184,7 @@ function Desktop({ me, setMe, reloadMe }: { me: Profile; setMe: (p: Profile) => 
   useEffect(() => {
     api<{ collections: MyCollection[] }>("/api/me/collections")
       .then((r) => Promise.all(r.collections.map((c) => api<Collection>(`/api/series/${c.slug}/collection`).catch(() => null))))
-      .then((cols) => setSpares(cols.reduce((n, c) => n + (c?.photos.reduce((m, p) => m + Math.max(0, p.quantity - 1), 0) ?? 0), 0)))
+      .then((cols) => setSpares(cols.reduce((n, c) => n + (c?.photos.reduce((m, p) => m + spareRegular(p.quantity, p.foils), 0) ?? 0), 0)))
       .catch(() => {});
   }, [version]);
 

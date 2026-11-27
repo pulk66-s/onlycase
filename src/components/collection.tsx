@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useLocale, useT } from "@/i18n/provider";
-import { CaseBuyButtons, PurchaseConsent, type BuyLimits } from "./case-buy";
+import { CaseBuyButtons, CaseRates, PurchaseConsent, type BuyLimits } from "./case-buy";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail, storeDetail } from "./collections-cache";
 import { useFlags } from "./flags";
+import { collectionOffer } from "@/lib/collection-offer";
 import { MARK } from "./marks";
 import { Media } from "./media";
 import { ReportDialog } from "./report";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type MyCollection, type Photo } from "./types";
+import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type DecraftResult, type MyCollection, type Photo } from "./types";
+import { spareRegular } from "@/lib/draw/foil";
 
 /** Placeholder cover of a series without one: a gradient whose hues come from its slug (always the same for a series). */
 export function seriesGradient(slug: string) {
@@ -49,7 +51,7 @@ function useStickyTop() {
 
 const DESKTOP = "(min-width: 1024px)";
 /** Computer layout (side menu shown): the list of collections goes into the menu only there. */
-function useDesktop() {
+export function useDesktop() {
   return useSyncExternalStore(
     (cb) => { const m = window.matchMedia(DESKTOP); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
     () => window.matchMedia(DESKTOP).matches,
@@ -240,7 +242,7 @@ function SeriesList({ list, current, onPick, variant }: { list: MyCollection[]; 
 }
 
 /** Bottom sheet of the phone layout: closes with its ✕, the backdrop or Escape; the page behind does not scroll. */
-function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
+export function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
   /** Something is in progress (a payment starting): the sheet cannot be closed meanwhile. */
   locked?: boolean;
 }) {
@@ -327,30 +329,39 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
 
   /** Shards a spare copy of `p` gives when decrafted. */
   const decraftValue = (p: Photo) => coll.tiers.find((x) => x.key === p.rarity)?.shards ?? 0;
-  const spares = coll.photos.filter((p) => !p.isBonus && p.quantity > 1);
-  const sparesValue = spares.reduce((a, p) => a + (p.quantity - 1) * decraftValue(p), 0);
+  /** Copies of `p` that can go: all but one, never a foil. */
+  const spareOf = (p: Photo) => (p.isBonus ? 0 : spareRegular(p.quantity, p.foils));
+  const spares = coll.photos.filter((p) => spareOf(p) > 0);
+  const sparesValue = spares.reduce((a, p) => a + spareOf(p) * decraftValue(p), 0);
   /** Every spare copy, one entry each. */
-  const spareIds = spares.flatMap((p) => Array<string>(p.quantity - 1).fill(p.id));
+  const spareIds = spares.flatMap((p) => Array<string>(spareOf(p)).fill(p.id));
   const dupes = spareIds.length;
   /** Turns spare copies into shards: one copy per entry of `photoIds`. */
+  const apply = (r: DecraftResult) => onChange({
+    ...coll,
+    shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
+    photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
+  });
   async function decraft(photoIds: string[]) {
     setDecrafting(true);
     try {
       const r = await decraftCopies(photoIds);
-      onChange({
-        ...coll,
-        shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
-        photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
-      });
+      apply(r);
       setDecraftMsg(t("+{n} ✦ shards", { n: r.gained }));
     } catch (e) {
+      // A big lot goes in several requests: the ones before the failure did go through.
+      const partial = (e as { partial?: DecraftResult | null }).partial;
+      if (partial) apply(partial);
       setDecraftMsg((e as Error).message);
     } finally {
       setDecrafting(false);
     }
   }
   const decraftAll = () => {
-    if (window.confirm(t("Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.", { n: dupes, shards: sparesValue }))) {
+    const ask = coll.foils > 0
+      ? t("Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo, and all your foils.", { n: dupes, shards: sparesValue })
+      : t("Turn your {n} duplicates into {shards} ✦ shards? You keep one copy of each photo.", { n: dupes, shards: sparesValue });
+    if (window.confirm(ask)) {
       void decraft(spareIds);
     }
   };
@@ -370,7 +381,8 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   const missingRegular = missingList.filter((p) => !p.isBonus).length;
   const bonusLabel = (p: Photo) => (p.isBonus ? { label: t("Bonus"), color: tierOf(coll.tiers, p.rarity).color } : tierOf(coll.tiers, p.rarity));
   const viewable: ZoomCard[] = ownedList.flatMap((p) => p.imageUrl
-    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: bonusLabel(p), badge: t("Owned ×{n}", { n: p.quantity }) }]
+    ? [{ key: p.id, imageUrl: p.imageUrl, kind: p.kind, title: p.title, number: p.number, tier: bonusLabel(p), foil: p.foils > 0,
+        badge: p.foils > 0 ? t("Owned ×{n}, {foils} foil", { n: p.quantity, foils: p.foils }) : t("Owned ×{n}", { n: p.quantity }) }]
     : []);
   const openZoom = (p: Photo) => { const i = viewable.findIndex((v) => v.key === p.id); if (i >= 0) setZoom(i); };
 
@@ -383,10 +395,9 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   const index = list.findIndex((c) => c.slug === coll.series.slug);
 
   // What the panel offers.
-  const canBuy = flags.purchases && coll.buyCases.length > 0 && missing > 0;
+  const { canBuy, canCraft } = collectionOffer(coll, flags);
   const buyCase = coll.buyCases.find((k) => k.slug === caseSlug) ?? coll.buyCases[0];
   const craftCase = coll.craftCases.find((k) => k.slug === caseSlug) ?? coll.craftCases[0];
-  const canCraft = flags.craft && !complete;
   const remaining = limits?.remainingCents ?? Infinity;
   const excludedUntil = limits?.selfExcludedUntil ?? null;
   const cheapest = Math.min(...coll.buyCases.map((k) => k.priceCents));
@@ -401,6 +412,7 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
       <span className={`cstats-bar${complete ? " ok" : ""}`} role="img" aria-label={t("Progress: {owned} photos of {total}", { owned: coll.owned, total: coll.total })}><i style={{ width: pct }} /></span>
       <span className="cstats-sep" aria-hidden="true" />
       <span className="cstats-d"><b>{dupes}</b> {dupes === 1 ? t("duplicate") : t("duplicates")}</span>
+      {coll.foils > 0 && <span className="cstats-f"><span className="foil-tag">{coll.foils === 1 ? t("{n} foil", { n: coll.foils }) : t("{n} foils", { n: coll.foils })}</span></span>}
       <span className="cstats-s">✦ {coll.shardBalance}<span className="mobile-only"> {t("shards")}</span></span>
     </div>
   );
@@ -509,7 +521,7 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
       {zoom !== null && viewable.length > 0 && <CardZoom cards={viewable} start={zoom} onClose={() => setZoom(null)} onReport={(c) => setReporting(c.key)}
         actions={(c) => {
           const p = coll.photos.find((x) => x.id === c.key);
-          if (!flags.decraft || !p || p.isBonus || p.quantity < 2) return null;
+          if (!flags.decraft || !p || spareOf(p) === 0) return null;
           return <button className="btn btn-shard czoom-wide" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
         }} />}
       {reporting && <ReportDialog target={{ photoId: reporting }} onClose={() => setReporting(null)} />}
@@ -534,7 +546,8 @@ const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 function Tile({ p, label, color, top, total, onOpen }: { p: Photo; label: string; color: string | null; top: boolean; total: number; onOpen: () => void }) {
   const t = useT();
   const owned = p.quantity > 0;
-  const cls = `ctile${owned ? " own" : " miss"}${top ? " top" : ""}${p.isBonus ? " bonus" : ""}`;
+  const foil = owned && p.foils > 0;
+  const cls = `ctile${owned ? " own" : " miss"}${top ? " top" : ""}${p.isBonus ? " bonus" : ""}${foil ? " foil" : ""}`;
   const style = color ? ({ "--c": color } as CSSProperties) : undefined;
   const cell = (frame: ReactNode, caption: ReactNode, title?: string) => (
     <div className="ctile-cell" style={style} title={title}>
@@ -565,12 +578,14 @@ function Tile({ p, label, color, top, total, onOpen }: { p: Photo; label: string
   const body = (
     <>
       {p.imageUrl && <Media src={p.thumbUrl ?? p.imageUrl} kind={p.kind} alt="" thumb />}
+      {foil && <i className="foil-sheen" aria-hidden="true" />}
       {p.quantity > 1 && <span className="ctile-dup">×{p.quantity}</span>}
+      {foil && <span className="foil-tag">{p.foils > 1 ? `${t("Foil")} ×${p.foils}` : t("Foil")}</span>}
       {p.kind === "video" && <span className="ctile-vid" aria-hidden="true"><svg width="8" height="8" viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="#fff" /></svg></span>}
       {p.removed && <span className="removed-tag" title={t("Taken down by a moderator")}>{t("Removed")}</span>}
     </>
   );
-  const name = `#${p.number} ${p.title}, ${label}${p.quantity > 1 ? ` ×${p.quantity}` : ""}`;
+  const name = `#${p.number} ${p.title}, ${label}${p.quantity > 1 ? ` ×${p.quantity}` : ""}${foil ? `, ${p.foils === 1 ? t("{n} foil", { n: p.foils }) : t("{n} foils", { n: p.foils })}` : ""}`;
   return cell(
     <div className={cls}>
       {p.imageUrl ? <button className="ctile-in" onClick={onOpen} aria-label={name}>{body}</button> : <div className="ctile-in" role="img" aria-label={name}>{body}</div>}
@@ -593,7 +608,7 @@ function CaseName<K extends { slug: string; name: string }>({ cases, current, on
 
 /**
  * « Complete the collection »: Buy (×1 / ×10, odds, consent, limits), Craft (shards gauge), Duplicates, and the
- * sentence that a draw cannot target a photo. Folds to « Series complete » plus Duplicates once nothing is missing.
+ * sentence that a draw cannot target a photo. Folds to « Series complete » plus Craft and Duplicates once nothing is missing.
  * `mode`: the computer's right panel (buys straight through the app's flow) or the phone's sheet (×1 / ×10 ask first).
  */
 function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craftCase, onPickCase, blocked, buyOff, onOpenCase, onBuy, onCraft,
@@ -623,6 +638,7 @@ function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craf
           {blocked && <p className="warn">{blocked}</p>}
           <CaseBuyButtons key={buyCase.slug} variant="big" name={buyCase.name} priceCents={buyCase.priceCents} bundlePriceCents={buyCase.bundlePriceCents}
             onBuy={(q) => onBuy(buyCase, q)} disabled={(q) => buyOff(buyCase, q)} />
+          <CaseRates rates={buyCase.rates} />
           {(mode === "panel" || coll.buyCases.length > 1) && <button className="auth-link inline get-odds" onClick={() => onOpenCase(buyCase.slug)}>{t("See the odds")}</button>}
           <PurchaseConsent />
           {mode === "sheet" && legal}
@@ -657,6 +673,7 @@ function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craf
           {sparesValue > 0
             ? <button className="get-turn" disabled={decrafting} onClick={onDecraftAll}>{t("Turn all into shards")}</button>
             : <p className="note">{t("No duplicate to turn into shards.")}</p>}
+          {coll.foils > 0 && <p className="note">{t("Your foils are kept: they are never turned into shards.")}</p>}
           {decraftMsg && <p className="note" role="status">{decraftMsg}</p>}
         </div>
       )}
@@ -687,6 +704,7 @@ function ConfirmBuy({ k, q, seriesTitle, creator, cover, waiverNeeded, disabled,
         <b className="cconfirm-p">{eur(price)}</b>
       </div>
       <p className="get-legal">{t("Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.")}</p>
+      <CaseRates rates={k.rates} />
       <button className="auth-link inline cconfirm-odds" onClick={() => onOpenCase(k.slug)}>{t("See the odds")}</button>
       {q === 10 && <p className="cconfirm-ten">{withMark(t("You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.", { price: MARK, title: seriesTitle }), <b>{eur(price)}</b>)}</p>}
       <PurchaseConsent />

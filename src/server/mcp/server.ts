@@ -122,7 +122,7 @@ export function buildMcpServer(caller: ApiCaller) {
       title: "One of my collections",
       description: "The caller's progress on a collection: every photo (number, title, rarity, copies owned), shard balance, "
         + "shards a spare copy gives per rarity, the cases those shards can craft with their cost, and the cases that can be bought "
-        + "from the collection to complete it (buyCases: name and prices for 1 and 10 openings; random draws, never a chosen photo).",
+        + "from the collection to complete it (buyCases: name, prices for 1 and 10 openings, and per-rarity odds: advertised baseRate and consolidatedRate with pity; random draws, never a chosen photo).",
       inputSchema: { seriesSlug: z.string().min(1).max(120).describe("Collection slug, as given by list_my_collections") },
       annotations: READ_ONLY,
     }, ({ seriesSlug }) => run(() => getCollection(user.id, seriesSlug))());

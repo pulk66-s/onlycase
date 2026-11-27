@@ -70,6 +70,11 @@ const dict: Record<string, string> = {
   // Page descriptions (search results)
   "{page} of OnlyCase, the platform where you open photo cases published by creators.":
     "{page} d'OnlyCase, la plateforme où l'on ouvre des caisses photo publiées par des créateurs.",
+  // age gate (ageGate flag)
+  "OnlyCase is reserved for adults. Confirm that you are 18 or older to continue.": "OnlyCase est réservé aux adultes. Confirmez que vous avez 18 ans ou plus pour continuer.",
+  "I am 18 or older": "J'ai 18 ans ou plus",
+  "I am under 18": "J'ai moins de 18 ans",
+  "Your answer is remembered on this device for a year.": "Votre réponse est mémorisée sur cet appareil pendant un an.",
 };
 
 export default dict;

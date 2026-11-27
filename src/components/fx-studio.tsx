@@ -183,7 +183,7 @@ export function OpeningFxEditor({ c, series, onSave, onClose }: {
       return p ? { id: p.id, number: p.number, title: p.title, imageUrl: p.imageUrl, kind: p.kind } : { id: "x", number: 1, title: series.title, imageUrl: "", kind: "image" as const };
     };
     const ranks = quantity === 1 ? [pvTier] : [pvTier, ...Array.from({ length: 9 }, () => Math.min(pvTier, Math.floor(Math.random() * Math.min(3, tiers.length))))];
-    const openings: Opening[] = ranks.map((i, k) => ({ index: k, rarity: tiers[i].key, tier: tierFx(i), photo: pick(i, k), isNew: k % 3 === 0, shardsGained: k % 3 === 0 ? 0 : tiers[i].shards }));
+    const openings: Opening[] = ranks.map((i, k) => ({ index: k, rarity: tiers[i].key, tier: tierFx(i), photo: pick(i, k), isNew: k % 3 === 0, foil: quantity === 10 && k === 4, shardsGained: k % 3 === 0 ? 0 : tiers[i].shards }));
     const result: OpenResult = { purchaseId: "preview", openings, pity: { sinceLegendary: 0, sinceRare: 0 }, shardBalance: 0, seriesCompleted: pvComplete };
     setPreview({ kind: "open", id: crypto.randomUUID(), quantity, promise: Promise.resolve(result), free: true });
   }
