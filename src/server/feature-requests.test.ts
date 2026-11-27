@@ -102,6 +102,18 @@ describe("feature requests", () => {
     expect((await listFeatureRequests(member))[0]).toMatchObject({ status: "REJECTED", response: "Out of scope for the beta", mine: true });
   });
 
+  it("keeps the answer when a status comes without one, and clears it on null", async () => {
+    const { id } = await createFeatureRequest(member.id, ask, []);
+    await updateFeatureRequest(admin.id, id, { status: "ACCEPTED", response: "Thanks, it's on the list!" });
+    await updateFeatureRequest(admin.id, id, { status: "SHIPPED" });
+    expect((await listFeatureRequests(other))[0]).toMatchObject({ status: "SHIPPED", response: "Thanks, it's on the list!" });
+    await updateFeatureRequest(admin.id, id, { status: "REJECTED" });
+    expect((await listFeatureRequests(other))[0]).toMatchObject({ status: "REJECTED", response: "Thanks, it's on the list!" });
+    await expect(updateFeatureRequest(admin.id, id, { status: "REJECTED", response: null })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await updateFeatureRequest(admin.id, id, { status: "SHIPPED", response: null });
+    expect((await listFeatureRequests(other))[0]).toMatchObject({ status: "SHIPPED", response: null });
+  });
+
   it("deletes a request with its files, and an erased account takes its requests along", async () => {
     const first = await createFeatureRequest(member.id, ask, [{ name: "a.zip", data: ZIP }]);
     const key = (await prisma.featureRequestAttachment.findFirstOrThrow()).storageKey;

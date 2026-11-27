@@ -8,8 +8,10 @@ import { mayModerate, promoteIfSuperAdmin } from "./super-admin";
  * Access tokens for the MCP endpoint. A token carries scopes; the account's own state (verified, not banned, not deleted, still a
  * moderator) is checked again on every call, so a token never outlives the rights of its owner.
  */
-export const API_SCOPES = ["read", "admin:read"] as const;
+/** "admin:read": moderation queues and the beta feeds; "admin:write": change the status of a feedback or a feature request. */
+export const API_SCOPES = ["read", "admin:read", "admin:write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
+const isAdminScope = (s: ApiScope) => s.startsWith("admin:");
 
 export const TOKEN_PREFIX = "oc_pat_";
 export const DEFAULT_TOKEN_DAYS = 90;
@@ -23,7 +25,7 @@ export async function createApiToken(userId: string, input: { name: string; scop
   if (!name) throw new AppError("INVALID_INPUT", "Give the token a name.");
   const scopes = [...new Set(input.scopes)];
   if (scopes.length === 0 || scopes.some((s) => !API_SCOPES.includes(s))) throw new AppError("INVALID_INPUT", "Unknown scope.");
-  if (scopes.includes("admin:read") && !mayModerate(await promoteIfSuperAdmin(user))) throw new AppError("FORBIDDEN", "Only moderators can get an admin token.");
+  if (scopes.some(isAdminScope) && !mayModerate(await promoteIfSuperAdmin(user))) throw new AppError("FORBIDDEN", "Only moderators can get an admin token.");
   const days = Math.floor(input.days ?? DEFAULT_TOKEN_DAYS);
   if (days < 1 || days > 365) throw new AppError("INVALID_INPUT", "A token lasts between 1 and 365 days.");
   if ((await prisma.apiToken.count({ where: { userId } })) >= MAX_TOKENS_PER_USER) {
@@ -53,6 +55,17 @@ export async function revokeApiToken(userId: string, id: string) {
 export type ApiCaller = { user: User; tokenId: string; scopes: ApiScope[] };
 
 /** `Authorization: Bearer oc_pat_…` → the caller, or UNAUTHENTICATED. Same refusals as a web session (getCurrentUser). */
+/**
+ * Admin write routes: the moderator's session, or `Authorization: Bearer oc_pat_…` with the admin:write scope (an outside tool
+ * such as the owner's my_world dashboard). A token without that scope gets the same answer as a route that does not exist.
+ */
+export async function requireAdminWriter(authorization: string | null, sessionAdmin: () => Promise<User>): Promise<User> {
+  if (!authorization) return sessionAdmin();
+  const caller = await authenticateBearer(authorization);
+  if (!caller.scopes.includes("admin:write")) throw new AppError("NOT_FOUND");
+  return caller.user;
+}
+
 export async function authenticateBearer(authorization: string | null): Promise<ApiCaller> {
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!token?.startsWith(TOKEN_PREFIX)) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
@@ -62,7 +75,7 @@ export async function authenticateBearer(authorization: string | null): Promise<
 
   const user = await promoteIfSuperAdmin(row.user);
   // An admin scope only counts while the account may still moderate (SUPER_ADMIN_EMAIL can move to someone else).
-  const scopes = (row.scopes as ApiScope[]).filter((s) => API_SCOPES.includes(s) && (s !== "admin:read" || mayModerate(user)));
+  const scopes = (row.scopes as ApiScope[]).filter((s) => API_SCOPES.includes(s) && (!isAdminScope(s) || mayModerate(user)));
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > TOUCH_MS) {
     await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
   }
