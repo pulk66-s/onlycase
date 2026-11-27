@@ -6,6 +6,7 @@ import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab, useDesktop, type BuyHow } from "./collection";
 import { ExploreView } from "./explore";
 import { FavButton, FavouriteToast, loadFavourites, StarIcon, useFavourites } from "./favourites";
+import { TrophyIcon } from "./top-creators";
 import { Footer } from "./footer";
 import { AdminView } from "./admin";
 import { DevSwitcher } from "./dev-switcher";
@@ -79,8 +80,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("explore");
   const [caseSlug, setCaseSlug] = useState<string | null>(null);
   const [creatorHandle, setCreatorHandle] = useState<string | null>(null);
-  /** Explorer's tab: everything on sale, or the member's favourites (also reached from the side menu). */
-  const [exploreMode, setExploreMode] = useState<"all" | "favourites">("all");
+  /** Explorer's tab: everything on sale, the member's favourites or « Top créateurs » (both also reached from the side menu). */
+  const [exploreMode, setExploreMode] = useState<"all" | "favourites" | "top">("all");
   const favourites = useFavourites();
   useEffect(() => { void loadFavourites(); }, []);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -440,7 +441,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => { if (tab === "collection") readMe(false); }, [tab, collVersion, readMe]);
   const navItems = [...NAV, ...(betaOpen ? [BETA_NAV] : []), ...(me?.role === "ADMIN" ? [ADMIN_NAV] : [])].filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : exploreMode === "top" ? t("Top creators") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   /** Computer: the side menu's slot under « Collection » that holds the member's collections. */
@@ -474,11 +475,17 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav className="rail-nav">
           {railItems.map((n) => (
             <Fragment key={n.key}>
-              <button className={`nav-item${tab === n.key && !(n.key === "explore" && exploreList && exploreMode === "favourites") ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
+              <button className={`nav-item${tab === n.key && !(n.key === "explore" && exploreList && exploreMode !== "all") ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
                 aria-expanded={n.key === "collection" ? tab === "collection" : undefined} onClick={() => goTab(n.key)}>
                 <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
                 {n.key === "collection" && <svg className="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><path d={tab === "collection" ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} /></svg>}
               </button>
+              {n.key === "explore" && (
+                <button className={`nav-item${exploreList && exploreMode === "top" ? " active" : ""}`} aria-current={exploreList && exploreMode === "top" ? "page" : undefined}
+                  onClick={() => { setTab("explore"); backToList(); setExploreMode("top"); toTop(); }}>
+                  <TrophyIcon /><span>{t("Top creators")}</span>
+                </button>
+              )}
               {n.key === "explore" && (
                 <button className={`nav-item${exploreList && exploreMode === "favourites" ? " active" : ""}`} aria-current={exploreList && exploreMode === "favourites" ? "page" : undefined}
                   onClick={() => { setTab("explore"); backToList(); setExploreMode("favourites"); toTop(); }}>

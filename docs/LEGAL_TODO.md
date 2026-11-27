@@ -163,3 +163,14 @@ Déjà en place :
 - Pas de bouton d'achat sur les cartes : seulement « Voir la case » ; l'étoile n'achète rien et ne déclenche aucune relance ni notification.
 - Une case favorite qui n'est plus en vente reste dans les favoris avec « Plus en vente » (image grisée), sans aucun appel à l'achat.
 - [ ] Faire relire les textes (tutoiement) avec les autres textes destinés aux membres
+
+## Top créateurs (27 novembre 2026)
+« Top créateurs » dans le menu de gauche (sous Explorer) et 3e segment « Top » d'Explorer sur téléphone. Trois classements, chacun sur 7 jours, 30 jours ou Tout : « Les plus collectionnés » (collections complétées), « Coups de cœur » (membres distincts ayant mis une case du créateur en favori), « Nouveaux talents » (collectionneurs distincts, créateurs inscrits depuis moins de 90 jours). Calculé chaque jour vers 6 h (Paris) et gardé en mémoire : aucune table, aucun historique du rang. Pas de flag.
+Déjà en place :
+- Aucun critère d'argent : ni achats, ni ouvertures, ni abonnements, ni factures, ni montants, ni éclats ne sont lus ; un test échoue si le module les importe ou les interroge, et d'autres montrent qu'un achat ou un abonnement ne change pas le classement.
+- Aucun créateur ne paie pour être classé ou mis en avant ; pas de flèche de progression, pas d'urgence, pas de bouton d'achat (seulement « Voir le créateur »).
+- « Comment c'est calculé ? » sur chaque onglet (feuille sur téléphone, panneau sur ordinateur) : critère de chaque onglet, « Ce qui ne compte jamais » (argent, cases achetées ou ouvertes, éclats, abonnements payants, payer pour être classé), seuil de 3 fans distincts, égalité par ordre alphabétique, mise à jour à 6 h (transparence du classement, art. L.111-7 C. conso et art. 27 DSA).
+- Ne comptent jamais : le compte du créateur lui-même, l'équipe (comptes ADMIN), les comptes bannis ou supprimés.
+- Peu de données : pas de podium, « Pas encore assez d'activité » et une liste « À découvrir » par ordre alphabétique, sans rang.
+- [ ] Faire relire les textes (tutoiement) avec les autres textes destinés aux membres
+- [ ] Les créateurs de démo « [Bot] » sont classés comme les autres pendant la bêta fermée : à retirer du Top (ou de la base) avant l'ouverture

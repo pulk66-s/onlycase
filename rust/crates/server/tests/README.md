@@ -39,7 +39,8 @@ peut aussi être servi seul, ou avec d'autres, sur sa propre machine (`SERVICES`
 **Fonctionnalité.** Ce que faisait le serveur Node au démarrage :
 - avec `SUPER_ADMIN_EMAIL`, les autres modérateurs sont rétrogradés et leur nombre est journalisé ;
 - toutes les 5 minutes (et une fois au démarrage), les abonnements arrivés à échéance sont renouvelés ou arrêtés ;
-- toutes les heures (et une fois au démarrage), les faux fans pointent.
+- toutes les heures (et une fois au démarrage), les faux fans pointent ;
+- toutes les 10 minutes, le Top créateurs est recalculé (en mémoire) une fois 6 h (Paris) passées ; rien au démarrage.
 
 Une exécution en échec est journalisée et n'arrête jamais sa boucle. `JOBS=0` coupe les tâches périodiques sur une
 instance qui ne sert que du HTTP.
@@ -50,6 +51,7 @@ instance qui ne sert que du HTTP.
 | `the_renewal_sweep_handles_due_subscriptions` | Abonnement échu d'un plan retiré : ENDED / PLAN_WITHDRAWN ; base cassée : erreur journalisée, pas de plantage |
 | `the_demo_fans_job_checks_them_in_for_today` | Sans faux fans : rien ; avec : pointage du jour (horloge figée) |
 | `a_failing_run_never_stops_the_loop` | Une boucle de 10 ms dont les exécutions échouent ou paniquent continue de tourner |
+| `the_top_creators_job_computes_after_6_am` | Rien juste après le démarrage ; un calcul après 6 h, puis plus rien le même jour |
 | `start_runs_the_jobs_right_away` | `start` lance les tâches immédiatement |
 | `jobs_can_be_turned_off` | `JOBS=0` coupe les tâches périodiques ; non défini ou autre valeur : elles tournent |
 

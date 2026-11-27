@@ -17,4 +17,10 @@ export async function register() {
   const fans = () => runDemoFans().catch((e) => console.error("demo fans check-in failed", e));
   setInterval(fans, 60 * 60_000).unref();
   void fans();
+
+  // « Top créateurs »: every 10 minutes, compute the rankings again once 6 h (Paris) has passed. Kept in memory; nothing at
+  // start-up (the first request computes them when missing).
+  const { refreshTopCreatorsIfDue } = await import("./server/top-creators");
+  const top = () => refreshTopCreatorsIfDue().catch((e) => console.error("top creators refresh failed", e));
+  setInterval(top, 10 * 60_000).unref();
 }

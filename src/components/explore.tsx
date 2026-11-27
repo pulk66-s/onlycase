@@ -9,6 +9,7 @@ import { PlanList } from "./subscriptions";
 import { prefetchCase } from "./case-cache";
 import { FavStar, StarIcon, useFavourites } from "./favourites";
 import { MARK } from "./marks";
+import { TopCreators } from "./top-creators";
 import {
   ActiveChips, defaultSort, FilterBar, FilterSheet, NO_FILTERS, searchQueryOf, SortSelect, useActiveFilters, useSortLabel,
   type Filters, type Mode,
@@ -122,8 +123,11 @@ function Recommended({ items, onOpen, onCreator }: { items: RecoCase[]; onOpen: 
   );
 }
 
+/** Explorer's « Tout | ★ Favoris | Top » selector; « Top » (« Top créateurs ») is in the side menu on a computer. */
+export type ExploreMode = Mode | "top";
+
 export function ExploreView({ creatorHandle, mode, onMode, onOpenCase, onOpenCreator, onOpenCollection, onMessage, onBack, onSubscribe, subscribedPlans, toast }: {
-  creatorHandle: string | null; mode: Mode; onMode: (m: Mode) => void;
+  creatorHandle: string | null; mode: ExploreMode; onMode: (m: ExploreMode) => void;
   onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onOpenCollection: () => void; onMessage: (handle: string) => void; onBack: () => void;
   onSubscribe: (p: PlanOffer) => void; subscribedPlans: Set<string>; toast: (m: string) => void;
 }) {
@@ -138,7 +142,12 @@ export function ExploreView({ creatorHandle, mode, onMode, onOpenCase, onOpenCre
   }, [creatorHandle]);
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
 
-  if (!creatorHandle) return <ExploreSearch mode={mode} onMode={onMode} onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} onOpenCollection={onOpenCollection} />;
+  if (!creatorHandle && mode === "top") {
+    // « Tous les créateurs »: the Explorer's « Tout » tab, listing the creators.
+    const showAll = () => { kept = { q: "", f: { ...NO_FILTERS, type: "creators" } }; onMode("all"); };
+    return <TopCreators tabs={<ExploreTabs mode={mode} onMode={onMode} />} onOpenCreator={onOpenCreator} onShowAll={showAll} />;
+  }
+  if (!creatorHandle && mode !== "top") return <ExploreSearch mode={mode} onMode={onMode} onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} onOpenCollection={onOpenCollection} />;
 
   return (
     <>
@@ -170,11 +179,26 @@ export function ExploreView({ creatorHandle, mode, onMode, onOpenCase, onOpenCre
 /** Filters and text kept while the member opens a case and comes back. */
 let kept: { q: string; f: Filters } = { q: "", f: NO_FILTERS };
 
+/** « Tout | ★ Favoris (n) | Top »: « Top » only on a phone (the side menu has it on a computer). */
+function ExploreTabs({ mode, onMode }: { mode: ExploreMode; onMode: (m: ExploreMode) => void }) {
+  const t = useT();
+  const fav = useFavourites();
+  return (
+    <div className="xtabs" role="tablist" aria-label={t("Show")}>
+      <button type="button" role="tab" aria-selected={mode === "all"} className={mode === "all" ? "on" : undefined} onClick={() => onMode("all")}>{t("Everything")}</button>
+      <button type="button" role="tab" aria-selected={mode === "favourites"} className={mode === "favourites" ? "on" : undefined} onClick={() => onMode("favourites")}>
+        <StarIcon on={false} size={14} />{t("Favourites")} <span className="xtabs-n">{fav.count}</span>
+      </button>
+      <button type="button" role="tab" aria-selected={mode === "top"} className={`mobile-only${mode === "top" ? " on" : ""}`} onClick={() => onMode("top")}>{t("Top")}</button>
+    </div>
+  );
+}
+
 const SearchIcon = () => <svg className="sb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" /></svg>;
 
-/** Explorer: « Tout | ★ Favoris », the search over creators, series and cases, the filters and the sort, all on the server. */
+/** Explorer: « Tout | ★ Favoris | Top », the search over creators, series and cases, the filters and the sort, all on the server. */
 function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollection }: {
-  mode: Mode; onMode: (m: Mode) => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onOpenCollection: () => void;
+  mode: Mode; onMode: (m: ExploreMode) => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void; onOpenCollection: () => void;
 }) {
   const t = useT();
   const fav = useFavourites();
@@ -223,7 +247,7 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
     setQ(s.title); set({ type: "cases" });
     window.scrollTo({ top: 0 }); document.querySelector(".scroll")?.scrollTo({ top: 0 });
   };
-  const switchMode = (m: Mode) => { if (m !== mode) { set({ sort: "" }); onMode(m); } };
+  const switchMode = (m: ExploreMode) => { if (m !== mode) { set({ sort: "" }); onMode(m); } };
   const reset = () => setF({ ...NO_FILTERS });
   const total = res ? res.total.creators + res.total.series + res.total.cases : null;
   const onlyCases = !!res && res.creators.length === 0 && res.series.length === 0;
@@ -241,14 +265,7 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
   }
   const [summaryCount, ...summaryRest] = (summary ?? "").split(" · ");
 
-  const tabs = (
-    <div className="xtabs" role="tablist" aria-label={t("Show")}>
-      <button type="button" role="tab" aria-selected={mode === "all"} className={mode === "all" ? "on" : undefined} onClick={() => switchMode("all")}>{t("Everything")}</button>
-      <button type="button" role="tab" aria-selected={mode === "favourites"} className={mode === "favourites" ? "on" : undefined} onClick={() => switchMode("favourites")}>
-        <StarIcon on={false} size={14} />{t("Favourites")} <span className="xtabs-n">{fav.count}</span>
-      </button>
-    </div>
-  );
+  const tabs = <ExploreTabs mode={mode} onMode={switchMode} />;
   const search = (
     <div className="sb xsearch">
       <div className="sb-field">
