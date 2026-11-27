@@ -2,7 +2,7 @@
 # Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command:
 #   git archive --format=tar.gz <sha> | ssh deploy@server <sha>
 # Builds the release next to the live one, dumps the database (last $KEEP_BACKUPS kept in $BACKUPS), migrates it, swaps
-# the directories, restarts the service and rolls the code back if the app or its static assets don't answer. Migrations are not rolled back,
+# the directories (service stopped in between), starts the service and rolls the code back if the app or its static assets don't answer. Migrations are not rolled back,
 # so they must stay backward compatible; restore a dump with pg_restore --clean if one goes wrong.
 set -euo pipefail
 
@@ -49,9 +49,11 @@ as_app npx prisma migrate deploy
 
 echo "==> Switching release"
 rm -rf "$PREV"
+# Stop first: while it drains, the old server still loads chunks lazily from $APP, which must stay its own release.
+systemctl stop $SERVICE
 mv "$APP" "$PREV"
 mv "$NEXT" "$APP"
-systemctl restart $SERVICE
+systemctl start $SERVICE
 
 # Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
 assets_ok() {
@@ -81,8 +83,9 @@ else
   echo "!! $URL is not answering, rolling back to $(cat "$PREV/REVISION" 2>/dev/null || echo 'the previous release')" >&2
   journalctl -u $SERVICE -n 40 --no-pager >&2 || true
   rm -rf "$NEXT"
+  systemctl stop $SERVICE
   mv "$APP" "$NEXT"
   mv "$PREV" "$APP"
-  systemctl restart $SERVICE
+  systemctl start $SERVICE
   exit 1
 fi
