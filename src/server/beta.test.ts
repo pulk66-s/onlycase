@@ -3,7 +3,7 @@ import { resetDb } from "../../test/db";
 import { deleteAccount } from "./account-deletion";
 import { login, loginWithGoogle, register } from "./accounts";
 import { decideAccessRequest, invitation, listAccessRequests, requestAccess } from "./access-requests";
-import { type ApiScope, authenticateBearer, createApiToken } from "./api-tokens";
+import { type ApiScope, authenticateBearer, createApiToken, requireAdminWriter } from "./api-tokens";
 import { betaCounts, feedbackFeed, listFeedback, sendFeedback, setFeedbackStatus } from "./beta";
 import { prisma } from "./db";
 import { setFlag } from "./flags";
@@ -173,5 +173,25 @@ describe("beta feedback", () => {
     const t = await createApiToken(boss.id, { name: "old", scopes: ["admin:read"] });
     await prisma.user.update({ where: { id: boss.id }, data: { role: "USER" } });
     await expect(feedbackFeed(await authenticateBearer(`Bearer ${t.token}`), new Date(0))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("lets an admin:write token change a status, and nothing else", async () => {
+    const verified = (email: string, username: string, role: "USER" | "ADMIN") =>
+      createUser({ email, username }).then((u) => prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date(), role } }));
+    const boss = await verified("boss@test.local", "boss", "ADMIN"), member = await verified("m@test.local", "member", "USER");
+    const session = async () => { throw new Error("the session is not read when a token is given"); };
+    const bearer = (scopes: ApiScope[], id = boss.id) => createApiToken(id, { name: "my_world", scopes }).then((t) => `Bearer ${t.token}`);
+
+    const writer = await requireAdminWriter(await bearer(["read", "admin:read", "admin:write"]), session);
+    expect(writer.id).toBe(boss.id);
+    await expect(requireAdminWriter(await bearer(["read", "admin:read"]), session)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(requireAdminWriter("Bearer oc_pat_nope", session)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    await expect(createApiToken(member.id, { name: "x", scopes: ["admin:write"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // No header: the moderator's session decides, as before.
+    expect(await requireAdminWriter(null, async () => member)).toBe(member);
+    // A moderator demoted after making the token loses the write scope.
+    const header = await bearer(["admin:write"]);
+    await prisma.user.update({ where: { id: boss.id }, data: { role: "USER" } });
+    await expect(requireAdminWriter(header, session)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
