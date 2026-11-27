@@ -50,10 +50,10 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 18 flags, all on by default but mcp and onboardingTips", async () => {
+  it("lists the 19 flags, all on by default but ageGate, mcp and onboardingTips", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(18);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["mcp", "onboardingTips"]);
+    expect(list).toHaveLength(19);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "onboardingTips"]);
     expect(list.at(-1)).toMatchObject({ key: "onboardingTips", label: "Onboarding tips", enabled: false });
   });
 

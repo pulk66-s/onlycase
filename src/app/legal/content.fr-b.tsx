@@ -18,6 +18,7 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
           <tr><td><code>oc-sound</code></td><td>Mémoriser votre choix d&apos;activer ou de couper le son</td><td>Jusqu&apos;à suppression</td></tr>
           <tr><td><code>oc_session</code></td><td>Vous maintenir connecté(e) (cookie strictement nécessaire, inaccessible à JavaScript)</td><td>30 jours maximum, ou jusqu&apos;à la déconnexion</td></tr>
           <tr><td><code>oc_oauth</code></td><td>Sécuriser la connexion avec Google (cookie temporaire, uniquement pendant la connexion)</td><td>10 minutes</td></tr>
+          <tr><td><code>oc_age</code></td><td>Mémoriser que vous avez confirmé avoir 18 ans ou plus sur les pages publiques (uniquement quand le mur d&apos;âge est actif)</td><td>1 an</td></tr>
         </tbody>
       </table>
       <p>Ces éléments sont nécessaires au service ou purement fonctionnels, et exemptés de consentement. Vous pouvez les supprimer dans les paramètres de votre navigateur.</p>

@@ -5,6 +5,7 @@ import { I18nProvider } from "@/i18n/provider";
 import { getLocale } from "@/i18n/server";
 import { SESSION_COOKIE } from "@/server/auth";
 import { listPublicCreators } from "@/server/public-creators";
+import { AgeGate } from "./age-gate";
 import { Footer } from "./footer";
 import { Landing, type FeaturedCreator } from "./landing";
 import { Root } from "./root";
@@ -22,7 +23,9 @@ export function Home({ locale }: { locale: Locale | null }) {
 async function Entry({ locale }: { locale: Locale | null }) {
   const signedOut = !(await cookies()).has(SESSION_COOKIE);
   const lang = locale ?? (await getLocale());
-  const root = <Root signedOut={signedOut} landing={<><Landing locale={lang} creators={signedOut ? await featured() : []} /><Footer /></>} />;
+  const app = <Root signedOut={signedOut} landing={<><Landing locale={lang} creators={signedOut ? await featured() : []} /><Footer /></>} />;
+  // Members (a session cookie) get the app; the age gate only ever concerns visitors.
+  const root = signedOut ? <AgeGate>{app}</AgeGate> : app;
   return locale ? <I18nProvider locale={locale}>{root}</I18nProvider> : root;
 }
 
