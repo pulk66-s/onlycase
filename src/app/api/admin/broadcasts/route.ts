@@ -14,6 +14,6 @@ export const GET = handle(async () => {
 export const POST = handle(async (req) => {
   const admin = await requireSuperAdmin();
   const { broadcast, recipients } = await createBroadcast(admin.id, broadcastBody.parse(await req.json()));
-  after(() => deliverBroadcast(broadcast.id, broadcast, recipients).catch((e) => console.error(`[broadcast ${broadcast.id}]`, e)));
+  after(() => deliverBroadcast(broadcast.id).catch((e) => console.error(`[broadcast ${broadcast.id}]`, e)));
   return Response.json({ id: broadcast.id, recipients: recipients.length });
 });

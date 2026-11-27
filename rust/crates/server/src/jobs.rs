@@ -3,11 +3,13 @@
 //! - At start-up: with `SUPER_ADMIN_EMAIL` set, every other moderator account is demoted.
 //! - Every 5 minutes (and once at start): subscription renewals — bill (or end) the subscriptions whose period is over.
 //!   Several instances can run it.
+//! - Every minute (and once at start): the broadcasts a restart cut short are finished, without mailing anyone twice.
 //! - Every hour (and once at start): the demo fans check in on the demo creators' pages so their streaks stay live.
 //!   Does nothing in a database without demo fans; idempotent within a day.
 //!
 //! A failing run (error or panic) is logged and the loop goes on. `JOBS=0` turns the periodic jobs off on an instance
-//! that only serves HTTP (the start-up demotion always runs: it is idempotent and instant).
+//! that only serves HTTP (the start-up demotion always runs: it is idempotent and instant). Once the server is stopping
+//! (`platform::shutdown`) no new run starts and the loops end; a run in progress finishes first (`server::shutdown`).
 
 use std::future::Future;
 use std::time::Duration;
@@ -17,6 +19,7 @@ use tokio::task::JoinHandle;
 
 pub const RENEWALS_EVERY: Duration = Duration::from_secs(5 * 60);
 pub const DEMO_FANS_EVERY: Duration = Duration::from_secs(60 * 60);
+pub const BROADCAST_RESUME_EVERY: Duration = Duration::from_secs(60);
 
 /// Start-up: demotes the other moderators when a super admin is configured; logs how many, like the Node server.
 pub async fn on_startup(p: &AppState) -> usize {
@@ -56,8 +59,20 @@ pub async fn demo_fans_once(p: &AppState) -> bool {
     }
 }
 
+/// One resume of the broadcasts a restart cut short; an error is logged ("broadcast resume failed").
+pub async fn broadcast_resume_once(p: &AppState) -> bool {
+    match moderation::broadcasts::resume_broadcasts(p, &platform::shutdown::is_stopping).await {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("broadcast resume failed {e:?}");
+            false
+        }
+    }
+}
+
 /// Runs `job` right away, then every `period` (`setInterval` + an immediate call). Each run is its own task: an error is
-/// the job's business (it logs it), a panic is caught and logged, and the loop goes on either way.
+/// the job's business (it logs it), a panic is caught and logged, and the loop goes on either way. Once the server is
+/// stopping (`platform::shutdown`) the loop ends without starting a new run; a run already started finishes first.
 pub fn every<F, Fut>(name: &'static str, period: Duration, job: F) -> JoinHandle<()>
 where
     F: Fn() -> Fut + Send + 'static,
@@ -68,7 +83,13 @@ where
         let mut ticks = tokio::time::interval(period);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            ticks.tick().await;
+            tokio::select! {
+                _ = ticks.tick() => {}
+                _ = platform::shutdown::stopped() => break,
+            }
+            if platform::shutdown::is_stopping() {
+                break;
+            }
             if let Err(e) = tokio::spawn(job()).await {
                 eprintln!("{name} failed {e}");
             }
@@ -76,14 +97,19 @@ where
     })
 }
 
-/// The periodic jobs, started (renewals every 5 minutes, demo fans every hour).
+/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour).
 pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
     let renewals = p.clone();
+    let resume = p.clone();
     let fans = p;
     vec![
         every("subscription renewals", RENEWALS_EVERY, move || {
             let p = renewals.clone();
             async move { renewals_once(&p).await }
+        }),
+        every("broadcast resume", BROADCAST_RESUME_EVERY, move || {
+            let p = resume.clone();
+            async move { broadcast_resume_once(&p).await }
         }),
         every("demo fans check-in", DEMO_FANS_EVERY, move || {
             let p = fans.clone();

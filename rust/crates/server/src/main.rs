@@ -29,6 +29,7 @@ async fn main() {
     let port = settings.var("PORT").unwrap_or("4001");
     let listener = tokio::net::TcpListener::bind(format!("{host}:{port}")).await.expect("cannot bind");
     println!("onlycase server ({}) listening on http://{host}:{port}", names.join(", "));
-    // SIGTERM / SIGINT: drain the requests (up to 15 s), stop the jobs, close the pool, exit 0.
-    server::shutdown::serve_until(listener, app, server::shutdown::signal(), server::shutdown::DRAIN, jobs, pool).await;
+    // SIGTERM / SIGINT: drain the requests (up to 15 s), let the job runs finish (2 s more), close the pool, exit 0.
+    let (drain, settle) = (server::shutdown::DRAIN, server::shutdown::SETTLE);
+    server::shutdown::serve_until(listener, app, server::shutdown::signal(), drain, settle, jobs, pool).await;
 }

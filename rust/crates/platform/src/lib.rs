@@ -19,6 +19,7 @@ pub mod password;
 pub mod ratelimit;
 pub mod session;
 pub mod settings;
+pub mod shutdown;
 pub mod text;
 pub mod time;
 pub mod users;

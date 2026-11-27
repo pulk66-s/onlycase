@@ -163,6 +163,8 @@ journaliers.
 joignables reçoivent l'e-mail : e-mail vérifié, ni banni ni supprimé, jamais un compte démo `@onlycase.local`. L'envoi est
 enregistré et journalisé avant le départ du premier message, puis un e-mail personnalisé par destinataire, dans sa
 langue. Un échec est compté sans arrêter les autres. Un envoi « en cours » depuis moins d'une heure bloque le suivant.
+Chaque copie est réservée avant de partir : un envoi arrêté par un redémarrage reprend une minute plus tard
+(`resume_broadcasts`), sans que personne ne reçoive l'e-mail deux fois.
 
 | Test | Comportement attendu |
 |---|---|
@@ -172,6 +174,9 @@ langue. Un échec est compté sans arrêter les autres. Un envoi « en cours » 
 | `sends_to_the_creators_or_to_the_hand_picked_members_only` | CREATORS : la créatrice active ; SELECTED : les membres choisis, dédoublonnés, les injoignables écartés ; notes « creators · 1 », « selected · 1 » |
 | `counts_the_failures_without_stopping` | Un destinataire refusé par le serveur SMTP : 2 envoyés, 1 échec, l'échec dans le journal des e-mails |
 | `delivers_beyond_the_intermediate_saves` | 12 destinataires : tous servis, compteurs finaux exacts |
+| `stops_between_two_copies_and_resumes_without_mailing_anyone_twice` | Arrêt (extinction du serveur) après 2 copies : SENDING 2/0 ; juste après le redémarrage, pas de reprise ; une minute plus tard, reprise : chacun a reçu une seule copie, SENT 4/0, lignes de destinataires supprimées |
+| `never_mails_a_copy_twice_when_two_deliveries_run_at_once` | Deux envois simultanés du même message : chaque copie ne part qu'une fois, SENT 4/0 |
+| `counts_as_failed_without_resending_a_copy_cut_by_a_crash_and_a_member_banned_meanwhile` | Copie restée SENDING depuis 10 min (plantage) : comptée en échec, pas renvoyée ; membre banni avant son tour : échec, pas d'e-mail ; envoi inconnu : NOT_FOUND |
 | `refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending` | « Write a subject. », « Write a message. », « Select at least one member. », « No member can receive this email. », « This message is too long. », « Too many members selected. » ; `BROADCAST_IN_PROGRESS` pendant un envoi ; un envoi de plus d'une heure ne bloque plus |
 | `sends_an_html_email_as_written_with_the_username_escaped_and_a_plain_text_part` | HTML envoyé tel quel, pseudo échappé, partie texte tirée du HTML, journal « all · html · 4 » |
 | `sends_a_test_to_the_admin_only_without_recording_anything` | Seul l'admin reçoit le test (type BROADCAST_TEST), rien n'est enregistré ; le message est quand même vérifié |

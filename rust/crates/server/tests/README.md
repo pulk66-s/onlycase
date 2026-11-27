@@ -40,6 +40,7 @@ peut aussi être servi seul, ou avec d'autres, sur sa propre machine (`SERVICES`
 **Fonctionnalité.** Ce que faisait le serveur Node au démarrage :
 - avec `SUPER_ADMIN_EMAIL`, les autres modérateurs sont rétrogradés et leur nombre est journalisé ;
 - toutes les 5 minutes (et une fois au démarrage), les abonnements arrivés à échéance sont renouvelés ou arrêtés ;
+- toutes les minutes (et une fois au démarrage), les envois aux membres coupés par un redémarrage reprennent ;
 - toutes les heures (et une fois au démarrage), les faux fans pointent.
 
 Une exécution en échec est journalisée et n'arrête jamais sa boucle. `JOBS=0` coupe les tâches périodiques sur une
@@ -54,16 +55,20 @@ instance qui ne sert que du HTTP.
 | `start_runs_the_jobs_right_away` | `start` lance les tâches immédiatement |
 | `jobs_can_be_turned_off` | `JOBS=0` coupe les tâches périodiques ; non défini ou autre valeur : elles tournent |
 
-## `shutdown.rs`, l'arrêt propre sur SIGTERM / SIGINT
+## `shutdown.rs` et `job_stop.rs`, l'arrêt propre sur SIGTERM / SIGINT
 
 **Fonctionnalité.** Ce que font le gestionnaire de signaux de Next et `src/lib/shutdown.ts` côté Node : au signal, plus
-aucune connexion n'est acceptée, les requêtes en cours finissent (15 s au plus), les tâches de fond s'arrêtent, le pool
-de la base est fermé, puis le processus sort avec le code 0, bien avant le `TimeoutStopSec=20` de systemd.
+aucune connexion n'est acceptée et aucune tâche de fond ne repart ; les requêtes en cours finissent (15 s au plus), une
+exécution de tâche en cours a encore 2 s ; le reste est interrompu, le pool de la base est fermé, puis le processus sort
+avec le code 0, avant le `TimeoutStopSec=20` de systemd. Un envoi aux membres s'arrête entre deux copies et reprend
+après le redémarrage (`moderation`, `broadcasts.rs`). `job_stop.rs` est un binaire à part : l'état « en arrêt » vaut
+pour tout le processus.
 
 | Test | Comportement attendu |
 |---|---|
-| `the_in_flight_request_finishes_then_everything_stops` | La requête en cours reçoit sa réponse 200, une nouvelle connexion est refusée, la tâche est arrêtée, le pool fermé |
-| `a_hanging_request_cannot_hold_the_stop` | Une requête plus longue que le délai de vidage est coupée : l'arrêt a lieu juste après le délai |
+| `the_in_flight_request_and_the_running_job_finish_then_everything_stops` | La requête en cours reçoit sa réponse 200, une nouvelle connexion est refusée ; la tâche en cours va au bout, la tâche sans fin est interrompue après le délai ; pool fermé ; durée totale chronométrée |
+| `a_hanging_request_cannot_hold_the_stop` | Une requête plus longue que le délai de vidage est coupée : `serve_until` rend la main juste après le délai (chronométré) |
+| `the_job_loops_end_on_the_stop_without_a_new_run` (`job_stop.rs`) | Au signal, une boucle en attente s'arrête aussitôt, une boucle en pleine exécution s'arrête à la fin de celle-ci, sans en relancer |
 
 ## `flows.rs`, des parcours complets à travers les services
 

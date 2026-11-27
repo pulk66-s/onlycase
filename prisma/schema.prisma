@@ -179,6 +179,7 @@ model User {
   seriesReports     SeriesReport[]
   moderationLog     ModerationLog[]
   broadcasts        Broadcast[]
+  broadcastCopies   BroadcastRecipient[]
   messageReports    MessageReport[]    @relation("MessageReporter")
   messageReported   MessageReport[]    @relation("MessageReported")
   blocksGiven       UserBlock[]        @relation("Blocker")
@@ -1019,8 +1020,8 @@ enum BroadcastStatus {
   SENT
 }
 
-/// An email written by the super admin and sent to members. Recipients are resolved when it is sent; the counters move
-/// as the messages leave (they are sent one by one after the response, see src/server/broadcasts.ts).
+/// An email written by the super admin and sent to members. Recipients are resolved when it is sent (BroadcastRecipient);
+/// the counters move as the messages leave (one by one after the response, resumed after a restart, see src/server/broadcasts.ts).
 model Broadcast {
   id             String            @id @default(cuid())
   adminId        String?
@@ -1036,8 +1037,35 @@ model Broadcast {
   failedCount    Int               @default(0)
   createdAt      DateTime          @default(now())
   finishedAt     DateTime?
+  recipients     BroadcastRecipient[]
 
   @@index([createdAt])
+}
+
+enum BroadcastRecipientStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+/// One recipient of a broadcast still sending, fixed when it is recorded: delivery claims each row before mailing it, so
+/// a delivery cut by a restart resumes where it stopped (resumeBroadcasts) and nobody gets the email twice. The rows are
+/// deleted once the broadcast is SENT; who got it is then read from the email log.
+model BroadcastRecipient {
+  broadcastId String
+  broadcast   Broadcast                @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Sending order (the audience's order, oldest accounts first).
+  position    Int
+  status      BroadcastRecipientStatus @default(PENDING)
+  /// When a delivery took it; a copy left SENDING long after this was cut by a crash and is counted as failed, never resent.
+  claimedAt   DateTime?
+
+  @@id([broadcastId, userId])
+  @@index([broadcastId, status, position])
+  @@index([userId])
 }
 
 enum EmailStatus {

@@ -14,6 +14,10 @@ export async function register() {
   const { renewDueSubscriptions } = await import("./server/subscriptions");
   shutdown.every("subscription renewals", 5 * 60_000, () => renewDueSubscriptions());
 
+  // Broadcasts cut short by a restart (a deploy stops them between two copies): every minute, finish the idle ones.
+  const { resumeBroadcasts } = await import("./server/broadcasts");
+  shutdown.every("broadcast resume", 60_000, () => resumeBroadcasts());
+
   // Demo members ("bot_…", closed beta): every hour, check them in on the demo creators' pages so their streaks stay live.
   // Does nothing in a database without demo fans; idempotent within a day.
   const { runDemoFans } = await import("./server/demo-fans");

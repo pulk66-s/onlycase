@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { richText } from "./broadcast-email";
-import { audienceCounts, broadcastRecipients, createBroadcast, deliverBroadcast, listBroadcasts, searchRecipients, sendBroadcastTest } from "./broadcasts";
+import { audienceCounts, broadcastRecipients, createBroadcast, deliverBroadcast, listBroadcasts, resumeBroadcasts, searchRecipients, sendBroadcastTest } from "./broadcasts";
 import { prisma } from "./db";
 import { recordEmail } from "./email-log";
 
@@ -52,7 +52,7 @@ describe("broadcast emails", () => {
     const { admin } = await population();
     const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "Hi {username}", body: "Hello {username}, see https://onlycase.fr/news.", audience: "ALL" });
     expect(recipients).toHaveLength(4);
-    expect(await deliverBroadcast(broadcast.id, broadcast, recipients)).toEqual({ sent: 4, failed: 0 });
+    expect(await deliverBroadcast(broadcast.id)).toEqual({ sent: 4, failed: 0, finished: true });
     const alice = sent.find((m) => m.to === "alice@x.fr")!;
     expect(alice.subject).toBe("Hi alice");
     expect(alice.text).toContain("Hello alice, see https://onlycase.fr/news.");
@@ -67,7 +67,7 @@ describe("broadcast emails", () => {
     const { admin, bob } = await population();
     const creators = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "CREATORS" });
     expect(creators.recipients.map((r) => r.username)).toEqual(["maker"]);
-    await deliverBroadcast(creators.broadcast.id, creators.broadcast, creators.recipients);
+    await deliverBroadcast(creators.broadcast.id);
     const banned = await prisma.user.findUniqueOrThrow({ where: { username: "banned" } });
     const picked = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "SELECTED", userIds: [bob.id, banned.id, bob.id] });
     expect(picked.recipients.map((r) => r.username)).toEqual(["bob"]);
@@ -77,8 +77,8 @@ describe("broadcast emails", () => {
     const admin = await member("boss", { role: "ADMIN" });
     await member("broken");
     await member("ok");
-    const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
-    expect(await deliverBroadcast(broadcast.id, broadcast, recipients)).toEqual({ sent: 2, failed: 1 });
+    const { broadcast } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
+    expect(await deliverBroadcast(broadcast.id)).toEqual({ sent: 2, failed: 1, finished: true });
     expect((await listBroadcasts())[0]).toMatchObject({ sentCount: 2, failedCount: 1 });
   });
 
@@ -87,15 +87,55 @@ describe("broadcast emails", () => {
     await member("broken");
     await member("ok");
     const first = await createBroadcast(admin.id, { subject: "First", body: "B", audience: "ALL" });
-    await deliverBroadcast(first.broadcast.id, first.broadcast, first.recipients);
+    await deliverBroadcast(first.broadcast.id);
     await sendBroadcastTest(admin, { subject: "Test", body: "B", audience: "ALL" });
     const second = await createBroadcast(admin.id, { subject: "Second", body: "B", audience: "SELECTED", userIds: [admin.id] });
-    await deliverBroadcast(second.broadcast.id, second.broadcast, second.recipients);
+    await deliverBroadcast(second.broadcast.id);
     const list = await broadcastRecipients(first.broadcast.id);
     expect(list.map((r) => [r.username, r.status])).toEqual([["boss", "SENT"], ["broken", "FAILED"], ["ok", "SENT"]]);
     expect(list[1].error).toBe("mailbox unavailable");
     expect((await broadcastRecipients(second.broadcast.id)).map((r) => r.to)).toEqual(["boss@x.fr"]);
     await expect(broadcastRecipients("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("stops between two copies when the server stops, and resumes after the restart without mailing anyone twice", async () => {
+    const { admin } = await population();
+    const { broadcast } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
+    expect(await deliverBroadcast(broadcast.id, { stopping: () => sent.length >= 2 })).toEqual({ sent: 2, failed: 0, finished: false });
+    expect((await listBroadcasts())[0]).toMatchObject({ status: "SENDING", sentCount: 2 });
+
+    // Just restarted: the cut delivery took a copy less than a minute ago, so it is left alone for now.
+    expect(await resumeBroadcasts()).toBe(0);
+    // A minute later it is idle and picked up again.
+    const earlier = new Date(Date.now() - 2 * 60_000);
+    await prisma.broadcast.update({ where: { id: broadcast.id }, data: { createdAt: earlier } });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: broadcast.id }, data: { claimedAt: earlier } });
+    expect(await resumeBroadcasts()).toBe(1);
+
+    expect(sent.map((m) => m.to).sort()).toEqual(["alice@x.fr", "bob@x.fr", "boss@x.fr", "maker@x.fr"]);
+    expect((await listBroadcasts())[0]).toMatchObject({ status: "SENT", sentCount: 4, failedCount: 0 });
+    expect(await prisma.broadcastRecipient.count()).toBe(0); // dropped once SENT
+    expect(await resumeBroadcasts()).toBe(0);
+  });
+
+  it("never mails a copy twice when two deliveries run at once", async () => {
+    const { admin } = await population();
+    const { broadcast } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
+    const results = await Promise.all([deliverBroadcast(broadcast.id), deliverBroadcast(broadcast.id)]);
+    expect(sent.map((m) => m.to).sort()).toEqual(["alice@x.fr", "bob@x.fr", "boss@x.fr", "maker@x.fr"]);
+    expect(results.some((r) => r.finished)).toBe(true);
+    expect((await listBroadcasts())[0]).toMatchObject({ status: "SENT", sentCount: 4, failedCount: 0 });
+  });
+
+  it("counts as failed, without resending, a copy cut mid-send by a crash, and a member banned before their turn", async () => {
+    const { admin, alice, bob } = await population();
+    const { broadcast } = await createBroadcast(admin.id, { subject: "S", body: "B", audience: "ALL" });
+    // The process died while mailing alice: her row stayed SENDING.
+    const longAgo = new Date(Date.now() - 10 * 60_000);
+    await prisma.broadcastRecipient.update({ where: { broadcastId_userId: { broadcastId: broadcast.id, userId: alice.id } }, data: { status: "SENDING", claimedAt: longAgo } });
+    await prisma.user.update({ where: { id: bob.id }, data: { bannedAt: new Date() } });
+    expect(await deliverBroadcast(broadcast.id)).toEqual({ sent: 2, failed: 2, finished: true });
+    expect(sent.map((m) => m.to).sort()).toEqual(["boss@x.fr", "maker@x.fr"]);
   });
 
   it("refuses an empty message, an empty selection, and a second broadcast while one is sending", async () => {
@@ -110,9 +150,9 @@ describe("broadcast emails", () => {
     const { admin } = await population();
     await prisma.user.updateMany({ where: { username: "alice" }, data: { username: "a<li>ce" } });
     const body = '<html><head><style>p{color:red}</style></head><body><div style="display:none">preheader</div><p>Bonjour {username} &amp; merci</p><a href="https://onlycase.fr/aide">Le guide</a></body></html>';
-    const { broadcast, recipients } = await createBroadcast(admin.id, { subject: "News", body, html: true, audience: "ALL" });
+    const { broadcast } = await createBroadcast(admin.id, { subject: "News", body, html: true, audience: "ALL" });
     expect(broadcast.html).toBe(true);
-    await deliverBroadcast(broadcast.id, broadcast, recipients);
+    await deliverBroadcast(broadcast.id);
     const alice = sent.find((m) => m.to === "alice@x.fr")!;
     expect(alice.html).toContain("<p>Bonjour a&lt;li&gt;ce &amp; merci</p>");
     expect(alice.html).not.toContain("Vous recevez"); // no frame of ours around it
