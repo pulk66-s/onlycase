@@ -2,10 +2,11 @@ import type { Prisma, TradeStatus } from "@/generated/prisma/client";
 import { spareFoils, spareRegular } from "@/lib/draw/foil";
 import { mediaKindOf } from "@/lib/media";
 import { parseTiers } from "@/lib/rarity";
-import { completeSeriesIfDone, photoImageUrl } from "./collection";
+import { completeSeriesIfDone } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
+import { mediaUrls, type MediaUrls } from "./media-url";
 import { rateLimit } from "./ratelimit";
 
 /**
@@ -41,15 +42,15 @@ const copyKey = (c: CopyRef) => (c.foil ? `${c.photoId}:foil` : c.photoId);
 const parseCopy = (key: string): CopyRef => (key.endsWith(":foil") ? { photoId: key.slice(0, -5), foil: true } : { photoId: key, foil: false });
 
 /** What a member sees of a photo: its label, and its media (thumbnail and full size) only if they own it themselves. */
-function photoView(p: PhotoRow, viewerOwns: boolean, foil = false) {
+function photoView(urls: MediaUrls, p: PhotoRow, viewerOwns: boolean, foil = false) {
   const tier = parseTiers(p.series.rarities).find((t) => t.key === p.rarity);
   const kind = mediaKindOf(p.storageKey);
   return {
     id: p.id, key: copyKey({ photoId: p.id, foil }), foil, number: p.number, title: p.title, kind,
     rarity: { label: tier?.label ?? p.rarity, color: tier?.color ?? "#9aa5b1" },
     series: { slug: p.series.slug, title: p.series.title },
-    thumbUrl: viewerOwns && kind === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
-    imageUrl: viewerOwns ? photoImageUrl(p.id) : null,
+    thumbUrl: viewerOwns && kind === "image" ? urls.photo(p.id, "thumb") : null,
+    imageUrl: viewerOwns ? urls.photo(p.id) : null,
   };
 }
 export type TradePhoto = ReturnType<typeof photoView>;
@@ -134,6 +135,7 @@ export async function findPartners(userId: string, seriesSlug: string) {
   const photoIds = photos.map((p) => p.id);
   const mine = await quantities(userId, photoIds);
   const mySpares = spareCopies(photos, mine);
+  const urls = await mediaUrls(userId);
 
   const blocks = await prisma.userBlock.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } });
   const excluded = [userId, ...blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId))];
@@ -158,8 +160,8 @@ export async function findPartners(userId: string, seriesSlug: string) {
       score: [forMe.length, forThem.length] as const,
       partner: {
         username: u.username,
-        theirSpares: theirSpares.map((c) => ({ ...photoView(c.photo, mine.has(c.photo.id), c.foil), missingForMe: !mine.has(c.photo.id) })),
-        mySpares: mySpares.map((c) => ({ ...photoView(c.photo, true, c.foil), missingForThem: !u.qty.has(c.photo.id) })),
+        theirSpares: theirSpares.map((c) => ({ ...photoView(urls, c.photo, mine.has(c.photo.id), c.foil), missingForMe: !mine.has(c.photo.id) })),
+        mySpares: mySpares.map((c) => ({ ...photoView(urls, c.photo, true, c.foil), missingForThem: !u.qty.has(c.photo.id) })),
       },
     }];
   });
@@ -294,6 +296,7 @@ export async function listTrades(userId: string) {
   const inv = await prisma.inventoryItem.findMany({ where: { userId: { in: uniq([userId, ...userIds]) }, photoId: { in: photoIds } }, select: { userId: true, photoId: true, quantity: true, foils: true } });
   const holding = (u: string, p: string) => inv.find((r) => r.userId === u && r.photoId === p);
   const owns = (p: string) => (holding(userId, p)?.quantity ?? 0) > 0;
+  const urls = await mediaUrls(userId);
 
   const view = (o: (typeof open)[number]) => {
     const sent = o.senderId === userId;
@@ -307,8 +310,8 @@ export async function listTrades(userId: string) {
       createdAt: o.createdAt.toISOString(),
       expiresAt: o.expiresAt.toISOString(),
       // From my point of view: what I give and what I get.
-      give: o.items.filter((i) => i.fromSender === sent).map((i) => photoView(i.photo, owns(i.photoId), i.foil)),
-      get: o.items.filter((i) => i.fromSender !== sent).map((i) => ({ ...photoView(i.photo, owns(i.photoId), i.foil), isNew: !owns(i.photoId) })),
+      give: o.items.filter((i) => i.fromSender === sent).map((i) => photoView(urls, i.photo, owns(i.photoId), i.foil)),
+      get: o.items.filter((i) => i.fromSender !== sent).map((i) => ({ ...photoView(urls, i.photo, owns(i.photoId), i.foil), isNew: !owns(i.photoId) })),
       // Still possible right now (spares still there, photos still tradable). Only meaningful while pending.
       available: pending && o.items.every((i) => {
         const p = i.photo;

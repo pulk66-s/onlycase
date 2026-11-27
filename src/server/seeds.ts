@@ -13,7 +13,7 @@ import { AppError } from "./errors";
  * In development, a fixed fallback key is used (no security at all).
  */
 const DEV_FALLBACK_KEY = "0000000000000000000000000000000000000000000000000000000000000000";
-function masterKey(): string {
+export function masterKey(): string {
   const key = process.env.SEED_MASTER_KEY;
   if (key) {
     if (!/^[0-9a-f]{64}$/i.test(key)) throw new Error("SEED_MASTER_KEY must be 64 hexadecimal characters");

@@ -158,7 +158,7 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
             "photoCount": drawable.iter().filter(|p| p.rarity == t.key).count(),
         })).collect::<Vec<_>>(),
         "previews": photos.iter().filter(|p| p.is_preview && p.hidden_at.is_none()).map(|p| json!({
-            "id": p.id, "title": p.title, "rarity": tier_ref(&tiers, &p.rarity), "previewUrl": format!("/api/photos/{}/preview", p.id),
+            "id": p.id, "title": p.title, "rarity": tier_ref(&tiers, &p.rarity), "previewUrl": platform::media_url::photo_preview_url(&p.id),
         })).collect::<Vec<_>>(),
         "pity": pity,
         "topTier": { "label": top.label, "color": top.color },

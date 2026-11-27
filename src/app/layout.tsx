@@ -6,6 +6,7 @@ import { HOME_SEO, OPEN_GRAPH, SITE_NAME, SITE_URL, TWITTER } from "@/lib/site";
 import { themeBootScript } from "@/lib/theme";
 import { uiBootScript } from "@/lib/ui-version";
 import { UiSwitcherGate } from "@/components/ui-switcher-gate";
+import { MediaRecovery } from "@/components/media-recovery";
 import "./globals.css";
 // Design comparator (work in progress, labelled as such): every version rule is scoped to <html data-ui>, which only the switch sets (moderators only), so V1 renders untouched by default.
 import "./ui-versions.css";
@@ -49,7 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       {/* A plain inline script (next/script defers it to the runtime): it must run before the first paint. */}
       <head><script dangerouslySetInnerHTML={{ __html: themeBootScript() + `;${uiBootScript()}` }} /></head>
-      <body className="min-h-full flex flex-col"><Suspense><LocaleScope>{children}</LocaleScope></Suspense><Suspense><UiSwitcherGate /></Suspense></body>
+      <body className="min-h-full flex flex-col"><Suspense><LocaleScope>{children}</LocaleScope></Suspense><Suspense><UiSwitcherGate /></Suspense><MediaRecovery /></body>
     </html>
   );
 }

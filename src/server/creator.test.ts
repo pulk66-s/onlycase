@@ -445,7 +445,7 @@ describe("photos added after publication", () => {
   it("stays out of the draw and the collection until approved, then the draws stay verifiable", async () => {
     const { s, c, adminId } = await liveSeries();
     const p = await addPhoto(creatorId, s.id, await png(30), { title: "Fresh", rarity: "COMMON" });
-    expect(await listPendingPhotos()).toMatchObject([{ id: s.id, photos: [{ id: p.id, title: "Fresh" }] }]);
+    expect(await listPendingPhotos(adminId)).toMatchObject([{ id: s.id, photos: [{ id: p.id, title: "Fresh" }] }]);
 
     const before = await getCollection(buyerId, s.slug);
     expect(before.photos.some((x) => x.id === p.id)).toBe(false);
@@ -453,7 +453,7 @@ describe("photos added after publication", () => {
     expect(await prisma.opening.count({ where: { photoId: p.id } })).toBe(0);
 
     await approvePhoto(adminId, p.id);
-    expect(await listPendingPhotos()).toEqual([]);
+    expect(await listPendingPhotos(adminId)).toEqual([]);
     expect((await getCollection(buyerId, s.slug)).photos.some((x) => x.id === p.id)).toBe(true);
     // The buyer already owns every common photo: the first new common draw is the added one.
     for (let i = 0; i < 3; i++) await open(10, c.slug);

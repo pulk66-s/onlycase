@@ -74,7 +74,7 @@
 - [ ] Point de contact DSA, notice-and-action, exposé des motifs des décisions de modération
 - [ ] Vérifier avec l'avocat si la taille de l'entreprise exempte de certaines obligations (art. 29)
 - [x] CSP et headers de sécurité (`next.config.ts`)
-- [ ] Stockage objet privé avec URLs signées
+- [ ] Stockage objet privé avec URLs signées (URLs signées faites le 27 novembre 2026, derrière le flag `privateMedia` ; reste le stockage, voir « Médias privés » plus bas)
 - [x] Rate limiting persistant (aujourd'hui en mémoire)
 - [ ] Réévaluer la page cookies si Google OAuth, PSP ou vérif. d'âge ajoutent des traceurs
 
@@ -96,6 +96,27 @@ Inscription sur demande (prénom, nom, e-mail) validée à la main, et retours d
 - [ ] Bêta fermée
 - [ ] Audit de sécurité
 - [ ] Assurances (cyber, RC) et comptes bancaires adaptés
+
+## Médias privés et URLs signées (27 novembre 2026, flag `privateMedia`, coupé par défaut)
+Les médias restent sur le disque du serveur (STORAGE_DIR, hors `public/`), sous des clés aléatoires de 128 bits, en fichiers 0600 ; les images sont réencodées en WebP (métadonnées EXIF supprimées), les miniatures faites à l'envoi et les aperçus floutés calculés une fois puis gardés sur disque. Aucun changement d'hébergement.
+Déjà en place :
+- Toutes les routes de médias exigent une session (401 sinon). `/api/photos/:id/image` n'est servie qu'au détenteur de la photo ou au créateur de la collection, jamais une photo retirée par la modération ; un refus répond 404, comme une photo qui n'existe pas.
+- Les modérateurs voient les photos retirées selon `mayModerate` (et non plus le seul rôle ADMIN) : quand SUPER_ADMIN_EMAIL est défini, un autre ADMIN n'y a plus accès. Même règle pour l'aperçu et la couverture d'une collection suspendue. Correction appliquée que le flag soit activé ou non.
+- Flag `privateMedia` activé : chaque URL de photo ou de vidéo (taille réelle et miniature) est signée pour le membre à qui elle est donnée : `?exp=<unix>&sig=<base64url HMAC-SHA256(photo|id|taille|userId|exp)>`. La clé est dérivée de SEED_MASTER_KEY par un HMAC étiqueté (`onlycase-media-url-v1`), jamais la clé maîtresse elle-même. Les signatures sont comparées en temps constant. `exp` est arrondi à l'heure supérieure (une URL vaut de 1 à 2 h et reste identique pendant toute l'heure, donc le cache du navigateur sert encore).
+- La route vérifie la signature en plus de la session et des droits, jamais à leur place, dans cet ordre : session (401), signature (403 si expirée, modifiée, faite pour un autre compte ou pour une autre taille, ou absente après la période de grâce), droits (404). Choix retenu : un non-détenteur reçoit toujours 404 ; il ne reçoit 403 que s'il présente une URL signée pour quelqu'un d'autre (ou invalide). La signature est vérifiée avant toute lecture en base : un 403 ne révèle rien sur la photo.
+- Cache avec le flag : `Cache-Control: private, max-age=<reste de validité, 1 h au plus>`, sans `immutable`, `Vary: Cookie`. Après une déconnexion ou un retrait par la modération, une photo ne reste donc qu'une heure au plus dans le cache du navigateur (contre 24 h et `immutable` avant). Les aperçus floutés et les couvertures restent non signés (publics par nature, derrière la connexion).
+- Période de grâce : jusqu'à la date PRIVATE_MEDIA_GRACE_UNTIL (variable d'environnement, RFC 3339 strict avec fuseau, ex. `2026-12-01T12:00:00Z`, lu de la même façon par Node et Rust), une URL sans signature est encore servie (sans cache), pour les pages ouvertes avant l'activation ; une signature fausse est refusée même pendant la grâce. Sans la variable, ou avec une valeur invalide, pas de grâce ; une valeur invalide ou à plus de 7 jours est signalée dans le journal au démarrage (une grâce trop longue garderait les URLs non signées valables). Mise en route : définir PRIVATE_MEDIA_GRACE_UNTIL à environ 2 h après l'heure prévue, redémarrer, activer le flag. Retour arrière : couper le flag (les URLs redeviennent simples, les signatures déjà dans les pages sont ignorées).
+- Pages restées ouvertes : la page Collection recharge ses données toutes les 30 minutes et au retour sur l'onglet après 30 minutes. Partout ailleurs (studio, échanges, modération, résultat d'ouverture, pages de démo), une image ou vidéo dont l'URL signée a expiré demande une URL neuve (`GET /api/photos/:id/url`, qui ne donne aucun accès par elle-même) et la remplace, en gardant la position d'une vidéo ; une seule tentative par URL, sans boucle.
+- Le serveur MCP ne transmet aucune URL de média : `redact()` retire toute clé finissant par `Url`/`Urls` (testé avec le flag activé).
+- Même comportement dans les services Rust (`platform::media_url`), signature identique à l'octet près.
+
+Reste à faire :
+- [x] Emplacement des médias en production (vérifié le 27 novembre 2026) : `/srv/onlycase/.env`, chargé par le service (`EnvironmentFile`), définit `STORAGE_DIR="/srv/onlycase/storage"`, un dossier permanent hors de la release (environ 2 900 fichiers, 256 Mo) : un déploiement ne touche pas aux médias.
+- [ ] Sauvegarde quotidienne de la base et des médias vers un hôte hors serveur : en cours de mise en place côté infrastructure, hors de ce dépôt (`onlycase-deploy.sh` ne fait qu'un dump de la base avant chaque déploiement).
+- [ ] Chiffrement au repos des médias (aujourd'hui en clair sur le disque, protégés seulement par les droits 0600 et le compte `onlycase`)
+- [ ] Supprimer les métadonnées des vidéos (MP4/WebM stockées telles qu'envoyées : date, appareil, parfois position GPS), comme c'est déjà fait pour les images
+- [ ] Plus tard, en option : un adaptateur de stockage (disque local ou S3 compatible avec URLs présignées), sans changer les routes ni le format des URLs signées
+- [ ] Activer le flag `privateMedia` en production après un essai (avec PRIVATE_MEDIA_GRACE_UNTIL)
 
 ## Fait le 13 octobre 2026
 Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (avec facture numérotée et TVA, taux unique) et interface/pages légales en français (à relire par un avocat) ajoutés ensuite. Alertes de dépense (80 % / limite atteinte / dépense élevée sans limite) et facture TVA ajoutées ensuite. Reste : TVA OSS par pays de l'acheteur (taux unique 20 % configurable via VAT_RATE_BPS), avoirs en cas de remboursement, informations marketplace (qui vend ?), CSP sans nonce (`'unsafe-inline'` requis par Next + cacheComponents), purge automatique des suppressions de compte (aucune), auto-exclusion.
