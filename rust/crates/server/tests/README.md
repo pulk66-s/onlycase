@@ -1,9 +1,10 @@
 # Tests du serveur assemblé (`server`)
 
 Le crate `server` assemble les routeurs de tous les services (ou de ceux listés dans `SERVICES`) et lance les tâches
-de fond de `src/instrumentation.ts`. Ses tests vérifient trois choses :
+de fond de `src/instrumentation.ts`. Ses tests vérifient quatre choses :
 - toutes les routes de Next sont servies ;
 - les tâches de fond font leur travail sans jamais s'arrêter ;
+- le serveur s'arrête proprement sur SIGTERM ;
 - des parcours complets traversent correctement plusieurs services.
 
 ```bash
@@ -52,6 +53,17 @@ instance qui ne sert que du HTTP.
 | `a_failing_run_never_stops_the_loop` | Une boucle de 10 ms dont les exécutions échouent ou paniquent continue de tourner |
 | `start_runs_the_jobs_right_away` | `start` lance les tâches immédiatement |
 | `jobs_can_be_turned_off` | `JOBS=0` coupe les tâches périodiques ; non défini ou autre valeur : elles tournent |
+
+## `shutdown.rs`, l'arrêt propre sur SIGTERM / SIGINT
+
+**Fonctionnalité.** Ce que font le gestionnaire de signaux de Next et `src/lib/shutdown.ts` côté Node : au signal, plus
+aucune connexion n'est acceptée, les requêtes en cours finissent (15 s au plus), les tâches de fond s'arrêtent, le pool
+de la base est fermé, puis le processus sort avec le code 0, bien avant le `TimeoutStopSec=20` de systemd.
+
+| Test | Comportement attendu |
+|---|---|
+| `the_in_flight_request_finishes_then_everything_stops` | La requête en cours reçoit sa réponse 200, une nouvelle connexion est refusée, la tâche est arrêtée, le pool fermé |
+| `a_hanging_request_cannot_hold_the_stop` | Une requête plus longue que le délai de vidage est coupée : l'arrêt a lieu juste après le délai |
 
 ## `flows.rs`, des parcours complets à travers les services
 

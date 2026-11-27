@@ -103,9 +103,9 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
 | identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 121 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
-| server | `instrumentation.ts` (tâches de fond), assemblage | `/healthz` | 13 |
+| server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 15 |
 
-Total : **957 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 148 points d'entrée sont
+Total : **959 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 148 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage
