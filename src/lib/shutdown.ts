@@ -35,7 +35,7 @@ export type ShutdownOptions = {
 };
 
 export type Shutdown = {
-  /** Runs `job` now, then every `ms`, until shutdown. An error is logged as "<name> failed". */
+  /** Runs `job` now, then every `ms` (a tick is skipped while the previous run goes on), until shutdown. An error is logged as "<name> failed". */
   every(name: string, ms: number, job: () => Promise<unknown>): void;
   readonly stopping: boolean;
   /** What the signal listeners call; exposed for tests. */
@@ -109,11 +109,17 @@ export function installShutdown({
   return {
     every(name, ms, job) {
       if (stopping) return;
+      let inFlight = false;
       const run = () => {
-        if (stopping) return;
+        // A tick while the previous run is still going is skipped, as the Rust loop does: runs never overlap.
+        if (stopping || inFlight) return;
+        inFlight = true;
         const p = job()
           .catch((e) => log.error(`${name} failed`, e))
-          .finally(() => running.delete(p));
+          .finally(() => {
+            inFlight = false;
+            running.delete(p);
+          });
         running.add(p);
       };
       const t = setInterval(run, ms);

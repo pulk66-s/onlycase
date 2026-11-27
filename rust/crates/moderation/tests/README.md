@@ -164,7 +164,14 @@ joignables reçoivent l'e-mail : e-mail vérifié, ni banni ni supprimé, jamais
 enregistré et journalisé avant le départ du premier message, puis un e-mail personnalisé par destinataire, dans sa
 langue. Un échec est compté sans arrêter les autres. Un envoi « en cours » depuis moins d'une heure bloque le suivant.
 Chaque copie est réservée avant de partir : un envoi arrêté par un redémarrage reprend une minute plus tard
-(`resume_broadcasts`), sans que personne ne reçoive l'e-mail deux fois.
+(`resume_broadcasts`), sans que personne ne reçoive l'e-mail deux fois. Pendant qu'une copie part, sa réservation est
+rafraîchie (toutes les 20 s) : un serveur SMTP lent ne fait jamais démarrer un second envoi. Un envoi qui a encore des
+copies à envoyer bloque le suivant quel que soit son âge ; un envoi bloqué « en cours » sans aucune ligne de
+destinataire est clos par la reprise, avec les compteurs du journal des e-mails.
+
+Compromis assumé, « au plus une fois » : une copie coupée en plein envoi par un plantage, ou partie mais dont
+l'écriture au journal a échoué, est comptée en échec et jamais renvoyée. `sentCount` peut donc être un peu sous-estimé,
+mais personne ne reçoit l'e-mail deux fois.
 
 | Test | Comportement attendu |
 |---|---|
@@ -176,8 +183,11 @@ Chaque copie est réservée avant de partir : un envoi arrêté par un redémarr
 | `delivers_beyond_the_intermediate_saves` | 12 destinataires : tous servis, compteurs finaux exacts |
 | `stops_between_two_copies_and_resumes_without_mailing_anyone_twice` | Arrêt (extinction du serveur) après 2 copies : SENDING 2/0 ; juste après le redémarrage, pas de reprise ; une minute plus tard, reprise : chacun a reçu une seule copie, SENT 4/0, lignes de destinataires supprimées |
 | `never_mails_a_copy_twice_when_two_deliveries_run_at_once` | Deux envois simultanés du même message : chaque copie ne part qu'une fois, SENT 4/0 |
+| `a_slow_copy_keeps_its_claim_fresh_so_no_second_delivery_starts` | Copie retenue par un serveur SMTP lent, lignes datées de 2 min : la réservation est rafraîchie, la reprise ne démarre pas de second envoi ; une seule copie chacun, SENT 3/0 |
+| `a_broadcast_with_copies_left_blocks_a_new_one_however_old` | Envoi vieux de 2 h avec des copies restantes : `BROADCAST_IN_PROGRESS` ; sans ligne restante : un nouvel envoi passe |
+| `closes_a_broadcast_stuck_sending_with_no_recipient_row` | Envoi « en cours » sans ligne de destinataire : bloque le suivant jusqu'à la reprise, qui le clôt SENT avec 2/1 lus dans le journal (les autres types d'e-mails ne comptent pas) |
 | `counts_as_failed_without_resending_a_copy_cut_by_a_crash_and_a_member_banned_meanwhile` | Copie restée SENDING depuis 10 min (plantage) : comptée en échec, pas renvoyée ; membre banni avant son tour : échec, pas d'e-mail ; envoi inconnu : NOT_FOUND |
-| `refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending` | « Write a subject. », « Write a message. », « Select at least one member. », « No member can receive this email. », « This message is too long. », « Too many members selected. » ; `BROADCAST_IN_PROGRESS` pendant un envoi ; un envoi de plus d'une heure ne bloque plus |
+| `refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending` | « Write a subject. », « Write a message. », « Select at least one member. », « No member can receive this email. », « This message is too long. », « Too many members selected. » ; `BROADCAST_IN_PROGRESS` pendant un envoi, même après une heure tant qu'il reste des copies ; sans ligne de destinataire, un envoi de plus d'une heure ne bloque plus |
 | `sends_an_html_email_as_written_with_the_username_escaped_and_a_plain_text_part` | HTML envoyé tel quel, pseudo échappé, partie texte tirée du HTML, journal « all · html · 4 » |
 | `sends_a_test_to_the_admin_only_without_recording_anything` | Seul l'admin reçoit le test (type BROADCAST_TEST), rien n'est enregistré ; le message est quand même vérifié |
 | `the_history_lists_the_broadcasts_newest_first` | Historique du plus récent au plus ancien, tous les champs, `by` null si le compte admin a disparu |

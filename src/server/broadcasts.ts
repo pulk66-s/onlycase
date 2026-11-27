@@ -16,12 +16,23 @@ import { log } from "./moderation";
 export const MAX_SUBJECT = 200;
 export const MAX_BODY = 20_000;
 export const MAX_SELECTED = 1_000;
-/** A broadcast still "sending" after this long was cut short (server restart): it no longer blocks a new one. */
+/** A SENDING broadcast with no recipient row left (recorded before they existed) stops blocking a new one after this long. */
 const STALE_MS = 3_600_000;
 /** A copy claimed this long ago and still SENDING was cut by a crash mid-send: counted as failed, never resent. */
 const CLAIM_STALE_MS = 5 * 60_000;
 /** A SENDING broadcast that took no copy for this long has no delivery running: `resumeBroadcasts` picks it up. */
 const RESUME_IDLE_MS = 60_000;
+/** While a copy is being mailed its claim is refreshed this often, so a slow SMTP server never looks like an idle delivery. */
+const HEARTBEAT_MS = 20_000;
+
+/**
+ * A broadcast blocks a new one while it is SENDING and still has recipient rows, however old (a large or resumed one can
+ * take hours); one SENDING with no row left only for an hour (it is swept by `resumeBroadcasts`).
+ */
+const busyWhere = (): Prisma.BroadcastWhereInput => ({
+  status: "SENDING",
+  OR: [{ recipients: { some: {} } }, { createdAt: { gt: new Date(Date.now() - STALE_MS) } }],
+});
 
 const reachable: Prisma.UserWhereInput = {
   deletedAt: null, bannedAt: null, emailVerifiedAt: { not: null }, NOT: { email: { endsWith: "@onlycase.local" } },
@@ -88,7 +99,7 @@ export async function sendBroadcastTest(admin: { email: string; username: string
 /** Records the broadcast and returns who it goes to; the caller then runs `deliverBroadcast` (after the response). */
 export async function createBroadcast(adminId: string, input: BroadcastInput) {
   const msg = clean(input);
-  const busy = await prisma.broadcast.findFirst({ where: { status: "SENDING", createdAt: { gt: new Date(Date.now() - STALE_MS) } }, select: { id: true } });
+  const busy = await prisma.broadcast.findFirst({ where: busyWhere(), select: { id: true } });
   if (busy) throw new AppError("BROADCAST_IN_PROGRESS", "Another email is still being sent. Wait until it's done.");
   const recipients = await recipientsOf(msg.audience, msg.userIds);
   if (recipients.length === 0) throw new AppError("INVALID_INPUT", "No member can receive this email.");
@@ -114,8 +125,11 @@ async function progress(broadcastId: string) {
  * Stops before the next copy once the server is stopping (`isStopping`); `resumeBroadcasts` finishes it after the
  * restart. A member no longer reachable when their turn comes (banned, deleted) is counted as failed and not mailed.
  * The last delivery to finish marks the broadcast SENT and drops its recipient rows.
+ *
+ * At most once, by design: a copy cut mid-send by a crash, or one that left but whose email-log write then threw, is
+ * counted as FAILED and never resent. So `sentCount` can come out slightly low, never a member mailed twice.
  */
-export async function deliverBroadcast(broadcastId: string, opts: { stopping?: () => boolean } = {}) {
+export async function deliverBroadcast(broadcastId: string, opts: { stopping?: () => boolean; heartbeatMs?: number } = {}) {
   const stopping = opts.stopping ?? isStopping;
   const b = await prisma.broadcast.findUnique({ where: { id: broadcastId }, select: { subject: true, body: true, html: true } });
   if (!b) throw new AppError("NOT_FOUND");
@@ -139,11 +153,16 @@ export async function deliverBroadcast(broadcastId: string, opts: { stopping?: (
     const r = await prisma.user.findFirst({ where: { ...reachable, id: next.userId }, select: { email: true, username: true, locale: true } });
     let status: "SENT" | "FAILED" = "FAILED";
     if (r) {
+      const heartbeat = setInterval(() => {
+        prisma.broadcastRecipient.updateMany({ where: { ...key, status: "SENDING" }, data: { claimedAt: new Date() } }).catch(() => {});
+      }, opts.heartbeatMs ?? HEARTBEAT_MS);
       try {
         await sendMail(mails.broadcast(r, msg, asLocale(r.locale)));
         status = "SENT";
       } catch (e) {
         console.error(`[broadcast ${broadcastId}] ${r.email}:`, (e as Error).message);
+      } finally {
+        clearInterval(heartbeat);
       }
     }
     await prisma.broadcastRecipient.update({ where: { broadcastId_userId: key }, data: { status } });
@@ -154,19 +173,46 @@ export async function deliverBroadcast(broadcastId: string, opts: { stopping?: (
     await flush();
     return { sent, failed, finished: false };
   }
-  const finished = await prisma.broadcast.updateMany({
-    where: { id: broadcastId, status: "SENDING" },
-    data: { sentCount: sent, failedCount: failed, status: "SENT", finishedAt: new Date() },
+  await prisma.$transaction(async (tx) => {
+    const finished = await tx.broadcast.updateMany({
+      where: { id: broadcastId, status: "SENDING" },
+      data: { sentCount: sent, failedCount: failed, status: "SENT", finishedAt: new Date() },
+    });
+    if (finished.count === 1) await tx.broadcastRecipient.deleteMany({ where: { broadcastId } });
   });
-  if (finished.count === 1) await prisma.broadcastRecipient.deleteMany({ where: { broadcastId } });
   return { sent, failed, finished: true };
 }
 
 /**
+ * A broadcast SENDING with no recipient row at all (recorded before the rows existed, or every recipient's account
+ * removed since) has nothing left to deliver: it is closed as SENT, its counters read from the email log (copies of
+ * kind BROADCAST between its creation and the next broadcast), never lowered. Returns how many were closed.
+ */
+async function closeStuckBroadcasts() {
+  const stuck = await prisma.broadcast.findMany({ where: { status: "SENDING", recipients: { none: {} } }, orderBy: { createdAt: "asc" } });
+  for (const b of stuck) {
+    const next = await prisma.broadcast.findFirst({ where: { createdAt: { gt: b.createdAt } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+    const inWindow = { kind: "BROADCAST", createdAt: { gte: b.createdAt, ...(next ? { lt: next.createdAt } : {}) } };
+    const [sent, failed] = await Promise.all([
+      prisma.emailLog.count({ where: { ...inWindow, status: "SENT" } }),
+      prisma.emailLog.count({ where: { ...inWindow, status: "FAILED" } }),
+    ]);
+    await prisma.broadcast.updateMany({
+      where: { id: b.id, status: "SENDING" },
+      data: { status: "SENT", finishedAt: new Date(), sentCount: Math.max(sent, b.sentCount), failedCount: Math.max(failed, b.failedCount) },
+    });
+    console.log(`[broadcast ${b.id}] nothing left to deliver: closed`);
+  }
+  return stuck.length;
+}
+
+/**
  * Background job: finishes the broadcasts a restart cut short. Picks those still SENDING that have recipient rows left
- * and that no delivery has touched for a minute (so it never races the delivery started by the send request).
+ * and that no delivery has touched for a minute (so it never races the delivery started by the send request; a copy
+ * being mailed keeps its claim fresh). First closes the SENDING ones with no row left (`closeStuckBroadcasts`).
  */
 export async function resumeBroadcasts(opts: { stopping?: () => boolean } = {}) {
+  await closeStuckBroadcasts();
   const idle = new Date(Date.now() - RESUME_IDLE_MS);
   const cut = await prisma.broadcast.findMany({
     where: { status: "SENDING", createdAt: { lt: idle }, recipients: { some: {}, none: { claimedAt: { gte: idle } } } },

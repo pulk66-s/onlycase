@@ -80,6 +80,19 @@ describe("graceful shutdown", () => {
     expect(job).toHaveBeenCalledTimes(3);
   });
 
+  it("skips a tick while the previous run is still going, so runs never overlap", async () => {
+    const { proc } = fakeProcess();
+    const s = installShutdown({ disconnect: async () => {}, proc, log });
+    let release!: () => void;
+    const job = vi.fn(() => new Promise<void>((r) => (release = r)));
+    s.every("slow", 1000, job);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(job).toHaveBeenCalledTimes(1);
+    release();
+    await vi.advanceTimersByTimeAsync(500); // next tick, at 4 s
+    expect(job).toHaveBeenCalledTimes(2);
+  });
+
   it("logs a failing job and keeps its interval", async () => {
     const { proc } = fakeProcess();
     const s = installShutdown({ disconnect: async () => {}, proc, log });

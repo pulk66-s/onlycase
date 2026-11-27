@@ -22,7 +22,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{count, fake_smtp, set, with_smtp};
+use common::{count, fake_smtp, fake_smtp_gated, set, with_smtp};
 use moderation::broadcasts::*;
 use platform::{ErrorCode, Platform, Settings};
 use serde_json::json;
@@ -280,9 +280,75 @@ async fn counts_as_failed_without_resending_a_copy_cut_by_a_crash_and_a_member_b
     assert_eq!(code(deliver_broadcast(&p, "nope", &|| false).await), ErrorCode::NOT_FOUND);
 }
 
+/// A copy held by a slow SMTP server keeps its claim fresh (heartbeat): even with the rows dated minutes back, the resume
+/// job sees a delivery at work and starts no second one; once the server answers, everyone has exactly one copy.
+#[tokio::test]
+async fn a_slow_copy_keeps_its_claim_fresh_so_no_second_delivery_starts() {
+    let db = TestDb::new().await;
+    let permits = Arc::new(tokio::sync::Semaphore::new(0));
+    let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (port, delivered) = fake_smtp_gated(&[], Some(("slow@x.fr", permits.clone(), started.clone()))).await;
+    let p = with_smtp(db.pool.clone(), Settings::development(), port);
+    let admin = member(&db.pool, "boss", r#""role" = 'ADMIN'"#).await;
+    member(&db.pool, "slow", "").await;
+    member(&db.pool, "ok", "").await;
+    let (b, _) = create_broadcast(&p, &admin, &input("S", "B", Audience::All)).await.unwrap();
+    let (dp, id) = (p.clone(), b.id.clone());
+    let delivery = tokio::spawn(async move { deliver_broadcast_with(&dp, &id, &|| false, std::time::Duration::from_millis(50)).await });
+    while !started.load(std::sync::atomic::Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    set(&db.pool, &format!(r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '2 minutes' WHERE "id" = '{}'"#, b.id)).await;
+    set(&db.pool, r#"UPDATE "BroadcastRecipient" SET "claimedAt" = now() - interval '2 minutes' WHERE "claimedAt" IS NOT NULL"#).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 0);
+    permits.add_permits(1);
+    assert_eq!(delivery.await.unwrap().unwrap(), Delivery { sent: 3, failed: 0, finished: true });
+    let mut got = delivered.lock().unwrap().clone();
+    got.sort();
+    assert_eq!(got, vec!["boss@x.fr", "ok@x.fr", "slow@x.fr"]);
+}
+
+/// A broadcast with copies left blocks a new one however old it is; with no row left (recorded before they existed)
+/// the hour still applies.
+#[tokio::test]
+async fn a_broadcast_with_copies_left_blocks_a_new_one_however_old() {
+    let (db, p) = platform().await;
+    let pop = population(&db.pool).await;
+    let (b, _) = create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
+    set(&db.pool, &format!(r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '2 hours' WHERE "id" = '{}'"#, b.id)).await;
+    assert_eq!(code(create_broadcast(&p, &pop.admin, &input("S2", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
+    set(&db.pool, r#"DELETE FROM "BroadcastRecipient""#).await;
+    assert!(create_broadcast(&p, &pop.admin, &input("S2", "B", Audience::All)).await.is_ok());
+}
+
+/// A broadcast stuck SENDING with no recipient row blocks a new one until the resume job closes it as SENT, with the
+/// counters of its BROADCAST copies in the email log (another kind is not counted).
+#[tokio::test]
+async fn closes_a_broadcast_stuck_sending_with_no_recipient_row() {
+    let (db, p) = platform().await;
+    let admin = member(&db.pool, "boss", r#""role" = 'ADMIN'"#).await;
+    member(&db.pool, "ok", "").await;
+    set(&db.pool, &format!(
+        r#"INSERT INTO "Broadcast" ("id", "adminId", "subject", "body", "audience", "recipientCount", "createdAt")
+           VALUES ('old', '{admin}', 'Old', 'B', 'ALL', 3, now() - interval '10 minutes')"#
+    )).await;
+    for (to, kind, status) in [("a@x.fr", "BROADCAST", "SENT"), ("b@x.fr", "BROADCAST", "SENT"), ("c@x.fr", "BROADCAST", "FAILED"), ("d@x.fr", "VERIFY", "SENT")] {
+        set(&db.pool, &format!(
+            r#"INSERT INTO "EmailLog" ("id", "to", "kind", "subject", "status") VALUES ('{}', '{to}', '{kind}', 'Old', '{status}')"#,
+            test_support::new_id()
+        )).await;
+    }
+    assert_eq!(code(create_broadcast(&p, &admin, &input("New", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 0);
+    let row: (String, i32, i32) = sqlx::query_as(r#"SELECT "status"::text, "sentCount", "failedCount" FROM "Broadcast" WHERE "id" = 'old'"#).fetch_one(&db.pool).await.unwrap();
+    assert_eq!(row, ("SENT".into(), 2, 1));
+    assert!(create_broadcast(&p, &admin, &input("New", "B", Audience::All)).await.is_ok());
+}
+
 /// Empty subject or body, empty selection, no reachable recipient, too long, too many selected: INVALID_INPUT with
-/// the TypeScript messages. While one is sending: BROADCAST_IN_PROGRESS; one sending for more than an hour no longer
-/// blocks.
+/// the TypeScript messages. While one is sending: BROADCAST_IN_PROGRESS, still after an hour while it has copies left;
+/// with no recipient row left, one sending for more than an hour no longer blocks.
 #[tokio::test]
 async fn refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending() {
     let (db, p) = platform().await;
@@ -302,6 +368,8 @@ async fn refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_whil
     create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
     assert_eq!(code(create_broadcast(&p, &pop.admin, &input("S2", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
     set(&db.pool, r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '61 minutes'"#).await;
+    assert_eq!(code(create_broadcast(&p, &pop.admin, &input("S3", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
+    set(&db.pool, r#"DELETE FROM "BroadcastRecipient""#).await;
     create_broadcast(&p, &pop.admin, &input("S3", "B", Audience::All)).await.unwrap();
 }
 
