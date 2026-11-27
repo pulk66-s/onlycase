@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readUiVersion, saveUiVersion, UI_VERSIONS } from "@/lib/ui-version";
+import { readUiVersion, resetUiVersion, saveUiVersion, UI_VERSIONS } from "@/lib/ui-version";
 
 /** Full redesigns on the real data, one route each (src/app/demo). */
 const DEMOS = [
@@ -18,14 +18,21 @@ const DEMOS = [
   { href: "/demo/zine", name: "Fanzine", note: "Photocopied punk zine" },
 ];
 
-/** Floating switch, shown in production too and labelled as in development (see layout.tsx), between the design versions (src/lib/ui-version.ts). */
-export function UiSwitcher() {
+/**
+ * Floating switch between the design versions (src/lib/ui-version.ts), labelled as in development. Only moderators (and
+ * development builds) get it, see ui-switcher-gate.tsx; for anyone else it renders nothing and drops a stale choice.
+ */
+export function UiSwitcher({ allowed }: { allowed: boolean }) {
   const [current, setCurrent] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
-  useEffect(() => { queueMicrotask(() => setCurrent(readUiVersion())); }, []);
+  useEffect(() => {
+    if (!allowed) { resetUiVersion(); return; }
+    queueMicrotask(() => setCurrent(readUiVersion()));
+  }, [allowed]);
   // Alt+U cycles through the versions without opening the menu.
   useEffect(() => {
+    if (!allowed) return;
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.code !== "KeyU") return;
       const i = UI_VERSIONS.findIndex((u) => u.id === readUiVersion());
@@ -34,8 +41,8 @@ export function UiSwitcher() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  if (!current) return null;
+  }, [allowed]);
+  if (!allowed || !current) return null;
 
   const pick = (id: string) => { saveUiVersion(id); setCurrent(id); setOpen(false); };
   const label = UI_VERSIONS.find((u) => u.id === current)?.name ?? current;

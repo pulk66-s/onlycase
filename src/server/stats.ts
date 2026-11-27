@@ -41,6 +41,20 @@ export function consolidated(cfg: DrawConfig) {
   return s;
 }
 
+/**
+ * Per-rarity odds of a case as the case page publishes them: the advertised rate and the real long-term rate, pity
+ * included (`consolidated`). Shared by the case page and every place a case can be bought (the collection's buy block).
+ */
+export function rarityRates(drawConfig: unknown, rarities: unknown) {
+  const cfg = parseDrawConfig(drawConfig);
+  const sim = consolidated(cfg);
+  return parseTiers(rarities).map((t, i) => ({
+    key: t.key, label: t.label, color: t.color,
+    baseRate: cfg.rates[i],
+    consolidatedRate: sim.consolidatedRates[i],
+  }));
+}
+
 /** Distribution of "number of openings to get a legendary", in buckets of 5, as proportions. */
 function histogram<T>(items: T[], max: number, gapOf: (item: T) => number, weightOf: (item: T) => number = () => 1) {
   const buckets = new Array(Math.ceil(max / HISTOGRAM_BUCKET)).fill(0);

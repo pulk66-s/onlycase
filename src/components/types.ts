@@ -3,6 +3,7 @@ import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
 import { translate } from "@/i18n/translate";
 import type { MediaKind } from "@/lib/media";
 import type { OpeningFx } from "@/lib/opening-fx";
+import { runDecraftBatches } from "@/lib/decraft-batches";
 
 /** Rarity of a collection (name and color chosen by its creator). */
 export type TierRef = { key: string; label: string; color: string };
@@ -85,7 +86,9 @@ export type Photo = {
 /** A case of the collection that can be crafted with shards (a free opening). */
 export type CraftCase = { slug: string; name: string; cost: number; openingFx: OpeningFx | null };
 /** A case of the collection that can be bought straight from it (same eligibility as crafting): what its page shows publicly. */
-export type BuyCase = { slug: string; name: string; priceCents: number; bundlePriceCents: number };
+/** Odds of one rarity, as the case page publishes them: advertised rate and real long-term rate, pity included. */
+export type RarityRate = TierRef & { baseRate: number; consolidatedRate: number };
+export type BuyCase = { slug: string; name: string; priceCents: number; bundlePriceCents: number; rates: RarityRate[] };
 export type Collection = {
   series: { id: string; slug: string; title: string };
   /** `shards`: what decrafting a spare copy of this rarity gives. */
@@ -101,14 +104,16 @@ export type OpenResult = {
 };
 /** Answer of POST /api/decraft. */
 export type DecraftResult = { gained: number; balances: Record<string, number>; quantities: Record<string, number> };
-/** Decrafts spare copies, one per entry of `photoIds` (repeats allowed): they become shards of their collection. */
-export function decraftCopies(photoIds: string[]) {
-  const counts = new Map<string, number>();
-  for (const id of photoIds) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return api<DecraftResult>("/api/decraft", {
+/**
+ * Decrafts spare copies, one per entry of `photoIds` (repeats allowed): they become shards of their collection.
+ * The server takes at most 200 copies per request, so a bigger lot goes in several requests whose results add up.
+ * On failure, the error's `partial` holds what the earlier requests already decrafted (null when none did).
+ */
+export function decraftCopies(photoIds: string[]): Promise<DecraftResult> {
+  return runDecraftBatches(photoIds, (items) => api<DecraftResult>("/api/decraft", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items: [...counts].map(([photoId, count]) => ({ photoId, count })) }),
-  });
+    body: JSON.stringify({ items }),
+  }));
 }
 export type Fairness = {
   activeSeedHash: string; nextNonce: number; clientSeed: string | null; clientSeedBound: boolean;
@@ -164,7 +169,27 @@ export type MarketCase = {
   creator: { handle: string; displayName: string };
   tiers: { label: string; color: string; count: number }[];
 };
-export type RecoReason = { kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
+/** A case found by the Explorer search (GET /api/search), or one of the member's favourites. */
+export type CaseHit = MarketCase & {
+  createdAt: string;
+  /** False for a favourite no longer on sale (case withdrawn, series archived or suspended, creator disabled). */
+  onSale: boolean;
+  /** Put on sale in the last 30 days. */
+  isNew: boolean;
+  favourite: boolean; favouritedAt: string | null;
+  /** The member's progress in the case's series (bonus photos aside). */
+  collection: { owned: number; total: number; complete: boolean };
+};
+export type SeriesHit = {
+  slug: string; title: string; coverUrl: string | null; creator: { handle: string; displayName: string };
+  photoCount: number; caseCount: number; caseSlug: string; fromPriceCents: number; collection: CaseHit["collection"];
+};
+export type SearchSort = "relevance" | "newest" | "price_asc" | "price_desc" | "name" | "recent";
+export type SearchResult = {
+  creators: CreatorSummary[]; series: SeriesHit[]; cases: CaseHit[];
+  total: { creators: number; series: number; cases: number }; sort: SearchSort;
+};
+export type RecoReason ={ kind: "continue"; owned: number; total: number } | { kind: "creator"; displayName: string } | { kind: "trending" } | { kind: "new" };
 export type RecoCase = MarketCase & { reason: RecoReason };
 export type CreatorPublic = {
   handle: string; displayName: string; bio: string | null; verified: boolean; cases: MarketCase[]; plans: PlanOffer[];

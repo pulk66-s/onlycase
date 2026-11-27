@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "../../test/db";
 import { caseCraftCost, DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
+import { getCollection } from "./collection";
 import { craftCase } from "./craft";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
@@ -261,6 +262,21 @@ describe("crafting cases with shards", () => {
     expect(item.source).toBe("REWARD");
     expect(await prisma.seriesCompletion.count()).toBe(1);
     expect((await buyAndOpen(1)).seriesCompleted).toBe(false);
+  });
+
+  it("still crafts once the series is complete: the shards stay spendable, the opening is a duplicate", async () => {
+    const photos = await prisma.photo.findMany({ where: { seriesId, isBonus: false } });
+    await prisma.inventoryItem.createMany({ data: photos.map((p) => ({ userId, photoId: p.id, quantity: 1, source: "DRAW" as const })) });
+    await prisma.seriesCompletion.create({ data: { userId, seriesId } });
+    await giveShards(100);
+    const { slug } = await prisma.series.findUniqueOrThrow({ where: { id: seriesId } });
+    expect((await getCollection(userId, slug)).craftCases.map((c) => c.slug)).toEqual([CASE]);
+
+    const res = await craft();
+    expect(res.openings).toHaveLength(1);
+    expect(res.openings[0].isNew).toBe(false);
+    expect(res.seriesCompleted).toBe(false);
+    expect(res.shardBalance).toBe(100 - COST + res.openings[0].shardsGained);
   });
 });
 

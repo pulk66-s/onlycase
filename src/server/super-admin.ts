@@ -16,6 +16,10 @@ export const isSuperAdmin = (email: string) => {
 export const mayModerate = (user: { email: string; role: string }) =>
   user.role === "ADMIN" && (superAdminEmail() === null || isSuperAdmin(user.email));
 
+/** The design comparator (ui-switcher.tsx) is a team tool: always in development, and in production for moderators only. */
+export const mayUseUiSwitcher = (user: { email: string; role: string } | null, nodeEnv = process.env.NODE_ENV) =>
+  nodeEnv !== "production" || (!!user && mayModerate(user));
+
 /** Gives the super admin the ADMIN role if they don't have it yet. */
 export async function promoteIfSuperAdmin<U extends { id: string; email: string; role: string }>(user: U): Promise<U> {
   if (user.role === "ADMIN" || !isSuperAdmin(user.email)) return user;

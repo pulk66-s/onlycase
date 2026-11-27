@@ -2,6 +2,9 @@
 //!
 //! - `GET /api/creators?q=`, `GET /api/cases`, `GET /api/cases/recommended`, `GET /api/me/collections[?first=1]`:
 //!   signed-in members only, JSON shapes `{ creators }`, `{ cases }`, `{ recommendations }`, `{ collections, first }`.
+//! - `GET /api/search?…`, `GET /api/me/favourites`, `PUT|DELETE /api/me/favourites/{slug}`: signed-in members only;
+//!   `{ creators, series, cases, total, sort }`, `{ cases, count }`, `{ favourite, count }`; a bad parameter is a 400
+//!   `INVALID_BODY`; starring is rate limited (300 an hour) and refused from another site.
 //! - `GET /api/photos/{id}/image[?size=thumb]`: only to the photo's owners and to the creator of its collection
 //!   (moderators: any photo, hidden ones included); a hidden photo is served to nobody else; "doesn't exist" otherwise.
 //!   Private cache headers; videos by byte ranges (206, one 1 MB chunk for an open range, 416 out of range); seeded demo
@@ -29,7 +32,7 @@ use test_support::create_demo_series;
 #[tokio::test]
 async fn catalogue_routes_need_a_session() {
     let ctx = setup().await;
-    for uri in ["/api/creators", "/api/cases", "/api/cases/recommended", "/api/me/collections", "/api/photos/x/image", "/api/photos/x/preview", "/api/series/x/cover"] {
+    for uri in ["/api/creators", "/api/cases", "/api/cases/recommended", "/api/me/collections", "/api/photos/x/image", "/api/photos/x/preview", "/api/series/x/cover", "/api/search", "/api/me/favourites"] {
         assert_eq!(get(&ctx, uri, None).await.status, StatusCode::UNAUTHORIZED, "{uri}");
     }
 }
@@ -197,4 +200,49 @@ async fn collection_covers() {
     assert_eq!(get(&ctx, &uri, Some(&creator)).await.header("content-type"), Some("image/webp"));
     assert_eq!(get(&ctx, &uri, Some(&admin_cookie(&ctx).await)).await.header("content-type"), Some("image/webp"));
     assert_eq!(get(&ctx, "/api/series/nope/cover", Some(&buyer)).await.status, StatusCode::NOT_FOUND);
+}
+
+/// The search and the favourites over HTTP: shapes, star / un-star, 404, bad parameters, rate limit, same origin.
+#[tokio::test]
+async fn search_and_favourites_routes() {
+    let ctx = setup().await;
+    create_demo_series(&ctx.p.pool, "", None).await;
+    for method in ["PUT", "DELETE"] {
+        assert_eq!(send(&ctx, method, "/api/me/favourites/golden-hour", None, None, Vec::new(), &[]).await.status, StatusCode::UNAUTHORIZED);
+    }
+    let cookie = cookie_for(&ctx, &ctx.buyer).await;
+    let r = get(&ctx, "/api/search?q=golden&type=all&maxCents=300&sort=price_asc", Some(&cookie)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let v = r.json();
+    assert_eq!((v["cases"][0]["slug"].clone(), v["series"][0]["caseSlug"].clone(), v["creators"].clone()), (json!("golden-hour"), json!("golden-hour"), json!([])));
+    assert_eq!((v["total"].clone(), v["sort"].clone()), (json!({ "creators": 0, "series": 1, "cases": 1 }), json!("price_asc")));
+    assert_eq!(v["cases"][0]["favouritedAt"], json!(null));
+    let bad = get(&ctx, "/api/search?type=photos", Some(&cookie)).await;
+    assert_eq!((bad.status, bad.code()), (StatusCode::BAD_REQUEST, json!("INVALID_BODY")));
+
+    let put = send(&ctx, "PUT", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[]).await;
+    assert_eq!((put.status, put.json()), (StatusCode::OK, json!({ "favourite": true, "count": 1 })));
+    let list = get(&ctx, "/api/me/favourites", Some(&cookie)).await.json();
+    assert_eq!((list["count"].clone(), list["cases"][0]["slug"].clone(), list["cases"][0]["onSale"].clone()), (json!(1), json!("golden-hour"), json!(true)));
+    assert_eq!(get(&ctx, "/api/search?favourites=1", Some(&cookie)).await.json()["sort"], "recent");
+    let del = send(&ctx, "DELETE", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[]).await;
+    assert_eq!(del.json(), json!({ "favourite": false, "count": 0 }));
+    assert_eq!(send(&ctx, "PUT", "/api/me/favourites/nope", Some(&cookie), None, Vec::new(), &[]).await.status, StatusCode::NOT_FOUND);
+    // Un-starring an unknown slug answers like any other un-star.
+    assert_eq!(send(&ctx, "DELETE", "/api/me/favourites/nope", Some(&cookie), None, Vec::new(), &[]).await.json(), json!({ "favourite": false, "count": 0 }));
+    assert_eq!(get(&ctx, "/api/me/favourites", Some(&cookie)).await.json()["slugs"], json!([]));
+    let evil = send(&ctx, "PUT", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[("origin", "https://evil.example")]).await;
+    assert_eq!((evil.status, evil.code()), (StatusCode::FORBIDDEN, json!("FORBIDDEN_ORIGIN")));
+
+    // 300 stars an hour per member (the requests above count).
+    exec(&ctx, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") SELECT 'favourite:{}', now() FROM generate_series(1, 300)"#, ctx.buyer)).await;
+    let limited = send(&ctx, "PUT", "/api/me/favourites/golden-hour", Some(&cookie), None, Vec::new(), &[]).await;
+    assert_eq!((limited.status, limited.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
+
+    // The search: 120 a minute per member (the requests above count), then 429; another member is not affected.
+    exec(&ctx, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") SELECT 'search:{}', now() FROM generate_series(1, 120)"#, ctx.buyer)).await;
+    let limited = get(&ctx, "/api/search", Some(&cookie)).await;
+    assert_eq!((limited.status, limited.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
+    let other = new_user(&ctx.p, "o@test.local", "o").await;
+    assert_eq!(get(&ctx, "/api/search", Some(&cookie_for(&ctx, &other).await)).await.status, StatusCode::OK);
 }

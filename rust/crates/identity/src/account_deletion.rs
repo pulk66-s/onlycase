@@ -76,6 +76,7 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
     for sql in [
         r#"DELETE FROM "FeatureVote" WHERE "userId" = $1"#,
         r#"DELETE FROM "FeatureFollow" WHERE "userId" = $1"#,
+        r#"DELETE FROM "Favourite" WHERE "userId" = $1"#,
         r#"DELETE FROM "BetaPoint" WHERE "userId" = $1"#,
         r#"DELETE FROM "UserBlock" WHERE "blockerId" = $1 OR "blockedId" = $1"#,
         r#"DELETE FROM "Session" WHERE "userId" = $1"#,
