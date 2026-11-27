@@ -2,7 +2,7 @@
 
 Ces tests vérifient les comptes : inscription par mot de passe ou Google, vérification de l'adresse, connexion, mot de
 passe oublié, bêta fermée (demandes d'accès, décisions, invitations), profil et réglages, export des données et
-suppression du compte, avec les 30 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
+suppression du compte, avec les 31 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
 `access-requests.test.ts`, `account-deletion.test.ts` et `profile.test.ts`, plus ce qui concerne l'identité dans
 `flags.test.ts` (Google et `signups`), `moderation.test.ts` (connexion refusée après bannissement), `referrals.test.ts`
 (parrainage à l'inscription) et `beta.test.ts` (invitations, export et effacement des données bêta).
@@ -149,7 +149,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `deletes_messages_and_conversations_but_keeps_those_a_report_relies_on` | Message signalé vidé (« [deleted] »), instantané intact, autres messages et fils supprimés |
 | `takes_a_creators_draws_off_sale` | Collections archivées, drops et formules désactivés, profil « Deleted creator » |
 | `a_banned_account_can_not_erase_itself` | `FORBIDDEN` |
-| `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
+| `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, cases favorites (celles des autres restent), blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
 | `erases_the_request_on_account_deletion_and_includes_it_in_the_data_export` | Portage de `beta.test.ts` : l'export contient la demande et le feedback, l'effacement les retire |
 
 ## `profile.rs`, profil, limites et réglages
@@ -167,6 +167,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `exports_the_users_data_only` | L'export ne contient que les données du membre |
 | `includes_messages_and_never_leaks_an_unrevealed_server_seed` | Messages « me / them » ; graine active jamais exportée, graine révélée oui |
 | `exports_feature_comments_and_votes` | Commentaires (sauf supprimés) et votes du membre sur le tableau des demandes, avec le titre de la demande, du plus ancien au plus récent |
+| `exports_favourite_cases` | Cases favorites du membre (slug, nom, date), de la plus ancienne à la plus récente ; jamais celles d'un autre |
 | `the_export_has_the_shape_of_the_node_export` | Clés et ordre de l'export Node |
 | `paginates_and_filters_the_history` | Pagination (5 à 100), lots, recherche par numéro, titre, caisse, collection, dates, ordre |
 | `changes_the_username_with_format_and_uniqueness_checked` | Format et unicité du pseudo |
@@ -175,7 +176,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 
 ## Les routes : `api_auth.rs`, `api_google.rs`, `api_access.rs`, `api_me.rs`
 
-**Fonctionnalité.** Le contrat HTTP des 30 routes : ordre des vérifications (flag, limite de débit, corps), statuts,
+**Fonctionnalité.** Le contrat HTTP des 31 routes : ordre des vérifications (flag, limite de débit, corps), statuts,
 JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de décision.
 
 ### `api_auth.rs` — Inscription, connexion et comptes (`/api/auth/*`)
@@ -230,6 +231,9 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 |---|---|
 | `every_me_route_needs_a_session` | Every `/api/me` route answers 401 without a session. |
 | `me_returns_the_profile_and_follows_the_language_cookie` | The profile route returns the profile and aligns the account's language with the cookie. |
+| `the_tips_route_marks_turns_off_and_resets` | The tips route: the `onboardingTips` flag first (503 while off), then the body (400); marks a tip seen once, turns tips off and on, starts over; `/api/me` follows. |
+| `the_tips_route_is_rate_limited` | The tips route: 120 changes per hour, then 429. |
+| `the_migration_marks_existing_accounts_as_having_seen_every_tip` | The migration's backfill marks every existing account as having seen all the tips; a later account starts with none. |
 | `the_settings_routes_validate_and_apply` | Limit, self-exclusion, waiver, terms and username routes validate their body and answer like the service. |
 | `the_password_route_keeps_this_device_signed_in` | Changing the password opens a fresh session on this device and ends the others; 10 per hour. |
 | `the_delete_route_erases_the_account_and_signs_out` | Erasing: the password is checked; a body that is not JSON reads as `{}`; the cookie is cleared. |

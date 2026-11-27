@@ -6,6 +6,7 @@ import { useLocale, useT } from "@/i18n/provider";
 import { AccountSection } from "./profile-account";
 import { HistorySection, InvoicesSection } from "./profile-lists";
 import { useFlags } from "./flags";
+import { HelpAndTipsSection, ProfileTip, useTips } from "./tips";
 import { TestBudgetSection } from "./test-budget";
 import { AppearanceSection } from "./theme-picker";
 import { ReferralSection } from "./referrals";
@@ -13,11 +14,14 @@ import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
 
-export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator }: {
+export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback }: {
   toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
+  /** « Help and tips »: the help guide, and the feedback form (null while feedback is switched off). */
+  onHelp: () => void; onFeedback: (() => void) | null;
 }) {
   const t = useT();
   const flags = useFlags();
+  const tips = useTips();
   const locale = useLocale();
   const dateFmt = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }), [locale]);
   const [p, setP] = useState<Profile | null>(null);
@@ -85,6 +89,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
 
       <AccountSection p={p} toast={toast} onChanged={refresh} />
       <AppearanceSection />
+      <HelpAndTipsSection onHelp={onHelp} onFeedback={onFeedback} toast={toast} />
 
       <section className="section wide">
         <div className="kpis">
@@ -162,6 +167,9 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
           {t("Export in JSON format (profile, purchases, draws, collection, messages, fairness seeds, creator data). Deleting your account is immediate and irreversible; billing and draw-log records we are required to keep are anonymised. See the")} <Link href="/legal/confidentialite">{t("privacy policy")}</Link>.
         </p>
       </section>
+      {tips.current === "profile" && (
+        <ProfileTip feedback={!!onFeedback} limitLabel={lim == null ? t("You have no spending limit for now.") : t("Your current limit: {amount} per week.", { amount: eur(lim) })} />
+      )}
       {excludeDays !== null && (
         <div className="modal-back" onClick={() => setExcludeDays(null)}>
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="excl-title" onClick={(e) => e.stopPropagation()}>

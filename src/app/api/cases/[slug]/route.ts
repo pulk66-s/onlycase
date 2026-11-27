@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
-import { consolidated, getUserCaseState } from "@/server/stats";
+import { getUserCaseState, rarityRates } from "@/server/stats";
 import { streakCreditsFor } from "@/server/streaks";
 import { listPublicPlans, subscriptionCreditsFor } from "@/server/subscriptions";
 
@@ -28,7 +28,6 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
 
   const cfg = parseDrawConfig(kase.drawConfig);
   const tiers = parseTiers(kase.series.rarities);
-  const sim = consolidated(cfg);
   const drawable = kase.series.photos.filter((p) => !p.isBonus);
 
   // Player state: pity/spending and a summary of their collection, in parallel. The summary saves the browser a second call.
@@ -68,11 +67,9 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
       canReport: !!user && kase.series.creator.userId !== user.id && (kase.series.status === "LIVE" || kase.series.status === "ARCHIVED"),
     },
     creator: { handle: kase.series.creator.handle, displayName: kase.series.creator.displayName },
-    rarities: tiers.map((t, i) => ({
-      key: t.key, label: t.label, color: t.color,
-      baseRate: cfg.rates[i],
-      consolidatedRate: sim.consolidatedRates[i],
-      photoCount: drawable.filter((p) => p.rarity === t.key).length,
+    rarities: rarityRates(kase.drawConfig, kase.series.rarities).map((r) => ({
+      ...r,
+      photoCount: drawable.filter((p) => p.rarity === r.key).length,
     })),
     // Only ids and blurred URLs: the sharp image stays behind /api/photos/[id]/image.
     previews: kase.series.photos.filter((p) => p.isPreview && !p.hiddenAt).map((p) => ({

@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { asLocale } from "@/i18n/config";
 import { isFreePlan, MAX_ACTIVE_PLANS, planIssue, type PlanTerms } from "@/lib/creator-rules";
 import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
@@ -6,6 +7,7 @@ import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillRes
 import { AppError } from "./errors";
 import { assertAgeVerified } from "./flags";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
+import { mails, sendMail } from "./mail";
 import { checkoutSubscription, paymentProviderName } from "./payments";
 import { IDEMPOTENCY_KEY_RE, weeklySpendCents } from "./purchases";
 import { chargeTestBudget } from "./test-budget";
@@ -366,6 +368,37 @@ function endReasonOf(e: unknown): string {
 const endSubscription = (db: Tx | typeof prisma, id: string, reason: string) =>
   db.subscription.update({ where: { id }, data: { status: "ENDED", endedAt: new Date(), endReason: reason, cancelAtPeriodEnd: false } });
 
+/** End reasons the member chose themselves: no email (there is no cancellation confirmation email to send). */
+const MEMBER_END_REASONS = new Set(["CANCELED"]);
+
+/**
+ * Ends a still active subscription outside any transaction, then emails the member why. The email goes after the commit and
+ * only from the call that actually ended it (so at most once); a failed email is logged and never undoes the ending.
+ */
+async function endAndNotify(id: string, reason: string) {
+  const { count } = await prisma.subscription.updateMany({
+    where: { id, status: "ACTIVE" },
+    data: { status: "ENDED", endedAt: new Date(), endReason: reason, cancelAtPeriodEnd: false },
+  });
+  if (count === 0 || MEMBER_END_REASONS.has(reason)) return;
+  await notifySubscriptionEnded(id).catch((e) => console.error("subscription ended mail failed", id, e));
+}
+
+/** Tells the member their subscription stopped, in their language. A deleted account has no address left to write to. */
+async function notifySubscriptionEnded(subscriptionId: string) {
+  const sub = await prisma.subscription.findUniqueOrThrow({
+    where: { id: subscriptionId },
+    select: {
+      endReason: true, credits: true, user: { select: { email: true, locale: true, deletedAt: true } },
+      plan: { select: { name: true, creator: { select: { displayName: true } } } },
+    },
+  });
+  if (!sub.endReason || MEMBER_END_REASONS.has(sub.endReason) || sub.user.deletedAt) return;
+  await sendMail(mails.subscriptionEnded(sub.user.email, {
+    reason: sub.endReason, plan: sub.plan.name, creator: sub.plan.creator.displayName, credits: sub.credits,
+  }, asLocale(sub.user.locale)));
+}
+
 /**
  * Bills the next period of every active subscription whose period is over, or ends it (cancelled by the member, plan withdrawn,
  * drop off sale, self-exclusion, spending limit…). Safe to run from several places at once: each period has a deterministic
@@ -430,7 +463,7 @@ async function renewOne(subscriptionId: string): Promise<boolean> {
     // Another renewal of the same period got there first (duplicate key), or kept colliding (write conflict): leave it to that one,
     // or to the next sweep. Neither is a reason to end the subscription.
     if (isWriteConflict(e) || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) return false;
-    await endSubscription(prisma, subscriptionId, endReasonOf(e));
+    await endAndNotify(subscriptionId, endReasonOf(e));
     return false;
   }
   if (!purchase) return false;
@@ -440,7 +473,7 @@ async function renewOne(subscriptionId: string): Promise<boolean> {
   } catch (e) {
     console.error("subscription renewal payment failed", subscriptionId, e);
     await prisma.purchase.update({ where: { id: purchase.id }, data: { status: "FAILED" } });
-    await endSubscription(prisma, subscriptionId, "PAYMENT_FAILED");
+    await endAndNotify(subscriptionId, "PAYMENT_FAILED");
     return false;
   }
 }

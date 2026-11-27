@@ -66,6 +66,7 @@ const dict: Record<string, string> = {
   "Collection to review": "Collection à examiner",
   "Test budget request": "Demande de budget de test",
   "Spending alert": "Alerte de dépense",
+  "Subscription ended": "Fin d'abonnement",
   "Format": "Format",
   "Text": "Texte",
   "Preview": "Aperçu",

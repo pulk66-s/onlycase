@@ -21,7 +21,9 @@ export const FLAGS = {
   referrals: { default: true, label: "Referrals", description: "Members share a referral link; each account created through it and verified earns them a credit that opens any case for free." },
   streaks: { default: true, label: "Streaks", description: "Members check in on a creator's page every day; creators reward streaks with free cases." },
   foils: { default: true, label: "Foil cards", description: "Every draw has a 1 in 20 chance of giving the shiny (foil) version of its photo. When off, new draws are never foil; foils already owned stay foil, can still be traded and are never decrafted." },
+  ageGate: { default: false, label: "Age gate", description: "Visitors who are not signed in confirm they are 18 or older before seeing the public pages (home page, creator pages); the choice is remembered for a year and refusing leaves the site. The pages stay in the HTML under the gate, for search engines. Off by default." },
   mcp: { default: false, label: "AI assistants (MCP)", description: "Assistants such as Claude read their own account (collections, history, draws, catalogue) and, for you, the beta queues, through /api/mcp with a token made by npm run mcp:token. Read-only. Off by default." },
+  onboardingTips: { default: false, label: "Onboarding tips", description: "A welcome card, then one short tip the first time a member opens Explore, a case, Collection, a first duplicate and Profile. Accounts that existed before the tips start with every tip seen, so switching this on only reaches new members; to try them yourself, switch it on, then Profile → Help and tips → Replay all tips. Off by default." },
 } as const satisfies Record<string, { default: boolean; label: string; description: string }>;
 
 export type FlagKey = keyof typeof FLAGS;

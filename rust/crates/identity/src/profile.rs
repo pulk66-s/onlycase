@@ -80,6 +80,9 @@ pub struct Profile {
     pub pending_limit: Option<PendingLimit>,
     pub max_weekly_limit_cents: i64,
     pub weekly_spent_cents: i64,
+    /// Onboarding tips already seen, and whether the member turned them off (`src/lib/tips.ts`).
+    pub tips_seen: Vec<String>,
+    pub tips_off: bool,
     pub stats: ProfileStats,
 }
 
@@ -131,6 +134,7 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         }
     }
     let openings = counts_by_level.iter().sum();
+    let tips = crate::tips::read_tips(p, user_id).await?;
     Ok(Profile {
         username: user.username,
         role: user.role,
@@ -152,6 +156,8 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         },
         max_weekly_limit_cents: MAX_WEEKLY_LIMIT_CENTS,
         weekly_spent_cents: spent_week,
+        tips_seen: tips.tips_seen,
+        tips_off: tips.tips_off,
         stats: ProfileStats {
             openings,
             purchases,

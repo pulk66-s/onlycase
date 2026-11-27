@@ -106,7 +106,7 @@ Déjà en place : récapitulatif explicite avant paiement, résiliation en un cl
 - [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur)
 - [ ] Vérifier l'obligation de bouton de résiliation « en trois clics » (L.215-1-1 C. conso) et l'information avant reconduction
 - [ ] Facturation récurrente chez le PSP (le renouvellement est aujourd'hui déclenché par le serveur avec le paiement simulé)
-- [ ] E-mail au membre quand un abonnement s'arrête (limite, auto-exclusion, offre retirée, paiement refusé)
+- [x] E-mail au membre quand un abonnement s'arrête (limite, auto-exclusion, offre retirée, tirage retiré de la vente, compte fermé, paiement refusé) : envoyé dans sa langue après la clôture, avec la raison et le rappel que les cases déjà créditées restent utilisables ; pas d'e-mail pour une résiliation demandée par le membre (il n'existe pas d'e-mail de confirmation de résiliation)
 - [ ] Risque jeu de hasard : un abonnement à des tirages aléatoires renforce l'argument d'incitation — à faire valider
 
 ## Abonnements gratuits et séries (15 octobre 2026)
@@ -126,7 +126,7 @@ Déjà en place : vérification d'âge exigée et ouverture refusée pendant une
 L'onglet Collection propose d'acheter les cases d'une série directement, dans un bloc « Compléter la collection » qui affiche le nombre de photos manquantes (« N photos manquantes »), avec des boutons ×1 et ×10. Ce sont des tirages au hasard, jamais l'achat d'une photo précise.
 Déjà en place : même parcours d'achat que la page case (même route serveur, prix relu en base, vérification d'âge, renonciation à la rétractation avant le premier achat, confirmation explicite du ×10, limite hebdomadaire et auto-exclusion vérifiées par le serveur et boutons désactivés à l'avance avec la raison affichée) ; même mention de consentement (CGV, probabilités) sous les boutons ; lien vers les probabilités de la case ; mention « impossible de choisir une photo » ; achat interrompu si le prix a changé depuis l'affichage ; bloc masqué si l'interrupteur « Purchases » est coupé, sur ses propres séries, pour une série qui n'est plus en ligne et quand il ne manque plus rien.
 - [ ] Incitation à la complétion (« N photos manquantes » à côté d'un bouton d'achat de tirages aléatoires) : à faire valider (incitation, public vulnérable), comme les abonnements et les séries
-- [ ] Vérifier que l'affichage des probabilités à un clic (et non sur la même page que le bouton) suffit
+- [x] Probabilités sur la même page que le bouton d'achat (18 novembre 2026) : une ligne compacte sous les boutons ×1 et ×10 donne, pour la case choisie, le taux réel de chaque rareté garantie comprise, calculé par la même fonction que la page case (rarityRates, simulation consolidée) ; elle figure dans le panneau de l'ordinateur, dans le panneau complet du téléphone et dans l'étape « Confirmer l'achat » qui précède tout paiement sur téléphone. Le lien « Voir les probabilités » vers le tableau complet reste à côté. La barre collante du téléphone, trop étroite, n'affiche que les deux boutons : toucher l'un d'eux ouvre d'abord l'étape de confirmation avec les probabilités.
 
 ### Collection en album (proposition B)
 Le bloc « Compléter la collection » devient une carte à deux onglets (Acheter / Fabriquer) en haut de l'album d'une série ; boutons ×1 et ×10, mention de consentement, lien vers les probabilités, phrase « impossible de choisir une photo », limite hebdomadaire et auto-exclusion inchangés. Le compteur « N photos manquantes » disparaît du bloc d'achat ; la progression s'affiche dans l'en-tête de l'album (anneau x/total). La carte se replie quand la série est complète (rien n'y est plus à vendre).
@@ -139,8 +139,27 @@ Aucun compteur « Plus que N » ou « N manquantes » à côté des boutons d'ac
 - [ ] Incitation à la complétion : ces compteurs (en-tête, liste, filtres par rareté, séparateur « Manquantes · N », cartes à trouver) restent sur la même page que les boutons d'achat, à faire valider comme les points ci-dessus
 - [x] Badge de remise sur le ×10 (« −16 % », calculé contre dix ×1) : retiré à la demande de Hugo le 14 novembre 2026, avant la mise en production ; les boutons affichent seulement les deux prix (la page case garde son badge d'origine, antérieur à cette refonte)
 
+## Astuces d'accueil (flag `onboardingTips`, 24 novembre 2026)
+Pas de tutoriel bloquant : une carte « Bienvenue {pseudo} ! » à la première visite d'Explorer (« OK », « Ne pas afficher d'astuces »), puis une courte astuce à la première visite de chaque écran clé : Explorer (créateur → série → case, « tirée au hasard »), page d'une case, Collection, premier doublon (après la fermeture de l'écran d'ouverture, jamais pendant la révélation) et Profil. Chaque astuce a « Compris », « En savoir plus → » (la rubrique du guide d'aide) et « Passer les astuces » (les coupe toutes). Profil → « Aide et astuces » : interrupteur, liste des astuces vues, « Revoir toutes les astuces », lien vers le guide. L'état est enregistré sur le compte (`User.tipsSeen`, `User.tipsOff`) ; la migration marque tous les comptes existants comme ayant tout vu. Désactivé par défaut.
+Déjà en place :
+- Rien ne pousse à l'achat : aucun bouton « Ouvre ta première case », aucune urgence, aucun compteur, aucun bonus ; aucune astuce ne pointe ni n'encadre un bouton ou un panneau d'achat, ni ne se place dessus (les positions qui couvriraient un bouton d'achat, la barre d'achat, le paquet cliquable ou les probabilités sont écartées ; l'astuce de la Collection est ancrée sur les filtres des photos, pas sur « Compléter la collection » ; l'astuce de la case est dans la page : sur téléphone sous le titre, avant le paquet, sur ordinateur en tête de la colonne des probabilités).
+- Probabilités tôt : l'astuce de la case dit « Chaque ouverture est un tirage au hasard » et affiche les taux réels de la case (taux avec pitié, par rareté) et ses garanties réelles (pitié), lus dans les données de la page, avant tout achat.
+- Garder le contrôle tôt : l'astuce du Profil présente la limite de dépense sur 7 jours (avec la limite actuelle du membre) et l'auto-exclusion de 7 à 180 jours, et met en évidence ces deux sections.
+- Le premier doublon explique les éclats ✦ et, seulement si le craft est activé, la case fabriquée « sans payer », sans renvoyer vers l'achat.
+- Facultatif : « Passer les astuces » sur chaque astuce, « Ne pas afficher d'astuces » sur l'accueil, interrupteur dans le Profil ; aucune astuce ne prend le focus ni ne bloque l'écran ; Échap la ferme.
+- [ ] Faire relire les textes des astuces (tutoiement) avec les autres textes destinés aux membres
+
 ## Points non vérifiés
 - Nature réelle des photos (explicites ou non) : aucune image examinée
 - La renonciation à la rétractation est-elle une vraie case à cocher ?
 - Comportement des clés étrangères à la suppression d'une photo (Photo → InventoryItem / Opening)
 - Contenu du dossier `prototype/`
+
+## Favoris et filtres de l'Explorer (24 novembre 2026)
+Une étoile ☆/★ sur chaque case (cartes, lignes, en-tête de la page case « Dans tes favoris »), un onglet « Tout | ★ Favoris » dans l'Explorer et « Favoris (N) » dans le menu de gauche. Recherche sur les créateurs, les séries et les cases ; filtres type, prix d'une case, nouveautés (30 jours), ma collection, mes abonnements, fabricable avec tes éclats ; tris pertinence, plus récentes, prix, nom (et « ajoutées récemment » dans les favoris). Données existantes seulement, sauf la table `Favourite` (membre, case, date), comprise dans l'export RGPD et effacée avec le compte. Pas de flag.
+Déjà en place :
+- Rien ne pousse à l'achat : ni badge d'urgence, ni stock, ni « Tendance » (le badge « Tendance ce mois-ci » des recommandations est retiré de l'Explorer) ; seuls badges : progression de la collection du membre (« À continuer · 17/30 », « Complète ») et « Nouveauté ».
+- Prix écrits en clair sur chaque carte : « X € la case · Y € les 10 », même taille, même graisse, même couleur ; plus de prix en pastille sur la couverture ni de bouton « Voir · ×10 Y € ».
+- Pas de bouton d'achat sur les cartes : seulement « Voir la case » ; l'étoile n'achète rien et ne déclenche aucune relance ni notification.
+- Une case favorite qui n'est plus en vente reste dans les favoris avec « Plus en vente » (image grisée), sans aucun appel à l'achat.
+- [ ] Faire relire les textes (tutoiement) avec les autres textes destinés aux membres

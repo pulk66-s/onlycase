@@ -4,6 +4,7 @@ import { parseTiers } from "@/lib/rarity";
 import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { rarityRates } from "./stats";
 
 /** Photos members can see and draw: not those added after publication that a moderator hasn't approved yet. */
 export const releasedPhoto = { pendingAt: null } as const;
@@ -79,8 +80,12 @@ export async function getCollection(userId: string, seriesSlug: string) {
   // Cases the user can craft with this collection's shards (a creator can't open their own).
   const craftable = series.status === "LIVE" && series.creator.active && series.creator.userId !== userId;
   const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }), openingFx: readOpeningFx(c.openingFx) })) : [];
-  // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices).
-  const buyCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents })) : [];
+  // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices,
+  // and the odds per rarity, computed exactly as on the case page, so they sit next to the buy buttons).
+  const buyCases = craftable ? series.cases.map((c) => ({
+    slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
+    rates: rarityRates(c.drawConfig, series.rarities),
+  })) : [];
 
   return {
     series: { id: series.id, slug: series.slug, title: series.title },

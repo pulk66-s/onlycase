@@ -32,11 +32,12 @@ type GoTo = (target: HelpTarget, betaSection?: BetaSection) => void;
  * In the app, `onGo` leads to the feature's tab. Without it (the public /aide page), the open topic follows the URL hash
  * (/aide#trades) so a topic can be linked to.
  */
-export function HelpView({ onGo, toTop = () => window.scrollTo({ top: 0 }) }: { onGo?: GoTo; toTop?: () => void }) {
+export function HelpView({ onGo, toTop = () => window.scrollTo({ top: 0 }), initialId = null }: { onGo?: GoTo; toTop?: () => void; initialId?: string | null }) {
   const t = useT();
   const locale = useLocale();
   const flags = useFlags();
-  const [openId, setOpenId] = useState<string | null>(null);
+  /** `initialId`: the page to open at once (« Learn more → » of an onboarding tip). */
+  const [openId, setOpenId] = useState<string | null>(initialId);
   const [query, setQuery] = useState("");
   const pages: Page[] = useMemo(
     () => HELP_PAGES.filter((p) => !p.flags || p.flags.every((f) => flags[f])).map((p) => ({ ...p, text: HELP_TEXT[locale][p.id] })),

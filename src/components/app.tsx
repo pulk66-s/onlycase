@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invalidateCases, loadCase } from "./case-cache";
-import { CollectionsTab, type BuyHow } from "./collection";
+import { CollectionsTab, useDesktop, type BuyHow } from "./collection";
 import { ExploreView } from "./explore";
+import { FavButton, FavouriteToast, loadFavourites, StarIcon, useFavourites } from "./favourites";
 import { Footer } from "./footer";
 import { AdminView } from "./admin";
 import { DevSwitcher } from "./dev-switcher";
@@ -27,6 +28,8 @@ import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { StudioView } from "./studio";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
 import { ThemeMenu } from "./theme-picker";
+import { CaseTip, CollectionTip, DuplicateTip, ExploreTip, TipsProvider, useTips, useTipsState, WelcomeTip } from "./tips";
+import { TIP_HELP, tipToShow, type TipId, type TipsAction, type TipSurface } from "@/lib/tips";
 import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
@@ -76,6 +79,10 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("explore");
   const [caseSlug, setCaseSlug] = useState<string | null>(null);
   const [creatorHandle, setCreatorHandle] = useState<string | null>(null);
+  /** Explorer's tab: everything on sale, or the member's favourites (also reached from the side menu). */
+  const [exploreMode, setExploreMode] = useState<"all" | "favourites">("all");
+  const favourites = useFavourites();
+  useEffect(() => { void loadFavourites(); }, []);
   const [chatId, setChatId] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const [data, setData] = useState<CaseData | null>(null);
@@ -106,14 +113,25 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [waiverTicked, setWaiverTicked] = useState(false);
   /** Self-exclusion and weekly limit left, for the buy buttons outside a case page (the collection). */
   const [limits, setLimits] = useState<BuyLimits | null>(null);
+  /** Onboarding tips of the account (read with the profile), and the shards of a first duplicate waiting for its tip. */
+  const tipsStore = useTipsState();
+  const loadTips = tipsStore.load;
+  const [dupShards, setDupShards] = useState<number | null>(null);
+  /** Help page to open on the help tab (« Learn more → » of a tip). */
+  const [helpTopic, setHelpTopic] = useState<string | null>(null);
   const readMe = useCallback((withProfile: boolean) => {
     fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => {
       if (!m) return;
-      if (withProfile) setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived });
+      if (withProfile) { setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived }); loadTips(m); }
       setLimits({ selfExcludedUntil: m.selfExcludedUntil, remainingCents: m.weeklySpendLimitCents != null ? m.weeklySpendLimitCents - m.weeklySpentCents : Infinity });
     }).catch(() => {});
-  }, []);
+  }, [loadTips]);
   useEffect(() => { readMe(true); }, [readMe]);
+  /** An opening gave duplicates: their tip shows once the opening screen is closed (never during the reveal). */
+  const noteOpening = useCallback((r: OpenResult) => {
+    const dupes = r.openings.filter((o) => !o.isNew);
+    if (dupes.length) setDupShards((s) => s ?? dupes.reduce((a, o) => a + o.shardsGained, 0));
+  }, []);
   /** A purchase from the collection is starting (its case is being read): no second one meanwhile, from any row. */
   const buyingRef = useRef(false);
   const [buying, setBuying] = useState(false);
@@ -134,7 +152,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     const hash = window.location.hash;
     if (hash === "#help") {
-      queueMicrotask(() => setTab("help"));
+      queueMicrotask(() => { setHelpTopic(null); setTab("help"); });
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
@@ -245,7 +263,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
     const id = crypto.randomUUID();
     jobIdRef.current = id;
     // refreshes limit, shards and pity behind the opening screen (the page's case, and the case on stage for "buy again")
-    promise.then(() => {
+    promise.then((r) => {
+      noteOpening(r);
       setCollVersion((v) => v + 1);
       return refreshAfterChange().then(() => loadCase(slug)).then((fresh) => { if (jobIdRef.current === id) setJobCase(fresh); }).catch(() => {});
     }, () => {});
@@ -349,7 +368,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
       return run();
     });
-    promise.then(() => setCollVersion((v) => v + 1), () => {}); // refreshes the shard balance behind the opening screen
+    promise.then((r) => { noteOpening(r); setCollVersion((v) => v + 1); }, () => {}); // refreshes the shard balance behind the opening screen
     const id = crypto.randomUUID();
     jobIdRef.current = id;
     const j: Job = { kind: "open", id, quantity: 1, promise, free: true };
@@ -394,7 +413,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
       return run();
     });
-    promise.then(() => { setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
+    promise.then((r) => { noteOpening(r); setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
     const id = crypto.randomUUID();
     jobIdRef.current = id;
     setJob({ kind: "open", id, quantity: q, promise, free: true });
@@ -428,21 +447,44 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   /** The side menu shows the profile as the account row at its bottom. */
   const railItems = navItems.filter((n) => n.key !== "profile");
-  const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "explore") backToList(); toTop(); }} />;
-  const goTab = (k: Tab) => { setTab(k); if (k === "explore") backToList(); if (k === "messages") setChatId(null); toTop(); };
+  const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "help") setHelpTopic(null); if (k === "explore") backToList(); toTop(); }} />;
+  const goTab = (k: Tab) => { setTab(k); if (k === "explore") { backToList(); setExploreMode("all"); } if (k === "messages") setChatId(null); toTop(); };
+  const exploreList = tab === "explore" && !caseSlug && !creatorHandle;
+  const openHelp = (topic: string | null = null) => { setHelpTopic(topic); setTab("help"); toTop(); };
+
+  /** Onboarding: the screen on show, and the tip due there (none while an opening or a dialog is on screen). */
+  const surface: TipSurface | null = tab === "explore" ? (caseSlug ? (data && data.case.slug === caseSlug ? "case" : null) : creatorHandle ? null : "explore")
+    : tab === "collection" ? "collection" : tab === "profile" ? "profile" : null;
+  const tipBlocked = !!job || !!waiverGate || !!confirmTen || !!confirmPlan || feedbackOpen;
+  const tipsAct = tipsStore.act;
+  const actTips = useCallback((a: TipsAction) => { tipsAct(a); if (a.seen === "duplicate" || a.off !== undefined || a.reset) setDupShards(null); }, [tipsAct]);
+  const learnMore = useCallback((id: TipId) => {
+    actTips({ seen: id }); setHelpTopic(TIP_HELP[id]); setTab("help");
+    window.scrollTo({ top: 0 }); scrollRef.current?.scrollTo({ top: 0 });
+  }, [actTips]);
+  const tip = tipBlocked ? null : tipToShow(flags.onboardingTips, tipsStore.state, surface, dupShards !== null);
+  const tipsCtx = useMemo(() => ({ enabled: flags.onboardingTips, state: tipsStore.state, act: actTips, learnMore, current: tip }),
+    [flags.onboardingTips, tipsStore.state, actTips, learnMore, tip]);
 
   return (
+    <TipsProvider value={tipsCtx}>
     <div className="layout">
       <aside className="rail">
         <button type="button" className="logo logo-home" aria-label={t("Back to the main menu")} onClick={() => { setTab("explore"); backToList(); setChatId(null); toTop(); }}>Only<b>Case</b></button>
         <nav className="rail-nav">
           {railItems.map((n) => (
             <Fragment key={n.key}>
-              <button className={`nav-item${tab === n.key ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
+              <button className={`nav-item${tab === n.key && !(n.key === "explore" && exploreList && exploreMode === "favourites") ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined}
                 aria-expanded={n.key === "collection" ? tab === "collection" : undefined} onClick={() => goTab(n.key)}>
                 <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
                 {n.key === "collection" && <svg className="nav-chev" viewBox="0 0 24 24" aria-hidden="true"><path d={tab === "collection" ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} /></svg>}
               </button>
+              {n.key === "explore" && (
+                <button className={`nav-item${exploreList && exploreMode === "favourites" ? " active" : ""}`} aria-current={exploreList && exploreMode === "favourites" ? "page" : undefined}
+                  onClick={() => { setTab("explore"); backToList(); setExploreMode("favourites"); toTop(); }}>
+                  <StarIcon on={false} /><span>{t("Favourites")}</span><span className="nav-count">{favourites.count}</span>
+                </button>
+              )}
               {/* The member's collections, listed (and scrolled) right under « Collection » while it is open. */}
               {n.key === "collection" && tab === "collection" && <div className="rail-coll" ref={setRailSlot} />}
             </Fragment>
@@ -471,7 +513,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
             {coll && tab === "explore" && caseSlug && <span className="chip shards">✦ {coll.shardBalance}</span>}
             {showBuy && flags.purchases && <button className="btn btn-primary btn-sm desktop-only" disabled={!canBuy(1)} onClick={() => buyHere(1)}>{t("+ Open · {price}", { price: eur(price(1)) })}</button>}
             <ThemeMenu />
-            <button className={`chip help-chip${tab === "help" ? " on" : ""}`} onClick={() => { setTab("help"); toTop(); }} title={t("Help: how every feature works")} aria-label={t("Help")}>?</button>
+            <button className={`chip help-chip${tab === "help" ? " on" : ""}`} onClick={() => openHelp()} title={t("Help: how every feature works")} aria-label={t("Help")}>?</button>
             {flags.feedback && (
               <button className="chip beta-chip" onClick={() => setFeedbackOpen(true)} title={t("Report a problem or suggest an idea")} aria-label={t("Beta · Feedback")}>
                 <span className="beta-long">{t("Beta · Feedback")}</span><span className="beta-short" aria-hidden>🐞</span>
@@ -496,7 +538,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
                 <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buyHere} remaining={remaining} onBack={backToList} onCreator={openCreator}
                   subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak}
                   onOpenReferral={flags.referrals ? openWithReferral : null} />
-            ) : <ExploreView creatorHandle={creatorHandle} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
+            ) : <ExploreView creatorHandle={creatorHandle} mode={exploreMode} onMode={setExploreMode} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
+                  onOpenCollection={() => { setTab("collection"); backToList(); toTop(); }}
                   onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying}
@@ -506,8 +549,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} initialSection={adminSection} />}
           {tab === "beta" && <BetaHub key={betaSection} section={betaSection} focus={featureFocus} toast={toast} admin={me?.role === "ADMIN"} />}
-          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator} />}
-          {tab === "help" && <HelpView toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
+          {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator}
+            onHelp={() => openHelp()} onFeedback={flags.feedback ? () => setFeedbackOpen(true) : null} />}
+          {tab === "help" && <HelpView key={helpTopic ?? ""} initialId={helpTopic} toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
         {/* The Collection tab places the footer itself (under its cards, beside its sticky panel). */}
@@ -579,11 +623,17 @@ export function App({ onLogout }: { onLogout: () => void }) {
           </div>
         </div>
       )}
+      <FavouriteToast />
       {unread > 0 && tab !== "messages" && !job && flags.messaging && (
         <MessageBubble count={unread} lifted={showBuy || tab === "collection"} onOpen={() => { setChatId(null); setTab("messages"); toTop(); }} />
       )}
       {msg && <div className="toast" role="status">{msg}</div>}
+      {tip === "welcome" && me && <WelcomeTip name={me.username} />}
+      {tip === "explore" && <ExploreTip />}
+      {tip === "collection" && <CollectionTip />}
+      {tip === "duplicate" && <DuplicateTip shards={dupShards ?? 0} />}
     </div>
+    </TipsProvider>
   );
 }
 
@@ -641,14 +691,18 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
   const save = Math.floor((1 - data.case.bundlePriceCents / (data.case.priceCents * 10)) * 100);
   const missing = coll.total - coll.owned;
   const [reporting, setReporting] = useState(false);
+  const tips = useTips();
+  const desktop = useDesktop();
   return (
     <div className="case-page">
       <section className="section hero-sec">
         <button className="auth-link" onClick={onBack}>{t("← All drops")}</button>
         <div className="eyebrow">{t("{title} collection", { title: data.series.title })}</div>
-        <h1>{data.case.name}</h1>
+        <div className="case-title"><h1>{data.case.name}</h1><FavButton slug={data.case.slug} /></div>
         <p className="by">{withNode(t("by {name}", { name: MARK }), <button className="auth-link inline" onClick={() => onCreator(data.creator.handle)}>{data.creator.displayName}</button>)}</p>
         {data.series.description && <p className="sub">{data.series.description}</p>}
+        {/* Onboarding (phone): the odds before the pack and the buy bar. */}
+        {tips.current === "case" && !desktop && <CaseTip data={data} />}
         <p className="sub">
           {data.series.photoCount === 1 ? t("{n} photo to collect", { n: data.series.photoCount }) : t("{n} photos to collect", { n: data.series.photoCount })} · {missing > 0 ? <b>{t("{n} missing", { n: missing })}</b> : <b>{t("series complete 🎉")}</b>}.{" "}
           {t("Every duplicate gives you shards ✦ to craft free case openings.")}
@@ -706,6 +760,8 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
       {reporting && <ReportDialog target={{ seriesSlug: data.series.slug }} onClose={() => setReporting(false)} />}
 
       <div className="case-col">
+      {/* Onboarding: first visit to a case, its odds first (in the page, away from the buy buttons). */}
+      {tips.current === "case" && desktop && <CaseTip data={data} />}
       {data.previews.length > 0 && (
         <section className="section">
           <h2>{t("Sneak peek")}</h2>
@@ -726,7 +782,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
 
       {buyable && <PlanList plans={data.plans} mine={subscribedPlans} onSubscribe={onSubscribe} title={t("Subscribe to this drop")} />}
 
-      <section className="section">
+      <section className="section odds-sec">
         <h2>{t("Your odds")}</h2>
         <p className="sub">{t("Advertised rates and actual rates, pity included.")}</p>
         <div className="rates">
