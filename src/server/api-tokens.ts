@@ -1,4 +1,5 @@
 import type { User } from "@/generated/prisma/client";
+import { type Client, recordConnectionThrottled } from "./connection-log";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { newToken, sha256 } from "./session";
@@ -59,25 +60,35 @@ export type ApiCaller = { user: User; tokenId: string; scopes: ApiScope[] };
  * Admin write routes: the moderator's session, or `Authorization: Bearer oc_pat_…` with the admin:write scope (an outside tool
  * such as the owner's my_world dashboard). A token without that scope gets the same answer as a route that does not exist.
  */
-export async function requireAdminWriter(authorization: string | null, sessionAdmin: () => Promise<User>): Promise<User> {
+export async function requireAdminWriter(authorization: string | null, sessionAdmin: () => Promise<User>, client?: Client): Promise<User> {
   if (!authorization) return sessionAdmin();
-  const caller = await authenticateBearer(authorization);
+  const caller = await authenticateBearer(authorization, client);
   if (!caller.scopes.includes("admin:write")) throw new AppError("NOT_FOUND");
   return caller.user;
 }
 
-export async function authenticateBearer(authorization: string | null): Promise<ApiCaller> {
+/**
+ * The caller behind `Authorization: Bearer oc_pat_…`. With `client` (the request's address and browser), the use of the token is
+ * a connection for the LCEN log (src/server/connection-log.ts): at most one row an hour per owner, address and outcome, written
+ * along with lastUsedAt; a refused token is logged only when it is one of ours (expired, or its account can no longer sign in).
+ */
+export async function authenticateBearer(authorization: string | null, client?: Client): Promise<ApiCaller> {
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!token?.startsWith(TOKEN_PREFIX)) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
   const row = await prisma.apiToken.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
-  if (!row || row.expiresAt <= new Date()) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
-  if (!row.user.emailVerifiedAt || row.user.bannedAt || row.user.deletedAt) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  if (!row) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  const refused = row.expiresAt <= new Date() ? "TOKEN_EXPIRED" : (!row.user.emailVerifiedAt || row.user.bannedAt || row.user.deletedAt) ? "ACCOUNT_UNAVAILABLE" : null;
+  if (refused) {
+    if (client) await recordConnectionThrottled(client, { method: "token", success: false, userId: row.userId, reason: refused });
+    throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  }
 
   const user = await promoteIfSuperAdmin(row.user);
   // An admin scope only counts while the account may still moderate (SUPER_ADMIN_EMAIL can move to someone else).
   const scopes = (row.scopes as ApiScope[]).filter((s) => API_SCOPES.includes(s) && (!isAdminScope(s) || mayModerate(user)));
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > TOUCH_MS) {
     await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+    if (client) await recordConnectionThrottled(client, { method: "token", success: true, userId: row.userId });
   }
   return { user, tokenId: row.id, scopes };
 }

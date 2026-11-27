@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { authenticateBearer } from "@/server/api-tokens";
+import { clientOf } from "@/server/connection-log";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { buildMcpServer } from "@/server/mcp/server";
@@ -15,7 +16,7 @@ const CALLS_PER_MINUTE = 120;
  */
 export const POST = handle(async (req) => {
   await requireFlag("mcp");
-  const caller = await authenticateBearer(req.headers.get("authorization"));
+  const caller = await authenticateBearer(req.headers.get("authorization"), clientOf(req));
   await rateLimit(`mcp:${caller.tokenId}`, CALLS_PER_MINUTE, 60_000);
   const server = buildMcpServer(caller);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

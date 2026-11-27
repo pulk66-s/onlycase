@@ -132,6 +132,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
           <tr><td>Vérification d’âge (résultat uniquement)</td><td>Bloquer l’accès aux mineurs</td><td>Obligation légale</td><td>Durée de vie du compte</td></tr>
           <tr><td>Achats et montants</td><td>Facturation, plafonds de dépenses, litiges</td><td>Contrat, obligation légale</td><td>10 ans (comptabilité)</td></tr>
           <tr><td>Tirages, collection, éclats, graines</td><td>Faire fonctionner le service et prouver l’équité</td><td>Contrat, intérêt légitime</td><td>Durée de vie du compte + 5 ans (preuve)</td></tr>
+          <tr><td>Journal de connexion : date et heure, adresse IP, navigateur, moyen de connexion (mot de passe, Google, invitation, jeton d’accès), réussite ou échec et son motif</td><td>Conserver les données de connexion comme la loi l’exige, sécuriser votre compte (repérer les tentatives d’intrusion)</td><td>Obligation légale (LCEN, art. 6-II ; décret n° 2021-1362), intérêt légitime</td><td>1 an, puis suppression automatique, y compris après la suppression du compte</td></tr>
           <tr><td>Préférences (son)</td><td>Confort d’utilisation, stockées sur votre appareil</td><td>Nécessaire au service</td><td>Sur votre appareil</td></tr>
         </tbody>
       </table>
@@ -142,11 +143,21 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         d’âge (<V>{C.ageProvider}</V>), uniquement pour fournir leur service. Tout transfert hors de l’Union européenne est
         encadré par des garanties appropriées.
       </p>
+      <h2>Journal de connexion</h2>
+      <p>
+        Chaque tentative de connexion à votre compte, réussie ou non, est enregistrée : date et heure, adresse IP, navigateur,
+        moyen de connexion, résultat. Nous ne gardons jamais votre mot de passe, vos jetons de connexion ni l’adresse e-mail
+        saisie. La loi (LCEN, art. 6-II, et décret n° 2021-1362) nous oblige à conserver ces données pendant 1 an pour pouvoir
+        les remettre aux autorités qui les demandent ; elles servent aussi à protéger votre compte. Elles sont supprimées
+        automatiquement au bout d’un an, et restent conservées jusque-là même si vous supprimez votre compte. Seuls nos
+        administrateurs y ont accès, pour répondre à une réquisition judiciaire ou administrative ou pour traiter un incident
+        de sécurité.
+      </p>
       <h2>Vos droits</h2>
       <p>
         Accès, rectification, effacement, limitation, opposition et portabilité. Vous pouvez télécharger vos données depuis votre profil
         (« Télécharger mes données »). Pour toute autre demande, écrivez à <V>{C.dpoEmail}</V> ; nous répondons dans un délai d’un mois. Vous pouvez également
-        introduire une réclamation auprès de la CNIL (cnil.fr). Certaines données (facturation, preuve des tirages) doivent être conservées malgré une demande d’effacement.
+        introduire une réclamation auprès de la CNIL (cnil.fr). Certaines données (facturation, preuve des tirages, journal de connexion) doivent être conservées malgré une demande d’effacement.
       </p>
       <h2>Sécurité</h2>
       <p>Connexions chiffrées, journal des tirages en ajout seul, photos servies uniquement à leur propriétaire.</p>

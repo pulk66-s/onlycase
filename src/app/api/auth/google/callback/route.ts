@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { loginWithGoogle } from "@/server/accounts";
 import { startSession } from "@/server/auth";
+import { clientOf, failureReason, recordConnection } from "@/server/connection-log";
+import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { fetchGoogleProfile, googleConfigured } from "@/server/google";
 import { appUrl } from "@/server/mail";
@@ -23,13 +25,22 @@ export async function GET(req: Request) {
   const code = params.get("code");
   if (!code || !saved.state || params.get("state") !== saved.state) return back("google_failed");
 
+  const client = clientOf(req);
+  let profile: Awaited<ReturnType<typeof fetchGoogleProfile>> | null = null;
   try {
     await rateLimit(`google-ip:${clientIp(req)}`, 30, 900_000);
-    const profile = await fetchGoogleProfile(code, saved.verifier);
+    profile = await fetchGoogleProfile(code, saved.verifier);
     const user = await loginWithGoogle(profile, saved.consent, jar.get(REFERRAL_COOKIE)?.value ?? null);
     await startSession(user.id);
+    await recordConnection(client, { method: "google", success: true, userId: user.id });
     return back();
   } catch (e) {
+    // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.
+    if (!(e instanceof AppError && e.code === "RATE_LIMITED")) {
+      const p = profile;
+      const user = p ? await prisma.user.findFirst({ where: { OR: [{ googleId: p.sub }, { email: String(p.email).trim().toLowerCase() }] }, select: { id: true } }).catch(() => null) : null;
+      await recordConnection(client, { method: "google", success: false, userId: user?.id, reason: failureReason(e) });
+    }
     if (e instanceof AppError) return back(e.code === "CONSENT_REQUIRED" ? "google_consent" : (e.code === "ACCESS_NOT_GRANTED" || e.code === "INVITE_REQUIRED") ? "access_not_granted" : "google_failed");
     console.error(e);
     return back("google_failed");

@@ -99,6 +99,8 @@ enum ModerationActionType {
   REJECT_ACCESS
   /// The super admin emailed members (everyone, the creators or a hand-picked list), see Broadcast.
   SEND_BROADCAST
+  /// The daily retention purge deleted expired data (counts per table in the note, see src/server/retention.ts).
+  RETENTION_PURGE
 }
 
 enum ShardReason {
@@ -206,6 +208,7 @@ model User {
   featureFollows    FeatureFollow[]
   betaPoints        BetaPoint[]
   favourites        Favourite[]
+  connectionLogs    ConnectionLog[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -701,6 +704,28 @@ model RateLimitHit {
   at  DateTime @default(now())
 
   @@index([key, at])
+}
+
+/// One sign-in attempt, successful or not (LCEN art. 6-II and décret 2021-1362: connection data kept 1 year, then purged by
+/// src/server/retention.ts). Never holds a password, a token or the address typed in. `userId` is the account signed in (or
+/// whose address was typed in); it survives account deletion, since the User row stays pseudonymised.
+model ConnectionLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ip        String
+  /// Browser or client, cut at 300 characters.
+  userAgent String?
+  /// "password", "google", "register" (account created from a beta invitation, signed in at once) or "token" (API bearer token).
+  method    String
+  success   Boolean
+  /// Error code of a failed attempt (INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, ACCOUNT_BANNED, TOKEN_EXPIRED…).
+  reason    String?
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([ip, createdAt])
 }
 
 /// A spending alert already emailed (one per level and per 7 days, so a user is not nagged on every purchase).

@@ -243,6 +243,25 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 | `the_locale_route_sets_the_cookie_and_the_account` | The language route sets a one-year cookie for everyone and the account of a signed-in member. |
 | `the_dev_switcher_lists_and_signs_into_local_accounts_in_development_only` | Dev switcher: 404 unless MAIL_DEV_LINKS=1 outside production; it lists verified unbanned local accounts (newest first) and signs into one of them; anything else is NOT_FOUND. |
 
+## `connection_log.rs`, le journal des connexions (LCEN)
+
+**Fonctionnalité.** Chaque tentative de connexion est une ligne de `ConnectionLog`, gardée un an : connexion par mot de
+passe (réussie, mauvais mot de passe, adresse inconnue, compte suspendu…), retour de Google (réussi, ou refusé après
+l'échange du code), compte créé depuis une invitation bêta (connecté tout de suite). Elle garde le compte concerné (ou
+aucun), l'adresse derrière le proxy, le navigateur coupé à 300 caractères, la méthode, le résultat et le code d'erreur ;
+jamais de mot de passe, de jeton ni l'adresse saisie. Une tentative refusée avant tout contrôle (limite de débit, Google
+annulé) n'est pas journalisée. Les jetons d'API (`token`) restent côté Node : `/api/mcp` n'est pas porté.
+
+| Test | Comportement attendu |
+|---|---|
+| `password_sign_ins_and_refusals_are_logged` | Réussite, INVALID_CREDENTIALS (compte connu, puis inconnu : sans compte), ACCOUNT_BANNED ; IP = dernière entrée de X-Forwarded-For, navigateur gardé |
+| `a_rate_limited_attempt_is_not_logged` | 429 sans ligne |
+| `no_password_token_or_typed_address_is_stored` | Ni mot de passe (bon, faux, deviné), ni adresse saisie, ni jeton de session (ni son hash) dans les lignes |
+| `an_invited_sign_up_is_a_connection` | Inscription par invitation : une ligne `register` réussie pour le nouveau compte |
+| `google_sign_ins_and_refusals_are_logged` | Réussite, puis ACCOUNT_BANNED avec le compte ; Google annulé et limite atteinte : rien |
+| `a_google_failure_without_a_profile_has_no_account` | Profil incomplet : ligne sans compte, motif ERROR |
+| `long_browsers_are_cut_and_a_broken_log_never_fails` | Navigateur coupé à 300, adresse `local` sans proxy ; une ligne impossible à écrire n'échoue pas |
+
 ## Écarts connus
 
 - **Tri à égalité** : l'historique trie aussi par achat puis position quand plusieurs ouvertures ont la même date (Prisma

@@ -51,6 +51,7 @@ flags! {
     (Streaks, "streaks", true, "Streaks", "Members check in on a creator's page every day; creators reward streaks with free cases."),
     (Foils, "foils", true, "Foil cards", "Every draw has a 1 in 20 chance of giving the shiny (foil) version of its photo. When off, new draws are never foil; foils already owned stay foil, can still be traded and are never decrafted."),
     (Mcp, "mcp", false, "AI assistants (MCP)", "Assistants such as Claude read their own account (collections, history, draws, catalogue) and, for you, the beta queues, through /api/mcp with a token made by npm run mcp:token. Read-only. Off by default."),
+    (RetentionPurge, "retentionPurge", false, "Retention purge", "Every day, data kept past its retention period (expired sessions and links, connection logs older than a year, old email logs, stale conversations, handled reports…, see docs/RETENTION.md) is deleted, and the moderation journal records the counts. While off, the daily run only logs what it would delete; npm run retention:purge -- --dry-run shows it on demand. Never touches invoices, purchases or draws. Off by default."),
     (OnboardingTips, "onboardingTips", false, "Onboarding tips", "A welcome card, then one short tip the first time a member opens Explore, a case, Collection, a first duplicate and Profile. Accounts that existed before the tips start with every tip seen, so switching this on only reaches new members; to try them yourself, switch it on, then Profile → Help and tips → Replay all tips. Off by default."),
 }
 

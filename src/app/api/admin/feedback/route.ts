@@ -2,6 +2,7 @@ import { z } from "zod";
 import { authenticateBearer } from "@/server/api-tokens";
 import { requireAdmin } from "@/server/auth";
 import { feedbackFeed, listFeedback } from "@/server/beta";
+import { clientOf } from "@/server/connection-log";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
 
@@ -15,7 +16,7 @@ const since = z.coerce.date();
 export const GET = handle(async (req) => {
   const params = new URL(req.url).searchParams, authorization = req.headers.get("authorization");
   if (authorization) {
-    const caller = await authenticateBearer(authorization);
+    const caller = await authenticateBearer(authorization, clientOf(req));
     await rateLimit(`feedback-feed:${caller.tokenId}`, 60, 60_000);
     // `items`, the shape my_world's poller reads (packages/api/modules/feedback/sync_onlycase_feedback.rs).
     return Response.json({ items: await feedbackFeed(caller, since.parse(params.get("since") ?? 0)) });

@@ -137,6 +137,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <tr><td>Age verification (result only)</td><td>Block access for minors</td><td>Legal obligation</td><td>Lifetime of the account</td></tr>
           <tr><td>Purchases and amounts</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>10 years (accounting)</td></tr>
           <tr><td>Draws, collection, shards, seeds</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Lifetime of the account + 5 years (evidence)</td></tr>
+          <tr><td>Connection log: date and time, IP address, browser, sign-in method (password, Google, invitation, access token), success or failure and its reason</td><td>Keep connection data as the law requires, secure your account (spot break-in attempts)</td><td>Legal obligation (LCEN, art. 6-II; decree no. 2021-1362), legitimate interest</td><td>1 year, then deleted automatically, including after the account is deleted</td></tr>
           <tr><td>Preferences (sound)</td><td>Comfort of use, stored on your device</td><td>Necessary for the service</td><td>On your device</td></tr>
         </tbody>
       </table>
@@ -147,11 +148,20 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         verification provider (<V>{C.ageProvider}</V>), solely to provide their service. Any transfer outside the European Union is
         covered by appropriate safeguards.
       </p>
+      <h2>Connection log</h2>
+      <p>
+        Every attempt to sign in to your account, successful or not, is recorded: date and time, IP address, browser, sign-in
+        method, outcome. We never keep your password, your sign-in tokens or the email address typed in. French law (LCEN,
+        art. 6-II, and decree no. 2021-1362) requires us to keep this data for 1 year so that we can hand it to the authorities
+        that request it; it also helps protect your account. It is deleted automatically after a year, and kept until then
+        even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
+        requisition or to handle a security incident.
+      </p>
       <h2>Your rights</h2>
       <p>
         Access, rectification, erasure, restriction, objection and portability. You can download your data from your profile
         (“Download my data”). For anything else, write to <V>{C.dpoEmail}</V>; we reply within one month. You can also
-        lodge a complaint with the CNIL (cnil.fr). Some data (billing, proof of draws) must be kept despite an erasure request.
+        lodge a complaint with the CNIL (cnil.fr). Some data (billing, proof of draws, connection log) must be kept despite an erasure request.
       </p>
       <h2>Security</h2>
       <p>Encrypted connections, append-only draw log, photos served only to their owner.</p>

@@ -72,7 +72,7 @@ Variables propres au serveur Rust :
 | `DATABASE_URL` | Obligatoire |
 | `HOSTNAME`, `PORT` | Adresse d'écoute (défaut `127.0.0.1:4001`) |
 | `SERVICES` | Services servis par cette instance, séparés par des virgules (défaut : tous). Noms : `economy`, `mail`, `catalog`, `moderation`, `messaging`, `engagement`, `identity`, `demo` |
-| `JOBS` | `0` coupe les tâches périodiques (renouvellement des abonnements toutes les 5 min, faux fans toutes les heures) sur une instance qui ne sert que du HTTP. La rétrogradation des admins au démarrage a lieu dans tous les cas |
+| `JOBS` | `0` coupe les tâches périodiques (renouvellement des abonnements toutes les 5 min, faux fans toutes les heures, purge des données expirées tous les jours) sur une instance qui ne sert que du HTTP. La rétrogradation des admins au démarrage a lieu dans tous les cas |
 
 Pour le reste, le serveur lit **les mêmes variables que Node**, avec la même sémantique : `APP_URL`, `NODE_ENV`,
 `SEED_MASTER_KEY`, `PAYMENT_PROVIDER`, `TEST_BUDGET`, `SMTP_URL`, `MAIL_FROM`, `MAIL_DEV_LINKS`, `SUPER_ADMIN_EMAIL`,
@@ -94,18 +94,18 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | Crate | Modules TS portés | Routes | Tests |
 |---|---|---|---|
 | draw-engine | `lib/draw/*`, `lib/rarity.ts` (tirage), `lib/opening-fx.ts` | — | 40 |
-| platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
+| platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/legal/company` | 23 | 206 |
 | catalog | `storage`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity}` | 26 | 122 |
-| moderation | `moderation`, `admin-dashboard`, `broadcasts`, admin des flags | 17 | 84 |
+| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, admin des flags | 17 | 89 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
-| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 121 |
+| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 128 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
-| server | `instrumentation.ts` (tâches de fond), assemblage | `/healthz` | 13 |
+| server | `instrumentation.ts` (tâches de fond), assemblage | `/healthz` | 14 |
 
-Total : **957 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 148 points d'entrée sont
+Total : **970 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 148 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage

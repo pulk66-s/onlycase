@@ -14,6 +14,7 @@ use engagement::referrals::REFERRAL_COOKIE;
 use mail::access_email::{decision_page_html, verify_access_action, AccessAction, DecisionForm, DecisionPage, RequestInfo};
 use mail::{app_url, dev_links_enabled};
 use platform::auth::{cookie, current_user, end_session, require_admin, require_user, start_session};
+use platform::connection_log::{self, client_of, failure_reason};
 use platform::http::{assert_same_origin, json_body};
 use platform::i18n::{locale_of, t, translate, Locale, LOCALE_COOKIE};
 use platform::list_query::{end_of_day, list_params, query_of};
@@ -353,16 +354,35 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
     if !state_ok {
         return Ok(respond(back(Some("google_failed"))));
     }
+    let client = client_of(&headers);
+    let mut profile = None;
     let outcome = async {
         rate_limit(&p, &format!("google-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
-        let profile = fetch_google_profile(&p, &code, &js_string(saved.get("verifier"))).await?;
-        let user = login_with_google(&p, &profile, truthy(saved.get("consent")), referral_code(&headers).as_deref()).await?;
-        start_session(&p, &user.id).await
+        let g = profile.insert(fetch_google_profile(&p, &code, &js_string(saved.get("verifier"))).await?);
+        let user = login_with_google(&p, g, truthy(saved.get("consent")), referral_code(&headers).as_deref()).await?;
+        Ok::<_, Error>((start_session(&p, &user.id).await?, user.id))
     }
     .await;
     Ok(match outcome {
-        Ok(session) => with_cookies(back(None), [clear.clone(), session]),
+        Ok((session, user_id)) => {
+            connection_log::record(&p, &client, "google", true, Some(&user_id), None).await;
+            with_cookies(back(None), [clear.clone(), session])
+        }
         Err(e) => {
+            // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.
+            if e.code() != Some(ErrorCode::RATE_LIMITED) {
+                let user_id: Option<String> = match &profile {
+                    Some(g) => sqlx::query_scalar(r#"SELECT "id" FROM "User" WHERE "googleId" = $1 OR "email" = $2 LIMIT 1"#)
+                        .bind(&g.sub)
+                        .bind(platform::text::js_trim(&g.email).to_lowercase())
+                        .fetch_optional(&p.pool)
+                        .await
+                        .ok()
+                        .flatten(),
+                    None => None,
+                };
+                connection_log::record(&p, &client, "google", false, user_id.as_deref(), Some(failure_reason(&e))).await;
+            }
             let error = match e.code() {
                 Some(ErrorCode::CONSENT_REQUIRED) => "google_consent",
                 Some(ErrorCode::ACCESS_NOT_GRANTED | ErrorCode::INVITE_REQUIRED) => "access_not_granted",
@@ -384,8 +404,16 @@ async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     len_between("password", password, 1, 200)?;
     rate_limit(&p, &format!("login-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
     rate_limit(&p, &format!("login:{}", normalize_email(address)), 8, QUARTER).await?;
-    let user = login(&p, address, password).await?;
+    let client = client_of(&headers);
+    let user = match login(&p, address, password).await {
+        Ok(user) => user,
+        Err(e) => {
+            connection_log::record_password_failure(&p, &client, address, &e).await;
+            return Err(e);
+        }
+    };
     let session = start_session(&p, &user.id).await?;
+    connection_log::record(&p, &client, "password", true, Some(&user.id), None).await;
     Ok(with_cookies(ok(), [session]))
 }
 
@@ -438,7 +466,11 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
     .await?;
     let body = Json(json!({ "ok": true, "signedIn": user_id.is_some() })).into_response();
     Ok(match user_id {
-        Some(id) => with_cookies(body, [start_session(&p, &id).await?]),
+        Some(id) => {
+            let session = start_session(&p, &id).await?;
+            connection_log::record(&p, &client_of(&headers), "register", true, Some(&id), None).await;
+            with_cookies(body, [session])
+        }
         None => body,
     })
 }

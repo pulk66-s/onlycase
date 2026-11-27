@@ -8,6 +8,7 @@
 
 pub mod audit;
 pub mod auth;
+pub mod connection_log;
 pub mod db;
 pub mod error;
 pub mod flags;
@@ -17,6 +18,7 @@ pub mod list_query;
 pub mod mail_transport;
 pub mod password;
 pub mod ratelimit;
+pub mod retention;
 pub mod session;
 pub mod settings;
 pub mod text;
