@@ -221,6 +221,8 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+  /// Retention purge (expired sessions).
+  @@index([expiresAt])
 }
 
 /// Access token for the MCP endpoint (/api/mcp), created from the command line (npm run mcp:token). Only the hash is stored;
@@ -239,6 +241,7 @@ model ApiToken {
   createdAt  DateTime  @default(now())
 
   @@index([userId])
+  @@index([expiresAt])
 }
 
 /// Single-use token sent by email (address verification, password reset).
@@ -253,6 +256,8 @@ model EmailToken {
   createdAt DateTime          @default(now())
 
   @@index([userId, purpose])
+  @@index([expiresAt])
+  @@index([usedAt])
 }
 
 model Creator {
@@ -304,6 +309,7 @@ model KycSession {
 
   @@unique([provider, externalId])
   @@index([creatorId, createdAt])
+  @@index([status, updatedAt])
 }
 
 model Series {
@@ -410,6 +416,7 @@ model ServerSeed {
   openings Opening[]
 
   @@index([userId, revealedAt])
+  @@index([revealedAt])
 }
 
 model Purchase {
@@ -568,6 +575,7 @@ model Conversation {
   @@unique([userId, creatorId])
   @@index([creatorId, lastMessageAt])
   @@index([userId, lastMessageAt])
+  @@index([lastMessageAt])
 }
 
 model Message {
@@ -704,6 +712,7 @@ model RateLimitHit {
   at  DateTime @default(now())
 
   @@index([key, at])
+  @@index([at])
 }
 
 /// One sign-in attempt, successful or not (LCEN art. 6-II and décret 2021-1362: connection data kept 1 year, then purged by
@@ -737,6 +746,7 @@ model SpendAlert {
   createdAt DateTime @default(now())
 
   @@index([userId, level, createdAt])
+  @@index([createdAt])
 }
 
 /// Sales invoice for a paid purchase. Numbered in an unbroken chronological sequence per year, and never modified afterwards:

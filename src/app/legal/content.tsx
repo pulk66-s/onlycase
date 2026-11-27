@@ -134,10 +134,18 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         <thead><tr><th>Data</th><th>Why</th><th>Legal basis</th><th>Retention</th></tr></thead>
         <tbody>
           <tr><td>Email, username, password (hashed), Google identifier if you use it</td><td>Create and secure your account, verify your address</td><td>Contract</td><td>Lifetime of the account</td></tr>
-          <tr><td>Age verification (result only)</td><td>Block access for minors</td><td>Legal obligation</td><td>Lifetime of the account</td></tr>
-          <tr><td>Purchases and amounts</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>10 years (accounting)</td></tr>
-          <tr><td>Draws, collection, shards, seeds</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Lifetime of the account + 5 years (evidence)</td></tr>
+          <tr><td>Sign-in sessions and links sent by email (verification, forgotten password)</td><td>Keep you signed in, verify your address, reset your password</td><td>Contract</td><td>Until they expire, then 7 days</td></tr>
           <tr><td>Connection log: date and time, IP address, browser, sign-in method (password, Google, invitation, access token), success or failure and its reason</td><td>Keep connection data as the law requires, secure your account (spot break-in attempts)</td><td>Legal obligation (LCEN, art. 6-II; decree no. 2021-1362), legitimate interest</td><td>1 year, then deleted automatically, including after the account is deleted</td></tr>
+          <tr><td>Age verification (result only)</td><td>Block access for minors</td><td>Legal obligation</td><td>Lifetime of the account</td></tr>
+          <tr><td>Creators’ identity verification (result only, the documents stay with the provider)</td><td>Check who publishes photos</td><td>Legal obligation, legitimate interest</td><td>Successful check: lifetime of the account; unsuccessful: 90 days after its last update</td></tr>
+          <tr><td>Purchases and amounts, invoices</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>At least 10 years (accounting)</td></tr>
+          <tr><td>Draws, collection, shards and the seeds your draws used</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Kept with no time limit (append-only draw log), attached to an anonymised account once yours is deleted; a revealed seed no draw used: 30 days</td></tr>
+          <tr><td>Private messages</td><td>Talk with creators</td><td>Contract</td><td>Deleted with your account; otherwise 3 years after the conversation’s last message, unless it is the subject of a report</td></tr>
+          <tr><td>Reports (sent by you or about you), with a copy of the reported message</td><td>Moderate the platform, handle illegal content</td><td>Legal obligation, legitimate interest</td><td>Until the decision, then 1 year; 5 years for a message reported as a threat or as endangering a minor</td></tr>
+          <tr><td>Log of moderation actions</td><td>Prove moderation decisions if they are disputed</td><td>Legitimate interest</td><td>5 years</td></tr>
+          <tr><td>Log of the emails sent (address, type, subject, outcome; never the content)</td><td>Check that an email went out</td><td>Legitimate interest</td><td>180 days</td></tr>
+          <tr><td>Beta: access request (first name, last name, email, message), feedback, files attached to feature requests</td><td>Run access to the beta and improve the service</td><td>Legitimate interest</td><td>Request that did not become an account: 1 year after the decision; handled feedback: 2 years (lifetime of the account if it earned you points); files: 1 year after the request is shipped or turned down; all deleted with the account</td></tr>
+          <tr><td>Spending alerts sent</td><td>Responsible gaming: not nagging you</td><td>Legitimate interest</td><td>1 year</td></tr>
           <tr><td>Preferences (sound)</td><td>Comfort of use, stored on your device</td><td>Necessary for the service</td><td>On your device</td></tr>
         </tbody>
       </table>

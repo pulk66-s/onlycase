@@ -38,7 +38,9 @@ export async function GET(req: Request) {
     // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.
     if (!(e instanceof AppError && e.code === "RATE_LIMITED")) {
       const p = profile;
-      const user = p ? await prisma.user.findFirst({ where: { OR: [{ googleId: p.sub }, { email: String(p.email).trim().toLowerCase() }] }, select: { id: true } }).catch(() => null) : null;
+      // The account linked to this Google identity, else the one with its address (same order as the Rust server).
+      const byGoogle = p ? await prisma.user.findUnique({ where: { googleId: String(p.sub) }, select: { id: true } }).catch(() => null) : null;
+      const user = byGoogle ?? (p ? await prisma.user.findUnique({ where: { email: String(p.email).trim().toLowerCase() }, select: { id: true } }).catch(() => null) : null);
       await recordConnection(client, { method: "google", success: false, userId: user?.id, reason: failureReason(e) });
     }
     if (e instanceof AppError) return back(e.code === "CONSENT_REQUIRED" ? "google_consent" : (e.code === "ACCESS_NOT_GRANTED" || e.code === "INVITE_REQUIRED") ? "access_not_granted" : "google_failed");

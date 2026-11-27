@@ -70,7 +70,7 @@ export async function requireAdminWriter(authorization: string | null, sessionAd
 /**
  * The caller behind `Authorization: Bearer oc_pat_…`. With `client` (the request's address and browser), the use of the token is
  * a connection for the LCEN log (src/server/connection-log.ts): at most one row an hour per owner, address and outcome, written
- * along with lastUsedAt; a refused token is logged only when it is one of ours (expired, or its account can no longer sign in).
+ * along with lastUsedAt or when the address changes; a refused token is logged only when it is one of ours (expired, or its account can no longer sign in).
  */
 export async function authenticateBearer(authorization: string | null, client?: Client): Promise<ApiCaller> {
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
@@ -86,9 +86,15 @@ export async function authenticateBearer(authorization: string | null, client?: 
   const user = await promoteIfSuperAdmin(row.user);
   // An admin scope only counts while the account may still moderate (SUPER_ADMIN_EMAIL can move to someone else).
   const scopes = (row.scopes as ApiScope[]).filter((s) => API_SCOPES.includes(s) && (!isAdminScope(s) || mayModerate(user)));
-  if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > TOUCH_MS) {
-    await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
-    if (client) await recordConnectionThrottled(client, { method: "token", success: true, userId: row.userId });
+  const touch = !row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > TOUCH_MS;
+  if (touch) await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+  // Logged with lastUsedAt, and also as soon as the token shows up from another address (even within the minute).
+  if (client && (touch || lastLoggedIp.get(row.id) !== client.ip)) {
+    lastLoggedIp.set(row.id, client.ip);
+    await recordConnectionThrottled(client, { method: "token", success: true, userId: row.userId });
   }
   return { user, tokenId: row.id, scopes };
 }
+
+/** Last address each token was seen from on this instance (a token changing address is logged at once). */
+const lastLoggedIp = new Map<string, string>();

@@ -19,7 +19,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{count, set, setup_with, Ctx};
-use moderation::retention::{purge_expired_data, run_daily_retention, summarize, PurgeResult, BATCH, PROTECTED_TABLES, RULES};
+use moderation::retention::{batch_delete, purge_expired_data, run_daily_retention, summarize, PurgeResult, BATCH, PROTECTED_TABLES, RULES};
 use platform::retention::Period;
 use platform::{Flag, Settings};
 
@@ -32,12 +32,12 @@ const EXPECTED: &[(&str, i64)] = &[
     ("ConnectionLog", 1),
     ("ServerSeed", 1),
     ("KycSession", 1),
-    ("AccessRequest", 2),
+    ("AccessRequest", 1),
     ("Message", 2),
     ("Conversation", 1),
     ("Report", 1),
     ("SeriesReport", 1),
-    ("MessageReport", 1),
+    ("MessageReport", 2),
     ("Feedback", 1),
     ("FeatureRequestAttachment", 1),
     ("SpendAlert", 1),
@@ -122,7 +122,7 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
     )
     .await;
 
-    for (status, at) in [("DECLINED", old(Period::KycSession)), ("EXPIRED", fresh(Period::KycSession)), ("APPROVED", old(Period::KycSession))] {
+    for (status, at) in [("DECLINED", old(Period::KycSession)), ("EXPIRED", fresh(Period::KycSession)), ("APPROVED", old(Period::KycSession)), ("PENDING", "now()".into())] {
         set(pool, &format!(r#"INSERT INTO "KycSession" ("id", "creatorId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('{}', '{creator}', 'test', '{}', 'https://kyc.test', '{status}', {at})"#, id(), id())).await;
     }
 
@@ -162,6 +162,17 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
         ),
     )
     .await;
+    // About a threat or a minor: evidence kept 5 years, not 1.
+    for (reporter, reason, at) in [(&user, "THREAT", report_old.clone()), (&other, "MINOR", old(Period::SeriousMessageReport))] {
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "MessageReport" ("id", "reporterId", "reportedUserId", "conversationId", "reason", "status", "resolvedAt") VALUES ('{}', '{reporter}', '{creator_user}', 'cv-recent', '{reason}', 'ACTIONED', {at})"#,
+                id()
+            ),
+        )
+        .await;
+    }
 
     for (reporter, ph, status, resolved, created) in [
         (&user, photo, "DISMISSED", report_old.clone(), "now()".to_string()),
@@ -215,10 +226,16 @@ fn never_has_a_rule_on_protected_tables() {
     for t in PROTECTED_TABLES {
         assert!(RULES.iter().all(|r| r.table != *t), "{t}");
     }
-    assert_eq!(Period::ALL.len(), 16);
+    assert_eq!(Period::ALL.len(), 17);
+    assert_eq!(Period::SeriousMessageReport.days(), Period::ModerationLog.days());
     assert_eq!(Period::ConnectionLog.days(), 365);
-    assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)]), "Session 3 · ModerationLog 2");
-    assert_eq!(summarize(&[("Session", 0)]), "nothing");
+    assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");
+    assert_eq!(summarize(&[("Session", 0)], &[("KycSession", 1)]), "KycSession erasure failed 1");
+    assert_eq!(summarize(&[("Session", 0)], &[]), "nothing");
+    assert_eq!(
+        batch_delete(&RULES[0], 10),
+        r#"DELETE FROM "Session" t WHERE t."expiresAt" < $1 AND t."id" IN (SELECT t."id" FROM "Session" t WHERE t."expiresAt" < $1 LIMIT 10 FOR UPDATE OF t SKIP LOCKED)"#
+    );
 }
 
 /// Dry run: the counts per table of the rows past their period; nothing deleted, no file removed, nothing journaled.
@@ -233,6 +250,7 @@ async fn a_dry_run_counts_and_deletes_nothing() {
     assert_eq!(r.total, total());
     assert_eq!(snapshot(&ctx).await, before);
     assert!(keys.iter().all(|k| dir.join(k).exists()));
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "ModerationLog" WHERE "action" = 'RETENTION_PURGE'"#).await, 0);
 }
 
 /// A real run deletes exactly the rows past their period (one row per statement here: the batches loop), spares the rest,
@@ -256,9 +274,11 @@ async fn a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent() {
     let pool = ctx.pool();
     assert_eq!(count(pool, r#"SELECT count(*) FROM "ServerSeed" WHERE "id" IN ('seed-used', 'seed-recent')"#).await, 2);
     let kyc: Vec<String> = sqlx::query_scalar(r#"SELECT "status"::text FROM "KycSession" ORDER BY 1"#).fetch_all(pool).await.unwrap();
-    assert_eq!(kyc, ["APPROVED", "EXPIRED"]);
+    assert_eq!(kyc, ["APPROVED", "EXPIRED", "PENDING"]);
     let requests: Vec<String> = sqlx::query_scalar(r#"SELECT "email" FROM "AccessRequest" ORDER BY 1"#).fetch_all(pool).await.unwrap();
-    assert_eq!(requests, ["fan0@test.local", "invited@x.fr", "recent@x.fr"]);
+    assert_eq!(requests, ["fan0@test.local", "invited@x.fr", "pending@x.fr", "recent@x.fr"]);
+    let reports: Vec<String> = sqlx::query_scalar(r#"SELECT "reason"::text || ' ' || "status"::text FROM "MessageReport" ORDER BY 1"#).fetch_all(pool).await.unwrap();
+    assert_eq!(reports, ["SPAM OPEN", "THREAT ACTIONED"]);
     let conversations: Vec<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Conversation" ORDER BY 1"#).fetch_all(pool).await.unwrap();
     assert_eq!(conversations, ["cv-recent", "cv-reported"]);
     let feedback: Vec<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Feedback" ORDER BY 1"#).fetch_all(pool).await.unwrap();
@@ -305,4 +325,85 @@ async fn connection_logs_are_kept_one_year() {
     assert_eq!(r.count("ConnectionLog"), 2);
     let left: Vec<String> = sqlx::query_scalar(r#"SELECT "id" FROM "ConnectionLog""#).fetch_all(ctx.pool()).await.unwrap();
     assert_eq!(left, ["c0"]);
+}
+
+/// A stale conversation getting a message while the purge runs (its row locked by the writer) keeps the conversation and
+/// all its messages: the batch skips locked rows, messages lock their conversation.
+#[tokio::test]
+async fn rows_another_transaction_is_changing_are_skipped() {
+    let (ctx, _dir) = with_storage().await;
+    let (pool, user, creator) = (ctx.pool(), ctx.fans[0].clone(), ctx.demo.creator_id.clone());
+    set(pool, &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId", "lastMessageAt") VALUES ('cv', '{user}', '{creator}', {})"#, old(Period::Conversation))).await;
+    set(pool, &format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', 'cv', '{user}', 'a'), ('m2', 'cv', '{user}', 'b')"#)).await;
+    let mut reply = pool.begin().await.unwrap();
+    sqlx::query(r#"UPDATE "Conversation" SET "lastMessageAt" = now() WHERE "id" = 'cv'"#).execute(&mut *reply).await.unwrap();
+    sqlx::query(&format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m3', 'cv', '{user}', 'new')"#)).execute(&mut *reply).await.unwrap();
+    let r = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
+    reply.commit().await.unwrap();
+    assert_eq!((r.count("Message"), r.count("Conversation")), (0, 0));
+    assert_eq!(count(pool, r#"SELECT count(*) FROM "Message" WHERE "conversationId" = 'cv'"#).await, 3);
+    assert_eq!(purge_expired_data(&ctx.p, false, BATCH).await.unwrap().count("Conversation"), 0);
+}
+
+/// An identity check is deleted only once the provider erased it; a failed erasure keeps the row, is counted and journaled,
+/// and is retried on the next run; a dry run never calls the provider.
+#[tokio::test]
+async fn identity_checks_go_only_after_the_provider_erased_them() {
+    use axum::extract::{Path, State};
+    use axum::http::StatusCode;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Fake {
+        failing: bool,
+        calls: Vec<String>,
+    }
+    type Shared = Arc<Mutex<Fake>>;
+    let fake: Shared = Arc::new(Mutex::new(Fake { failing: true, calls: Vec::new() }));
+    let app = axum::Router::new()
+        .route(
+            "/v3/session/{id}/delete/",
+            axum::routing::delete(|State(f): State<Shared>, Path(id): Path<String>| async move {
+                let mut f = f.lock().unwrap();
+                f.calls.push(id.clone());
+                if f.failing && id.starts_with("fail") { StatusCode::INTERNAL_SERVER_ERROR } else { StatusCode::NO_CONTENT }
+            }),
+        )
+        .with_state(fake.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let ctx = setup_with(
+        Settings::development().with("DIDIT_API_KEY", "k").with("DIDIT_WORKFLOW_ID", "w").with("DIDIT_WEBHOOK_SECRET", "s").with("DIDIT_API_URL", &url),
+    )
+    .await;
+    let pool = ctx.pool();
+    for ext in ["ok-1", "fail-1"] {
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "KycSession" ("id", "creatorId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('k-{ext}', '{}', 'didit', '{ext}', 'https://kyc.test', 'DECLINED', {})"#,
+                ctx.demo.creator_id,
+                old(Period::KycSession)
+            ),
+        )
+        .await;
+    }
+    let first = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
+    assert_eq!((first.count("KycSession"), first.failures("KycSession")), (1, 1));
+    let left: Vec<String> = sqlx::query_scalar(r#"SELECT "externalId" FROM "KycSession""#).fetch_all(pool).await.unwrap();
+    assert_eq!(left, ["fail-1"]);
+    let mut calls = fake.lock().unwrap().calls.clone();
+    calls.sort();
+    assert_eq!(calls, ["fail-1", "ok-1"]);
+    let note: String = sqlx::query_scalar(r#"SELECT "note" FROM "ModerationLog" WHERE "action" = 'RETENTION_PURGE'"#).fetch_one(pool).await.unwrap();
+    assert_eq!(note, "1 rows: KycSession 1 · KycSession erasure failed 1");
+
+    fake.lock().unwrap().failing = false;
+    let second = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
+    assert_eq!((second.count("KycSession"), second.failures("KycSession")), (1, 0));
+    assert_eq!(count(pool, r#"SELECT count(*) FROM "KycSession""#).await, 0);
+    fake.lock().unwrap().calls.clear();
+    purge_expired_data(&ctx.p, true, BATCH).await.unwrap();
+    assert!(fake.lock().unwrap().calls.is_empty());
 }

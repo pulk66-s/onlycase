@@ -23,12 +23,17 @@ export const RETENTION_DAYS = {
   unusedRevealedSeed: 30,
   /** Identity checks that never succeeded (pending, declined, expired), counted from their last update. */
   kycSession: 90,
-  /** Beta access requests that never became an account, counted from the decision (or the request). */
+  /** Beta access requests that were decided (approved or turned down) and never became an account, counted from the decision. Pending ones stay. */
   accessRequest: 365,
   /** Private conversations without any message for this long and without any report on them (messages go first). */
   conversation: 3 * 365,
-  /** Handled reports (photo, collection, message, with the message copy), counted from the decision. Open ones stay. */
+  /** Handled reports (photo, collection, message but those about a minor or a threat), counted from the decision. Open ones stay. */
   resolvedReport: 365,
+  /**
+   * Handled message reports about a minor or a threat (with the message copy and the conversation they keep): evidence of
+   * an offence, kept as long as the moderation journal.
+   */
+  seriousMessageReport: 5 * 365,
   /** Beta feedback marked resolved and not rewarded with beta points, counted from the resolution. */
   resolvedFeedback: 2 * 365,
   /** Files attached to a feature request shipped or turned down, counted from that decision (the request itself stays). */

@@ -111,14 +111,15 @@ describe("connection log", () => {
     expect(await brief()).toEqual([["register", true, fan.id, null]]);
   });
 
-  it("API tokens: one row an hour per owner, address and outcome; refusals of our own tokens only", async () => {
+  it("API tokens: one row an hour per owner, address and outcome, at once on an address change; refusals of our own tokens only", async () => {
     const t = await createApiToken(memberId, { name: "poller", scopes: ["read"] });
     const client = { ip: IP, userAgent: "my_world" };
     await authenticateBearer(`Bearer ${t.token}`, client);
     await prisma.apiToken.update({ where: { id: t.id }, data: { lastUsedAt: new Date(Date.now() - 120_000) } });
     await authenticateBearer(`Bearer ${t.token}`, client); // same hour: not logged again
-    await prisma.apiToken.update({ where: { id: t.id }, data: { lastUsedAt: new Date(Date.now() - 120_000) } });
-    await authenticateBearer(`Bearer ${t.token}`, { ip: "198.51.100.1", userAgent: "my_world" }); // another address
+    // Another address within the same minute (lastUsedAt fresh): logged at once; back to the first one: already logged this hour.
+    await authenticateBearer(`Bearer ${t.token}`, { ip: "198.51.100.1", userAgent: "my_world" });
+    await authenticateBearer(`Bearer ${t.token}`, client);
     await authenticateBearer(`Bearer ${t.token}`); // no client given (tests, scripts): never logged
 
     await expect(authenticateBearer("Bearer oc_pat_unknown", client)).rejects.toMatchObject({ code: "UNAUTHENTICATED" });

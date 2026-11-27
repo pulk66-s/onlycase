@@ -371,14 +371,21 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
         Err(e) => {
             // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.
             if e.code() != Some(ErrorCode::RATE_LIMITED) {
+                // The account linked to this Google identity, else the one with its address (same order as Node).
                 let user_id: Option<String> = match &profile {
-                    Some(g) => sqlx::query_scalar(r#"SELECT "id" FROM "User" WHERE "googleId" = $1 OR "email" = $2 LIMIT 1"#)
-                        .bind(&g.sub)
-                        .bind(platform::text::js_trim(&g.email).to_lowercase())
-                        .fetch_optional(&p.pool)
-                        .await
-                        .ok()
-                        .flatten(),
+                    Some(g) => {
+                        let by_google: Option<String> =
+                            sqlx::query_scalar(r#"SELECT "id" FROM "User" WHERE "googleId" = $1"#).bind(&g.sub).fetch_optional(&p.pool).await.ok().flatten();
+                        match by_google {
+                            Some(id) => Some(id),
+                            None => sqlx::query_scalar(r#"SELECT "id" FROM "User" WHERE "email" = $1"#)
+                                .bind(platform::text::js_trim(&g.email).to_lowercase())
+                                .fetch_optional(&p.pool)
+                                .await
+                                .ok()
+                                .flatten(),
+                        }
+                    }
                     None => None,
                 };
                 connection_log::record(&p, &client, "google", false, user_id.as_deref(), Some(failure_reason(&e))).await;

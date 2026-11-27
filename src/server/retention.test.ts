@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -81,7 +82,7 @@ async function seedRows() {
   // The invoice and the openings are older than every period: never touched.
   await prisma.$executeRaw`UPDATE "Purchase" SET "createdAt" = ${old("moderationLog")}`;
 
-  for (const [status, at] of [["DECLINED", old("kycSession")], ["EXPIRED", fresh("kycSession")], ["APPROVED", old("kycSession")]] as const) {
+  for (const [status, at] of [["DECLINED", old("kycSession")], ["EXPIRED", fresh("kycSession")], ["APPROVED", old("kycSession")], ["PENDING", new Date()]] as const) {
     const k = await prisma.kycSession.create({ data: { creatorId, provider: "test", externalId: tok(), url: "https://kyc.test", status } });
     await prisma.$executeRaw`UPDATE "KycSession" SET "updatedAt" = ${at} WHERE "id" = ${k.id}`;
   }
@@ -99,6 +100,9 @@ async function seedRows() {
   for (const c of [stale, stale, reported, recent]) await prisma.message.create({ data: { conversationId: c.id, senderId: c.userId, body: "hi" } });
   await prisma.messageReport.create({ data: { reporterId: otherId, reportedUserId: demo.creator.userId, conversationId: reported.id, reason: "SPAM" } });
   await prisma.messageReport.create({ data: { reporterId: adminId, reportedUserId: demo.creator.userId, conversationId: recent.id, reason: "SPAM", status: "DISMISSED", resolvedAt: old("resolvedReport") } });
+  // About a threat or a minor: evidence kept 5 years, not 1.
+  await prisma.messageReport.create({ data: { reporterId: userId, reportedUserId: demo.creator.userId, conversationId: recent.id, reason: "THREAT", status: "ACTIONED", resolvedAt: old("resolvedReport") } });
+  await prisma.messageReport.create({ data: { reporterId: otherId, reportedUserId: demo.creator.userId, conversationId: recent.id, reason: "MINOR", status: "ACTIONED", resolvedAt: old("seriousMessageReport") } });
 
   await prisma.report.create({ data: { reporterId: userId, photoId: p1.id, reason: "OTHER", status: "DISMISSED", resolvedAt: old("resolvedReport") } });
   await prisma.report.create({ data: { reporterId: otherId, photoId: p1.id, reason: "OTHER", createdAt: old("resolvedReport") } }); // still open
@@ -127,8 +131,8 @@ async function seedRows() {
 
 /** What one pass over the rows of seedRows() deletes, per table. */
 const EXPECTED = {
-  Session: 1, ApiToken: 1, EmailToken: 2, RateLimitHit: 1, EmailLog: 1, ConnectionLog: 1, ServerSeed: 1, KycSession: 1, AccessRequest: 2,
-  Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 1, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
+  Session: 1, ApiToken: 1, EmailToken: 2, RateLimitHit: 1, EmailLog: 1, ConnectionLog: 1, ServerSeed: 1, KycSession: 1, AccessRequest: 1,
+  Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
   BudgetRequest: 1, ModerationLog: 1,
 };
 const TOTAL = Object.values(EXPECTED).reduce((a, b) => a + b, 0);
@@ -177,10 +181,10 @@ describe("retention purge", () => {
     // What stays is what each rule must spare.
     expect(await prisma.session.count({ where: { expiresAt: { lt: old("session") } } })).toBe(0);
     expect(await prisma.serverSeed.count({ where: { openings: { some: {} } } })).toBe(1);
-    expect((await prisma.kycSession.findMany({ select: { status: true }, orderBy: { status: "asc" } })).map((k) => k.status)).toEqual(["APPROVED", "EXPIRED"]);
-    expect((await prisma.accessRequest.findMany({ select: { email: true }, orderBy: { email: "asc" } })).map((a) => a.email)).toEqual(["invited@x.fr", "m@test.local", "recent@x.fr"]);
+    expect((await prisma.kycSession.findMany({ select: { status: true } })).map((k) => k.status).sort()).toEqual(["APPROVED", "EXPIRED", "PENDING"]);
+    expect((await prisma.accessRequest.findMany({ select: { email: true }, orderBy: { email: "asc" } })).map((a) => a.email)).toEqual(["invited@x.fr", "m@test.local", "pending@x.fr", "recent@x.fr"]);
     expect(await prisma.conversation.count()).toBe(2);
-    expect(await prisma.messageReport.findMany({ select: { status: true } })).toEqual([{ status: "OPEN" }]);
+    expect((await prisma.messageReport.findMany()).map((r) => `${r.reason} ${r.status}`).sort()).toEqual(["SPAM OPEN", "THREAT ACTIONED"]);
     expect((await prisma.feedback.findMany({ select: { message: true }, orderBy: { message: "asc" } })).map((f) => f.message)).toEqual(["open", "rated"]);
     expect(await prisma.featureRequest.count()).toBe(3);
     expect(await Promise.all(files.map(exists))).toEqual([false, true, true]);
@@ -208,6 +212,84 @@ describe("retention purge", () => {
     expect(await prisma.connectionLog.count()).toBe(1);
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining("[retention] deleted: Session 1"));
   });
+
+  it("skips what another transaction is changing: a stale conversation getting a message keeps it all", async () => {
+    const demo = await createDemoSeries();
+    const c = await prisma.conversation.create({ data: { userId, creatorId: demo.creator.id, lastMessageAt: old("conversation") } });
+    for (const body of ["a", "b"]) await prisma.message.create({ data: { conversationId: c.id, senderId: userId, body } });
+    let release!: () => void, locked!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const isLocked = new Promise<void>((r) => { locked = r; });
+    // A member replies while the purge runs: the conversation row is being updated, not committed yet.
+    const reply = prisma.$transaction(async (tx) => {
+      await tx.conversation.update({ where: { id: c.id }, data: { lastMessageAt: new Date() } });
+      await tx.message.create({ data: { conversationId: c.id, senderId: userId, body: "new" } });
+      locked();
+      await held;
+    }, { timeout: 30_000 });
+    await isLocked;
+    const r = await purgeExpiredData({ dryRun: false });
+    release();
+    await reply;
+    expect([r.counts.Message, r.counts.Conversation]).toEqual([0, 0]);
+    expect(await prisma.message.count({ where: { conversationId: c.id } })).toBe(3);
+    // Once the reply is in, the conversation is recent: the next run spares it too.
+    expect((await purgeExpiredData({ dryRun: false })).counts.Conversation).toBe(0);
+  });
+
+  it("deletes an identity check only once the provider erased it, and retries a failure on the next run", async () => {
+    const demo = await createDemoSeries();
+    Object.assign(process.env, { DIDIT_API_KEY: "k", DIDIT_WORKFLOW_ID: "w", DIDIT_WEBHOOK_SECRET: "s", DIDIT_API_URL: "http://didit.test" });
+    let failing = true;
+    const calls: string[] = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      calls.push(String(url));
+      return new Response(null, { status: failing && String(url).includes("fail") ? 500 : 204 });
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const externalId of ["ok-1", "fail-1"]) {
+        const k = await prisma.kycSession.create({ data: { creatorId: demo.creator.id, provider: "didit", externalId, url: "https://kyc.test", status: "DECLINED" } });
+        await prisma.$executeRaw`UPDATE "KycSession" SET "updatedAt" = ${old("kycSession")} WHERE "id" = ${k.id}`;
+      }
+      const first = await purgeExpiredData({ dryRun: false });
+      expect([first.counts.KycSession, first.failed]).toEqual([1, { KycSession: 1 }]);
+      expect((await prisma.kycSession.findMany()).map((k) => k.externalId)).toEqual(["fail-1"]);
+      expect(calls.sort()).toEqual(["http://didit.test/v3/session/fail-1/delete/", "http://didit.test/v3/session/ok-1/delete/"]);
+      const journal = await prisma.moderationLog.findFirstOrThrow({ where: { action: "RETENTION_PURGE" } });
+      expect(journal.note).toBe("1 rows: KycSession 1 · KycSession erasure failed 1");
+
+      failing = false;
+      const second = await purgeExpiredData({ dryRun: false });
+      expect([second.counts.KycSession, second.failed]).toEqual([1, {}]);
+      expect(await prisma.kycSession.count()).toBe(0);
+      // A dry run never calls the provider.
+      calls.length = 0;
+      await purgeExpiredData({ dryRun: true });
+      expect(calls).toEqual([]);
+    } finally {
+      fetchMock.mockRestore();
+      for (const k of ["DIDIT_API_KEY", "DIDIT_WORKFLOW_ID", "DIDIT_WEBHOOK_SECRET", "DIDIT_API_URL"]) delete process.env[k];
+    }
+  });
+
+  it("the CLI: --dry-run exits 0 and deletes nothing; without the flag or --force it refuses (exit 1); --force deletes", async () => {
+    await prisma.session.create({ data: { tokenHash: "h", userId, expiresAt: old("session") } });
+    const cli = (...args: string[]) => new Promise<{ code: number; out: string }>((resolve) => {
+      execFile("npx", ["tsx", "prisma/retention-purge.ts", ...args], { env: process.env }, (e, stdout, stderr) =>
+        resolve({ code: e ? Number((e as { code?: number }).code ?? 1) : 0, out: stdout + stderr }));
+    });
+    const dry = await cli("--dry-run");
+    expect(dry.code).toBe(0);
+    expect(dry.out).toMatch(/Session\s+1/);
+    expect(await prisma.session.count()).toBe(1);
+    const refused = await cli();
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("The retentionPurge flag is off: nothing deleted.");
+    expect(await prisma.session.count()).toBe(1);
+    expect((await cli("--force")).code).toBe(0);
+    expect(await prisma.session.count()).toBe(0);
+  }, 60_000);
 
   it("keeps connection logs for a year, to the day", async () => {
     const day = (n: number) => new Date(Date.now() - n * DAY);
