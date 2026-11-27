@@ -97,7 +97,7 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/legal/company` | 23 | 206 |
-| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity}` | 26 | 136 |
+| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity}` | 26 | 138 |
 | moderation | `moderation`, `admin-dashboard`, `broadcasts`, admin des flags | 17 | 84 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
@@ -105,7 +105,7 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
 | server | `instrumentation.ts` (tâches de fond), assemblage | `/healthz` | 13 |
 
-Total : **971 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 148 points d'entrée sont
+Total : **973 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 148 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage

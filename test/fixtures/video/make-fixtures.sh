@@ -19,11 +19,18 @@ qt() { # $1 = output, $2 = extra qtmux properties
     audiotestsrc num-buffers=8 samplesperbuffer=1000 ! audioconvert ! audio/x-raw,format=U8,channels=1,rate=4000 ! m.audio_0 \
     filesrc location="$SRT" ! subparse ! m.subtitle_0
 }
-qt meta.mov ""                         # moov after mdat (needs the faststart move)
-qt faststart.mov "faststart=true"      # moov already first
-qt frag.mov "fragment-duration=500"    # fragmented (moof/mdat pairs)
-node augment.mjs meta.mov --moov
-node augment.mjs faststart.mov --moov
-node augment.mjs frag.mov
-gst-launch-1.0 -q $VIDEO ! vp8enc deadline=1 ! taginject "tags=$TAGS" ! webmmux ! filesink location=meta.webm
+webm() { # VP8 + Vorbis: vorbisenc writes the tags into its comment header too (CodecPrivate).
+  gst-launch-1.0 -q webmmux name=m ! filesink location=meta.webm \
+    $VIDEO ! vp8enc deadline=1 ! taginject "tags=$TAGS" ! m. \
+    audiotestsrc num-buffers=20 ! audioconvert ! taginject "tags=$TAGS" ! vorbisenc quality=0.1 ! m.
+}
+[[ ${1:-} == --webm-only ]] || {
+  qt meta.mov ""                         # moov after mdat (needs the faststart move)
+  qt faststart.mov "faststart=true"      # moov already first
+  qt frag.mov "fragment-duration=500"    # fragmented (moof/mdat pairs)
+  node augment.mjs meta.mov --moov
+  node augment.mjs faststart.mov --moov
+  node augment.mjs frag.mov
+}
+webm
 ls -la

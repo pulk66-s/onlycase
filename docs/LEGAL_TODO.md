@@ -71,7 +71,8 @@
 - [x] Enregistrer la version des CGU acceptées + re-consentement
 - [x] Métadonnées des vidéos (27 novembre 2026). Elles sont retirées à l'envoi, sans réencodage (`src/server/video-metadata.ts`, miroir Rust `video_metadata.rs`) : GPS (©xyz, clés QuickTime de localisation, XMP), marque et modèle de l'appareil, dates de création (mvhd/tkhd/mdhd, DateUTC), encodeur et muxer, titres et commentaires, pistes autres que vidéo et audio (sous-titres, métadonnées temporisées, chapitres). Une vidéo illisible est refusée et jamais stockée telle quelle. Les images étaient déjà réencodées en WebP sans EXIF.
   - [ ] Lancer la reprise des vidéos déjà stockées en production. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »).
-  - Limites connues : les données propres au flux vidéo restent, comme avec `ffmpeg -c copy` (par exemple la chaîne d'options x264 dans un SEI H.264). Le contenu de l'image n'est pas analysé (visages, lieux reconnaissables).
+  - Ce qui reste, comme avec `ffmpeg -c copy` : les métadonnées écrites dans le flux vidéo lui-même, par exemple les SEI « user data » H.264/HEVC (réglages x264, GPS des drones DJI). Le contenu de l'image n'est pas analysé (visages, lieux reconnaissables). Les vidéos WebM avec couche alpha perdent leur transparence (les BlockAdditions sont retirées).
+  - Revue de sécurité (27 novembre 2026) : une vidéo piégée ne peut ni bloquer ni faire tomber le serveur. Les compteurs sont bornés par les octets réels, le nombre de boîtes est plafonné, et l'analyse tourne dans un worker séparé (mémoire limitée, 10 s au plus).
 
 ## Phase 4 – DSA et sécurité
 - [ ] Point de contact DSA, notice-and-action, exposé des motifs des décisions de modération

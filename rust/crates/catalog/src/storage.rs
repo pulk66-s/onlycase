@@ -21,6 +21,8 @@ use platform::{Error, ErrorCode, Platform, Result};
 pub const MAX_UPLOAD_BYTES: usize = 12 * 1024 * 1024;
 pub const MAX_VIDEO_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_ZIP_BYTES: usize = 50 * 1024 * 1024;
+/// Hard limit on cleaning one video (the parser's own budget is 8 s), like the TS worker's timeout.
+const VIDEO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// sharp's `limitInputPixels`.
 pub const LIMIT_INPUT_PIXELS: u64 = 50_000_000;
 
@@ -296,13 +298,20 @@ pub async fn save_image(p: &Platform, input: Vec<u8>, kind: Kind) -> Result<Stri
     }
     let root = root(p);
     let dir = kind.dir();
+    // A video is cleaned on its own blocking task first, under a time budget (cooperative inside the parser, plus a
+    // timeout here): if it runs late its result is dropped and nothing is written.
+    let (input, video) = match video {
+        Some(ext) => {
+            let unreadable = || Error::msg(ErrorCode::INVALID_IMAGE, "Unreadable or damaged video: upload a valid MP4 or WebM file.");
+            let task = tokio::task::spawn_blocking(move || crate::video_metadata::strip_video_metadata(&input));
+            let clean = tokio::time::timeout(VIDEO_TIMEOUT, task).await.map_err(|_| unreadable())?.expect("video task").map_err(|_| unreadable())?;
+            (clean.output, Some(ext))
+        }
+        None => (input, None),
+    };
     blocking(move || {
         let (out, ext) = match video {
-            Some(ext) => {
-                let clean = crate::video_metadata::strip_video_metadata(&input)
-                    .map_err(|_| Error::msg(ErrorCode::INVALID_IMAGE, "Unreadable or damaged video: upload a valid MP4 or WebM file."))?;
-                (clean.output, ext)
-            }
+            Some(ext) => (input, ext),
             None => {
                 let box_ = if kind == Kind::Cover { (1400, 1400) } else { (1600, 2400) };
                 let encoded = decode(&input, kind == Kind::Photo).and_then(|d| match d {

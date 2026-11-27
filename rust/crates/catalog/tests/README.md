@@ -10,7 +10,7 @@ le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (136 tests)
+cargo test -p catalog                    # tout (138 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -138,13 +138,18 @@ titres, commentaires, et toute piste qui n'est ni vidéo ni audio. Le moov d'un 
 
 **Méthode.** Les fixtures de `test/fixtures/video` (2 s de GStreamer avec des étiquettes connues, voir
 `make-fixtures.sh`). La sortie est relue par un petit lecteur de boîtes indépendant, et son sha256 est comparé à celui du
-TypeScript (`stripped.sha256.json`, vérifié aussi par `video-metadata.test.ts`).
+TypeScript (`stripped.sha256.json`, vérifié aussi par `video-metadata.test.ts`). Les entrées piégées sont construites
+comme dans `test/fixtures/video/dos.ts`. Côté Rust, le nettoyage d'un envoi a un budget de temps : 8 s coopératives
+dans l'analyseur, plus un `timeout` de 10 s autour de la tâche bloquante, dont le résultat est alors jeté sans rien
+écrire.
 
 | Test | Comportement attendu |
 |---|---|
 | `every_identifying_tag_is_removed_and_the_video_kept` | MOV (moov à la fin, au début, fragmenté) et WebM : plus aucun secret, même taille, piste vidéo de 2 s, dates à 0, piste de sous-titres retirée, moov avant les données, idempotent, mêmes octets que le TS |
 | `damaged_truncated_or_foreign_files_are_refused` | Fichier tronqué, boîte trop longue, WebM sans piste vidéo, octets quelconques : erreur |
-| `mutated_files_never_panic` | Troncatures et 6 000 mutations aléatoires : jamais de panique, et ce qui est accepté est idempotent |
+| `mutated_files_never_panic` | Fuzzing à graine fixe (30 s au plus) : troncatures et 6 000 mutations, jamais de panique, moins d'une seconde chacune, ce qui est accepté est idempotent |
+| `hostile_inputs_are_refused_fast` | Les entrées piégées de la revue de sécurité (compteurs sans octets derrière, 160 000 mdat, 1,5 M d'échantillons dans le désordre, 6,5 M de petites boîtes, stz2 de 50 Mo, 26 M de Void) : refusées ou traitées en moins d'une seconde |
+| `the_time_budget_stops_a_long_parse` | Avec un budget de temps nul, une analyse longue s'arrête sur « time budget exceeded » |
 | `uploads_store_the_cleaned_file` | `save_image` stocke la version nettoyée (MOV en `.mp4`, WebM en `.webm`) |
 | `a_damaged_upload_is_refused_and_nothing_is_written` | Vidéo abîmée ou simple en-tête `ftyp` : `INVALID_IMAGE`, aucun fichier écrit |
 

@@ -4,10 +4,15 @@
 //!
 //! Same algorithm as the TypeScript, byte for byte: what goes is blanked in place (MP4 boxes renamed `free`, Matroska
 //! elements turned into `Void`, payloads zeroed), so samples, cues and seek positions never move; the only move is the
-//! MP4 faststart (moov before mdat, chunk offsets shifted). Every mdat byte no kept sample points to is zeroed. A file
-//! that can't be fully parsed is an error: the upload is refused, never stored as is.
+//! MP4 faststart (moov before mdat, chunk offsets shifted). Fail closed: at each level only what playback needs is kept.
+//! Every mdat byte no kept sample points to is zeroed. A file that can't be fully parsed is an error: the upload is
+//! refused, never stored as is. Metadata inside the codec bitstream (H.264/HEVC SEI user data) is not touched.
+//!
+//! Budgets against hostile files: every declared count is bounded by the bytes behind it, boxes/elements are capped
+//! per container and in total ([`Limits`]), and a cooperative deadline is checked in every loop.
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoError(pub String);
@@ -53,13 +58,76 @@ pub struct StripResult {
     pub report: VideoReport,
 }
 
-/// `stripVideoMetadata(input)`: cleans a copy of `input` and describes what is left.
+/// `VIDEO_LIMITS`: time budget, boxes/elements in the whole file, in one container.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub time: Duration,
+    pub max_nodes: usize,
+    pub max_children: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { time: Duration::from_secs(8), max_nodes: 2_000_000, max_children: 200_000 }
+    }
+}
+
+/// Counters shared by the whole parse.
+struct Ctx {
+    nodes: usize,
+    ticks: u64,
+    deadline: Instant,
+    limits: Limits,
+    samples: u64,
+    mdat_bytes: u64,
+}
+
+impl Ctx {
+    fn tick(&mut self, n: u64) -> R<()> {
+        self.ticks += n;
+        if self.ticks >= 65_536 {
+            self.ticks = 0;
+            if Instant::now() > self.deadline {
+                return fail("time budget exceeded");
+            }
+        }
+        Ok(())
+    }
+
+    /// Called for each box/element read: caps the total and the size of one container.
+    fn counted(&mut self, siblings: usize) -> R<()> {
+        self.nodes += 1;
+        if self.nodes > self.limits.max_nodes {
+            return fail("too many boxes or elements");
+        }
+        if siblings >= self.limits.max_children {
+            return fail("too many children in one container");
+        }
+        self.tick(1)
+    }
+
+    /// Every sample takes at least one byte of mdat: more samples than that is a lie, refused before any loop.
+    fn samples(&mut self, n: u64) -> R<()> {
+        self.samples += n;
+        if self.samples > self.mdat_bytes {
+            return fail("more samples than media bytes");
+        }
+        Ok(())
+    }
+}
+
+/// `stripVideoMetadata(input)` with the default limits.
 pub fn strip_video_metadata(input: &[u8]) -> R<StripResult> {
+    strip_video_metadata_with(input, Limits::default())
+}
+
+pub fn strip_video_metadata_with(input: &[u8], limits: Limits) -> R<StripResult> {
+    let mut ctx = Ctx { nodes: 0, ticks: 0, deadline: Instant::now() + limits.time, limits, samples: 0, mdat_bytes: 0 };
     let mut b = input.to_vec();
     let (report, output) = if input.len() >= 8 && &input[4..8] == b"ftyp" {
-        strip_mp4(&mut b)?
+        strip_mp4(&mut ctx, &mut b)?
     } else if input.len() >= 4 && be(input, 0, 4) == u64::from(EBML) {
-        let report = strip_matroska(&mut b)?;
+        let report = strip_matroska(&mut ctx, &mut b)?;
         (report, b)
     } else {
         return fail("not an MP4 or WebM file");
@@ -94,7 +162,7 @@ impl Box {
     }
 }
 
-fn boxes(b: &[u8], from: usize, to: usize) -> R<Vec<Box>> {
+fn boxes(ctx: &mut Ctx, b: &[u8], from: usize, to: usize) -> R<Vec<Box>> {
     let mut out = Vec::new();
     let mut p = from;
     while p < to {
@@ -125,6 +193,7 @@ fn boxes(b: &[u8], from: usize, to: usize) -> R<Vec<Box>> {
         if size < data - p || p + size > to {
             return fail("box overruns its parent");
         }
+        ctx.counted(out.len())?;
         out.push(Box { kind, start: p, size_len, data, end: p + size });
         p += size;
     }
@@ -138,10 +207,36 @@ fn need(bx: &Box, bytes: usize) -> R<()> {
     Ok(())
 }
 
+/// The only box of `kind` among `list`; two of them is refused, players disagree on which wins.
+fn single(list: &[Box], kind: &[u8; 4]) -> R<Option<Box>> {
+    let mut found = None;
+    for x in list.iter().filter(|x| x.is(kind)) {
+        if found.is_some() {
+            return fail("duplicate box");
+        }
+        found = Some(*x);
+    }
+    Ok(found)
+}
+
 /// Turns a box into `free` with a zeroed payload (its size field is kept, so nothing around it moves).
 fn blank(b: &mut [u8], bx: &Box) {
     b[bx.start + 4..bx.start + 8].copy_from_slice(b"free");
     b[bx.start + bx.size_len..bx.end].fill(0);
+}
+
+/// Blanks every child of [from, to) whose type is not in `keep`; returns the kept children.
+fn keep_only(ctx: &mut Ctx, b: &mut [u8], from: usize, to: usize, keep: &[&[u8; 4]]) -> R<Vec<Box>> {
+    let kids = boxes(ctx, b, from, to)?;
+    let mut out = Vec::new();
+    for k in kids {
+        if keep.iter().any(|t| k.is(t)) {
+            out.push(k);
+        } else {
+            blank(b, &k);
+        }
+    }
+    Ok(out)
 }
 
 /// Zeroes the creation and modification times of an mvhd/tkhd/mdhd box.
@@ -164,46 +259,76 @@ struct Mp4Track {
 
 type Range = (usize, usize);
 
-const TOP_KEEP: [&[u8; 4]; 8] = [b"ftyp", b"moov", b"mdat", b"moof", b"mfra", b"sidx", b"ssix", b"styp"];
-const MOOV_KEEP: [&[u8; 4]; 3] = [b"mvhd", b"trak", b"mvex"];
-const TRAK_KEEP: [&[u8; 4]; 6] = [b"tkhd", b"tref", b"trgr", b"edts", b"mdia", b"tapt"];
-const MDIA_KEEP: [&[u8; 4]; 4] = [b"mdhd", b"hdlr", b"minf", b"elng"];
-const MINF_KEEP: [&[u8; 4]; 9] = [b"vmhd", b"smhd", b"hmhd", b"nmhd", b"sthd", b"gmhd", b"hdlr", b"dinf", b"stbl"];
-
-fn keeps(list: &[&[u8; 4]], bx: &Box) -> bool {
-    list.iter().any(|t| bx.is(t))
+/// Sample byte ranges, merged when contiguous (`rangeList`).
+struct Ranges {
+    list: Vec<Range>,
 }
+
+impl Ranges {
+    fn add(&mut self, ctx: &mut Ctx, s: usize, e: usize) -> R<()> {
+        if e <= s {
+            return Ok(());
+        }
+        if let Some(last) = self.list.last_mut() {
+            if last.1 == s {
+                last.1 = e;
+                return Ok(());
+            }
+        }
+        if self.list.len() >= ctx.limits.max_nodes {
+            return fail("too many sample ranges");
+        }
+        self.list.push((s, e));
+        ctx.tick(1)
+    }
+}
+
+const TOP_KEEP: &[&[u8; 4]] = &[b"ftyp", b"moov", b"mdat", b"moof", b"mfra", b"sidx", b"ssix", b"styp"];
+const MOOV_KEEP: &[&[u8; 4]] = &[b"mvhd", b"trak", b"mvex"];
+const MVEX_KEEP: &[&[u8; 4]] = &[b"mehd", b"trex", b"leva"];
+const TRAK_KEEP: &[&[u8; 4]] = &[b"tkhd", b"tref", b"trgr", b"edts", b"mdia", b"tapt"];
+const MDIA_KEEP: &[&[u8; 4]] = &[b"mdhd", b"hdlr", b"minf", b"elng"];
+const MINF_KEEP: &[&[u8; 4]] = &[b"vmhd", b"smhd", b"hmhd", b"nmhd", b"sthd", b"gmhd", b"hdlr", b"dinf", b"stbl"];
+const STBL_KEEP: &[&[u8; 4]] = &[
+    b"stsd", b"stts", b"ctts", b"cslg", b"stss", b"stsh", b"stps", b"sdtp", b"sbgp", b"sgpd", b"subs", b"saiz", b"saio", b"stsz", b"stz2", b"stsc", b"stco",
+    b"co64", b"padb", b"stdp",
+];
+const MOOF_KEEP: &[&[u8; 4]] = &[b"mfhd", b"traf"];
+const TRAF_KEEP: &[&[u8; 4]] = &[b"tfhd", b"tfdt", b"trun", b"sbgp", b"sgpd", b"subs", b"saiz", b"saio", b"senc"];
+/// Codec configuration and display boxes a video / audio sample entry may carry; anything else in it is blanked.
+const VISUAL_KEEP: &[&[u8; 4]] = &[
+    b"avcC", b"hvcC", b"lhvC", b"av1C", b"vpcC", b"vvcC", b"esds", b"dvcC", b"dvvC", b"dvwC", b"pasp", b"colr", b"clap", b"btrt", b"fiel", b"gama", b"chrm",
+    b"mdcv", b"clli", b"cclv", b"amve", b"st3d", b"sv3d", b"vexu", b"hfov", b"glbl", b"sinf", b"ccst",
+];
+const AUDIO_KEEP: &[&[u8; 4]] =
+    &[b"esds", b"dOps", b"dfLa", b"dac3", b"dec3", b"dac4", b"alac", b"chnl", b"chan", b"btrt", b"wave", b"SA3D", b"mhaC", b"pcmC", b"srat", b"dmlp", b"ddts", b"sinf"];
 
 fn is_av(h: &[u8; 4]) -> bool {
     h == b"vide" || h == b"soun"
 }
 
-fn strip_mp4(b: &mut Vec<u8>) -> R<(VideoReport, Vec<u8>)> {
-    let top = boxes(b, 0, b.len())?;
+fn strip_mp4(ctx: &mut Ctx, b: &mut Vec<u8>) -> R<(VideoReport, Vec<u8>)> {
+    let top = boxes(ctx, b, 0, b.len())?;
     let moovs: Vec<Box> = top.iter().filter(|x| x.is(b"moov")).copied().collect();
     if moovs.len() != 1 {
         return fail("expected exactly one moov box");
     }
     let moov = moovs[0];
     for bx in &top {
-        if !keeps(&TOP_KEEP, bx) {
+        if !TOP_KEEP.iter().any(|t| bx.is(t)) {
             blank(b, bx);
         }
     }
+    let mdats: Vec<Box> = top.iter().filter(|x| x.is(b"mdat")).copied().collect();
+    ctx.mdat_bytes = mdats.iter().map(|m| (m.end - m.data) as u64).sum();
 
-    let moov_kids = boxes(b, moov.data, moov.end)?;
-    let Some(mvhd) = moov_kids.iter().find(|x| x.is(b"mvhd")).copied() else { return fail("no mvhd box") };
+    let moov_kids = keep_only(ctx, b, moov.data, moov.end, MOOV_KEEP)?;
+    let Some(mvhd) = single(&moov_kids, b"mvhd")? else { return fail("no mvhd box") };
     zero_dates(b, &mvhd)?;
+    let mvex = single(&moov_kids, b"mvex")?;
     let mut tracks = Vec::new();
-    let mut mvex = None;
-    for bx in &moov_kids {
-        if !keeps(&MOOV_KEEP, bx) {
-            blank(b, bx);
-        } else if bx.is(b"mvex") {
-            mvex = Some(*bx);
-        } else if bx.is(b"trak") {
-            tracks.push(read_trak(b, bx)?);
-        }
+    for bx in moov_kids.iter().filter(|x| x.is(b"trak")) {
+        tracks.push(read_trak(ctx, b, bx)?);
     }
     let dropped: HashSet<u32> = tracks.iter().filter(|t| !is_av(&t.handler)).map(|t| t.id).collect();
     for t in &tracks {
@@ -217,10 +342,10 @@ fn strip_mp4(b: &mut Vec<u8>) -> R<(VideoReport, Vec<u8>)> {
     }
 
     // Sample data of the kept tracks; every other mdat byte is zeroed below.
-    let mut ranges: Vec<Range> = Vec::new();
+    let mut ranges = Ranges { list: Vec::new() };
     let mut trex: HashMap<u32, Box> = HashMap::new();
     if let Some(mvex) = mvex {
-        for bx in boxes(b, mvex.data, mvex.end)? {
+        for bx in keep_only(ctx, b, mvex.data, mvex.end, MVEX_KEEP)? {
             if !bx.is(b"trex") {
                 continue;
             }
@@ -236,20 +361,14 @@ fn strip_mp4(b: &mut Vec<u8>) -> R<(VideoReport, Vec<u8>)> {
     let mut frag_duration: HashMap<u32, u64> = HashMap::new();
     for t in &kept {
         if let Some(stbl) = &t.stbl {
-            ranges.extend(sample_ranges(b, stbl)?);
+            sample_ranges(ctx, b, stbl, &mut ranges)?;
         }
     }
     let moofs: Vec<Box> = top.iter().filter(|x| x.is(b"moof")).copied().collect();
     for moof in &moofs {
-        ranges.extend(fragment_ranges(b, moof, &dropped, &trex, &mut frag_duration)?);
+        fragment_ranges(ctx, b, moof, &dropped, &trex, &mut frag_duration, &mut ranges)?;
     }
-    let mdats: Vec<Range> = top.iter().filter(|x| x.is(b"mdat")).map(|m| (m.data, m.end)).collect();
-    for (s, e) in &ranges {
-        if !mdats.iter().any(|(ms, me)| s >= ms && e <= me) {
-            return fail("sample data outside mdat");
-        }
-    }
-    zero_unreferenced(b, &mdats, &ranges);
+    zero_unreferenced(b, &mdats, ranges.list)?;
 
     let tracks_out: Vec<VideoTrack> = kept
         .iter()
@@ -263,56 +382,57 @@ fn strip_mp4(b: &mut Vec<u8>) -> R<(VideoReport, Vec<u8>)> {
         .collect();
     let longest = tracks_out.iter().filter_map(|t| t.duration_sec).fold(0.0, f64::max);
     let report = VideoReport { container: "mp4", tracks: tracks_out, duration_sec: if longest > 0.0 { Some(longest) } else { None } };
-    let output = if moofs.is_empty() { faststart(b, &top, &moov, &kept)? } else { std::mem::take(b) };
+    let output = if moofs.is_empty() { faststart(ctx, b, &top, &moov, &kept)? } else { std::mem::take(b) };
     Ok((report, output))
 }
 
-fn read_trak(b: &mut [u8], trak: &Box) -> R<Mp4Track> {
-    let mut id = 0;
-    let mut handler = None;
-    let mut timescale = 0;
-    let mut duration = 0u64;
+fn read_trak(ctx: &mut Ctx, b: &mut [u8], trak: &Box) -> R<Mp4Track> {
+    let kids = keep_only(ctx, b, trak.data, trak.end, TRAK_KEEP)?;
+    let Some(tkhd) = single(&kids, b"tkhd")? else { return fail("track without tkhd") };
+    zero_dates(b, &tkhd)?;
+    let v1 = b[tkhd.data] == 1;
+    need(&tkhd, if v1 { 24 } else { 16 })?;
+    let id = be(b, tkhd.data + if v1 { 20 } else { 12 }, 4) as u32;
+    if let Some(edts) = single(&kids, b"edts")? {
+        keep_only(ctx, b, edts.data, edts.end, &[b"elst"])?;
+    }
+    if let Some(tapt) = single(&kids, b"tapt")? {
+        keep_only(ctx, b, tapt.data, tapt.end, &[b"clef", b"prof", b"enof"])?;
+    }
+    // tref / trgr hold track ids only.
+    let Some(mdia) = single(&kids, b"mdia")? else { return fail("track without mdia") };
+    let m = keep_only(ctx, b, mdia.data, mdia.end, MDIA_KEEP)?;
+    let Some(mdhd) = single(&m, b"mdhd")? else { return fail("track without mdhd") };
+    zero_dates(b, &mdhd)?;
+    let mv1 = b[mdhd.data] == 1;
+    need(&mdhd, if mv1 { 32 } else { 20 })?;
+    let timescale = be(b, mdhd.data + if mv1 { 20 } else { 12 }, 4) as u32;
+    let mut duration = if mv1 { be(b, mdhd.data + 24, 8) } else { be(b, mdhd.data + 16, 4) };
+    if !mv1 && duration == 0xffff_ffff {
+        duration = 0;
+    }
+    let Some(h) = single(&m, b"hdlr")? else { return fail("track without a handler") };
+    let handler = hdlr(b, &h)?;
     let mut stbl = None;
-    for bx in boxes(b, trak.data, trak.end)? {
-        if !keeps(&TRAK_KEEP, &bx) {
-            blank(b, &bx);
-        } else if bx.is(b"tkhd") {
-            zero_dates(b, &bx)?;
-            let v1 = b[bx.data] == 1;
-            need(&bx, if v1 { 24 } else { 16 })?;
-            id = be(b, bx.data + if v1 { 20 } else { 12 }, 4) as u32;
-        } else if bx.is(b"mdia") {
-            for m in boxes(b, bx.data, bx.end)? {
-                if !keeps(&MDIA_KEEP, &m) {
-                    blank(b, &m);
-                } else if m.is(b"mdhd") {
-                    zero_dates(b, &m)?;
-                    let v1 = b[m.data] == 1;
-                    need(&m, if v1 { 32 } else { 20 })?;
-                    timescale = be(b, m.data + if v1 { 20 } else { 12 }, 4) as u32;
-                    duration = if v1 { be(b, m.data + 24, 8) } else { be(b, m.data + 16, 4) };
-                    if !v1 && duration == 0xffff_ffff {
-                        duration = 0;
-                    }
-                } else if m.is(b"hdlr") {
-                    handler = Some(hdlr(b, &m)?);
-                } else if m.is(b"minf") {
-                    for n in boxes(b, m.data, m.end)? {
-                        if !keeps(&MINF_KEEP, &n) {
-                            blank(b, &n);
-                        } else if n.is(b"hdlr") {
-                            hdlr(b, &n)?;
-                        } else if n.is(b"dinf") {
-                            check_dinf(b, &n)?;
-                        } else if n.is(b"stbl") {
-                            stbl = Some(n);
-                        }
-                    }
-                }
+    if let Some(minf) = single(&m, b"minf")? {
+        let n = keep_only(ctx, b, minf.data, minf.end, MINF_KEEP)?;
+        if let Some(h) = single(&n, b"hdlr")? {
+            hdlr(b, &h)?;
+        }
+        if let Some(dinf) = single(&n, b"dinf")? {
+            check_dinf(ctx, b, &dinf)?;
+        }
+        stbl = single(&n, b"stbl")?;
+        if let (Some(s), true) = (stbl, is_av(&handler)) {
+            let kids = keep_only(ctx, b, s.data, s.end, STBL_KEEP)?;
+            if let Some(stsd) = single(&kids, b"stsd")? {
+                sample_entries(ctx, b, &stsd, &handler)?;
             }
         }
     }
-    let Some(handler) = handler else { return fail("track without a handler") };
+    if is_av(&handler) && stbl.is_none() {
+        return fail("track without a sample table");
+    }
     Ok(Mp4Track { id, handler, timescale, duration, stbl, trak: *trak })
 }
 
@@ -324,13 +444,10 @@ fn hdlr(b: &mut [u8], bx: &Box) -> R<[u8; 4]> {
 }
 
 /// Every data reference must be "self-contained" (flag 1): a path or URL to another file is refused.
-fn check_dinf(b: &mut [u8], dinf: &Box) -> R<()> {
-    for dref in boxes(b, dinf.data, dinf.end)? {
-        if !dref.is(b"dref") {
-            continue;
-        }
+fn check_dinf(ctx: &mut Ctx, b: &mut [u8], dinf: &Box) -> R<()> {
+    for dref in keep_only(ctx, b, dinf.data, dinf.end, &[b"dref"])? {
         need(&dref, 8)?;
-        for entry in boxes(b, dref.data + 8, dref.end)? {
+        for entry in boxes(ctx, b, dref.data + 8, dref.end)? {
             need(&entry, 4)?;
             if be(b, entry.data, 4) & 1 == 0 {
                 return fail("the video refers to external media");
@@ -341,45 +458,77 @@ fn check_dinf(b: &mut [u8], dinf: &Box) -> R<()> {
     Ok(())
 }
 
+/// Sample entries: the vendor and compressor name are blanked, and so is any extension box that is not codec
+/// configuration or display information (`sampleEntries`).
+fn sample_entries(ctx: &mut Ctx, b: &mut [u8], stsd: &Box, handler: &[u8; 4]) -> R<()> {
+    need(stsd, 8)?;
+    let count = u32_at(b, stsd.data + 4);
+    let entries = boxes(ctx, b, stsd.data + 8, stsd.end)?;
+    if entries.len() != count {
+        return fail("bad sample description count");
+    }
+    for e in entries {
+        let at = if handler == b"vide" {
+            need(&e, 78)?;
+            b[e.data + 8..e.data + 24].fill(0);
+            b[e.data + 42..e.data + 74].fill(0);
+            e.data + 78
+        } else {
+            need(&e, 28)?;
+            let version = be(b, e.data + 8, 2);
+            b[e.data + 10..e.data + 16].fill(0);
+            let at = e.data + match version {
+                1 => 44,
+                2 => 64,
+                _ => 28,
+            };
+            need(&e, at - e.data)?;
+            at
+        };
+        keep_only(ctx, b, at, e.end, if handler == b"vide" { VISUAL_KEEP } else { AUDIO_KEEP })?;
+    }
+    Ok(())
+}
+
 /// Byte ranges of a classic (non-fragmented) track, chunk by chunk, from stsz/stz2 + stsc + stco/co64.
-fn sample_ranges(b: &[u8], stbl: &Box) -> R<Vec<Range>> {
-    let kids = boxes(b, stbl.data, stbl.end)?;
-    let find = |t: &[u8; 4]| kids.iter().find(|k| k.is(t)).copied();
-    let (stsz, stz2, stsc, stco, co64) = (find(b"stsz"), find(b"stz2"), find(b"stsc"), find(b"stco"), find(b"co64"));
+fn sample_ranges(ctx: &mut Ctx, b: &[u8], stbl: &Box, out: &mut Ranges) -> R<()> {
+    let kids = boxes(ctx, b, stbl.data, stbl.end)?;
+    let (stsz, stz2, stsc, stco, co64) = (single(&kids, b"stsz")?, single(&kids, b"stz2")?, single(&kids, b"stsc")?, single(&kids, b"stco")?, single(&kids, b"co64")?);
     let (Some(stsc), Some(offsets)) = (stsc, stco.or(co64)) else { return fail("incomplete sample table") };
+    if (stsz.is_none() && stz2.is_none()) || (stsz.is_some() && stz2.is_some()) || (stco.is_some() && co64.is_some()) {
+        return fail("incomplete sample table");
+    }
     let is64 = stco.is_none();
 
-    let count;
-    let mut sizes: Vec<u64> = Vec::new();
-    let mut fixed = 0u64;
-    if let Some(z) = stsz {
+    // Sample sizes read lazily from the table (never collected: a 4-bit stz2 can list 100 million).
+    let (count, fixed, table, field) = if let Some(z) = stsz {
         need(&z, 12)?;
-        fixed = be(b, z.data + 4, 4);
-        count = u32_at(b, z.data + 8);
+        let fixed = be(b, z.data + 4, 4);
+        let count = u32_at(b, z.data + 8);
         if fixed == 0 {
             need(&z, 12 + 4 * count)?;
-            sizes = (0..count).map(|i| be(b, z.data + 12 + 4 * i, 4)).collect();
         }
-    } else if let Some(z) = stz2 {
+        (count, fixed, z.data + 12, 32u8)
+    } else {
+        let z = stz2.unwrap();
         need(&z, 12)?;
         let field = b[z.data + 7];
-        count = u32_at(b, z.data + 8);
+        let count = u32_at(b, z.data + 8);
         if ![4, 8, 16].contains(&field) {
             return fail("bad stz2 field size");
         }
         need(&z, 12 + (usize::from(field) * count).div_ceil(8))?;
-        let at = z.data + 12;
-        sizes = (0..count)
-            .map(|i| match field {
-                16 => be(b, at + 2 * i, 2),
-                8 => u64::from(b[at + i]),
-                _ => u64::from(if i % 2 == 1 { b[at + (i >> 1)] & 15 } else { b[at + (i >> 1)] >> 4 }),
-            })
-            .collect();
-    } else {
-        return fail("incomplete sample table");
-    }
-    let size_of = |i: usize| if fixed != 0 { fixed } else { sizes[i] };
+        (count, 0, z.data + 12, field)
+    };
+    let size_of = |i: usize| -> u64 {
+        match field {
+            32 => be(b, table + 4 * i, 4),
+            16 => be(b, table + 2 * i, 2),
+            8 => u64::from(b[table + i]),
+            _ => u64::from(if i % 2 == 1 { b[table + (i >> 1)] & 15 } else { b[table + (i >> 1)] >> 4 }),
+        }
+    };
+    ctx.samples(count as u64)?;
 
     need(&stsc, 8)?;
     let runs = u32_at(b, stsc.data + 4);
@@ -389,7 +538,6 @@ fn sample_ranges(b: &[u8], stbl: &Box) -> R<Vec<Range>> {
     need(&offsets, 8 + if is64 { 8 } else { 4 } * chunks)?;
     let chunk_offset = |c: usize| if is64 { be(b, offsets.data + 8 + 8 * c, 8) } else { be(b, offsets.data + 8 + 4 * c, 4) };
 
-    let mut out = Vec::new();
     let mut sample = 0usize;
     for r in 0..runs {
         let first = u32_at(b, stsc.data + 8 + 12 * r);
@@ -402,35 +550,36 @@ fn sample_ranges(b: &[u8], stbl: &Box) -> R<Vec<Range>> {
             if sample + per_chunk > count {
                 return fail("sample table runs past its samples");
             }
-            let mut len = 0u64;
-            for _ in 0..per_chunk {
-                len += size_of(sample);
-                sample += 1;
-            }
+            let len = if fixed != 0 {
+                sample += per_chunk;
+                ctx.tick(1)?;
+                per_chunk as u64 * fixed
+            } else {
+                let mut len = 0u64;
+                for _ in 0..per_chunk {
+                    len += size_of(sample);
+                    sample += 1;
+                }
+                ctx.tick(per_chunk as u64 + 1)?;
+                len
+            };
             let off = chunk_offset(c - 1);
-            if len != 0 {
-                out.push((off as usize, off.saturating_add(len) as usize));
-            }
+            out.add(ctx, off as usize, off.saturating_add(len) as usize)?;
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Byte ranges of the kept tracks' samples in a movie fragment; trafs of removed tracks are blanked.
-fn fragment_ranges(b: &mut [u8], moof: &Box, dropped: &HashSet<u32>, trex: &HashMap<u32, Box>, durations: &mut HashMap<u32, u64>) -> R<Vec<Range>> {
-    let mut out = Vec::new();
+fn fragment_ranges(ctx: &mut Ctx, b: &mut [u8], moof: &Box, dropped: &HashSet<u32>, trex: &HashMap<u32, Box>, durations: &mut HashMap<u32, u64>, out: &mut Ranges) -> R<()> {
     let mut prev_end = moof.start as i64;
     let mut first_traf = true;
-    for traf in boxes(b, moof.data, moof.end)? {
-        if traf.is(b"mfhd") {
-            continue;
-        }
+    for traf in keep_only(ctx, b, moof.data, moof.end, MOOF_KEEP)? {
         if !traf.is(b"traf") {
-            blank(b, &traf);
             continue;
         }
-        let kids = boxes(b, traf.data, traf.end)?;
-        let Some(tfhd) = kids.iter().find(|k| k.is(b"tfhd")).copied() else { return fail("traf without tfhd") };
+        let kids = keep_only(ctx, b, traf.data, traf.end, TRAF_KEEP)?;
+        let Some(tfhd) = single(&kids, b"tfhd")? else { return fail("traf without tfhd") };
         need(&tfhd, 8)?;
         let flags = be(b, tfhd.data, 4) & 0xff_ffff;
         let id = be(b, tfhd.data + 4, 4) as u32;
@@ -471,6 +620,7 @@ fn fragment_ranges(b: &mut [u8], moof: &Box, dropped: &HashSet<u32>, trex: &Hash
             need(trun, 8)?;
             let tf = be(b, trun.data, 4) & 0xff_ffff;
             let n = u32_at(b, trun.data + 4);
+            ctx.samples(n as u64)?;
             let mut q = trun.data + 8;
             if tf & 0x01 != 0 {
                 need(trun, 12)?;
@@ -485,60 +635,78 @@ fn fragment_ranges(b: &mut [u8], moof: &Box, dropped: &HashSet<u32>, trex: &Hash
                 return fail("trun is too short");
             }
             let mut len = 0u64;
-            for _ in 0..n {
-                let mut r = q;
-                if tf & 0x100 != 0 {
-                    duration = duration.saturating_add(be(b, r, 4));
-                    r += 4;
-                } else {
-                    duration = duration.saturating_add(def_duration);
+            if tf & 0x100 == 0 {
+                duration = duration.saturating_add((n as u64).saturating_mul(def_duration));
+            }
+            if tf & 0x200 == 0 {
+                len = (n as u64).saturating_mul(def_size);
+            }
+            if tf & 0x300 != 0 {
+                for _ in 0..n {
+                    let mut r = q;
+                    if tf & 0x100 != 0 {
+                        duration = duration.saturating_add(be(b, r, 4));
+                        r += 4;
+                    }
+                    if tf & 0x200 != 0 {
+                        len += be(b, r, 4);
+                    }
+                    q += per;
                 }
-                len += if tf & 0x200 != 0 { be(b, r, 4) } else { def_size };
-                q += per;
+                ctx.tick(n as u64 + 1)?;
             }
             if pos < 0 {
                 return fail("negative sample offset");
             }
-            if len != 0 {
-                own.push((pos as usize, (pos as usize).saturating_add(len as usize)));
-            }
+            own.push((pos as usize, (pos as usize).saturating_add(len as usize)));
             pos = pos.saturating_add(len as i64);
         }
         prev_end = pos;
         if dropped.contains(&id) {
             blank(b, &traf);
         } else {
-            out.extend(own);
+            for (s, e) in own {
+                out.add(ctx, s, e)?;
+            }
             let total = durations.entry(id).or_insert(0);
             *total = total.saturating_add(duration);
         }
     }
-    Ok(out)
+    Ok(())
 }
 
-/// Zeroes every mdat byte outside `keep` (removed tracks' samples, padding, whatever a camera parked there).
-fn zero_unreferenced(b: &mut [u8], mdats: &[Range], keep: &[Range]) {
-    let mut sorted = keep.to_vec();
-    sorted.sort_by_key(|r| r.0);
-    for &(ms, me) in mdats {
-        let mut p = ms;
-        for &(s, e) in &sorted {
-            if e <= p || s >= me {
-                continue;
+/// One sweep over the sorted ranges and the mdats (file order): each range must sit inside one mdat, and every mdat
+/// byte outside the ranges (removed tracks' samples, padding, whatever a camera parked there) is zeroed.
+fn zero_unreferenced(b: &mut [u8], mdats: &[Box], mut ranges: Vec<Range>) -> R<()> {
+    if !ranges.windows(2).all(|w| w[0].0 <= w[1].0) {
+        ranges.sort_by_key(|r| r.0);
+    }
+    let mut k = 0;
+    for m in mdats {
+        let mut p = m.data;
+        while k < ranges.len() && ranges[k].0 < m.end {
+            let (s, e) = ranges[k];
+            if s < m.data || e > m.end {
+                return fail("sample data outside mdat");
             }
             if s > p {
                 b[p..s].fill(0);
             }
             p = p.max(e);
+            k += 1;
         }
-        if p < me {
-            b[p..me].fill(0);
+        if p < m.end {
+            b[p..m.end].fill(0);
         }
     }
+    if k < ranges.len() {
+        return fail("sample data outside mdat");
+    }
+    Ok(())
 }
 
 /// Moves moov before the first mdat (ffmpeg's +faststart), shifting the chunk offsets of the kept tracks.
-fn faststart(b: &mut Vec<u8>, top: &[Box], moov: &Box, kept: &[&Mp4Track]) -> R<Vec<u8>> {
+fn faststart(ctx: &mut Ctx, b: &mut Vec<u8>, top: &[Box], moov: &Box, kept: &[&Mp4Track]) -> R<Vec<u8>> {
     let Some(at) = top.iter().position(|x| x.is(b"mdat")) else { return Ok(std::mem::take(b)) };
     let moov_index = top.iter().position(|x| x.start == moov.start).unwrap();
     if moov_index < at {
@@ -549,18 +717,19 @@ fn faststart(b: &mut Vec<u8>, top: &[Box], moov: &Box, kept: &[&Mp4Track]) -> R<
     let mut moved = b[moov.start..moov.end].to_vec();
     for t in kept {
         let Some(stbl) = &t.stbl else { continue };
-        for bx in boxes(b, stbl.data, stbl.end)? {
+        for bx in boxes(ctx, b, stbl.data, stbl.end)? {
             let is64 = bx.is(b"co64");
             if !is64 && !bx.is(b"stco") {
                 continue;
             }
+            let w = if is64 { 8 } else { 4 };
             need(&bx, 8)?;
             let n = u32_at(b, bx.data + 4);
-            need(&bx, 8 + n * if is64 { 8 } else { 4 })?;
+            need(&bx, 8 + n * w)?;
             for i in 0..n {
-                let src = bx.data + 8 + i * if is64 { 8 } else { 4 };
+                let src = bx.data + 8 + i * w;
                 let rel = src - moov.start;
-                let off = be(b, src, if is64 { 8 } else { 4 }) as usize;
+                let off = be(b, src, w) as usize;
                 let next = if off >= from && off < moov.start { off + shift } else { off };
                 if is64 {
                     moved[rel..rel + 8].copy_from_slice(&(next as u64).to_be_bytes());
@@ -570,6 +739,7 @@ fn faststart(b: &mut Vec<u8>, top: &[Box], moov: &Box, kept: &[&Mp4Track]) -> R<
                     moved[rel..rel + 4].copy_from_slice(&(next as u32).to_be_bytes());
                 }
             }
+            ctx.tick(n as u64)?;
         }
     }
     let mut out = Vec::with_capacity(b.len());
@@ -591,30 +761,26 @@ const INFO: u32 = 0x1549_a966;
 const TRACKS: u32 = 0x1654_ae6b;
 const CLUSTER: u32 = 0x1f43_b675;
 const CUES: u32 = 0x1c53_bb6b;
-const SEGMENT_KEEP: [u32; 7] = [SEEKHEAD, INFO, TRACKS, CLUSTER, CUES, VOID, CRC32];
-const DOC_TYPE: u32 = 0x4282;
-const SEEK: u32 = 0x4dbb;
-const SEEK_ID: u32 = 0x53ab;
-const TIMESTAMP_SCALE: u32 = 0x2a_d7b1;
-const DURATION: u32 = 0x4489;
-const MUXING_APP: u32 = 0x4d80;
-const WRITING_APP: u32 = 0x5741;
-const TRACK_ENTRY: u32 = 0xae;
-const TRACK_NUMBER: u32 = 0xd7;
-const TRACK_TYPE: u32 = 0x83;
-const TRACK_NAME: u32 = 0x536e;
-const CODEC_NAME: u32 = 0x25_8688;
-const SIMPLE_BLOCK: u32 = 0xa3;
-const BLOCK_GROUP: u32 = 0xa0;
-const BLOCK: u32 = 0xa1;
+const SEGMENT_KEEP: &[u32] = &[SEEKHEAD, INFO, TRACKS, CLUSTER, CUES, VOID, CRC32];
+/// EBMLVersion, EBMLReadVersion, EBMLMaxIDLength, EBMLMaxSizeLength, DocType, DocTypeVersion, DocTypeReadVersion, DocTypeExtension.
+const HEADER_KEEP: &[u32] = &[0x4286, 0x42f7, 0x42f2, 0x42f3, 0x4282, 0x4287, 0x4285, 0x4281, VOID, CRC32];
 /// Info children kept as they are (everything else, DateUTC, Title, SegmentUUID, file names, family, is voided).
-const INFO_KEEP: [u32; 4] = [TIMESTAMP_SCALE, DURATION, VOID, CRC32];
-const CLUSTER_KEEP: [u32; 9] = [0xe7, 0x5854, 0xa7, 0xab, SIMPLE_BLOCK, BLOCK_GROUP, 0xaf, VOID, CRC32];
+const INFO_KEEP: &[u32] = &[0x2a_d7b1, 0x4489, VOID, CRC32];
+/// TrackEntry fields needed to play (see `TRACK_KEEP` in the TypeScript); Name, CodecName, links, URLs… are voided.
+const TRACK_KEEP: &[u32] = &[
+    0xd7, 0x73c5, 0x83, 0xb9, 0x88, 0x55aa, 0x55ab, 0x55ac, 0x55ad, 0x55ae, 0x55af, 0x9c, 0x6de7, 0x6df8, 0x23_e383, 0x23_4e7a, 0x23_314f, 0x55ee, 0x41e4,
+    0x22_b59c, 0x22_b59d, 0x86, 0x63a2, 0x56aa, 0x56bb, 0xaa, 0xe0, 0xe1, 0x6d80, VOID, CRC32,
+];
+const CLUSTER_KEEP: &[u32] = &[0xe7, 0x5854, 0xa7, 0xab, 0xa3, 0xa0, 0xaf, VOID, CRC32];
+/// Block, BlockDuration, ReferencePriority, ReferenceBlock, CodecState, DiscardPadding (BlockAdditions is voided).
+const BLOCKGROUP_KEEP: &[u32] = &[0xa1, 0x9b, 0xfa, 0xfb, 0xa4, 0x75a2, VOID, CRC32];
+const CUEPOINT_KEEP: &[u32] = &[0xb3, 0xb7, VOID, CRC32];
+const CUEPOS_KEEP: &[u32] = &[0xf7, 0xf1, 0xf0, 0xb2, 0x5378, 0xea, 0xdb, VOID, CRC32];
 /// What can follow an unknown-size Cluster: any segment-level element, or a new EBML header / segment.
-const CLUSTER_ENDS: [u32; 10] = [SEEKHEAD, INFO, TRACKS, CLUSTER, CUES, 0x1254_c367, 0x1043_a770, 0x1941_a469, EBML, SEGMENT];
-const SEGMENT_ENDS: [u32; 2] = [EBML, SEGMENT];
+const CLUSTER_ENDS: &[u32] = &[SEEKHEAD, INFO, TRACKS, CLUSTER, CUES, 0x1254_c367, 0x1043_a770, 0x1941_a469, EBML, SEGMENT];
+const SEGMENT_ENDS: &[u32] = &[EBML, SEGMENT];
 
-/// An element: `end` is None while its size is "unknown" (live-recorded files: Segment and Cluster only).
+/// An element; `end == usize::MAX` while its size is "unknown" (live-recorded files: Segment and Cluster only).
 #[derive(Debug, Clone, Copy)]
 struct El {
     id: u32,
@@ -651,7 +817,6 @@ fn vint(b: &[u8], p: usize, limit: usize, max_len: usize) -> R<Vint> {
     Ok(Vint { len, value, unknown: ones })
 }
 
-/// One element; an unknown size comes back as `end == usize::MAX`.
 fn element(b: &[u8], p: usize, limit: usize) -> R<El> {
     let idv = vint(b, p, limit, 4)?;
     let id = be(b, p, idv.len) as u32;
@@ -670,7 +835,7 @@ fn element(b: &[u8], p: usize, limit: usize) -> R<El> {
 }
 
 /// Children of [from, to). With `stop`, the parent has an unknown size and ends before the first id in `stop`.
-fn elements(b: &[u8], from: usize, to: usize, stop: Option<&[u32]>) -> R<(Vec<El>, usize)> {
+fn elements(ctx: &mut Ctx, b: &[u8], from: usize, to: usize, stop: Option<&[u32]>) -> R<(Vec<El>, usize)> {
     let mut list = Vec::new();
     let mut p = from;
     while p < to {
@@ -685,16 +850,35 @@ fn elements(b: &[u8], from: usize, to: usize, stop: Option<&[u32]>) -> R<(Vec<El
             if el.id != CLUSTER {
                 return fail("unexpected unknown-size element");
             }
-            el.end = elements(b, el.data, to, Some(&CLUSTER_ENDS))?.1;
+            el.end = cluster_end(ctx, b, el.data, to)?;
         }
+        ctx.counted(list.len())?;
         list.push(el);
         p = el.end;
     }
     Ok((list, p))
 }
 
-fn kids(b: &[u8], el: &El) -> R<Vec<El>> {
-    Ok(elements(b, el.data, el.end, None)?.0)
+/// End of an unknown-size Cluster: skips its children (without keeping them) up to the next top-level id.
+fn cluster_end(ctx: &mut Ctx, b: &[u8], from: usize, to: usize) -> R<usize> {
+    let mut p = from;
+    while p < to {
+        let idv = vint(b, p, to, 4)?;
+        if CLUSTER_ENDS.contains(&(be(b, p, idv.len) as u32)) {
+            break;
+        }
+        let el = element(b, p, to)?;
+        if el.end == usize::MAX {
+            return fail("unexpected unknown-size element");
+        }
+        ctx.tick(1)?;
+        p = el.end;
+    }
+    Ok(p)
+}
+
+fn kids(ctx: &mut Ctx, b: &[u8], el: &El) -> R<Vec<El>> {
+    Ok(elements(ctx, b, el.data, el.end, None)?.0)
 }
 
 /// Rewrites an element as a Void of the same total length with a zeroed payload.
@@ -727,10 +911,10 @@ fn uint(b: &[u8], el: &El) -> R<u64> {
 }
 
 /// Runs `f` on a master's children, then voids its CRC-32 if any byte of the master changed.
-fn master(b: &mut [u8], el: &El, f: impl FnOnce(&mut [u8], &[El]) -> R<()>) -> R<()> {
+fn master(ctx: &mut Ctx, b: &mut [u8], el: &El, f: impl FnOnce(&mut Ctx, &mut [u8], &[El]) -> R<()>) -> R<()> {
     let before = b[el.data..el.end].to_vec();
-    let list = kids(b, el)?;
-    f(b, &list)?;
+    let list = kids(ctx, b, el)?;
+    f(ctx, b, &list)?;
     if before[..] != b[el.data..el.end] {
         for k in list.iter().filter(|k| k.id == CRC32) {
             void_out(b, k);
@@ -739,16 +923,67 @@ fn master(b: &mut [u8], el: &El, f: impl FnOnce(&mut [u8], &[El]) -> R<()>) -> R
     Ok(())
 }
 
-fn strip_matroska(b: &mut [u8]) -> R<VideoReport> {
+/// Keeps the children in `keep` (Voids wiped, anything else voided); returns the kept ones that are not Void/CRC.
+fn keep_els(b: &mut [u8], kids: &[El], keep: &[u32]) -> Vec<El> {
+    let mut out = Vec::new();
+    for k in kids {
+        if k.id == VOID {
+            wipe(b, k);
+        } else if !keep.contains(&k.id) {
+            void_out(b, k);
+        } else if k.id != CRC32 {
+            out.push(*k);
+        }
+    }
+    out
+}
+
+/// Vorbis CodecPrivate: the comment header keeps its length but says "no vendor, no comment" (`blankVorbisComment`).
+fn blank_vorbis_comment(b: &mut [u8], cp: &El) -> R<()> {
+    let mut p = cp.data;
+    if cp.end - p < 1 || b[p] != 2 {
+        return fail("bad Vorbis headers");
+    }
+    p += 1;
+    let mut sizes = [0usize; 2];
+    for size in &mut sizes {
+        loop {
+            if p >= cp.end {
+                return fail("bad Vorbis headers");
+            }
+            let x = b[p];
+            p += 1;
+            *size += usize::from(x);
+            if x < 255 {
+                break;
+            }
+        }
+    }
+    let at = p + sizes[0];
+    let end = at + sizes[1];
+    if end > cp.end || sizes[1] < 16 || b[at] != 3 || &b[at + 1..at + 7] != b"vorbis" {
+        return fail("bad Vorbis comment header");
+    }
+    b[at + 7..end].fill(0);
+    b[at + 15] = 1;
+    Ok(())
+}
+
+fn strip_matroska(ctx: &mut Ctx, b: &mut [u8]) -> R<VideoReport> {
     let len = b.len();
     let header = element(b, 0, len)?;
     if header.id != EBML || header.end == usize::MAX {
         return fail("no EBML header");
     }
-    let doc = match kids(b, &header)?.iter().find(|e| e.id == DOC_TYPE) {
-        Some(d) => String::from_utf8_lossy(&b[d.data..d.end]).trim_end_matches('\0').to_string(),
-        None => "matroska".to_string(),
-    };
+    let mut doc = "matroska".to_string();
+    master(ctx, b, &header, |_, b, kids| {
+        for k in keep_els(b, kids, HEADER_KEEP) {
+            if k.id == 0x4282 {
+                doc = String::from_utf8_lossy(&b[k.data..k.end]).trim_end_matches('\0').to_string();
+            }
+        }
+        Ok(())
+    })?;
     if doc != "webm" && doc != "matroska" {
         return fail("unsupported document type");
     }
@@ -761,9 +996,9 @@ fn strip_matroska(b: &mut [u8]) -> R<VideoReport> {
         let mut el = element(b, p, len)?;
         if el.id == SEGMENT {
             let unknown = el.end == usize::MAX;
-            let (list, end) = elements(b, el.data, if unknown { len } else { el.end }, if unknown { Some(&SEGMENT_ENDS[..]) } else { None })?;
+            let (list, end) = elements(ctx, b, el.data, if unknown { len } else { el.end }, if unknown { Some(SEGMENT_ENDS) } else { None })?;
             el.end = end;
-            let seg = strip_segment(b, &list)?;
+            let seg = strip_segment(ctx, b, &list)?;
             tracks.extend(seg.0);
             duration = duration.or(seg.1);
             clusters += seg.2;
@@ -786,7 +1021,7 @@ fn strip_matroska(b: &mut [u8]) -> R<VideoReport> {
     Ok(VideoReport { container: "webm", tracks, duration_sec: duration })
 }
 
-fn strip_segment(b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>, Option<f64>, usize)> {
+fn strip_segment(ctx: &mut Ctx, b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>, Option<f64>, usize)> {
     let mut tracks = Vec::new();
     let mut dropped: HashSet<u64> = HashSet::new();
     let mut duration: Option<f64> = None;
@@ -794,34 +1029,33 @@ fn strip_segment(b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>, Option<f64>, 
     let mut clusters = 0;
     // Tracks first: the clusters need to know which track numbers are removed.
     for el in list.iter().filter(|e| e.id == TRACKS) {
-        master(b, el, |b, entries| {
-            for k in entries {
-                if k.id == VOID {
-                    wipe(b, k);
-                } else if k.id == TRACK_ENTRY {
-                    let (mut num, mut kind) = (0, 0);
-                    master(b, k, |b, fields| {
-                        for f in fields {
-                            match f.id {
-                                TRACK_NUMBER => num = uint(b, f)?,
-                                TRACK_TYPE => kind = uint(b, f)?,
-                                TRACK_NAME | CODEC_NAME => void_out(b, f),
-                                VOID => wipe(b, f),
-                                _ => {}
-                            }
-                        }
-                        Ok(())
-                    })?;
-                    match kind {
-                        1 => tracks.push(VideoTrack { kind: TrackKind::Video, duration_sec: None }),
-                        2 => tracks.push(VideoTrack { kind: TrackKind::Audio, duration_sec: None }),
-                        _ => {
-                            dropped.insert(num);
-                            void_out(b, k);
+        master(ctx, b, el, |ctx, b, entries| {
+            for k in keep_els(b, entries, &[0xae, VOID, CRC32]) {
+                let (mut num, mut kind) = (0, 0);
+                master(ctx, b, &k, |_, b, fields| {
+                    let mut codec = String::new();
+                    let mut private = None;
+                    for f in keep_els(b, fields, TRACK_KEEP) {
+                        match f.id {
+                            0xd7 => num = uint(b, &f)?,
+                            0x83 => kind = uint(b, &f)?,
+                            0x86 => codec = String::from_utf8_lossy(&b[f.data..f.end]).trim_end_matches('\0').to_string(),
+                            0x63a2 => private = Some(f),
+                            _ => {}
                         }
                     }
-                } else if k.id != CRC32 {
-                    void_out(b, k);
+                    if let (Some(cp), "A_VORBIS") = (private, codec.as_str()) {
+                        blank_vorbis_comment(b, &cp)?;
+                    }
+                    Ok(())
+                })?;
+                match kind {
+                    1 => tracks.push(VideoTrack { kind: TrackKind::Video, duration_sec: None }),
+                    2 => tracks.push(VideoTrack { kind: TrackKind::Audio, duration_sec: None }),
+                    _ => {
+                        dropped.insert(num);
+                        void_out(b, &k);
+                    }
                 }
             }
             Ok(())
@@ -833,18 +1067,18 @@ fn strip_segment(b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>, Option<f64>, 
         } else if !SEGMENT_KEEP.contains(&el.id) {
             void_out(b, el);
         } else if el.id == INFO {
-            master(b, el, |b, fields| {
+            master(ctx, b, el, |_, b, fields| {
                 for k in fields {
                     match k.id {
-                        TIMESTAMP_SCALE => scale = Some(uint(b, k)?).filter(|s| *s != 0).unwrap_or(scale),
-                        DURATION => {
+                        0x2a_d7b1 => scale = Some(uint(b, k)?).filter(|s| *s != 0).unwrap_or(scale),
+                        0x4489 => {
                             duration = match k.end - k.data {
                                 8 => Some(f64::from_be_bytes(b[k.data..k.end].try_into().unwrap())),
                                 4 => Some(f64::from(f32::from_be_bytes(b[k.data..k.end].try_into().unwrap()))),
                                 _ => None,
                             }
                         }
-                        MUXING_APP | WRITING_APP | VOID => wipe(b, k),
+                        0x4d80 | 0x5741 | VOID => wipe(b, k),
                         id if !INFO_KEEP.contains(&id) => void_out(b, k),
                         _ => {}
                     }
@@ -852,38 +1086,60 @@ fn strip_segment(b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>, Option<f64>, 
                 Ok(())
             })?;
         } else if el.id == SEEKHEAD {
-            master(b, el, |b, entries| {
-                for k in entries {
-                    if k.id == VOID {
-                        wipe(b, k);
-                    } else if k.id == SEEK {
-                        let target = kids(b, k)?.into_iter().find(|f| f.id == SEEK_ID);
-                        let id = match target {
-                            Some(t) if (1..=4).contains(&(t.end - t.data)) => be(b, t.data, t.end - t.data) as u32,
-                            _ => 0,
-                        };
-                        if !SEGMENT_KEEP.contains(&id) || id == VOID || id == CRC32 {
-                            void_out(b, k);
-                        }
-                    } else if k.id != CRC32 {
-                        void_out(b, k);
+            master(ctx, b, el, |ctx, b, entries| {
+                for k in keep_els(b, entries, &[0x4dbb, VOID, CRC32]) {
+                    let target = kids(ctx, b, &k)?.into_iter().find(|f| f.id == 0x53ab);
+                    let id = match target {
+                        Some(t) if (1..=4).contains(&(t.end - t.data)) => be(b, t.data, t.end - t.data) as u32,
+                        _ => 0,
+                    };
+                    if !SEGMENT_KEEP.contains(&id) || id == VOID || id == CRC32 {
+                        void_out(b, &k);
                     }
+                }
+                Ok(())
+            })?;
+        } else if el.id == CUES {
+            master(ctx, b, el, |ctx, b, points| {
+                for cp in keep_els(b, points, &[0xbb, VOID, CRC32]) {
+                    master(ctx, b, &cp, |ctx, b, fields| {
+                        for f in keep_els(b, fields, CUEPOINT_KEEP) {
+                            if f.id == 0xb7 {
+                                master(ctx, b, &f, |_, b, pos| {
+                                    keep_els(b, pos, CUEPOS_KEEP);
+                                    Ok(())
+                                })?;
+                            }
+                        }
+                        Ok(())
+                    })?;
                 }
                 Ok(())
             })?;
         } else if el.id == CLUSTER {
             clusters += 1;
-            master(b, el, |b, blocks| {
-                for k in blocks {
-                    if k.id == VOID {
-                        wipe(b, k);
-                    } else if !CLUSTER_KEEP.contains(&k.id) {
-                        void_out(b, k);
-                    } else if k.id == SIMPLE_BLOCK || k.id == BLOCK_GROUP {
-                        let block = if k.id == SIMPLE_BLOCK { Some(*k) } else { kids(b, k)?.into_iter().find(|f| f.id == BLOCK) };
+            master(ctx, b, el, |ctx, b, blocks| {
+                for k in keep_els(b, blocks, CLUSTER_KEEP) {
+                    if k.id == 0xa3 {
+                        if dropped.contains(&vint(b, k.data, k.end, 8)?.value) {
+                            void_out(b, &k);
+                        }
+                    } else if k.id == 0xa0 {
+                        let mut block = None;
+                        master(ctx, b, &k, |_, b, fields| {
+                            for f in keep_els(b, fields, BLOCKGROUP_KEEP) {
+                                if f.id == 0xa1 {
+                                    if block.is_some() {
+                                        return fail("block group with two blocks");
+                                    }
+                                    block = Some(f);
+                                }
+                            }
+                            Ok(())
+                        })?;
                         let Some(block) = block else { return fail("block group without a block") };
                         if dropped.contains(&vint(b, block.data, block.end, 8)?.value) {
-                            void_out(b, k);
+                            void_out(b, &k);
                         }
                     }
                 }

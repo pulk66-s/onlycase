@@ -1,4 +1,5 @@
-import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -70,5 +71,60 @@ describe("video metadata backfill", () => {
     expect(readFileSync(at(freshKey)).equals(stripVideoMetadata(fixture("meta.webm")).output)).toBe(true);
 
     expect(await backfillVideoMetadata({ log: () => {} })).toEqual({ scanned: 6, cleaned: 0, alreadyClean: 4, failed: 1, missing: 1 });
+  });
+
+  it("runs as the npm script (tsx), worker included", () => {
+    mkdirSync(path.join(root, "photos"), { recursive: true });
+    const key = `photos/${hex(7)}.mp4`;
+    plant(key, fixture("meta.mov"));
+    const env = { ...process.env, STORAGE_DIR: root };
+    const run = (...args: string[]) => execFileSync("npx", ["tsx", "prisma/strip-video-metadata.ts", ...args], { cwd: path.join(__dirname, "../.."), env, encoding: "utf8" });
+    expect(run("--dry-run")).toContain("[dry run] scanned 1, to clean 1, already clean 0, failed 0, missing 0");
+    expect(run()).toContain("scanned 1, cleaned 1, already clean 0, failed 0, missing 0");
+    expect(readFileSync(at(key)).equals(stripVideoMetadata(fixture("meta.mov")).output)).toBe(true);
+  });
+
+  it("only touches files it owns (as root: gives the owner back) and never brings back a deleted video", async () => {
+    const u = await createUser({ email: "c@test.local", username: "lea", ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date() });
+    await enableCreator(u.id, { handle: "lea_x", displayName: "Lea", acceptTerms: true });
+    const s = await createSeries(u.id, { title: "Videos" });
+    const keys = [1, 2, 3].map((n) => `photos/${hex(n)}.mp4`);
+    for (const [i, key] of keys.entries()) {
+      const p = await addPhoto(u.id, s.id, await sharp({ create: { width: 8, height: 8, channels: 3, background: "#888" } }).png().toBuffer(), { title: `P${i}` });
+      await prisma.photo.update({ where: { id: p.id }, data: { storageKey: key } });
+      plant(key, fixture("meta.mov"));
+    }
+    const owner = statSync(at(keys[0])).uid;
+    const lines: string[] = [];
+
+    // Someone else's files: refused, untouched.
+    expect(await backfillVideoMetadata({ uid: owner + 1, log: (l) => lines.push(l) })).toMatchObject({ scanned: 3, cleaned: 0, failed: 3 });
+    expect(lines[0]).toContain(`owned by uid ${owner}`);
+    for (const key of keys) expect(readFileSync(at(key)).equals(fixture("meta.mov"))).toBe(true);
+
+    // Deleted while being cleaned (row, then file, as deletePhoto does): not resurrected, no temp file left.
+    const deleteDuringRun = async (key: string) => {
+      if (key !== keys[1]) return;
+      await prisma.photo.deleteMany({ where: { storageKey: key } });
+      unlinkSync(at(key));
+    };
+    // As root (uid 0): the new file keeps the original owner, group and mode.
+    const run = await backfillVideoMetadata({ uid: 0, beforeReplace: deleteDuringRun, log: () => {} });
+    expect(run).toMatchObject({ scanned: 3, cleaned: 2, failed: 1 });
+    expect(existsSync(at(keys[1]))).toBe(false);
+    for (const key of [keys[0], keys[2]]) {
+      const st = statSync(at(key));
+      expect([st.uid, st.mode & 0o777]).toEqual([owner, 0o600]);
+      expect(stripVideoMetadata(readFileSync(at(key))).changed).toBe(false);
+    }
+    expect(readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+
+    // A file swapped for another meanwhile is left alone too.
+    plant(keys[0], fixture("meta.mov"));
+    const swap = async (key: string) => {
+      if (key === keys[0]) plant(key, fixture("faststart.mov"));
+    };
+    expect(await backfillVideoMetadata({ beforeReplace: swap, log: () => {} })).toMatchObject({ failed: 1 });
+    expect(readFileSync(at(keys[0])).equals(fixture("faststart.mov"))).toBe(true);
   });
 });

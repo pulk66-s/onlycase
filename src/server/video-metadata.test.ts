@@ -5,14 +5,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readImage, saveImage } from "./storage";
-import { stripVideoMetadata, VideoError } from "./video-metadata";
+import { dosInputs } from "../../test/fixtures/video/dos";
+import { stripVideoMetadata, stripVideoMetadataIsolated, VideoError } from "./video-metadata";
 
 /** Fixtures made by test/fixtures/video/make-fixtures.sh: 2 s of video with known tags, GPS, device and dates. */
 const FIXTURES = path.join(__dirname, "../../test/fixtures/video");
 const fixture = (name: string) => readFileSync(path.join(FIXTURES, name));
 /** sha256 of each cleaned fixture; rewrite it when the fixtures are rebuilt (or the stripping changes on purpose). */
 const GOLDEN: Record<string, string> = JSON.parse(readFileSync(path.join(FIXTURES, "stripped.sha256.json"), "utf8"));
-const SECRETS = ["SecretTitle", "JaneDoe", "PrivateComment", "SecretEncoder", "AppleSecret", "iPhoneSecret", "48.8584", "2.2945", "SECRET-TRACK-TEXT", "com.apple.quicktime", "xmpmeta", "GStreamer", "VideoHandler", "SoundHandler", "2024-05-01"];
+const SECRETS = ["SecretTitle", "JaneDoe", "PrivateComment", "SecretEncoder", "AppleSecret", "iPhoneSecret", "48.8584", "2.2945", "SECRET-TRACK-TEXT", "com.apple.quicktime", "xmpmeta", "GStreamer", "VideoHandler", "SoundHandler", "2024-05-01", "Xiph.Org", "libVorbis"];
 
 /** Top-level boxes, and the creation/modification times of every mvhd/tkhd/mdhd (an independent walk of the output). */
 function mp4Facts(b: Buffer) {
@@ -81,22 +82,26 @@ describe("video metadata stripping", () => {
     }
   });
 
-  it("only ever fails with a VideoError on mutated files, and what it accepts is idempotent", () => {
+  it("only ever fails with a VideoError on mutated files, and what it accepts is idempotent (seeded fuzzing, 20 s cap)", () => {
+    const stopAt = Date.now() + 20_000;
     let seed = 0x2545f491;
     const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8);
     for (const name of ["meta.mov", "faststart.mov", "frag.mov", "meta.webm"]) {
       const input = fixture(name);
       for (let cut = 0; cut < input.length; cut += 97) expect(() => { try { stripVideoMetadata(input.subarray(0, cut)); } catch (e) { if (!(e instanceof VideoError)) throw e; } }).not.toThrow();
-      for (let i = 0; i < 1500; i++) {
+      for (let i = 0; i < 1500 && Date.now() < stopAt; i++) {
         const m = Buffer.from(input);
         for (let k = 1 + (rand() % 4); k > 0; k--) m[rand() % m.length] = rand() & 255;
         let out: Buffer | undefined;
+        const t0 = performance.now();
         try {
           out = stripVideoMetadata(m).output;
         } catch (e) {
           expect(e).toBeInstanceOf(VideoError);
         }
         if (out) expect(stripVideoMetadata(out).changed, `${name} #${i}`).toBe(false);
+        // A mutation never makes the parser slow.
+        expect(performance.now() - t0, `${name} #${i}`).toBeLessThan(1_000);
       }
     }
   });
@@ -110,6 +115,57 @@ describe("video metadata stripping", () => {
     noVideo[webm.indexOf(Buffer.from([0x83, 0x81, 0x01])) + 2] = 0x11; // the only track becomes a subtitle track
     const cases = [mov.subarray(0, 30_000), broken, webm.subarray(0, 5_000), noVideo, Buffer.concat([mov.subarray(0, 20), Buffer.from("garbage!")]), Buffer.from("\x1a\x45\xdf\xa3 not really")];
     for (const c of cases) expect(() => stripVideoMetadata(c)).toThrow(VideoError);
+  });
+});
+
+describe("hostile inputs (security review)", () => {
+  // Counts that cost no bytes, quadratic range checks, millions of tiny boxes/elements: each is refused or processed fast.
+  for (const { name, make } of dosInputs()) {
+    it(`${name}: refused or done in under a second`, () => {
+      const input = make();
+      const t0 = performance.now();
+      try {
+        stripVideoMetadata(input);
+      } catch (e) {
+        expect(e).toBeInstanceOf(VideoError);
+      }
+      expect(performance.now() - t0).toBeLessThan(1_000);
+    });
+  }
+
+  it("stops a long parse at its cooperative time budget", () => {
+    const input = dosInputs().find((d) => d.name.startsWith("1.5M"))!.make();
+    expect(() => stripVideoMetadata(input, { timeMs: 1 })).toThrow("time budget exceeded");
+  });
+
+  it("never runs out of memory in a 256 MB worker", async () => {
+    for (const { name, make } of dosInputs()) {
+      const r = await stripVideoMetadataIsolated(make(), { maxHeapMb: 256 }).then(() => "ok", (e: Error) => e.message);
+      expect(r, name).not.toMatch(/exit|memory|timed out/i);
+    }
+  });
+});
+
+describe("isolated stripping (worker thread)", () => {
+  it("gives the same result as the in-process engine", async () => {
+    for (const name of ["meta.mov", "frag.mov", "meta.webm"]) {
+      const r = await stripVideoMetadataIsolated(fixture(name));
+      const local = stripVideoMetadata(fixture(name));
+      expect(r.output.equals(local.output)).toBe(true);
+      expect(r.report).toEqual(local.report);
+      expect(r.changed).toBe(true);
+    }
+    await expect(stripVideoMetadataIsolated(fixture("meta.mov").subarray(0, 30_000))).rejects.toBeInstanceOf(VideoError);
+  });
+
+  it("is killed and refused past its time budget", async () => {
+    await expect(stripVideoMetadataIsolated(fixture("meta.mov"), { timeoutMs: 1 })).rejects.toThrow(/timed out/);
+    // The pool slot is given back: the next call works.
+    expect((await stripVideoMetadataIsolated(fixture("meta.webm"))).changed).toBe(true);
+  });
+
+  it("is killed and refused when it runs out of its heap", async () => {
+    await expect(stripVideoMetadataIsolated(dosInputs().find((d) => d.name.startsWith("many elements"))!.make(), { maxHeapMb: 4 })).rejects.toBeInstanceOf(VideoError);
   });
 });
 
