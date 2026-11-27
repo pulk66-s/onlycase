@@ -3,7 +3,7 @@
 //! Uploads live in `STORAGE_DIR`, outside anything served directly, under keys nobody can guess
 //! (`photos|covers/<32 hex>.webp|mp4|webm`, `attachments/<32 hex>.webp|zip`). Images are re-encoded as WebP (which
 //! strips EXIF/GPS metadata) and shrunk to fit a box, never enlarged; animated GIF/WebP photos stay animated; videos are
-//! kept byte for byte and read by ranges; covers are still images only. Each photo gets a grid thumbnail, and a teaser
+//! stripped of their metadata (see `video_metadata.rs`) and read by ranges; covers are still images only. Each photo gets a grid thumbnail, and a teaser
 //! whose bottom part is blurred before encoding so the file holds nothing more than it shows. Feature-request
 //! attachments are images (re-encoded) or zips (kept, never opened). Files are private to the service (mode 0600).
 //!
@@ -24,17 +24,23 @@ use common::*;
 use image::GenericImageView;
 use platform::ErrorCode;
 
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/fixtures/video").join(name)).unwrap()
+}
+
+/// A real (tiny) QuickTime video, already clean, padded with a zeroed top-level `free` box of `payload` bytes: uploads
+/// are parsed and cleaned now, so random bytes behind an `ftyp` are refused.
 fn mp4(payload: usize) -> Vec<u8> {
-    let mut v = vec![0, 0, 0, 24];
-    v.extend_from_slice(b"ftypisom");
-    v.extend((0..payload).map(|i| (i % 256) as u8));
+    let mut v = catalog::video_metadata::strip_video_metadata(&fixture("faststart.mov")).unwrap().output;
+    let size = (payload + 8) as u32;
+    v.extend_from_slice(&size.to_be_bytes());
+    v.extend_from_slice(b"free");
+    v.extend(std::iter::repeat_n(0, payload));
     v
 }
 
 fn webm() -> Vec<u8> {
-    let mut v = vec![0x1a, 0x45, 0xdf, 0xa3];
-    v.extend(std::iter::repeat_n(0, 32));
-    v
+    fixture("meta.webm")
 }
 
 fn dims(webp: &[u8]) -> (u32, u32) {
@@ -59,7 +65,7 @@ fn gif(w: u16, h: u16, n: usize) -> Vec<u8> {
     out
 }
 
-/// Port of "reads only the requested slice, clamped to the end of the file": a video is stored as is.
+/// Port of "reads only the requested slice, clamped to the end of the file": an already clean video is stored unchanged.
 #[tokio::test]
 async fn video_byte_ranges_are_clamped_to_the_end_of_the_file() {
     let ctx = setup().await;

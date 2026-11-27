@@ -3,6 +3,7 @@ import { mkdir, open, readFile, stat, unlink, writeFile } from "node:fs/promises
 import path from "node:path";
 import sharp from "sharp";
 import { AppError } from "./errors";
+import { stripVideoMetadata } from "./video-metadata";
 
 /**
  * Private image storage: a folder outside `public/` (STORAGE_DIR, `./storage` by default), never served as is.
@@ -54,7 +55,9 @@ async function makeThumb(original: Buffer) {
 
 /**
  * Checks the upload and stores it. Photos accept JPEG/PNG/WebP/GIF images and MP4/WebM videos; covers are still images only.
- * Images are re-encoded as WebP (which strips EXIF/GPS metadata); animated GIFs/WebPs stay animated; videos are stored as is.
+ * Images are re-encoded as WebP (which strips EXIF/GPS metadata); animated GIFs/WebPs stay animated; videos are remuxed
+ * without re-encoding, minus their metadata (GPS, device, dates, encoder, titles, non-audio/video tracks: video-metadata.ts),
+ * and a video that can't be fully parsed is refused, never stored as is.
  */
 export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise<string> {
   const video = kind === "photo" ? videoExt(input) : null;
@@ -64,7 +67,11 @@ export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise
   let out: Buffer;
   let ext = "webp";
   if (video) {
-    out = input;
+    try {
+      out = stripVideoMetadata(input).output;
+    } catch {
+      throw new AppError("INVALID_IMAGE", "Unreadable or damaged video: upload a valid MP4 or WebM file.");
+    }
     ext = video;
   } else {
     try {

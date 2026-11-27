@@ -57,6 +57,7 @@ const dict: Record<string, string> = {
   "Video is empty or too large (50 MB maximum).": "La vidéo est vide ou trop volumineuse (50 Mo maximum).",
   "Image is empty or too large (12 MB maximum).": "L'image est vide ou trop volumineuse (12 Mo maximum).",
   "Unreadable file: upload a JPEG, PNG, WebP or GIF image, or an MP4/WebM video.": "Fichier illisible : envoyez une image JPEG, PNG, WebP ou GIF, ou une vidéo MP4/WebM.",
+  "Unreadable or damaged video: upload a valid MP4 or WebM file.": "Vidéo illisible ou endommagée : envoie un fichier MP4 ou WebM valide.",
 
   // Messagerie et signalements
   "You cannot message yourself.": "Vous ne pouvez pas vous écrire à vous-même.",

@@ -2,7 +2,8 @@
 //! never served as is. Files only leave through routes that check access.
 //!
 //! Images are re-encoded as WebP (which strips EXIF/GPS metadata), resized to fit a box without enlargement; animated
-//! GIF/WebP photos stay animated; videos (MP4/WebM, sniffed from their first bytes) are stored as is. Grid thumbnails and
+//! GIF/WebP photos stay animated; videos (MP4/WebM, sniffed from their first bytes) are remuxed without re-encoding,
+//! minus their metadata ([`crate::video_metadata`]), and refused when they can't be fully parsed. Grid thumbnails and
 //! blurred teasers are derived files next to the original.
 //!
 //! sharp has no Rust twin: decoding, resizing (Lanczos 3) and blurring use the `image` crate, encoding uses libwebp
@@ -297,7 +298,11 @@ pub async fn save_image(p: &Platform, input: Vec<u8>, kind: Kind) -> Result<Stri
     let dir = kind.dir();
     blocking(move || {
         let (out, ext) = match video {
-            Some(ext) => (input, ext),
+            Some(ext) => {
+                let clean = crate::video_metadata::strip_video_metadata(&input)
+                    .map_err(|_| Error::msg(ErrorCode::INVALID_IMAGE, "Unreadable or damaged video: upload a valid MP4 or WebM file."))?;
+                (clean.output, ext)
+            }
             None => {
                 let box_ = if kind == Kind::Cover { (1400, 1400) } else { (1600, 2400) };
                 let encoded = decode(&input, kind == Kind::Photo).and_then(|d| match d {

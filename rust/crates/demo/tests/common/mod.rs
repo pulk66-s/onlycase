@@ -119,18 +119,17 @@ pub fn png(w: u32, h: u32) -> Vec<u8> {
     out.into_inner()
 }
 
-/// A minimal MP4 header, enough for the storage to take it as a video.
+fn video_fixture(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/fixtures/video").join(name)).unwrap()
+}
+
+/// A tiny real video (test/fixtures/video): the storage parses and cleans videos, so a bare header is refused.
 pub fn mp4() -> Vec<u8> {
-    let mut v = vec![0, 0, 0, 0x18];
-    v.extend_from_slice(b"ftypisom");
-    v.extend_from_slice(&[0; 32]);
-    v
+    video_fixture("faststart.mov")
 }
 
 pub fn webm() -> Vec<u8> {
-    let mut v = vec![0x1a, 0x45, 0xdf, 0xa3];
-    v.extend_from_slice(&[0; 32]);
-    v
+    video_fixture("meta.webm")
 }
 
 /// A local stand-in for picsum, MDN, Wikimedia Commons and its thumbnails, counting its hits.

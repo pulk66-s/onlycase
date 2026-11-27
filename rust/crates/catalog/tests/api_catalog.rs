@@ -107,9 +107,13 @@ async fn photo_images_are_served_to_owners_and_the_creator_only() {
 async fn videos_are_served_by_byte_ranges() {
     let ctx = setup().await;
     let (s, _) = catalog::creator::create_series(&ctx.p, &ctx.creator, "Videos", None).await.unwrap();
-    let mut video = vec![0, 0, 0, 24];
-    video.extend_from_slice(b"ftypisom");
-    video.extend((0..(1024 * 1024 + 500)).map(|i| (i % 251) as u8));
+    // A real clean video (uploads are parsed and cleaned) padded past 1 MB with a zeroed top-level `free` box.
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/fixtures/video/faststart.mov");
+    let mut video = catalog::video_metadata::strip_video_metadata(&std::fs::read(fixture).unwrap()).unwrap().output;
+    let pad = 1024 * 1024 + 500;
+    video.extend_from_slice(&((pad + 8) as u32).to_be_bytes());
+    video.extend_from_slice(b"free");
+    video.extend(std::iter::repeat_n(0, pad));
     let (photo, _) = catalog::creator::add_photo(&ctx.p, &ctx.creator, &s, video.clone(), Default::default()).await.unwrap();
     let uri = format!("/api/photos/{photo}/image");
     let cookie = cookie_for(&ctx, &ctx.creator).await;
