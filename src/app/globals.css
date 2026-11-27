@@ -607,6 +607,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
 .ttop-crit em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--accent-b); } :root[data-theme="dark"] .ttop-crit em { color: var(--accent-hi); }
 .ttop-crit small { font-size: 12.5px; line-height: 17px; color: var(--text-2); }
 .ttop-howb h3 { margin: 6px 0 0; font-size: 13.5px; font-weight: 700; }
+.ttop-howb .ttop-lead { margin: 0; font-size: 13px; color: var(--text-2); }
 .ttop-howb ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ttop-howb li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); }
 .ttop-x, .ttop-v { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -618,6 +619,7 @@ textarea { width: 100%; resize: vertical; font-family: inherit; }
   .ttop-how { height: 36px; font-size: 13px; }
   .ttop-pop .xpop-panel.ttop-pop-panel { left: auto; right: 0; width: 400px; max-height: min(640px, calc(100dvh - 180px)); overflow-y: auto; padding: 14px 16px 16px; }
   .ttop-pop-panel .sheet-h h2 { font-size: 16px; }
+  .ttop-pop-panel:focus { outline: none; }
   .ttop-bar { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 0; }
   .ttop-tabs { display: flex; gap: 2px; padding: 3px; background: var(--bg-2); border-radius: var(--r-m); }
   .ttop-tabs button { flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-s); font-size: 13px; background: none; color: var(--text-2); }

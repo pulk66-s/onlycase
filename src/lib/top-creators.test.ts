@@ -30,6 +30,11 @@ describe("top creators: the ranking", () => {
     const r = rankCreators("liked", list, scores([["zed", 4], ["abe", 4], ["emy", 4], ["bob", 4]]), NOW);
     expect(r.ranked.map((x) => x.handle)).toEqual(["abe", "bob", "emy", "zed"]);
     expect(byCreatorName({ displayName: "Émile", handle: "x" }, { displayName: "Fanny", handle: "a" })).toBeLessThan(0);
+    // « [Bot] » is not part of the order: « [Bot] Zoé » after « Yann », « [Bot] Anouk » before « Bruno ».
+    expect(byCreatorName({ displayName: "[Bot] Zoé", handle: "z" }, { displayName: "Yann", handle: "y" })).toBeGreaterThan(0);
+    expect(byCreatorName({ displayName: "[Bot] Anouk", handle: "z" }, { displayName: "Bruno", handle: "a" })).toBeLessThan(0);
+    // Code points, like Rust: U+1F600 (😀) after U+FF21 (Ａ), although its UTF-16 units come first.
+    expect(byCreatorName({ displayName: "😀", handle: "a" }, { displayName: "\uFF21", handle: "a" })).toBeGreaterThan(0);
   });
 
   it("« Nouveaux talents »: only creators who joined less than 90 days ago", () => {
@@ -79,19 +84,54 @@ describe("top creators: the daily refresh time", () => {
 /** Code only: comments and doc text may say what is excluded. */
 const code = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
+/** Every module a source loads: `from "x"`, `from 'x'`, `import "x"`, `import("x")`, `require("x")`. */
+const importsOf = (src: string) => [
+  ...[...src.matchAll(/\bfrom\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1]),
+  ...[...src.matchAll(/\bimport\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1]),
+  ...[...src.matchAll(/\b(?:import|require)\s*\(\s*([^)]*)\)/g)].map((m) => m[1].trim().replace(/^["'`]|["'`]$/g, "")),
+];
+/** Named bindings imported from `module` (`import { a, b as c } from "module"`). */
+const namesFrom = (src: string, module: string) => [...src.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)]
+  .filter((m) => m[2] === module).flatMap((m) => m[1].split(",").map((x) => x.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean));
+/** The code without its string literals (the UI's French and English texts may name what never counts). */
+const withoutStrings = (src: string) => src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, '""');
+
 describe("top creators: never any spending data", () => {
-  const FORBIDDEN = /purchase|opening|subscription|invoice|payment|amount|cents|price|shard|spend|budget|referral|streakreward|"Purchase"|"Opening"/i;
-  for (const path of ["./top-creators.ts", "../server/top-creators.ts", "../app/api/top-creators/route.ts"]) {
+  const FORBIDDEN = /purchase|opening|subscription|invoice|payment|amount|cents|price|shard|spend|budget|referral|streakreward/i;
+  const SERVER: Record<string, string[]> = {
+    "./top-creators.ts": [],
+    "../server/top-creators.ts": ["zod", "@/lib/top-creators", "./db"],
+    "../app/api/top-creators/route.ts": ["@/server/auth", "@/server/http", "@/server/top-creators"],
+  };
+  for (const [path, allowed] of Object.entries(SERVER)) {
     it(`${path} neither imports nor queries payments, openings, subscriptions, invoices or amounts`, () => {
       const src = code(path);
-      const imports = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-      expect(imports.every((m) => ["zod", "@/lib/top-creators", "./db", "@/server/auth", "@/server/http", "@/server/top-creators"].includes(m))).toBe(true);
+      expect(importsOf(src).filter((m) => !allowed.includes(m))).toEqual([]);
       expect(src).not.toMatch(FORBIDDEN);
     });
   }
-  it("the scan does catch a forbidden word", () => {
-    expect('prisma.purchase.findMany()').toMatch(FORBIDDEN);
+
+  it("the screen only reads the ranking: its imports, its code and the one endpoint it calls", () => {
+    const src = code("../components/top-creators.tsx");
+    expect(importsOf(src).sort()).toEqual(["./collection", "./types", "@/i18n/provider", "@/lib/top-creators", "react"]);
+    expect(namesFrom(src, "./collection").sort()).toEqual(["Sheet", "useDesktop"]);
+    expect(namesFrom(src, "./types")).toEqual(["api"]);
+    expect(withoutStrings(src)).not.toMatch(FORBIDDEN);
+    expect([...src.matchAll(/\/api\/[\w/-]*/g)].map((m) => m[0])).toEqual(["/api/top-creators"]);
+  });
+
+  it("the French texts are data only", () => {
+    const src = code("../i18n/fr/top-creators.ts");
+    expect(importsOf(src)).toEqual([]);
+    expect(withoutStrings(src).replace(/\s+/g, " ")).toMatch(/^ const topCreators: Record<string, string> = \{ ("": "",? ?)+\}; export default topCreators; $/);
+  });
+
+  it("the scan does catch a forbidden word or import, however it is written", () => {
+    expect("prisma.purchase.findMany()").toMatch(FORBIDDEN);
     expect('FROM "Opening" o').toMatch(FORBIDDEN);
     expect('sum("amountCents")').toMatch(FORBIDDEN);
+    expect(importsOf(`import x from './purchases'; const y = await import("./payments"); require('./invoices'); import "./side"; import(name)`))
+      .toEqual(["./purchases", "./side", "./payments", "./invoices", "name"]);
+    expect(namesFrom(`import { Sheet, buyCase as b, type X } from "./collection";`, "./collection")).toEqual(["Sheet", "buyCase", "X"]);
   });
 });

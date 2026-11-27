@@ -14,7 +14,7 @@
 //! The nine lists are computed together and kept in memory, no table (one cache per database): again every day at 6 h
 //! (Paris) by the background job, or on the first request after that time or after a restart (one computation at a time).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use chrono::{NaiveDate, NaiveDateTime, TimeZone};
@@ -79,12 +79,13 @@ fn by_text(a: &str, b: &str) -> std::cmp::Ordering {
     fold(a).cmp(&fold(b)).then_with(|| a.cmp(b))
 }
 
-/// Alphabetical order of creators: display name (accents and case ignored, then as written), then handle.
-pub fn by_creator_name(a: (&str, &str), b: (&str, &str)) -> std::cmp::Ordering {
-    by_text(a.0, b.0).then_with(|| a.1.cmp(b.1))
-}
-
+/// Shown before the demo creators' names: neither part of their initials nor of their alphabetical order.
 const BOT: &str = "[Bot] ";
+
+/// Alphabetical order of creators: display name without « [Bot] » (accents and case ignored, then as written), then handle.
+pub fn by_creator_name(a: (&str, &str), b: (&str, &str)) -> std::cmp::Ordering {
+    by_text(a.0.strip_prefix(BOT).unwrap_or(a.0), b.0.strip_prefix(BOT).unwrap_or(b.0)).then_with(|| a.1.cmp(b.1))
+}
 
 /// The avatar's initials: the first letter or digit of the first two words of the name (without « [Bot] »), else the
 /// handle's first two characters.
@@ -108,7 +109,7 @@ pub fn last_refresh_at(now: NaiveDateTime) -> NaiveDateTime {
     if today <= now { today } else { paris_refresh_at(day.pred_opt().expect("valid day")) }
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 #[sqlx(rename_all = "camelCase")]
 pub struct TopCandidate {
     pub id: String,
@@ -261,6 +262,23 @@ async fn scores(p: &Platform, sql: &str, since7: NaiveDateTime, since30: NaiveDa
     Ok(out)
 }
 
+/// Of these creators, those still listed right now (same rule as [`candidates`]).
+async fn still_visible(p: &Platform, ids: &[String]) -> Result<HashSet<String>> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let rows: Vec<String> = sqlx::query_scalar(
+        r#"SELECT c."id" FROM "Creator" c
+           WHERE c."id" = ANY($1) AND c."active" AND EXISTS (
+             SELECT 1 FROM "Series" s JOIN "Case" k ON k."seriesId" = s."id" AND k."active"
+             WHERE s."creatorId" = c."id" AND s."status" = 'LIVE')"#,
+    )
+    .bind(ids)
+    .fetch_all(&p.pool)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Active creators with at least one collection on sale (LIVE, with an active case), and how many such collections.
 async fn candidates(p: &Platform) -> Result<Vec<TopCandidate>> {
     Ok(sqlx::query_as(
@@ -274,13 +292,22 @@ async fn candidates(p: &Platform) -> Result<Vec<TopCandidate>> {
     .await?)
 }
 
-#[derive(Debug, Clone)]
+/// The creators listed at computation time, and each one's count per tab and period. Who is listed is checked again on
+/// every request ([`get_top_creators`]): a creator banned, closed or taken off sale since leaves at once, ranks close up.
+#[derive(Debug, Clone, PartialEq)]
 pub struct TopSnapshot {
     pub computed_at: NaiveDateTime,
-    pub lists: HashMap<(TopTab, TopPeriod), TopRanking>,
+    pub candidates: Vec<TopCandidate>,
+    pub scores: HashMap<(TopTab, TopPeriod), HashMap<String, TopScore>>,
 }
 
-/// Computes the nine rankings as of `now` (no cache).
+/// One ranking of a snapshot, among the creators in `visible` (all of the snapshot's when `None`); ranks start at 1.
+pub fn ranking_of(snap: &TopSnapshot, tab: TopTab, period: TopPeriod, visible: Option<&HashSet<String>>) -> TopRanking {
+    let list: Vec<TopCandidate> = snap.candidates.iter().filter(|c| visible.is_none_or(|v| v.contains(&c.id))).cloned().collect();
+    rank_creators(tab, &list, &snap.scores[&(tab, period)], snap.computed_at)
+}
+
+/// Computes the counts of the nine rankings as of `now` (no cache).
 pub async fn compute_top_creators(p: &Platform, now: NaiveDateTime) -> Result<TopSnapshot> {
     let since7 = now - chrono::Duration::days(7);
     let since30 = now - chrono::Duration::days(30);
@@ -288,7 +315,7 @@ pub async fn compute_top_creators(p: &Platform, now: NaiveDateTime) -> Result<To
     let collected = scores(p, &collected_sql(), since7, since30, false).await?;
     let liked = scores(p, &distinct_sql("createdAt", r#""Favourite" x JOIN "Case" k ON k."id" = x."caseId" JOIN "Series" s ON s."id" = k."seriesId""#), since7, since30, true).await?;
     let new = scores(p, &distinct_sql("firstObtainedAt", r#""InventoryItem" x JOIN "Photo" ph ON ph."id" = x."photoId" JOIN "Series" s ON s."id" = ph."seriesId""#), since7, since30, true).await?;
-    let mut lists = HashMap::new();
+    let mut scores_by = HashMap::new();
     for tab in TOP_TABS {
         let by_period = match tab {
             TopTab::Collected => &collected,
@@ -296,10 +323,10 @@ pub async fn compute_top_creators(p: &Platform, now: NaiveDateTime) -> Result<To
             TopTab::New => &new,
         };
         for period in TOP_PERIODS {
-            lists.insert((tab, period), rank_creators(tab, &list, &by_period[&period], now));
+            scores_by.insert((tab, period), by_period[&period].clone());
         }
     }
-    Ok(TopSnapshot { computed_at: now, lists })
+    Ok(TopSnapshot { computed_at: now, candidates: list, scores: scores_by })
 }
 
 /* ---------- the in-memory cache ---------- */
@@ -400,10 +427,12 @@ pub struct TopAnswer {
     pub discover: Vec<TopOther>,
 }
 
-/// One ranking, as `GET /api/top-creators` answers it.
+/// One ranking, as `GET /api/top-creators` answers it: the cached counts, among the creators still listed right now.
 pub async fn get_top_creators(p: &Platform, tab: TopTab, period: TopPeriod) -> Result<TopAnswer> {
     let snap = top_snapshot(p).await?;
-    let list = &snap.lists[&(tab, period)];
+    let ids: Vec<String> = snap.candidates.iter().map(|c| c.id.clone()).collect();
+    let visible = still_visible(p, &ids).await?;
+    let list = ranking_of(&snap, tab, period, Some(&visible));
     Ok(TopAnswer {
         tab: tab.as_str(),
         period: period.as_str(),
@@ -412,7 +441,7 @@ pub async fn get_top_creators(p: &Platform, tab: TopTab, period: TopPeriod) -> R
         min_fans: MIN_FANS,
         new_creator_days: NEW_CREATOR_DAYS,
         low_data: list.low_data,
-        ranked: list.ranked.clone(),
-        discover: list.discover.clone(),
+        ranked: list.ranked,
+        discover: list.discover,
     })
 }

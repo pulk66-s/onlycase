@@ -23,21 +23,27 @@ export const REFRESH_HOUR = 6;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
+/** Shown before the demo creators' names (src/lib/demo.ts): neither part of their initials nor of their alphabetical order. */
+const BOT = "[Bot] ";
+const unprefixed = (name: string) => (name.startsWith(BOT) ? name.slice(BOT.length) : name);
+
 /** Lower case without accents: the order of names, identical in the Rust port (like the Explorer search). */
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** By code points (as Rust compares strings), not by UTF-16 units: the same order for characters above U+FFFF. */
+function cmp(a: string, b: string) {
+  const x = Array.from(a, (c) => c.codePointAt(0)!), y = Array.from(b, (c) => c.codePointAt(0)!);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return x.length - y.length;
+}
 const byText = (a: string, b: string) => cmp(fold(a), fold(b)) || cmp(a, b);
 
-/** Alphabetical order of creators: display name, then handle. */
+/** Alphabetical order of creators: display name (without « [Bot] »), then handle. */
 export const byCreatorName = (a: { displayName: string; handle: string }, b: { displayName: string; handle: string }) =>
-  byText(a.displayName, b.displayName) || cmp(a.handle, b.handle);
-
-/** Shown before the demo creators' names (src/lib/demo.ts): not part of their initials. */
-const BOT = "[Bot] ";
+  byText(unprefixed(a.displayName), unprefixed(b.displayName)) || cmp(a.handle, b.handle);
 
 /** The avatar's initials: the first letter or digit of the first two words of the name (« Maëlle Surf » → « MS »). */
 export function initialsOf(displayName: string, handle: string) {
-  const name = displayName.startsWith(BOT) ? displayName.slice(BOT.length) : displayName;
+  const name = unprefixed(displayName);
   const letters = name.split(/\s+/u).map((w) => w.match(/[\p{L}\p{N}]/u)?.[0]).filter((c): c is string => !!c);
   const out = letters.slice(0, 2).join("") || Array.from(handle).slice(0, 2).join("");
   return out.toUpperCase();

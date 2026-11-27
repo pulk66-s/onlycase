@@ -10,7 +10,7 @@ le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (146 tests)
+cargo test -p catalog                    # tout (147 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -201,7 +201,8 @@ complétées), « Coups de cœur » (membres distincts ayant mis une case du cr�
 l'équipe (ADMIN), les comptes bannis ou supprimés. Au moins 3 fans distincts pour être classé ; égalité par ordre
 alphabétique (nom puis handle). Créateurs listés : actifs, avec une collection en vente (règle de l'Explorer), « [Bot] »
 compris. Moins de 3 classés : pas de podium, les autres « à découvrir » par ordre alphabétique. L'argent ne compte
-jamais. Calcul gardé en mémoire (un cache par base), paresseux, refait après 6 h (Paris). `GET /api/top-creators`.
+jamais. Comptes gardés en mémoire (un cache par base), paresseux, refaits après 6 h (Paris) ; qui est listé est revérifié
+à chaque réponse. `GET /api/top-creators`.
 Port de `src/lib/top-creators.test.ts` et `src/server/top-creators.test.ts`.
 
 **Méthode.** Collections de démo renommées et datées en SQL ; complétions, favoris, inventaire, achats et abonnements
@@ -209,10 +210,10 @@ Port de `src/lib/top-creators.test.ts` et `src/server/top-creators.test.ts`.
 
 | Test | Comportement attendu |
 |---|---|
-| `ranking_rules` | Valeur décroissante, rangs 1, 2, 3… ; 3 fans distincts requis ; égalité : nom (sans accents ni casse) puis handle ; « Nouveaux talents » : moins de 90 jours ; moins de 3 classés : `lowData` et les autres par ordre alphabétique |
+| `ranking_rules` | Valeur décroissante, rangs 1, 2, 3… ; 3 fans distincts requis ; égalité : nom (sans accents ni casse ni « [Bot] », par points de code) puis handle ; « Nouveaux talents » : moins de 90 jours ; moins de 3 classés : `lowData` et les autres par ordre alphabétique |
 | `initials` | Initiales des deux premiers mots, sans « [Bot] » ; sinon le handle |
 | `the_daily_refresh_time_is_6_am_in_paris` | 6 h à Paris, en hiver (UTC+1), en été (UTC+2) et les jours de changement d'heure ; avant 6 h, celle de la veille |
-| `the_module_never_reads_spending_data` | Le code du module ne nomme ni achats, ni ouvertures, ni abonnements, ni factures, ni montants, ni éclats, et n'importe rien d'autre que la base, le temps et la sérialisation |
+| `the_module_never_reads_spending_data` | Garde-fou : le code du module ne nomme ni achats, ni ouvertures, ni abonnements, ni factures, ni montants, ni éclats ; ses `use` sont une liste fermée (de `platform`, seulement `time::iso`, `Error`, `Platform`, `Result`) et il n'appelle aucune autre crate du projet |
 | `collected_counts_completions_per_period` | Complétions sur 7 jours, 30 jours et Tout ; forme d'une ligne |
 | `liked_and_new_count_distinct_members` | Un membre compte une fois quel que soit le nombre de cases en favori ; collectionneurs distincts des créateurs de moins de 90 jours |
 | `three_distinct_fans_are_needed` | Deux fans et quatre complétions : pas classé ; un troisième fan : classé |
@@ -222,6 +223,7 @@ Port de `src/lib/top-creators.test.ts` et `src/server/top-creators.test.ts`.
 | `low_data_lists_the_others_to_discover` | Sur 7 jours, 2 classés : `lowData`, les autres à découvrir ; sur 30 jours : classement normal |
 | `money_changes_nothing` | Achats de 10 000 € et abonnements actifs : les neuf classements sont identiques |
 | `the_cache_is_lazy_and_daily` | Calculé à la première demande ; deux demandes simultanées partagent le calcul ; gardé jusqu'à 6 h ; recalculé ensuite |
+| `a_creator_no_longer_listed_leaves_at_once` | Créateur désactivé (bannissement, fermeture), collection suspendue ou case retirée après le calcul : absent de la réponse suivante, rangs resserrés, sans recalcul |
 | `the_job_computes_after_6_am_only` | Rien juste après un redémarrage ; un calcul après 6 h, puis plus rien le même jour |
 | `the_route_needs_a_session_and_checks_its_parameters` | 401 sans session ; `tab` ou `period` invalide : 400 `INVALID_BODY` ; par défaut `collected` et `30d` ; forme de la réponse |
 

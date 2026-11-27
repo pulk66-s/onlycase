@@ -70,9 +70,10 @@ const topCreators: Record<string, string> = {
   "Creators who joined less than 90 days ago, ranked by number of distinct collectors.":
     "Créateurs inscrits depuis moins de 90 jours, classés par nombre de collectionneurs distincts.",
   "What never counts": "Ce qui ne compte jamais",
-  "Money spent, cases bought or opened, shards.": "L'argent dépensé, les cases achetées ou ouvertes, les éclats.",
-  "Paid subscriptions.": "Les abonnements payants.",
-  "No creator pays to be ranked or featured.": "Aucun créateur ne paie pour être classé ou mis en avant.",
+  "We count people, never money:": "On compte des personnes, jamais de l'argent :",
+  "neither the amount spent nor the number of cases bought;": "ni le montant dépensé, ni le nombre de cases achetées ;",
+  "neither shards nor paid subscriptions;": "ni les éclats, ni les abonnements payants ;",
+  "no creator pays to be ranked or featured.": "aucun créateur ne paie pour être classé ou mis en avant.",
   "Common rules": "Règles communes",
   "At least {min} distinct fans to appear.": "Au moins {min} fans distincts pour apparaître.",
   "The creator's own account and the OnlyCase team's accounts don't count.": "Les comptes du créateur et de l'équipe OnlyCase ne comptent pas.",

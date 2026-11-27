@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useLocale, useT } from "@/i18n/provider";
 import type { TopPeriod, TopTab } from "@/lib/top-creators";
 import { Sheet, useDesktop } from "./collection";
@@ -76,6 +76,16 @@ export function TopCreators({ tabs, onOpenCreator, onShowAll }: {
   }, [tab, period]);
   const res = answer && answer.tab === tab && answer.period === period ? answer : null;
 
+  /** Tabs: ← → (wrapping), Home and End move to another tab and focus it. */
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = TABS.indexOf(tab);
+    const next = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i + TABS.length - 1) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    setTab(TABS[next]);
+    document.getElementById(`ttop-tab-${TABS[next]}`)?.focus();
+  };
+
   const howLink = (
     <button type="button" className="ttop-how" aria-expanded={how} onClick={() => setHow((x) => !x)}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01" /></svg>
@@ -93,9 +103,10 @@ export function TopCreators({ tabs, onOpenCreator, onShowAll }: {
       </div>
 
       <div className="ttop-bar">
-        <div className="ttop-tabs" role="tablist" aria-label={t("Ranking")}>
+        <div className="ttop-tabs" role="tablist" aria-label={t("Ranking")} onKeyDown={onTabKey}>
           {TABS.map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : undefined} onClick={() => setTab(k)}>
+            <button key={k} id={`ttop-tab-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls="ttop-panel" tabIndex={tab === k ? 0 : -1}
+              className={tab === k ? "on" : undefined} onClick={() => setTab(k)}>
               <span className="desktop-only">{l.tab[k]}</span><span className="mobile-only">{l.tabShort[k]}</span>
             </button>
           ))}
@@ -112,18 +123,20 @@ export function TopCreators({ tabs, onOpenCreator, onShowAll }: {
         </div>
       </div>
 
-      {error && <p className="auth-msg error">{error}</p>}
-      {!res && !error && <p className="section note">{t("Loading…")}</p>}
-      {res && (
-        <>
-          {res.ranked.length > 0 && <Ranking res={res} podium={!res.lowData} onOpen={onOpenCreator} />}
-          {res.lowData ? (
-            <LowData res={res} onPeriod={setPeriod} onShowAll={onShowAll} onOpen={onOpenCreator} />
-          ) : (
-            <p className="ttop-foot">{l.explain[tab]} <Updated res={res} /></p>
-          )}
-        </>
-      )}
+      <div role="tabpanel" id="ttop-panel" aria-labelledby={`ttop-tab-${tab}`}>
+        {error && <p className="auth-msg error">{error}</p>}
+        {!res && !error && <p className="section note">{t("Loading…")}</p>}
+        {res && (
+          <>
+            {res.ranked.length > 0 && <Ranking res={res} podium={!res.lowData} onOpen={onOpenCreator} />}
+            {res.lowData ? (
+              <LowData res={res} onPeriod={setPeriod} onShowAll={onShowAll} onOpen={onOpenCreator} />
+            ) : (
+              <p className="ttop-foot">{l.explain[tab]} <Updated res={res} /></p>
+            )}
+          </>
+        )}
+      </div>
       {how && <HowSheet tab={tab} minFans={res?.minFans ?? 3} onClose={() => setHow(false)} />}
     </div>
   );
@@ -236,10 +249,11 @@ function HowBody({ tab, minFans }: { tab: TopTab; minFans: number }) {
         ))}
       </div>
       <h3>{t("What never counts")}</h3>
+      <p className="ttop-lead">{t("We count people, never money:")}</p>
       <ul>
-        <li><No />{t("Money spent, cases bought or opened, shards.")}</li>
-        <li><No />{t("Paid subscriptions.")}</li>
-        <li><No />{t("No creator pays to be ranked or featured.")}</li>
+        <li><No />{t("neither the amount spent nor the number of cases bought;")}</li>
+        <li><No />{t("neither shards nor paid subscriptions;")}</li>
+        <li><No />{t("no creator pays to be ranked or featured.")}</li>
       </ul>
       <h3>{t("Common rules")}</h3>
       <ul>
@@ -269,20 +283,34 @@ function HowPopover({ open, onClose, tab, minFans, anchor }: { open: boolean; on
   const t = useT();
   const desktop = useDesktop();
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   const show = open && desktop;
   useEffect(() => {
     if (!show) return;
-    const out = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Focus moves into the panel, Tab cycles inside it, and it goes back to the link when the panel closes.
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    const out = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close.current(); };
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") { close.current(); return; }
+      if (e.key !== "Tab" || !panel.current) return;
+      const items = [...panel.current.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])")];
+      if (items.length === 0) { e.preventDefault(); return; }
+      const first = items[0], last = items[items.length - 1], at = document.activeElement;
+      if (e.shiftKey && (at === first || at === panel.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (at === last || !panel.current.contains(at))) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener("mousedown", out);
     window.addEventListener("keydown", key);
-    return () => { document.removeEventListener("mousedown", out); window.removeEventListener("keydown", key); };
-  }, [show, onClose]);
+    return () => { document.removeEventListener("mousedown", out); window.removeEventListener("keydown", key); before?.focus?.(); };
+  }, [show]);
   return (
     <div className="xpop ttop-pop" ref={ref}>
       {anchor}
       {show && (
-        <div className="xpop-panel ttop-pop-panel" role="dialog" aria-label={t("How is it calculated?")}>
+        <div ref={panel} tabIndex={-1} className="xpop-panel ttop-pop-panel" role="dialog" aria-modal="true" aria-label={t("How is it calculated?")}>
           <div className="sheet-h"><h2>{t("How is it calculated?")}</h2>
             <button type="button" className="sheet-x" onClick={onClose} aria-label={t("Close")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </div>

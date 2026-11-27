@@ -17,11 +17,14 @@ import { prisma } from "./db";
  * erased accounts. Listed: active creators with at least one collection on sale (the Explorer's rule). A creator needs
  * MIN_FANS distinct fans in the tab's metric to be ranked; ties go alphabetical (name, then handle).
  *
- * The nine lists are computed together and kept in memory, no table: again every day at 6 h (Paris) by the background task
- * (src/instrumentation.ts), or on the first request after that time or after a restart (lazily, one computation at a time).
+ * The counts of the nine lists are computed together and kept in memory, no table: again every day at 6 h (Paris) by the
+ * background task (src/instrumentation.ts), or on the first request after that time or after a restart (lazily, one
+ * computation at a time). Who is listed is checked again on every request: a creator banned, closed or taken off sale since
+ * the computation leaves the list at once, and the ranks close up.
  */
 
-export type TopSnapshot = { computedAt: Date; lists: Map<string, TopRanking> };
+/** The creators listed at computation time, and each one's count per tab and period (key `tab:period`). */
+export type TopSnapshot = { computedAt: Date; candidates: TopCandidate[]; scores: Map<string, Map<string, TopScore>> };
 
 const DAY_MS = 86_400_000;
 const keyOf = (tab: TopTab, period: TopPeriod) => `${tab}:${period}`;
@@ -83,6 +86,17 @@ async function candidates() {
     GROUP BY c."id"`;
 }
 
+/** Of these creators, those still listed right now (same rule as `candidates`). */
+async function stillVisible(ids: string[]) {
+  if (ids.length === 0) return new Set<string>();
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT c."id" FROM "Creator" c
+    WHERE c."id" = ANY(${ids}) AND c."active" AND EXISTS (
+      SELECT 1 FROM "Series" s JOIN "Case" k ON k."seriesId" = s."id" AND k."active"
+      WHERE s."creatorId" = c."id" AND s."status" = 'LIVE')`;
+  return new Set(rows.map((r) => r.id));
+}
+
 /** The score of each creator in each period. A distinct-members metric is its own fan count. */
 function scoresOf(rows: Row[], distinctValue: boolean): Record<TopPeriod, Map<string, TopScore>> {
   const out = { "7d": new Map(), "30d": new Map(), all: new Map() } as Record<TopPeriod, Map<string, TopScore>>;
@@ -94,35 +108,48 @@ function scoresOf(rows: Row[], distinctValue: boolean): Record<TopPeriod, Map<st
   return out;
 }
 
-/** Computes the nine rankings as of `now` (no cache). */
+/** Computes the counts of the nine rankings as of `now` (no cache). */
 export async function computeTopCreators(now = new Date()): Promise<TopSnapshot> {
   const since = (p: TopPeriod) => new Date(now.getTime() - PERIOD_DAYS[p]! * DAY_MS);
   const [s7, s30] = [since("7d"), since("30d")];
   const [list, c, l, n] = await Promise.all([candidates(), collected(s7, s30), liked(s7, s30), collectors(s7, s30)]);
   const byTab: Record<TopTab, Record<TopPeriod, Map<string, TopScore>>> = { collected: scoresOf(c, false), liked: scoresOf(l, true), new: scoresOf(n, true) };
-  const lists = new Map<string, TopRanking>();
-  for (const tab of TOP_TABS) for (const period of TOP_PERIODS) lists.set(keyOf(tab, period), rankCreators(tab, list, byTab[tab][period], now));
-  return { computedAt: now, lists };
+  const scores = new Map<string, Map<string, TopScore>>();
+  for (const tab of TOP_TABS) for (const period of TOP_PERIODS) scores.set(keyOf(tab, period), byTab[tab][period]);
+  return { computedAt: now, candidates: list, scores };
+}
+
+/** One ranking of a snapshot, among the creators in `visible` (all of the snapshot's when omitted); ranks start at 1. */
+export function rankingOf(snap: TopSnapshot, tab: TopTab, period: TopPeriod, visible?: Set<string>): TopRanking {
+  const list = visible ? snap.candidates.filter((c) => visible.has(c.id)) : snap.candidates;
+  return rankCreators(tab, list, snap.scores.get(keyOf(tab, period))!, snap.computedAt);
 }
 
 /* ---------- the in-memory cache ---------- */
 
-let cache: TopSnapshot | null = null;
-let computing: Promise<TopSnapshot> | null = null;
+/*
+ * Kept on globalThis, not in module variables: Next bundles this module twice, once in the route's chunk and once in the
+ * instrumentation chunk (the background task), each with its own module state. On globalThis, the task fills the copy the
+ * route reads (same reason as the Prisma client in db.ts). top-creators.test.ts checks that a second copy of the module
+ * shares the cache.
+ */
+type TopCache = { cache: TopSnapshot | null; computing: Promise<TopSnapshot> | null; startedAt: Date };
+const KEY = Symbol.for("onlycase.topCreators");
+const store = globalThis as unknown as Record<symbol, TopCache | undefined>;
 /** Start of this process: the background task never computes before the first 6 h after it (a restart stays lazy). */
-let startedAt = new Date();
+const memo = (store[KEY] ??= { cache: null, computing: null, startedAt: new Date() });
 
 /** Computes again, one computation at a time: concurrent callers share it. */
 function refresh(now: Date) {
-  computing ??= computeTopCreators(now)
-    .then((s) => (cache = s))
-    .finally(() => { computing = null; });
-  return computing;
+  memo.computing ??= computeTopCreators(now)
+    .then((s) => (memo.cache = s))
+    .finally(() => { memo.computing = null; });
+  return memo.computing;
 }
 
-/** The current rankings: computed now when missing, or older than the latest 6 h (Paris). */
+/** The current counts: computed now when missing, or older than the latest 6 h (Paris). */
 export async function topSnapshot(now = new Date()) {
-  if (cache && cache.computedAt.getTime() >= lastRefreshAt(now).getTime()) return cache;
+  if (memo.cache && memo.cache.computedAt.getTime() >= lastRefreshAt(now).getTime()) return memo.cache;
   return refresh(now);
 }
 
@@ -131,7 +158,7 @@ export async function topSnapshot(now = new Date()) {
  * the process started when nothing was computed yet. Returns whether it computed.
  */
 export async function refreshTopCreatorsIfDue(now = new Date()) {
-  const reference = cache?.computedAt ?? startedAt;
+  const reference = memo.cache?.computedAt ?? memo.startedAt;
   if (reference.getTime() >= lastRefreshAt(now).getTime()) return false;
   await refresh(now);
   return true;
@@ -139,9 +166,9 @@ export async function refreshTopCreatorsIfDue(now = new Date()) {
 
 /** Tests: forgets the cache, as a restart at `at` would. */
 export function resetTopCreatorsCache(at = new Date()) {
-  cache = null;
-  computing = null;
-  startedAt = at;
+  memo.cache = null;
+  memo.computing = null;
+  memo.startedAt = at;
 }
 
 /* ---------- the endpoint ---------- */
@@ -160,10 +187,10 @@ export function parseTopParams(params: URLSearchParams) {
   return topQuery.parse(raw);
 }
 
-/** One ranking, as `GET /api/top-creators` answers it. */
+/** One ranking, as `GET /api/top-creators` answers it: the cached counts, among the creators still listed right now. */
 export async function getTopCreators(tab: TopTab, period: TopPeriod, now = new Date()) {
   const snap = await topSnapshot(now);
-  const list = snap.lists.get(keyOf(tab, period))!;
+  const list = rankingOf(snap, tab, period, await stillVisible(snap.candidates.map((c) => c.id)));
   return {
     tab, period, computedAt: snap.computedAt, refreshHour: REFRESH_HOUR, minFans: MIN_FANS, newCreatorDays: NEW_CREATOR_DAYS,
     lowData: list.lowData, ranked: list.ranked, discover: list.discover,

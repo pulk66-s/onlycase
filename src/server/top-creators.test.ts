@@ -6,8 +6,9 @@ import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { createSession } from "./session";
 import {
-  computeTopCreators, getTopCreators, refreshTopCreatorsIfDue, resetTopCreatorsCache, topSnapshot,
+  computeTopCreators, getTopCreators, rankingOf, refreshTopCreatorsIfDue, resetTopCreatorsCache, topSnapshot,
 } from "./top-creators";
+import { TOP_PERIODS, TOP_TABS } from "@/lib/top-creators";
 import { createUser } from "./users";
 
 let sessionToken: string | undefined;
@@ -192,9 +193,10 @@ describe("top creators: money never counts", () => {
       await prisma.purchase.create({ data: { userId: f, caseId: made.rich.case.id, quantity: 10, amountCents: 1_000_000, status: "FULFILLED", provider: "mock", idempotencyKey: `k${i}` } });
       await prisma.subscription.create({ data: { userId: f, planId: plan.id, status: "ACTIVE", priceCents: 99_900, intervalDays: 30, casesPerInterval: 1 } });
     }
-    const after = await computeTopCreators();
-    expect([...after.lists.entries()]).toEqual([...before.lists.entries()]);
-    expect(after.lists.get("collected:all")!.ranked.map((r) => r.handle)).toEqual(["poor", "rich"]);
+    const after = await computeTopCreators(before.computedAt);
+    expect(after).toEqual(before);
+    for (const tab of TOP_TABS) for (const period of TOP_PERIODS) expect(rankingOf(after, tab, period)).toEqual(rankingOf(before, tab, period));
+    expect(rankingOf(after, "collected", "all").ranked.map((r) => r.handle)).toEqual(["poor", "rich"]);
   });
 });
 
@@ -217,6 +219,35 @@ describe("top creators: the in-memory cache", () => {
     const r = await getTopCreators("collected", "all");
     expect(r.computedAt.toISOString()).toBe("2026-11-28T05:01:00.000Z");
     expect(handles(r.ranked)).toEqual(["a"]);
+  });
+
+  it("serves only creators still listed: one banned, closed or off sale since the computation leaves at once", async () => {
+    for (const [h, n] of [["a", "Anouk"], ["b", "Bruno"], ["c", "Clara"], ["d", "Dora"], ["e", "Emma"]]) await creator(h, n);
+    const fans = await members(3);
+    for (const h of ["a", "b", "c", "d", "e"]) for (const f of fans) await complete(f, h);
+    const first = await getTopCreators("collected", "all");
+    expect(first.ranked.map((r) => [r.rank, r.handle])).toEqual([[1, "a"], [2, "b"], [3, "c"], [4, "d"], [5, "e"]]);
+    // A ban switches creator mode off; a closed creator; a collection taken off sale.
+    await prisma.creator.update({ where: { id: made.a.creator.id }, data: { active: false } });
+    await prisma.series.update({ where: { id: made.c.series.id }, data: { status: "SUSPENDED" } });
+    const r = await getTopCreators("collected", "all");
+    expect(r.computedAt).toEqual(first.computedAt);
+    expect(r.ranked.map((x) => [x.rank, x.handle])).toEqual([[1, "b"], [2, "d"], [3, "e"]]);
+    await prisma.case.update({ where: { id: made.d.case.id }, data: { active: false } });
+    const low = await getTopCreators("collected", "all");
+    expect(low.ranked.map((x) => [x.rank, x.handle])).toEqual([[1, "b"], [2, "e"]]);
+    expect(low.lowData).toBe(true);
+  });
+
+  it("is shared by every copy of the module (Next bundles it in the route and in the background task)", async () => {
+    await creator("a", "Anouk");
+    const snap = await topSnapshot();
+    vi.resetModules();
+    const other = await import("./top-creators");
+    expect(other.topSnapshot).not.toBe(topSnapshot);
+    expect(await other.topSnapshot()).toBe(snap);
+    other.resetTopCreatorsCache();
+    expect(await topSnapshot()).not.toBe(snap);
   });
 
   it("concurrent first requests share one computation", async () => {

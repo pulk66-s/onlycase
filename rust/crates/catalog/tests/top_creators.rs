@@ -65,6 +65,9 @@ fn ranking_rules() {
     let r = rank_creators(TopTab::Liked, &ties, &sc(&[("zed", 4, 4), ("abe", 4, 4), ("emy", 4, 4), ("bob", 4, 4)]), now);
     assert_eq!(handles(&r.ranked, |x| &x.handle), ["abe", "bob", "emy", "zed"]);
     assert_eq!(by_creator_name(("Émile", "x"), ("Fanny", "a")), std::cmp::Ordering::Less);
+    assert_eq!(by_creator_name(("[Bot] Zoé", "z"), ("Yann", "y")), std::cmp::Ordering::Greater);
+    assert_eq!(by_creator_name(("[Bot] Anouk", "z"), ("Bruno", "a")), std::cmp::Ordering::Less);
+    assert_eq!(by_creator_name(("😀", "a"), ("\u{FF21}", "a")), std::cmp::Ordering::Greater);
 
     let news = [cand("old", "Old", 90, 1, now), cand("new", "New", 89, 1, now), cand("fresh", "Fresh", 1, 1, now), cand("mid", "Mid", 30, 1, now)];
     let r = rank_creators(TopTab::New, &news, &sc(&[("old", 50, 50), ("new", 9, 9), ("fresh", 4, 4), ("mid", 3, 3)]), now);
@@ -117,10 +120,26 @@ fn the_module_never_reads_spending_data() {
     for word in ["purchase", "opening", "subscription", "invoice", "payment", "amount", "cents", "price", "shard", "spend", "budget", "referral", "streakreward", "economy", "crate::"] {
         assert!(!code.contains(word), "src/top_creators.rs mentions {word}");
     }
-    let uses: Vec<&str> = src.lines().filter(|l| l.starts_with("use ")).collect();
+    // Every `use`, and no path into another crate of the workspace written inline (`economy::…`, `platform::…` outside these).
+    let uses: Vec<&str> = src.lines().filter(|l| l.trim_start().starts_with("use ")).collect();
+    let allowed = [
+        "use std::collections::{HashMap, HashSet};",
+        "use std::sync::{Arc, LazyLock, Mutex};",
+        "use chrono::{NaiveDate, NaiveDateTime, TimeZone};",
+        "use chrono_tz::Europe::Paris;",
+        "use platform::time::iso;",
+        "use platform::{Error, Platform, Result};",
+        "use serde::Serialize;",
+        "use unicode_normalization::char::is_combining_mark;",
+        "use unicode_normalization::UnicodeNormalization;",
+    ];
     for u in &uses {
-        assert!(["use std::", "use chrono", "use chrono_tz", "use platform::", "use serde::", "use unicode_normalization"].iter().any(|ok| u.starts_with(ok)), "{u}");
+        assert!(allowed.contains(&u.trim()), "{u}");
     }
+    for krate in ["economy::", "mail::", "draw_engine::", "engagement::", "moderation::", "identity::"] {
+        assert!(!code.contains(krate), "src/top_creators.rs reaches into {krate}");
+    }
+    assert_eq!(code.matches("platform::").count(), 2, "platform is used only for time::iso, Error, Platform and Result");
 }
 
 /* ---------- the database ---------- */
@@ -183,7 +202,7 @@ async fn collect(ctx: &Ctx, user: &str, series: &str, days: i32) {
 }
 
 async fn ranking(ctx: &Ctx, tab: TopTab, period: TopPeriod) -> TopRanking {
-    compute_top_creators(&ctx.p, ctx.p.now()).await.unwrap().lists[&(tab, period)].clone()
+    ranking_of(&compute_top_creators(&ctx.p, ctx.p.now()).await.unwrap(), tab, period, None)
 }
 
 fn ranked(r: &TopRanking) -> Vec<(String, i64)> {
@@ -375,14 +394,16 @@ async fn money_changes_nothing() {
     }
     let now = ctx.p.now();
     let before = compute_top_creators(&ctx.p, now).await.unwrap();
+    let rankings = |snap: &TopSnapshot| TOP_TABS.iter().flat_map(|&t| TOP_PERIODS.iter().map(move |&p| (t, p))).map(|(t, p)| ranking_of(snap, t, p, None)).collect::<Vec<_>>();
     exec(&ctx, &format!(r#"INSERT INTO "SubscriptionPlan" ("id", "creatorId", "caseId", "name", "priceCents", "intervalDays", "casesPerInterval") VALUES ('vip', '{}', '{}', 'VIP', 99900, 30, 1)"#, rich.creator_id, rich.case_id)).await;
     for (i, f) in fans.iter().enumerate() {
         exec(&ctx, &format!(r#"INSERT INTO "Purchase" ("id", "userId", "caseId", "quantity", "amountCents", "status", "provider", "idempotencyKey") VALUES ('p{i}', '{f}', '{}', 10, 1000000, 'FULFILLED', 'mock', 'k{i}')"#, rich.case_id)).await;
         exec(&ctx, &format!(r#"INSERT INTO "Subscription" ("id", "userId", "planId", "status", "priceCents", "intervalDays", "casesPerInterval") VALUES ('s{i}', '{f}', 'vip', 'ACTIVE', 99900, 30, 1)"#)).await;
     }
     let after = compute_top_creators(&ctx.p, now).await.unwrap();
-    assert_eq!(after.lists, before.lists);
-    assert_eq!(handles(&after.lists[&(TopTab::Collected, TopPeriod::All)].ranked, |x| &x.handle), ["poor", "rich"]);
+    assert_eq!(after, before);
+    assert_eq!(rankings(&after), rankings(&before));
+    assert_eq!(handles(&ranking_of(&after, TopTab::Collected, TopPeriod::All, None).ranked, |x| &x.handle), ["poor", "rich"]);
 }
 
 /* ---------- the cache ---------- */
@@ -410,6 +431,35 @@ async fn the_cache_is_lazy_and_daily() {
     let r = get_top_creators(&ctx.p, TopTab::Collected, TopPeriod::All).await.unwrap();
     assert_eq!(r.computed_at, at("2026-11-28T05:01:00Z"));
     assert_eq!(handles(&r.ranked, |x| &x.handle), ["a"]);
+}
+
+/// Port of "serves only creators still listed: one banned, closed or off sale since the computation leaves at once".
+#[tokio::test]
+async fn a_creator_no_longer_listed_leaves_at_once() {
+    let ctx = setup().await;
+    let mut made = Vec::new();
+    for (h, n) in [("a", "Anouk"), ("b", "Bruno"), ("c", "Clara"), ("d", "Dora"), ("e", "Emma")] {
+        made.push(creator(&ctx, h, n, 200).await);
+    }
+    let fans = members(&ctx, 3).await;
+    for d in &made {
+        for f in &fans {
+            complete(&ctx, f, &d.series_id, 1).await;
+        }
+    }
+    let ranks = |r: &TopAnswer| r.ranked.iter().map(|x| (x.rank, x.handle.clone())).collect::<Vec<_>>();
+    let pairs = |v: &[(i64, &str)]| v.iter().map(|(r, h)| (*r, h.to_string())).collect::<Vec<_>>();
+    let first = get_top_creators(&ctx.p, TopTab::Collected, TopPeriod::All).await.unwrap();
+    assert_eq!(ranks(&first), pairs(&[(1, "a"), (2, "b"), (3, "c"), (4, "d"), (5, "e")]));
+    exec(&ctx, &format!(r#"UPDATE "Creator" SET "active" = false WHERE "id" = '{}'"#, made[0].creator_id)).await;
+    exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "id" = '{}'"#, made[2].series_id)).await;
+    let r = get_top_creators(&ctx.p, TopTab::Collected, TopPeriod::All).await.unwrap();
+    assert_eq!(r.computed_at, first.computed_at);
+    assert_eq!(ranks(&r), pairs(&[(1, "b"), (2, "d"), (3, "e")]));
+    exec(&ctx, &format!(r#"UPDATE "Case" SET "active" = false WHERE "id" = '{}'"#, made[3].case_id)).await;
+    let low = get_top_creators(&ctx.p, TopTab::Collected, TopPeriod::All).await.unwrap();
+    assert_eq!(ranks(&low), pairs(&[(1, "b"), (2, "e")]));
+    assert!(low.low_data);
 }
 
 /// Port of "the background task computes once 6 h has passed, never right after a restart".
