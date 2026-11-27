@@ -5,6 +5,9 @@
 //! - `PUT /api/me/limit` `{ weeklySpendLimitCents: int ≥ 0 }`, `POST /api/me/self-exclusion` `{ days: int }`,
 //!   `POST /api/me/withdrawal-waiver`, `POST /api/me/terms`, `PUT /api/me/username` `{ username: ≤ 40 }` (trimmed),
 //!   `GET /api/me/history` (list parameters + `onlyNew=1`, `bundle=1`).
+//! - `PUT /api/me/tips` `{ seen?: TipId, off?: boolean, reset?: true }`: behind the `onboardingTips` flag (503 while
+//!   off), 120 per hour, answers `{ tipsSeen, tipsOff }`; `/api/me` carries the same two fields. The migration marks the
+//!   accounts that existed before the tips as having seen them all.
 //! - `PUT /api/me/password` `{ current?, password }`: 10 per hour, then a fresh session cookie (every other session ends).
 //! - `POST /api/me/delete` `{ password? }` (a body that is not JSON reads as `{}`): 5 per hour, erases, clears the cookie.
 //! - `GET /api/me/export`: the data as a pretty-printed JSON attachment (`onlycase-mes-donnees.json`, `private, no-store`).
@@ -43,6 +46,7 @@ async fn every_me_route_needs_a_session() {
         ("PUT", "/api/me/password"),
         ("POST", "/api/me/self-exclusion"),
         ("POST", "/api/me/terms"),
+        ("PUT", "/api/me/tips"),
         ("PUT", "/api/me/username"),
         ("POST", "/api/me/withdrawal-waiver"),
     ] {
@@ -60,7 +64,7 @@ async fn me_returns_the_profile_and_follows_the_language_cookie() {
     assert_eq!(res.status, StatusCode::OK);
     let v = res.json();
     assert_eq!((v["username"].clone(), v["email"].clone(), v["maxWeeklyLimitCents"].clone()), (json!("ann"), json!("ann@test.local"), json!(50000)));
-    for key in ["memberSince", "stats", "pendingLimit", "spendAlert", "termsOutdated", "hasPassword", "googleLinked", "weeklySpentCents"] {
+    for key in ["memberSince", "stats", "pendingLimit", "spendAlert", "termsOutdated", "hasPassword", "googleLinked", "weeklySpentCents", "tipsSeen", "tipsOff"] {
         assert!(v.get(key).is_some(), "{key}");
     }
     assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
@@ -212,4 +216,58 @@ async fn the_dev_switcher_lists_and_signs_into_local_accounts_in_development_onl
         assert_eq!(dev.call(req("POST", "/api/dev/switch").json(body)).await.status, StatusCode::NOT_FOUND);
     }
     assert_eq!(dev.call(req("POST", "/api/dev/switch").json(json!({ "userId": "" }))).await.status, StatusCode::BAD_REQUEST);
+}
+
+/// The tips route: the flag first (503 while off), then the body; marks a tip seen once, turns tips off and on, and
+/// starts over; `/api/me` follows.
+#[tokio::test]
+async fn the_tips_route_marks_turns_off_and_resets() {
+    let ctx = setup().await;
+    let (_, token) = signed_in(&ctx, None).await;
+    let tips = |body: serde_json::Value| ctx.call(req("PUT", "/api/me/tips").session(&token).json(body));
+    let off = tips(json!({ "seen": "welcome" })).await;
+    assert_eq!((off.status, off.code()), (StatusCode::SERVICE_UNAVAILABLE, json!("FEATURE_DISABLED")));
+    ctx.set_flag("onboardingTips", true).await;
+    let me = ctx.call(req("GET", "/api/me").session(&token)).await.json();
+    assert_eq!((me["tipsSeen"].clone(), me["tipsOff"].clone()), (json!([]), json!(false)));
+    assert_eq!(tips(json!({ "seen": "welcome" })).await.json(), json!({ "tipsSeen": ["welcome"], "tipsOff": false }));
+    assert_eq!(tips(json!({ "seen": "welcome" })).await.json(), json!({ "tipsSeen": ["welcome"], "tipsOff": false }));
+    assert_eq!(tips(json!({ "seen": "case" })).await.json(), json!({ "tipsSeen": ["welcome", "case"], "tipsOff": false }));
+    assert_eq!(tips(json!({ "off": true })).await.json(), json!({ "tipsSeen": ["welcome", "case"], "tipsOff": true }));
+    let me = ctx.call(req("GET", "/api/me").session(&token)).await.json();
+    assert_eq!((me["tipsSeen"].clone(), me["tipsOff"].clone()), (json!(["welcome", "case"]), json!(true)));
+    assert_eq!(tips(json!({ "off": false })).await.json(), json!({ "tipsSeen": ["welcome", "case"], "tipsOff": false }));
+    assert_eq!(tips(json!({ "reset": true })).await.json(), json!({ "tipsSeen": [], "tipsOff": false }));
+    for body in [json!({ "seen": "shards" }), json!({ "off": "yes" }), json!({ "reset": false }), json!([])] {
+        let res = tips(body.clone()).await;
+        assert_eq!((res.status, res.code()), (StatusCode::BAD_REQUEST, json!("INVALID_BODY")), "{body}");
+    }
+}
+
+/// 120 changes per hour, then 429.
+#[tokio::test]
+async fn the_tips_route_is_rate_limited() {
+    let ctx = setup().await;
+    let (_, token) = signed_in(&ctx, None).await;
+    ctx.set_flag("onboardingTips", true).await;
+    for _ in 0..120 {
+        assert_eq!(ctx.call(req("PUT", "/api/me/tips").session(&token).json(json!({ "seen": "case" }))).await.status, StatusCode::OK);
+    }
+    let res = ctx.call(req("PUT", "/api/me/tips").session(&token).json(json!({ "seen": "case" }))).await;
+    assert_eq!((res.status, res.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
+}
+
+/// The migration's backfill marks every account that exists at deploy time as having seen all the current tips; an
+/// account created afterwards starts with none.
+#[tokio::test]
+async fn the_migration_marks_existing_accounts_as_having_seen_every_tip() {
+    let ctx = setup().await;
+    let (old, _) = signed_in(&ctx, None).await;
+    let sql = include_str!("../../../../prisma/migrations/20261124120000_onboarding_tips/migration.sql");
+    let ids = identity::tips::TIP_IDS.iter().map(|id| format!("'{id}'")).collect::<Vec<_>>().join(", ");
+    assert!(sql.contains(&format!("ARRAY[{ids}]")), "the backfill lists every tip");
+    ctx.exec(&sql[sql.find("UPDATE").unwrap()..]).await;
+    let newcomer = ctx.member("noah", None).await;
+    assert_eq!(identity::tips::read_tips(&ctx.p, &old.id).await.unwrap().tips_seen, identity::tips::TIP_IDS.to_vec());
+    assert_eq!(identity::tips::read_tips(&ctx.p, &newcomer.id).await.unwrap().tips_seen, Vec::<String>::new());
 }

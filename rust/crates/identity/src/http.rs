@@ -28,6 +28,7 @@ use crate::google::{fetch_google_profile, google_configured, start_google_flow};
 use crate::profile::{
     accept_current_terms, change_password, change_username, export_user_data, get_profile, search_history, self_exclude, set_weekly_limit, waive_withdrawal, HistoryQuery,
 };
+use crate::tips::{update_tips, TipsAction, TIP_IDS};
 use crate::validate::{boolean, email, int, len_between, nullish_string, object, optional_string, string};
 
 type ApiResult = Result<Response>;
@@ -66,6 +67,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/me/password", put(me_password))
         .route("/api/me/self-exclusion", post(me_self_exclusion))
         .route("/api/me/terms", post(me_terms))
+        .route("/api/me/tips", put(me_tips))
         .route("/api/me/username", put(me_username))
         .route("/api/me/withdrawal-waiver", post(me_withdrawal_waiver))
 }
@@ -667,6 +669,33 @@ async fn me_terms(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     accept_current_terms(&p, &user.id).await?;
     Ok(ok())
+}
+
+/// The member's onboarding tips (`PUT /api/me/tips`): `{ seen?: TipId, off?: boolean, reset?: true }`, behind the
+/// `onboardingTips` flag, 120 per hour; answers `{ tipsSeen, tipsOff }` once stored.
+async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    p.flags.require(Flag::OnboardingTips).await?;
+    rate_limit(&p, &format!("tips:{}", user.id), 120, HOUR).await?;
+    let b = parse_object(&body)?;
+    let seen = match b.get("seen") {
+        None => None,
+        Some(Value::String(s)) if TIP_IDS.contains(&s.as_str()) => Some(s.clone()),
+        Some(_) => {
+            let ids = TIP_IDS.iter().map(|id| format!("\"{id}\"")).collect::<Vec<_>>().join("|");
+            return Err(Error::invalid(&["seen"], format!("Invalid option: expected one of {ids}")));
+        }
+    };
+    let off = match b.get("off") {
+        None => None,
+        Some(_) => Some(boolean(&b, "off")?),
+    };
+    let reset = match b.get("reset") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err(Error::invalid(&["reset"], "Invalid input: expected true")),
+    };
+    Ok(Json(update_tips(&p, &user.id, &TipsAction { seen, off, reset }).await?).into_response())
 }
 
 async fn me_username(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
