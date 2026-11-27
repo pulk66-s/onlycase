@@ -7,11 +7,13 @@ import { resetDb } from "../../test/db";
 import { GET as getImage } from "@/app/api/photos/[id]/image/route";
 import { GET as getPreview } from "@/app/api/photos/[id]/preview/route";
 import { GET as getCover } from "@/app/api/series/[slug]/cover/route";
+import { GET as getFreshUrl } from "@/app/api/photos/[id]/url/route";
 import { getCollection } from "./collection";
+import { getStudio } from "./creator";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { setFlag } from "./flags";
-import { mediaUrls, signedMediaUrl } from "./media-url";
+import { mediaGraceUntil, mediaGraceWarning, mediaUrls, signedMediaUrl } from "./media-url";
 import { listTakedowns } from "./moderation";
 import { createSession } from "./session";
 import { saveImage } from "./storage";
@@ -32,7 +34,7 @@ afterEach(() => {
 
 type Users = { owner: string; other: string; admin: string; admin2: string };
 let u: Users;
-let photoId: string, previewId: string, seriesSlug: string;
+let photoId: string, previewId: string, seriesSlug: string, creatorUserId: string;
 
 const user = async (username: string, role: "USER" | "ADMIN" = "USER") =>
   (await prisma.user.create({ data: { email: `${username}@test.local`, username, role, emailVerifiedAt: new Date() } })).id;
@@ -40,7 +42,8 @@ const as = async (id: string | null) => { sessionToken = id ? (await createSessi
 
 beforeEach(async () => {
   await resetDb();
-  const { series } = await createDemoSeries();
+  const { series, creator } = await createDemoSeries();
+  creatorUserId = creator.userId;
   seriesSlug = series.slug;
   const photos = await prisma.photo.findMany({ where: { seriesId: series.id }, orderBy: { number: "asc" } });
   previewId = photos[0].id; // isPreview
@@ -169,5 +172,61 @@ describe("hidden photos", () => {
     expect(p.imageUrl).toMatch(/\?exp=\d+&sig=/);
     await as(u.admin);
     expect((await image(p.imageUrl)).status).toBe(200);
+  });
+});
+
+describe("signed URLs, more cases (flag on)", () => {
+  beforeEach(privateMediaOn);
+
+  it("serves byte ranges of a signed URL (video seeking) with the short cache, and refuses them unsigned", async () => {
+    const { imageUrl } = await ownerUrl();
+    await as(u.owner);
+    const range = (url: string) => getImage(new Request(`http://app.test${url}`, { headers: { Range: "bytes=0-9" } }), { params: Promise.resolve({ id: photoId }) } as never);
+    const res = await range(imageUrl!);
+    expect(res.status).toBe(206);
+    expect(res.headers.get("content-range")).toMatch(/^bytes 0-9\/\d+$/);
+    expect(res.headers.get("cache-control")).toMatch(/^private, max-age=\d+$/);
+    expect((await range(plain())).status).toBe(403);
+  });
+
+  it("signs the studio's photo URLs for the creator", async () => {
+    await prisma.user.update({ where: { id: creatorUserId }, data: { emailVerifiedAt: new Date() } });
+    const studio = await getStudio(creatorUserId);
+    const url = studio.series[0].photos.find((p) => p.id === photoId)!.imageUrl;
+    expect(url).toMatch(/\?exp=\d+&sig=/);
+    await as(creatorUserId);
+    expect((await image(url)).status).toBe(200);
+    await as(u.owner);
+    expect((await image(url)).status).toBe(403);
+  });
+
+  it("hands a fresh URL to a page whose signed URL expired (GET /api/photos/:id/url)", async () => {
+    const fresh = async (q = "") => getFreshUrl(new Request(`http://app.test/api/photos/${photoId}/url${q}`), { params: Promise.resolve({ id: photoId }) } as never);
+    expect((await fresh()).status).toBe(401);
+    await as(u.owner);
+    const { url } = await (await fresh("?size=thumb")).json();
+    expect(url).toBe((await mediaUrls(u.owner)).photo(photoId, "thumb"));
+    expect((await image(url)).status).toBe(200);
+    // It gives no access by itself: a non-holder's fresh URL still gets 404.
+    await as(u.other);
+    expect((await image((await (await fresh()).json()).url)).status).toBe(404);
+  });
+});
+
+describe("PRIVATE_MEDIA_GRACE_UNTIL", () => {
+  it("accepts strict RFC 3339 only, like the Rust service, and warns about an invalid or far-off date", () => {
+    const now = Date.UTC(2026, 10, 27, 12);
+    const at = (v: string | undefined) => { if (v === undefined) delete process.env.PRIVATE_MEDIA_GRACE_UNTIL; else process.env.PRIVATE_MEDIA_GRACE_UNTIL = v; return mediaGraceUntil(); };
+    expect(at("2026-12-01T12:00:00Z")).toBe(Date.UTC(2026, 11, 1, 12));
+    expect(at("2026-12-01t13:00:00.5+01:00")).toBe(Date.UTC(2026, 11, 1, 12, 0, 0, 500));
+    for (const bad of ["2026-12-01", "2026-12-01T12:00:00", "2026-12-01 12:00:00Z", "Dec 1 2026", "2026-13-01T12:00:00Z"]) expect(at(bad)).toBeNull();
+    expect(at(undefined)).toBeNull();
+    expect(mediaGraceWarning(now)).toBeNull();
+    at("2026-12-01");
+    expect(mediaGraceWarning(now)).toMatch(/not an RFC 3339/);
+    at("2026-11-29T12:00:00Z");
+    expect(mediaGraceWarning(now)).toBeNull();
+    at("2027-01-01T00:00:00Z");
+    expect(mediaGraceWarning(now)).toMatch(/more than 7 days/);
   });
 });

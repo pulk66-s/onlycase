@@ -8,7 +8,7 @@ import { deleteAccount } from "./account-deletion";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { getCollection } from "./collection";
-import { setFlag } from "./flags";
+import { resetFlagCache, setFlag } from "./flags";
 import { buildMcpServer, redact } from "./mcp/server";
 import { banUser } from "./moderation";
 import { changePassword } from "./profile";
@@ -158,8 +158,10 @@ describe("MCP server", () => {
     expect((await call("list_cases")).data[0].slug).toBe("golden-hour");
   });
 
-  it("never hands a signed media URL to the model (flag privateMedia on)", async () => {
+  it("never hands a signed media URL to the model (flag privateMedia on)", async ({ onTestFinished }) => {
     await setFlag(adminId, "privateMedia", true);
+    // Back to the default even if an assertion fails, so no later test runs with signed URLs.
+    onTestFinished(async () => { await prisma.featureFlag.deleteMany({ where: { key: "privateMedia" } }); resetFlagCache(); });
     await setClientSeed(userId, "mcp-seed");
     const p = await createPurchase({ userId, caseSlug: "golden-hour", quantity: 10, idempotencyKey: randomUUID(), provider: "mock" });
     await confirmPayment(p.id, `ref_${p.id}`);

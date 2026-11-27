@@ -49,6 +49,9 @@ describe("media URL signatures", () => {
     expect(ok("ph1", "full", "u1", null, sig)).toBe(false);
     expect(ok("ph1", "full", "u1", String(exp), null)).toBe(false);
     expect(ok("ph1", "full", "u1", `${exp}.0`, sig)).toBe(false);
+    // Only the canonical decimal form: no leading zero, no sign.
+    expect(ok("ph1", "full", "u1", `0${exp}`, sig)).toBe(false);
+    expect(ok("ph1", "full", "u1", `+${exp}`, sig)).toBe(false);
     // Another key (another master secret) never verifies.
     expect(verifyMediaSignature(deriveMediaKey("1".repeat(64)), "photo", "ph1", "full", "u1", String(exp), sig, NOW)).toBe(false);
   });

@@ -33,7 +33,7 @@ export const mediaSignature = (key: Buffer, kind: MediaKind, id: string, size: M
 export function verifyMediaSignature(
   key: Buffer, kind: MediaKind, id: string, size: MediaSize, userId: string, exp: string | null, sig: string | null, nowMs: number,
 ): boolean {
-  if (!exp || !sig || !/^\d{1,12}$/.test(exp)) return false;
+  if (!exp || !sig || !/^[1-9]\d{0,11}$/.test(exp)) return false;
   const e = Number(exp);
   const now = Math.floor(nowMs / 1000);
   if (e <= now || e > now + 2 * MEDIA_URL_BUCKET_S) return false;

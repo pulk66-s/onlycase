@@ -52,15 +52,43 @@ export const seriesCoverUrl = (slug: string) => `/api/series/${slug}/cover`;
 /** Cache of a photo while the flag is off: a photo never changes, so the private browser cache keeps it. */
 const LEGACY_CACHE = "private, max-age=86400, immutable";
 
+/** Strict RFC 3339 date-time with a time zone (`2026-12-01T12:00:00Z`, `…+01:00`): what the Rust twin accepts too. */
+const RFC3339 = /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$/;
+/** A grace period ending further than this is accepted, but warned about at start-up: it keeps unsigned URLs working. */
+export const MAX_GRACE_MS = 7 * 86_400_000;
+
+/** The grace date, or null when unset; "invalid" when set but not a strict RFC 3339 date-time. */
+function parseGrace(raw: string | undefined): number | null | "invalid" {
+  const s = raw?.trim();
+  if (!s) return null;
+  const at = RFC3339.test(s) ? Date.parse(s) : NaN;
+  return Number.isNaN(at) ? "invalid" : at;
+}
+
 /**
- * PRIVATE_MEDIA_GRACE_UNTIL (RFC 3339 date-time, e.g. `2026-12-01T12:00:00Z`): until then, an unsigned photo URL is still served
- * while the flag is on (pages loaded before the switch keep their images). Unset or unreadable: no grace.
+ * PRIVATE_MEDIA_GRACE_UNTIL (strict RFC 3339 date-time, e.g. `2026-12-01T12:00:00Z`): until then, an unsigned photo URL is still
+ * served while the flag is on (pages loaded before the switch keep their images). Unset or invalid: no grace.
  */
 export function mediaGraceUntil(): number | null {
-  const raw = process.env.PRIVATE_MEDIA_GRACE_UNTIL?.trim();
-  if (!raw) return null;
-  const at = Date.parse(raw);
-  return Number.isNaN(at) ? null : at;
+  const at = parseGrace(process.env.PRIVATE_MEDIA_GRACE_UNTIL);
+  return at === "invalid" ? null : at;
+}
+
+/** Start-up check (instrumentation.ts): the warning to log about PRIVATE_MEDIA_GRACE_UNTIL, if any. */
+export function mediaGraceWarning(nowMs = Date.now()): string | null {
+  const raw = process.env.PRIVATE_MEDIA_GRACE_UNTIL;
+  const at = parseGrace(raw);
+  if (at === "invalid") return `PRIVATE_MEDIA_GRACE_UNTIL="${raw}" is not an RFC 3339 date-time (e.g. 2026-12-01T12:00:00Z): ignored, no grace period.`;
+  if (at !== null && at - nowMs > MAX_GRACE_MS) return `PRIVATE_MEDIA_GRACE_UNTIL is more than 7 days away (${raw}): unsigned photo URLs keep working until then while privateMedia is on.`;
+  return null;
+}
+
+/**
+ * A fresh URL of a photo for this member (`GET /api/photos/:id/url`): what a page shows again when one of its signed URLs has
+ * expired. Reads nothing in the database (no existence oracle): the URL itself is checked when it is used.
+ */
+export async function freshMediaUrl(id: string, size: MediaSize, userId: string) {
+  return (await mediaUrls(userId)).photo(id, size);
 }
 
 /**

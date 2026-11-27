@@ -9,6 +9,7 @@
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
+use subtle::ConstantTimeEq;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -58,16 +59,17 @@ pub fn media_signature(key: &[u8], kind: &str, id: &str, size: MediaSize, user_i
     URL_SAFE_NO_PAD.encode(hmac(key, format!("{kind}|{id}|{}|{user_id}|{exp}", size.as_str()).as_bytes()))
 }
 
-/// Constant-time equality of two byte strings of the same length (`timingSafeEqual`): every byte is looked at.
+/// Constant-time equality (`timingSafeEqual`, `subtle`); strings of different lengths are refused up front, as in Node.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.len() == b.len() && bool::from(a.ct_eq(b))
 }
 
 /// `verifyMediaSignature`: `sig` signs this media for this member, and `exp` is ahead (but no further than two buckets).
 #[allow(clippy::too_many_arguments)]
 pub fn verify_media_signature(key: &[u8], kind: &str, id: &str, size: MediaSize, user_id: &str, exp: Option<&str>, sig: Option<&str>, now_ms: i64) -> bool {
     let (Some(exp), Some(sig)) = (exp, sig) else { return false };
-    if exp.is_empty() || exp.len() > 12 || !exp.bytes().all(|c| c.is_ascii_digit()) {
+    // `/^[1-9]\d{0,11}$/`: the canonical decimal form only (no leading zero).
+    if exp.is_empty() || exp.len() > 12 || exp.starts_with('0') || !exp.bytes().all(|c| c.is_ascii_digit()) {
         return false;
     }
     let e: i64 = exp.parse().expect("digits");
@@ -147,10 +149,38 @@ pub fn series_cover_url(slug: &str) -> String {
     format!("/api/series/{slug}/cover")
 }
 
-/// `mediaGraceUntil`: PRIVATE_MEDIA_GRACE_UNTIL (RFC 3339) in milliseconds; unset or unreadable: no grace.
+/// A grace period ending further than this is accepted, but warned about at start-up (`MAX_GRACE_MS`).
+pub const MAX_GRACE_MS: i64 = 7 * 86_400_000;
+
+/// `parseGrace`: `Ok(None)` unset, `Ok(Some(ms))` a strict RFC 3339 date-time with a zone and a `T` (as the Node regex),
+/// `Err(())` set but invalid.
+fn parse_grace(raw: Option<&str>) -> std::result::Result<Option<i64>, ()> {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else { return Ok(None) };
+    if s.len() < 20 || !matches!(s.as_bytes()[10], b'T' | b't') {
+        return Err(());
+    }
+    chrono::DateTime::parse_from_rfc3339(s).map(|d| Some(d.timestamp_millis())).map_err(|_| ())
+}
+
+/// `mediaGraceUntil`: PRIVATE_MEDIA_GRACE_UNTIL in milliseconds; unset or invalid: no grace.
 pub fn media_grace_until(p: &Platform) -> Option<i64> {
-    let raw = p.settings.var("PRIVATE_MEDIA_GRACE_UNTIL").map(str::trim).filter(|s| !s.is_empty())?;
-    chrono::DateTime::parse_from_rfc3339(raw).ok().map(|d| d.timestamp_millis())
+    parse_grace(p.settings.var("PRIVATE_MEDIA_GRACE_UNTIL")).ok().flatten()
+}
+
+/// `mediaGraceWarning`: what to log at start-up about PRIVATE_MEDIA_GRACE_UNTIL (invalid, or more than 7 days away).
+pub fn media_grace_warning(p: &Platform, now_ms: i64) -> Option<String> {
+    let raw = p.settings.var("PRIVATE_MEDIA_GRACE_UNTIL");
+    match parse_grace(raw) {
+        Err(()) => Some(format!(
+            "PRIVATE_MEDIA_GRACE_UNTIL=\"{}\" is not an RFC 3339 date-time (e.g. 2026-12-01T12:00:00Z): ignored, no grace period.",
+            raw.unwrap_or_default()
+        )),
+        Ok(Some(at)) if at - now_ms > MAX_GRACE_MS => Some(format!(
+            "PRIVATE_MEDIA_GRACE_UNTIL is more than 7 days away ({}): unsigned photo URLs keep working until then while privateMedia is on.",
+            raw.unwrap_or_default()
+        )),
+        Ok(_) => None,
+    }
 }
 
 /// `checkMediaSignature`: signature check of the photo route; returns the Cache-Control of the answer.
@@ -219,6 +249,8 @@ mod tests {
         assert!(!ok("ph1", MediaSize::Full, "u1", None, Some(&sig), NOW));
         assert!(!ok("ph1", MediaSize::Full, "u1", Some(&e), None, NOW));
         assert!(!ok("ph1", MediaSize::Full, "u1", Some(&format!("{e}.0")), Some(&sig), NOW));
+        assert!(!ok("ph1", MediaSize::Full, "u1", Some(&format!("0{e}")), Some(&sig), NOW));
+        assert!(!ok("ph1", MediaSize::Full, "u1", Some(&format!("+{e}")), Some(&sig), NOW));
         // Expired at `exp`, and an expiry further than two buckets was never handed out.
         assert!(ok("ph1", MediaSize::Full, "u1", Some(&e), Some(&sig), exp * 1000 - 1));
         assert!(!ok("ph1", MediaSize::Full, "u1", Some(&e), Some(&sig), exp * 1000));
@@ -235,6 +267,17 @@ mod tests {
         assert!(!constant_time_eq(b"xbcd", b"abcd"));
         assert!(!constant_time_eq(b"abcx", b"abcd"));
         assert!(!constant_time_eq(b"abc", b"abcd"));
+    }
+
+    #[test]
+    fn grace_dates_are_strict_rfc_3339() {
+        assert_eq!(parse_grace(None), Ok(None));
+        assert_eq!(parse_grace(Some(" ")), Ok(None));
+        assert_eq!(parse_grace(Some("2026-12-01T12:00:00Z")), Ok(Some(1_796_126_400_000)));
+        assert_eq!(parse_grace(Some("2026-12-01t13:00:00.5+01:00")), Ok(Some(1_796_126_400_500)));
+        for bad in ["2026-12-01", "2026-12-01T12:00:00", "2026-12-01 12:00:00Z", "Dec 1 2026", "2026-13-01T12:00:00Z"] {
+            assert_eq!(parse_grace(Some(bad)), Err(()), "{bad}");
+        }
     }
 
     #[test]

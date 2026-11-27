@@ -16,7 +16,7 @@ use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use platform::auth::{may_moderate, require_user};
 use platform::http::json_body;
-use platform::media_url::{check_media_signature, MediaSize};
+use platform::media_url::{check_media_signature, MediaSize, MediaUrls};
 use platform::ratelimit::rate_limit;
 use platform::{AppState, Error, ErrorCode, Flag};
 use serde_json::{json, Map, Value};
@@ -50,6 +50,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/cases/recommended", get(recommended))
         .route("/api/photos/{id}/image", get(photo_image))
         .route("/api/photos/{id}/preview", get(photo_preview))
+        .route("/api/photos/{id}/url", get(photo_url))
         .route("/api/series/{slug}/cover", get(series_cover))
         .route("/api/me/collections", get(my_collections))
         .route("/api/search", get(search))
@@ -568,6 +569,18 @@ async fn photo_image(State(p): State<AppState>, Path(id): Path<String>, RawQuery
     let body = storage::read_image(&p, &photo.storage_key, if thumb { Size::Thumb } else { Size::Full }).await?;
     base.push(("content-length", body.len().to_string()));
     Ok(with_headers(StatusCode::OK, body, &base))
+}
+
+/// `{ url }`: a fresh URL of the photo (`?size=thumb`: the thumbnail) for the signed-in member, signed while `privateMedia`
+/// is on; what a page shows again when a signed URL expired. Reads nothing else: the image route still checks the rights.
+async fn photo_url(State(p): State<AppState>, Path(id): Path<String>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let thumb = url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes()).find(|(k, _)| k == "size").is_some_and(|(_, v)| v == "thumb");
+    let urls = MediaUrls::for_user(&p, &user.id).await?;
+    let url = urls.photo_sized(&id, if thumb { MediaSize::Thumb } else { MediaSize::Full });
+    let mut res = Json(json!({ "url": url })).into_response();
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
 }
 
 /// Teaser of a photo the creator marked as a preview: open to any signed-in member while the collection is on sale
