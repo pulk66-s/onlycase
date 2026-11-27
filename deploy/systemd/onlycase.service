@@ -1,6 +1,9 @@
 # Installed as /etc/systemd/system/onlycase.service by setup.sh.
 # Runs the Next.js standalone server that onlycase-deploy builds in /srv/onlycase/app; unlike `next start` it honours
 # HOSTNAME, so the app only listens on localhost behind nginx.
+# Media (photos, videos, covers, feature request attachments) go to STORAGE_DIR, read from /srv/onlycase/.env. It is not set
+# here: unset, it defaults to "storage" under WorkingDirectory, i.e. inside the release that onlycase-deploy replaces on every
+# deploy. Set it in /srv/onlycase/.env to a directory outside /srv/onlycase/app (see docs/LEGAL_TODO.md, private media).
 [Unit]
 Description=OnlyCase (Next.js)
 After=network.target postgresql.service
