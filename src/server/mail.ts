@@ -216,6 +216,27 @@ export const mails = {
       ),
     };
   },
+  /** A subscription stopped without the member asking (see SUBSCRIPTION_END_REASON): why, and what happens to the cases already credited. */
+  subscriptionEnded: (to: string, s: { reason: string; plan: string; creator: string; credits: number }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const vars = { plan: s.plan, creator: s.creator, link: `${appUrl()}/#abonnements` };
+    return {
+      to,
+      kind: "SUBSCRIPTION_ENDED",
+      subject: t("Your subscription “{plan}” has ended", vars),
+      text: [
+        t("Your subscription “{plan}” to {creator} has ended:", vars),
+        t(SUBSCRIPTION_END_REASON[s.reason] ?? "it could not be renewed."),
+        "",
+        t("It will not be renewed and you will not be charged for it any more."),
+        s.credits > 0
+          ? t(s.credits === 1 ? "The case already credited stays usable: {n} case left to open, whenever you like." : "The cases already credited stay usable: {n} cases left to open, whenever you like.", { n: s.credits })
+          : t("The cases already credited stay usable, and everything you opened stays in your collection."),
+        "",
+        t("See your subscriptions: {link}", vars),
+      ].join("\n"),
+    };
+  },
   spendAlert: (to: string, a: { level: SpendAlertLevel; spentCents: number; limitCents: number | null }, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     const fmt = (c: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(c / 100);
@@ -227,6 +248,16 @@ export const mails = {
       : t("You have spent {spent} over the last 7 days and you have not set a spending limit.", vars);
     return { to, kind: "SPEND_ALERT", subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
   },
+};
+
+/** Why a subscription ended, as told to the member; keys are `Subscription.endReason` (src/server/subscriptions.ts, endReasonOf). */
+export const SUBSCRIPTION_END_REASON: Record<string, string> = {
+  PLAN_WITHDRAWN: "the creator no longer offers this subscription.",
+  CASE_UNAVAILABLE: "the drop it delivers is no longer on sale.",
+  ACCOUNT_CLOSED: "your account can no longer make purchases (account closed or suspended, or a required confirmation is missing).",
+  PAYMENT_FAILED: "the payment for the renewal did not go through.",
+  SPEND_LIMIT_REACHED: "the renewal would have exceeded your weekly spending limit.",
+  SELF_EXCLUDED: "your self-exclusion stops every renewal.",
 };
 
 /** How much of a comment the notification email quotes. */

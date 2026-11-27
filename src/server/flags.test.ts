@@ -4,7 +4,7 @@ import { resetDb } from "../../test/db";
 import { loginWithGoogle } from "./accounts";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
-import { getFlags, isEnabled, requireFlag, setFlag } from "./flags";
+import { getFlags, isEnabled, listFlags, requireFlag, setFlag } from "./flags";
 import { createPurchase } from "./purchases";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -48,6 +48,13 @@ describe("feature flags", () => {
     await expect(buy()).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
     await setFlag(a.id, "ageVerification", false);
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
+  });
+
+  it("lists the 19 flags, all on by default but ageGate, mcp and onboardingTips", async () => {
+    const list = await listFlags();
+    expect(list).toHaveLength(19);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "onboardingTips"]);
+    expect(list.at(-1)).toMatchObject({ key: "onboardingTips", label: "Onboarding tips", enabled: false });
   });
 
   it("journals only real changes", async () => {

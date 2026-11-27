@@ -1,5 +1,5 @@
-//! HTTP routes of the catalogue (the `src/app/api/creator/**`, `creators`, `cases`, `photos`, `series/[slug]/cover`
-//! and `me/collections` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
+//! HTTP routes of the catalogue (the `src/app/api/creator/**`, `creators`, `cases`, `photos`, `series/[slug]/cover`,
+//! `search`, `me/favourites` and `me/collections` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
 //!
 //! Not served here: `GET /api/creator` (the studio adds subscription plans and streak goals) and
 //! `GET /api/creators/{handle}` (adds plans and the member's streak): they need the engagement service, which builds
@@ -52,6 +52,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/photos/{id}/preview", get(photo_preview))
         .route("/api/series/{slug}/cover", get(series_cover))
         .route("/api/me/collections", get(my_collections))
+        .route("/api/search", get(search))
+        .route("/api/me/favourites", get(list_favourites))
+        .route("/api/me/favourites/{slug}", put(add_favourite).delete(remove_favourite))
 }
 
 fn ok() -> Response {
@@ -444,6 +447,34 @@ async fn my_collections(State(p): State<AppState>, RawQuery(query): RawQuery, he
         _ => None,
     };
     Ok(Json(json!({ "collections": collections, "first": first })).into_response())
+}
+
+/// Explorer search: creators, series and cases on sale (or the member's favourites), filtered and sorted.
+async fn search(State(p): State<AppState>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    rate_limit(&p, &format!("search:{}", user.id), crate::search::SEARCHES_PER_MINUTE, Duration::from_secs(60)).await?;
+    let filters = crate::search::parse_search_params(query.as_deref())?;
+    Ok(Json(crate::search::search_catalog(&p, &user.id, &filters).await?).into_response())
+}
+
+/// My favourite cases, starred last first (those no longer on sale included).
+async fn list_favourites(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(crate::search::list_favourites(&p, &user.id).await?).into_response())
+}
+
+/// Stars a case (idempotent): `{ favourite, count }`.
+async fn add_favourite(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    rate_limit(&p, &format!("favourite:{}", user.id), 300, Duration::from_secs(3600)).await?;
+    Ok(Json(crate::search::add_favourite(&p, &user.id, &slug).await?).into_response())
+}
+
+/// Un-stars a case (idempotent): `{ favourite, count }`.
+async fn remove_favourite(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    rate_limit(&p, &format!("favourite:{}", user.id), 300, Duration::from_secs(3600)).await?;
+    Ok(Json(crate::search::remove_favourite(&p, &user.id, &slug).await?).into_response())
 }
 
 fn with_headers(status: StatusCode, body: impl Into<Body>, headers: &[(&'static str, String)]) -> Response {

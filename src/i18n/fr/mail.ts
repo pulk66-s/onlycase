@@ -88,5 +88,20 @@ const dict: Record<string, string> = {
   // photos added after publication, creator form
   "New photos to review: {title}": "Nouvelles photos à examiner : {title}",
   "{creator} (@{handle}) added photos to the live collection \"{title}\".": "{creator} (@{handle}) a ajouté des photos à la collection en ligne « {title} ».",
+  // subscription ended (not at the member's request)
+  "Your subscription “{plan}” has ended": "Votre abonnement « {plan} » est terminé",
+  "Your subscription “{plan}” to {creator} has ended:": "Votre abonnement « {plan} » à {creator} est terminé :",
+  "the creator no longer offers this subscription.": "le créateur ne propose plus cet abonnement.",
+  "the drop it delivers is no longer on sale.": "le tirage qu'il livre n'est plus en vente.",
+  "your account can no longer make purchases (account closed or suspended, or a required confirmation is missing).": "votre compte ne peut plus effectuer d'achat (compte fermé ou suspendu, ou une confirmation obligatoire manque).",
+  "the payment for the renewal did not go through.": "le paiement du renouvellement n'a pas abouti.",
+  "the renewal would have exceeded your weekly spending limit.": "le renouvellement aurait dépassé votre limite de dépense hebdomadaire.",
+  "your self-exclusion stops every renewal.": "votre auto-exclusion arrête tous les renouvellements.",
+  "it could not be renewed.": "il n'a pas pu être renouvelé.",
+  "It will not be renewed and you will not be charged for it any more.": "Il ne sera pas renouvelé et ne vous sera plus facturé.",
+  "The case already credited stays usable: {n} case left to open, whenever you like.": "La case déjà créditée reste utilisable : {n} case à ouvrir, quand vous voulez.",
+  "The cases already credited stay usable: {n} cases left to open, whenever you like.": "Les cases déjà créditées restent utilisables : {n} cases à ouvrir, quand vous voulez.",
+  "The cases already credited stay usable, and everything you opened stays in your collection.": "Les cases déjà créditées restent utilisables, et tout ce que vous avez ouvert reste dans votre collection.",
+  "See your subscriptions: {link}": "Voir vos abonnements : {link}",
 };
 export default dict;

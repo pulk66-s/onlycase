@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useLocale, useT } from "@/i18n/provider";
-import { CaseBuyButtons, PurchaseConsent, type BuyLimits } from "./case-buy";
+import { CaseBuyButtons, CaseRates, PurchaseConsent, type BuyLimits } from "./case-buy";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { cachedDetail, cachedListing, loadDetail, loadListing, prefetchDetail, storeDetail } from "./collections-cache";
 import { useFlags } from "./flags";
+import { collectionOffer } from "@/lib/collection-offer";
 import { MARK } from "./marks";
 import { Media } from "./media";
 import { ReportDialog } from "./report";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type MyCollection, type Photo } from "./types";
+import { decraftCopies, eur, tierOf, type BuyCase, type Collection, type CraftCase, type DecraftResult, type MyCollection, type Photo } from "./types";
 
 /** Placeholder cover of a series without one: a gradient whose hues come from its slug (always the same for a series). */
 export function seriesGradient(slug: string) {
@@ -49,7 +50,7 @@ function useStickyTop() {
 
 const DESKTOP = "(min-width: 1024px)";
 /** Computer layout (side menu shown): the list of collections goes into the menu only there. */
-function useDesktop() {
+export function useDesktop() {
   return useSyncExternalStore(
     (cb) => { const m = window.matchMedia(DESKTOP); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
     () => window.matchMedia(DESKTOP).matches,
@@ -240,7 +241,7 @@ function SeriesList({ list, current, onPick, variant }: { list: MyCollection[]; 
 }
 
 /** Bottom sheet of the phone layout: closes with its ✕, the backdrop or Escape; the page behind does not scroll. */
-function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
+export function Sheet({ label, onClose, children, locked = false }: { label: string; onClose: () => void; children: ReactNode;
   /** Something is in progress (a payment starting): the sheet cannot be closed meanwhile. */
   locked?: boolean;
 }) {
@@ -333,17 +334,21 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   const spareIds = spares.flatMap((p) => Array<string>(p.quantity - 1).fill(p.id));
   const dupes = spareIds.length;
   /** Turns spare copies into shards: one copy per entry of `photoIds`. */
+  const apply = (r: DecraftResult) => onChange({
+    ...coll,
+    shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
+    photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
+  });
   async function decraft(photoIds: string[]) {
     setDecrafting(true);
     try {
       const r = await decraftCopies(photoIds);
-      onChange({
-        ...coll,
-        shardBalance: r.balances[coll.series.id] ?? coll.shardBalance,
-        photos: coll.photos.map((p) => (p.id in r.quantities ? { ...p, quantity: r.quantities[p.id] } : p)),
-      });
+      apply(r);
       setDecraftMsg(t("+{n} ✦ shards", { n: r.gained }));
     } catch (e) {
+      // A big lot goes in several requests: the ones before the failure did go through.
+      const partial = (e as { partial?: DecraftResult | null }).partial;
+      if (partial) apply(partial);
       setDecraftMsg((e as Error).message);
     } finally {
       setDecrafting(false);
@@ -383,10 +388,9 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   const index = list.findIndex((c) => c.slug === coll.series.slug);
 
   // What the panel offers.
-  const canBuy = flags.purchases && coll.buyCases.length > 0 && missing > 0;
+  const { canBuy, canCraft } = collectionOffer(coll, flags);
   const buyCase = coll.buyCases.find((k) => k.slug === caseSlug) ?? coll.buyCases[0];
   const craftCase = coll.craftCases.find((k) => k.slug === caseSlug) ?? coll.craftCases[0];
-  const canCraft = flags.craft && !complete;
   const remaining = limits?.remainingCents ?? Infinity;
   const excludedUntil = limits?.selfExcludedUntil ?? null;
   const cheapest = Math.min(...coll.buyCases.map((k) => k.priceCents));
@@ -593,7 +597,7 @@ function CaseName<K extends { slug: string; name: string }>({ cases, current, on
 
 /**
  * « Complete the collection »: Buy (×1 / ×10, odds, consent, limits), Craft (shards gauge), Duplicates, and the
- * sentence that a draw cannot target a photo. Folds to « Series complete » plus Duplicates once nothing is missing.
+ * sentence that a draw cannot target a photo. Folds to « Series complete » plus Craft and Duplicates once nothing is missing.
  * `mode`: the computer's right panel (buys straight through the app's flow) or the phone's sheet (×1 / ×10 ask first).
  */
 function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craftCase, onPickCase, blocked, buyOff, onOpenCase, onBuy, onCraft,
@@ -623,6 +627,7 @@ function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craf
           {blocked && <p className="warn">{blocked}</p>}
           <CaseBuyButtons key={buyCase.slug} variant="big" name={buyCase.name} priceCents={buyCase.priceCents} bundlePriceCents={buyCase.bundlePriceCents}
             onBuy={(q) => onBuy(buyCase, q)} disabled={(q) => buyOff(buyCase, q)} />
+          <CaseRates rates={buyCase.rates} />
           {(mode === "panel" || coll.buyCases.length > 1) && <button className="auth-link inline get-odds" onClick={() => onOpenCase(buyCase.slug)}>{t("See the odds")}</button>}
           <PurchaseConsent />
           {mode === "sheet" && legal}
@@ -687,6 +692,7 @@ function ConfirmBuy({ k, q, seriesTitle, creator, cover, waiverNeeded, disabled,
         <b className="cconfirm-p">{eur(price)}</b>
       </div>
       <p className="get-legal">{t("Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.")}</p>
+      <CaseRates rates={k.rates} />
       <button className="auth-link inline cconfirm-odds" onClick={() => onOpenCase(k.slug)}>{t("See the odds")}</button>
       {q === 10 && <p className="cconfirm-ten">{withMark(t("You are about to spend {price} on a ×10 opening of {title}. This purchase cannot be undone.", { price: MARK, title: seriesTitle }), <b>{eur(price)}</b>)}</p>}
       <PurchaseConsent />

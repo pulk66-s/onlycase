@@ -14,6 +14,7 @@ import {
 import { mediaKindOf } from "@/lib/media";
 import { emptyOpeningFx, FX_THEMES } from "@/lib/opening-fx";
 import { getCollection } from "./collection";
+import { consolidated, rarityRates } from "./stats";
 import { prisma } from "./db";
 import { setFlag } from "./flags";
 import { approvePhoto, approveSeries, listPendingPhotos, rejectPhoto, rejectSeries } from "./moderation";
@@ -505,11 +506,36 @@ describe("buying cases from the collection", () => {
     await updateCase(creatorId, premium.id, { openingFx: FX_THEMES[0].build() });
     const coll = await getCollection(buyerId, s.slug);
     expect(coll.buyCases).toEqual([
-      { slug: standard.slug, name: "Standard", priceCents: 300, bundlePriceCents: 2500 },
-      { slug: premium.slug, name: "Premium", priceCents: 900, bundlePriceCents: 8000 },
+      { slug: standard.slug, name: "Standard", priceCents: 300, bundlePriceCents: 2500, rates: expect.any(Array) },
+      { slug: premium.slug, name: "Premium", priceCents: 900, bundlePriceCents: 8000, rates: expect.any(Array) },
     ]);
     // same cases as the craft list; nothing about the draw config or the effects
     expect(coll.buyCases.map((c) => c.slug)).toEqual(coll.craftCases.map((c) => c.slug));
+  });
+
+  it("gives each case's odds per rarity, pity included, exactly as the case page computes them", async () => {
+    const { s, premium, standard } = await liveWithCases();
+    // a second case with its own draw config (later pity), so its odds differ from the first one's
+    const cfg = parseDrawConfig((await prisma.case.findUniqueOrThrow({ where: { id: premium.id } })).drawConfig);
+    await prisma.case.update({ where: { id: premium.id }, data: { drawConfig: { ...cfg, pity: { ...cfg.pity, softStart: cfg.pity.softStart + 40, hard: cfg.pity.hard + 40 } } } });
+    const coll = await getCollection(buyerId, s.slug);
+    const series = await prisma.series.findUniqueOrThrow({ where: { id: s.id } });
+    const tiers = parseTiers(series.rarities);
+    for (const k of [standard, premium]) {
+      const row = await prisma.case.findUniqueOrThrow({ where: { id: k.id } });
+      const c = parseDrawConfig(row.drawConfig);
+      const rates = coll.buyCases.find((b) => b.slug === k.slug)!.rates;
+      // same numbers as the case page (GET /api/cases/[slug] → rarities), both built by rarityRates
+      expect(rates).toEqual(rarityRates(row.drawConfig, series.rarities));
+      expect(rates.map((r) => r.key)).toEqual(tiers.map((t) => t.key));
+      expect(rates.map((r) => r.baseRate)).toEqual(c.rates);
+      expect(rates.map((r) => r.consolidatedRate)).toEqual(consolidated(c).consolidatedRates);
+      expect(rates.reduce((a, r) => a + r.consolidatedRate, 0)).toBeCloseTo(1, 6);
+    }
+    const top = (slug: string) => coll.buyCases.find((b) => b.slug === slug)!.rates.at(-1)!.consolidatedRate;
+    // pity lifts the top tier above its advertised rate, and an earlier one lifts it more
+    expect(top(standard.slug)).toBeGreaterThan(coll.buyCases[0].rates.at(-1)!.baseRate);
+    expect(top(standard.slug)).toBeGreaterThan(top(premium.slug));
   });
 
   it("orders cases at the same price by slug, for crafting and buying alike", async () => {

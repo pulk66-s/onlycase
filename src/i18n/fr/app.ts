@@ -151,6 +151,7 @@ const dict: Record<string, string> = {
   "Owned": "Possédées",
   "Missing": "Manquantes",
   "See the odds": "Voir les probabilités",
+  "Odds, pity included:": "Probabilités, pitié comprise :",
   "This case's price has changed: check the new price before buying.": "Le prix de cette case a changé : vérifiez le nouveau prix avant d'acheter.",
   "No case of this collection is available to craft right now.": "Aucune case de cette collection ne peut être fabriquée pour le moment.",
   "Craft & open": "Fabriquer et ouvrir",
