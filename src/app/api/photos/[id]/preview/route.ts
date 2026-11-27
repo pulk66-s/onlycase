@@ -3,6 +3,7 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { isStoredKey, readImage } from "@/server/storage";
+import { mayModerate } from "@/server/super-admin";
 import { placeholderSvg } from "@/lib/placeholder-art";
 
 /**
@@ -15,7 +16,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/photos/[id]/previ
   const photo = await prisma.photo.findFirst({
     where: {
       id, isPreview: true, hiddenAt: null, pendingAt: null,
-      series: user.role === "ADMIN" ? {} : { OR: [{ status: "LIVE", creator: { active: true } }, { creator: { userId: user.id } }] },
+      series: mayModerate(user) ? {} : { OR: [{ status: "LIVE", creator: { active: true } }, { creator: { userId: user.id } }] },
     },
   });
   if (!photo) throw new AppError("NOT_FOUND");

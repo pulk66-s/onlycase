@@ -1,5 +1,5 @@
 import { FLAG_KEYS, FLAGS, type FlagKey, type FlagState } from "@/lib/flags";
-import { prisma } from "./db";
+import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { log } from "./moderation";
 
@@ -7,9 +7,10 @@ import { log } from "./moderation";
 const TTL_MS = 3_000;
 let cache: { at: number; state: FlagState } | null = null;
 
-export async function getFlags(): Promise<FlagState> {
+/** `db`: the transaction to read through when called inside one (keeps a second pool connection out of a held transaction). */
+export async function getFlags(db: Pick<Tx, "featureFlag"> = prisma): Promise<FlagState> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.state;
-  const rows = await prisma.featureFlag.findMany();
+  const rows = await db.featureFlag.findMany();
   const state = Object.fromEntries(FLAG_KEYS.map((k) => [k, FLAGS[k].default])) as FlagState;
   for (const r of rows) if (r.key in state) state[r.key as FlagKey] = r.enabled;
   cache = { at: Date.now(), state };

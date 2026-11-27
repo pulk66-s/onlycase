@@ -7,6 +7,8 @@ import { authenticateBearer, createApiToken, listApiTokens, MAX_TOKENS_PER_USER,
 import { deleteAccount } from "./account-deletion";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
+import { getCollection } from "./collection";
+import { setFlag } from "./flags";
 import { buildMcpServer, redact } from "./mcp/server";
 import { banUser } from "./moderation";
 import { changePassword } from "./profile";
@@ -154,6 +156,22 @@ describe("MCP server", () => {
     expect(odds.totalOpenings).toBe(10);
     expect(odds.me.pity.sinceLegendary).toBeGreaterThanOrEqual(0);
     expect((await call("list_cases")).data[0].slug).toBe("golden-hour");
+  });
+
+  it("never hands a signed media URL to the model (flag privateMedia on)", async () => {
+    await setFlag(adminId, "privateMedia", true);
+    await setClientSeed(userId, "mcp-seed");
+    const p = await createPurchase({ userId, caseSlug: "golden-hour", quantity: 10, idempotencyKey: randomUUID(), provider: "mock" });
+    await confirmPayment(p.id, `ref_${p.id}`);
+    // The services do sign them…
+    expect((await getCollection(userId, "golden-hour")).photos.find((ph) => ph.imageUrl)?.imageUrl).toMatch(/sig=/);
+    // …and redact() drops every one before the model sees the answer.
+    await connect(userId, ["read"]);
+    for (const [tool, args] of [["list_my_collections", {}], ["get_collection", { seriesSlug: "golden-hour" }], ["get_history", {}]] as const) {
+      const r = await call(tool, args);
+      expect(r.isError).toBe(false);
+      expect(r.text).not.toMatch(/sig=|exp=|\/api\/photos/);
+    }
   });
 
   it("turns service errors into tool errors", async () => {
