@@ -3,9 +3,17 @@ import { getT } from "@/i18n/server";
 import { caseCraftCost, parseDrawConfig, parseShardConfig, PITY_DISABLED } from "@/lib/draw/config";
 import { parseTiers } from "@/lib/rarity";
 import { prisma } from "@/server/db";
+import { isEnabled } from "@/server/flags";
 import { consolidated } from "@/server/stats";
+import type { ReactNode } from "react";
 
 const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}\u00a0%`;
+
+/** The foil paragraph of the odds: shown only while new draws can be foil (`foils` flag). */
+export async function FoilOdds({ children }: { children: ReactNode }) {
+  await connection();
+  return (await isEnabled("foils")) ? children : null;
+}
 
 /** Published odds of every draw currently on sale, read from the real configuration (never typed by hand). */
 export async function Odds() {

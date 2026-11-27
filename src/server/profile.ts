@@ -138,6 +138,7 @@ export async function searchHistory(userId: string, query: HistoryQuery = {}) {
     photo: { number: o.photo.number, title: o.photo.title },
     caseName: o.case.name,
     isNew: o.isNew,
+    foil: o.foil,
     shardsGained: o.shardsGained,
     nonce: o.nonce,
     bundle: o.purchase.quantity,

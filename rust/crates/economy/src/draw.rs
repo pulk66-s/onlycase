@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use chrono::NaiveDateTime;
 use draw_engine::fairness::draw_floats;
+use draw_engine::foil::{is_foil, FOIL_CHANCE};
 use draw_engine::rarity::{parse_tiers, tier_info, Tier, TierInfo};
 use draw_engine::{case_craft_cost, next_pity, pick_photo, roll_rarity, DrawConfig, Pity, ShardConfig};
 use serde::Serialize;
@@ -13,7 +14,7 @@ use sqlx::PgConnection;
 use crate::collection::{complete_series_if_done, media_kind, photo_image_url};
 use platform::error::{Error, ErrorCode, Result};
 use crate::seeds::lock_active_seed;
-use platform::Platform;
+use platform::{Flag, Platform};
 use platform::db::new_id;
 use crate::Economy;
 
@@ -50,6 +51,8 @@ pub struct DrawResult {
     pub tier: TierInfo,
     pub photo: DrawnPhoto,
     pub is_new: bool,
+    /// Shiny version of the photo.
+    pub foil: bool,
     pub shards_gained: i32,
 }
 
@@ -131,6 +134,7 @@ struct Draw {
     rarity: String,
     photo: PhotoRow,
     is_new: bool,
+    foil: bool,
     shards_gained: i32,
     pity_before: Pity,
 }
@@ -202,12 +206,15 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
     .into_iter()
     .collect();
 
+    // Foil roll of these draws; None while the `foils` flag is off: no roll at all, like the openings made before foils.
+    let foil_chance = if p.flags.is_enabled(Flag::Foils).await? { Some(FOIL_CHANCE) } else { None };
+
     // 1. Draws (pure computation, nothing written yet)
     let mut pity = Pity { since_legendary, since_rare };
     let mut draws = Vec::with_capacity(purchase.quantity as usize);
     for index in 0..purchase.quantity {
         let nonce = seed.next_nonce + index;
-        let (u1, u2) = draw_floats(&seed.seed, &client_seed, i64::from(nonce));
+        let (u1, u2, u3) = draw_floats(&seed.seed, &client_seed, i64::from(nonce));
         let rarity = roll_rarity(u1, pity, &draw_cfg);
         let tier = tiers.get(rarity).ok_or_else(|| Error::Internal(format!("Series {series_id} has no rarity #{rarity}")))?;
         let pool: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
@@ -218,6 +225,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
             nonce,
             rarity: tier.key.clone(),
             is_new,
+            foil: foil_chance.is_some_and(|chance| is_foil(u3, chance)),
             shards_gained: if is_new { 0 } else { shard_cfg.shards(rarity) },
             pity_before: pity,
             photo,
@@ -232,8 +240,8 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let id = new_id();
         sqlx::query(
             r#"INSERT INTO "Opening" ("id", "purchaseId", "index", "userId", "caseId", "serverSeedId", "clientSeed", "nonce", "rarity",
-                                      "photoId", "isNew", "shardsGained", "pityLegendaryBefore", "pityRareBefore", "createdAt")
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)"#,
+                                      "photoId", "isNew", "foil", "foilChance", "shardsGained", "pityLegendaryBefore", "pityRareBefore", "createdAt")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)"#,
         )
         .bind(&id)
         .bind(purchase_id)
@@ -246,6 +254,8 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         .bind(&d.rarity)
         .bind(&d.photo.id)
         .bind(d.is_new)
+        .bind(d.foil)
+        .bind(foil_chance)
         .bind(d.shards_gained)
         .bind(d.pity_before.since_legendary)
         .bind(d.pity_before.since_rare)
@@ -255,22 +265,28 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         opening_ids.push(id);
     }
 
-    // Copies per photo, in draw order.
-    let mut per_photo: Vec<(&str, i32)> = Vec::new();
+    // Copies (and foil copies) per photo, in draw order.
+    let mut per_photo: Vec<(&str, i32, i32)> = Vec::new();
     for d in &draws {
-        match per_photo.iter_mut().find(|(id, _)| *id == d.photo.id) {
-            Some((_, n)) => *n += 1,
-            None => per_photo.push((&d.photo.id, 1)),
+        let f = i32::from(d.foil);
+        match per_photo.iter_mut().find(|(id, _, _)| *id == d.photo.id) {
+            Some((_, n, foils)) => {
+                *n += 1;
+                *foils += f;
+            }
+            None => per_photo.push((&d.photo.id, 1, f)),
         }
     }
-    for (photo_id, count) in per_photo {
+    for (photo_id, count, foils) in per_photo {
         sqlx::query(
-            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source", "firstObtainedAt") VALUES ($1, $2, $3, 'DRAW', $4)
-               ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + EXCLUDED."quantity""#,
+            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "source", "firstObtainedAt") VALUES ($1, $2, $3, $4, 'DRAW', $5)
+               ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + EXCLUDED."quantity",
+                                                               "foils" = "InventoryItem"."foils" + EXCLUDED."foils""#,
         )
         .bind(user_id)
         .bind(photo_id)
         .bind(count)
+        .bind(foils)
         .bind(now)
         .execute(&mut *conn)
         .await?;
@@ -325,6 +341,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
                 tier: tier_info(&tiers, &d.rarity),
                 photo: d.photo.drawn(),
                 is_new: d.is_new,
+                foil: d.foil,
                 shards_gained: d.shards_gained,
             })
             .collect(),
@@ -375,6 +392,7 @@ struct FulfilledOpening {
     #[sqlx(rename = "openingRarity")]
     rarity: String,
     is_new: bool,
+    foil: bool,
     shards_gained: i32,
     #[sqlx(flatten)]
     photo: PhotoRow,
@@ -390,7 +408,7 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase) -> R
     .fetch_one(&mut *conn)
     .await?;
     let openings: Vec<FulfilledOpening> = sqlx::query_as(
-        r#"SELECT o."index", o."nonce", o."rarity" AS "openingRarity", o."isNew", o."shardsGained", ph."id", ph."number", ph."title", ph."rarity", ph."storageKey"
+        r#"SELECT o."index", o."nonce", o."rarity" AS "openingRarity", o."isNew", o."foil", o."shardsGained", ph."id", ph."number", ph."title", ph."rarity", ph."storageKey"
            FROM "Opening" o JOIN "Photo" ph ON ph."id" = o."photoId" WHERE o."purchaseId" = $1 ORDER BY o."index" ASC"#,
     )
     .bind(&purchase.id)
@@ -425,6 +443,7 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase) -> R
                 tier: tier_info(&tiers, &o.rarity),
                 photo: o.photo.drawn(),
                 is_new: o.is_new,
+                foil: o.foil,
                 shards_gained: o.shards_gained,
             })
             .collect(),

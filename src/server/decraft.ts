@@ -20,7 +20,7 @@ export type DecraftResult = {
 /**
  * Decrafting: turns spare copies of photos back into shards of their collection, each worth what a duplicate of its
  * rarity gives (Series.shardConfig). Only spare copies go: the member always keeps one copy of every photo, so their
- * progress (series completion, the "owned" set the fair draw prefers to skip) never moves backwards.
+ * progress (series completion, the "owned" set the fair draw prefers to skip) never moves backwards. Foil copies never go.
  * All or nothing: if any copy is gone (traded, decrafted elsewhere), nothing is decrafted.
  */
 export async function decraft(userId: string, items: DecraftItem[]): Promise<DecraftResult> {
@@ -50,11 +50,11 @@ export async function decraft(userId: string, items: DecraftItem[]): Promise<Dec
     const gainedBySeries = new Map<string, number>();
     for (const p of [...photos].sort((a, b) => a.id.localeCompare(b.id))) {
       const count = counts.get(p.id)!;
-      const taken = await tx.inventoryItem.updateMany({
-        where: { userId, photoId: p.id, quantity: { gt: count } },
-        data: { quantity: { decrement: count } },
-      });
-      if (taken.count !== 1) throw new AppError("NOT_DECRAFTABLE", "You can only decraft your spare copies.");
+      // What is left must still cover one copy and every foil (see spareRegular).
+      const taken = await tx.$executeRaw`
+        UPDATE "InventoryItem" SET "quantity" = "quantity" - ${count}
+        WHERE "userId" = ${userId} AND "photoId" = ${p.id} AND "quantity" - ${count} >= GREATEST(1, "foils")`;
+      if (taken !== 1) throw new AppError("NOT_DECRAFTABLE", "You can only decraft your spare copies.");
       quantities[p.id] = (await tx.inventoryItem.findUniqueOrThrow({ where: { userId_photoId: { userId, photoId: p.id } } })).quantity;
       const delta = value.get(p.id)! * count;
       gainedBySeries.set(p.seriesId, (gainedBySeries.get(p.seriesId) ?? 0) + delta);

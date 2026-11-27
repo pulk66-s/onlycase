@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 use draw_engine::fairness::{derive_server_seed, draw_floats, hash_seed, new_salt};
+use draw_engine::foil::is_foil;
 use draw_engine::rarity::parse_tiers;
 use draw_engine::{pick_photo, roll_rarity, DrawConfig, Pity};
 use serde::Serialize;
@@ -138,6 +139,15 @@ pub struct Unverifiable {
     pub nonce: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoilMismatch {
+    pub opening_id: String,
+    pub nonce: i32,
+    pub expected: bool,
+    pub actual: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VerifyReport {
@@ -147,6 +157,7 @@ pub struct VerifyReport {
     pub mismatches: Vec<RarityMismatch>,
     pub photo_mismatches: Vec<PhotoMismatch>,
     pub photo_unverifiable: Vec<Unverifiable>,
+    pub foil_mismatches: Vec<FoilMismatch>,
 }
 
 /// 1 to 64 characters from A-Z, a-z, 0-9, _ and -.
@@ -165,6 +176,8 @@ struct OpeningRow {
     rarity: String,
     photo_id: String,
     is_new: bool,
+    foil: bool,
+    foil_chance: Option<f64>,
     pity_legendary_before: i32,
     pity_rare_before: i32,
     created_at: NaiveDateTime,
@@ -261,8 +274,8 @@ impl Economy {
         self.verify_seed(user_id, &current.id).await
     }
 
-    /// Recomputes every opening made with a revealed seed: the rarity (seed + pity) AND the photo (number u2 + the rarity's
-    /// photos + the user's collection at that moment). Assumption: a case's drawConfig and a series' photos no longer
+    /// Recomputes every opening made with a revealed seed: the rarity (seed + pity), the photo (number u2 + the rarity's
+    /// photos + the user's collection at that moment) AND the foil (number u3 + the opening's foil chance). Assumption: a case's drawConfig and a series' photos no longer
     /// change once openings have started, except for photos added after publication, which enter the computation only
     /// from their approval (`releasedAt`).
     pub async fn verify_seed(&self, user_id: &str, seed_id: &str) -> Result<VerifyReport> {
@@ -278,7 +291,7 @@ impl Economy {
         }
 
         let openings: Vec<OpeningRow> = sqlx::query_as(
-            r#"SELECT o."id", o."purchaseId", o."index", o."clientSeed", o."nonce", o."rarity", o."photoId", o."isNew",
+            r#"SELECT o."id", o."purchaseId", o."index", o."clientSeed", o."nonce", o."rarity", o."photoId", o."isNew", o."foil", o."foilChance",
                       o."pityLegendaryBefore", o."pityRareBefore", o."createdAt", c."drawConfig", c."seriesId", s."rarities"
                FROM "Opening" o JOIN "Case" c ON c."id" = o."caseId" JOIN "Series" s ON s."id" = c."seriesId"
                WHERE o."serverSeedId" = $1 ORDER BY o."nonce" ASC"#,
@@ -290,11 +303,17 @@ impl Economy {
         let mut mismatches = Vec::new();
         let mut photo_mismatches = Vec::new();
         let mut photo_unverifiable = Vec::new();
+        let mut foil_mismatches = Vec::new();
         // Collection history per series, to reconstruct what the user owned at each draw.
         let mut history: HashMap<String, SeriesHistory> = HashMap::new();
 
         for o in &openings {
-            let (u1, u2) = draw_floats(&seed.seed, &o.client_seed, i64::from(o.nonce));
+            let (u1, u2, u3) = draw_floats(&seed.seed, &o.client_seed, i64::from(o.nonce));
+            // The foil roll is independent of the rest of the draw. Openings made before foils existed have none (foilChance null).
+            let expected_foil = o.foil_chance.is_some_and(|chance| is_foil(u3, chance));
+            if expected_foil != o.foil {
+                foil_mismatches.push(FoilMismatch { opening_id: o.id.clone(), nonce: o.nonce, expected: expected_foil, actual: o.foil });
+            }
             let pity = Pity { since_legendary: o.pity_legendary_before, since_rare: o.pity_rare_before };
             let tiers = parse_tiers(&o.rarities)?;
             let expected = roll_rarity(u1, pity, &DrawConfig::parse(&o.draw_config)?);
@@ -368,6 +387,7 @@ impl Economy {
             mismatches,
             photo_mismatches,
             photo_unverifiable,
+            foil_mismatches,
         })
     }
 

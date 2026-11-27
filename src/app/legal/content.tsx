@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
-import { Odds } from "./odds";
+import { FOIL_CHANCE } from "@/lib/draw/foil";
+import { FoilOdds, Odds } from "./odds";
 
 /** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
@@ -197,6 +198,10 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <p>
         <b>Pity:</b> within a drawn rarity, photos you don’t own yet are prioritized. Observed statistics are public in the “Fairness” tab.
       </p>
+      <Suspense fallback={null}><FoilOdds><p>
+        <b>Foil:</b> independently of the rarity, every opening has a {FOIL_CHANCE * 100}% chance of giving the foil (shiny) version of
+        the photo. It is part of the same verifiable draw.
+      </p></FoilOdds></Suspense>
       <h2>Verifiable draw</h2>
       <p>
         Before your draws, we publish the hash of our secret seed. Each draw is computed with it and your client

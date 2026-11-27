@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { caseCraftCost, drawConfigSchema, type DrawConfig, type ShardConfig } from "../../src/lib/draw/config";
 import { EMPTY_PITY, legendaryChance, nextPity, pickPhoto, rollRarity, simulate, type Pity } from "../../src/lib/draw/engine";
 import { deriveServerSeed, drawFloats, hashSeed } from "../../src/lib/draw/fairness";
+import { FOIL_CHANCE, isFoil, spareFoils, spareRegular } from "../../src/lib/draw/foil";
 import { defaultRates, fxLevel } from "../../src/lib/rarity";
 
 function mulberry(seed: number) {
@@ -42,8 +43,8 @@ const fairness = [];
 for (const serverSeed of ["seed", ZERO_KEY, deriveServerSeed(ZERO_KEY, "salt-1")]) {
   for (const clientSeed of ["test-seed", "a", "Z_-9"]) {
     for (const nonce of [0, 1, 2, 9, 10, 99, 1000, 123_456_789]) {
-      const [u1, u2] = drawFloats(serverSeed, clientSeed, nonce);
-      fairness.push({ serverSeed, clientSeed, nonce, u1, u2 });
+      const [u1, u2, u3] = drawFloats(serverSeed, clientSeed, nonce);
+      fairness.push({ serverSeed, clientSeed, nonce, u1, u2, u3 });
     }
   }
 }
@@ -83,12 +84,12 @@ function sequence(config: string, rarityOfPhoto: number[], draws: number) {
   let pity = EMPTY_PITY;
   const steps = [];
   for (let nonce = 0; nonce < draws; nonce++) {
-    const [u1, u2] = drawFloats(serverSeed, clientSeed, nonce);
+    const [u1, u2, u3] = drawFloats(serverSeed, clientSeed, nonce);
     const rarity = rollRarity(u1, pity, cfg);
     const photo = pickPhoto(u2, photos.filter((p) => p.rarity === rarity), owned);
     const isNew = !owned.has(photo.id);
     owned.add(photo.id);
-    steps.push({ nonce, rarity, photoId: photo.id, isNew, pityBefore: pity });
+    steps.push({ nonce, rarity, photoId: photo.id, isNew, foil: isFoil(u3, FOIL_CHANCE), pityBefore: pity });
     pity = nextPity(pity, rarity, cfg);
   }
   return { config, serverSeed, clientSeed, photos, steps };
@@ -120,5 +121,11 @@ const fxLevels = [];
 for (let count = 1; count <= 7; count++) for (let index = 0; index < count; index++) fxLevels.push({ index, count, level: fxLevel(index, count) });
 
 const out = fileURLToPath(new URL("../crates/draw-engine/tests/golden.json", import.meta.url));
-writeFileSync(out, JSON.stringify({ configs, shardConfigs, fairness, derive, rolls, craftCosts, sequences, simulations, validations, fxLevels }) + "\n");
+/** Spare copies (regular and foil) for every holding up to 6 copies. */
+const spares = [];
+for (let quantity = 0; quantity <= 6; quantity++) {
+  for (let foils = 0; foils <= quantity; foils++) spares.push({ quantity, foils, regular: spareRegular(quantity, foils), foil: spareFoils(quantity, foils) });
+}
+
+writeFileSync(out, JSON.stringify({ configs, shardConfigs, fairness, derive, rolls, craftCosts, sequences, simulations, validations, fxLevels, foilChance: FOIL_CHANCE, spares }) + "\n");
 console.log(`wrote ${out}: ${fairness.length} fairness, ${rolls.length} rolls, ${sequences.reduce((n, s) => n + s.steps.length, 0)} sequence steps`);

@@ -79,6 +79,8 @@ export type StudioPlan = {
 };
 export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
+  /** How many of the copies are foil (never decrafted). */
+  foils: number;
   imageUrl: string | null; kind: MediaKind; thumbUrl: string | null;
   /** Taken down by moderation: still counted as owned, but the image is no longer available. */
   removed: boolean;
@@ -94,10 +96,14 @@ export type Collection = {
   /** `shards`: what decrafting a spare copy of this rarity gives. */
   tiers: (TierRef & { shards: number })[];
   owned: number; total: number; shardBalance: number; completedAt: string | null; craftCases: CraftCase[]; buyCases: BuyCase[]; photos: Photo[];
+  /** Photos owned in foil at least once. */
+  foils: number;
 };
 export type Opening = {
   index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   isNew: boolean; shardsGained: number;
+  /** The shiny version of the photo (1 draw in 20). */
+  foil: boolean;
 };
 export type OpenResult = {
   purchaseId: string; openings: Opening[]; pity: Pity; shardBalance: number; seriesCompleted: boolean;
@@ -157,7 +163,7 @@ export type Profile = {
 };
 export type HistoryItem = {
   id: string; at: string; rarity: { label: string; color: string }; photo: { number: number; title: string };
-  isNew: boolean; shardsGained: number; nonce: number; bundle: number;
+  isNew: boolean; foil?: boolean; shardsGained: number; nonce: number; bundle: number;
 };
 
 /** Value of pity.hard / pity.rareEvery when the guarantee is disabled (same constant as src/lib/draw/config.ts). */
