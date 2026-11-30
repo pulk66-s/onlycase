@@ -65,8 +65,9 @@
 - [x] Compléter l'export (messages, seeds, données créateur)
 - [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements
 - [ ] Désigner un DPO ou un référent
-- [ ] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge
-- [ ] Conserver les logs de connexion 1 an (LCEN) et documenter l'hébergeur
+- [x] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge (docs/RETENTION.md, flag `retentionPurge` coupé par défaut ; reste : faire valider les durées)
+- [x] Conserver les logs de connexion 1 an (LCEN)  (table `ConnectionLog`, purgée à 1 an, décrite dans la politique de confidentialité ; reste à trancher : données d'identification après fermeture du compte, voir docs/RETENTION.md)
+- [ ] Documenter l'hébergeur
 - [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
 - [x] Enregistrer la version des CGU acceptées + re-consentement
 

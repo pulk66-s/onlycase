@@ -1,8 +1,9 @@
 import type { EmailStatus, Prisma } from "@/generated/prisma/client";
+import { RETENTION_DAYS } from "@/lib/retention";
 import { prisma } from "./db";
 
-/** How long a sent email stays in the log. */
-export const EMAIL_LOG_DAYS = 180;
+/** How long a sent email stays in the log (also purged by the daily retention job). */
+export const EMAIL_LOG_DAYS = RETENTION_DAYS.emailLog;
 const PAGE = 100;
 
 /** Records one send attempt. Never throws: a broken log must not stop an email (or its caller). */

@@ -1,6 +1,7 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
+`src/server/retention.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
 `/api/flags`, `/api/photos/{id}/report` et `/api/series/{slug}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
@@ -8,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (81 tests)
+cargo test -p moderation                    # tout (91 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -233,6 +234,27 @@ lui-même.
 | `refusals_over_http` | Audience inconnue : 400 `INVALID_BODY` ; sujet vide : 400 « Write a subject. » ; envoi en cours : 409 |
 | `recipients_and_test_send` | Recherche de destinataires, envoi test `{ to }` personnalisé, corps incomplet : 400 |
 | `lists_the_recipients_of_a_sent_broadcast` | `GET /api/admin/broadcasts/{id}/recipients` : super admin seulement (404 pour un autre modérateur), `{ recipients }` lus dans le journal, 404 pour un envoi inconnu |
+
+## `retention.rs`, la purge des données expirées
+
+**Fonctionnalité.** Chaque jour, les lignes gardées au-delà de leur durée de conservation (`platform::retention::Period`,
+docs/RETENTION.md) sont supprimées table par table, par lots courts. Ce qui sert encore est épargné (graine derrière une
+ouverture, conversation signalée, retour récompensé de points bêta, signalement ouvert, demande d'accès en attente ou devenue
+compte, invitation encore valable) ; les signalements de message pour mineur ou menace restent 5 ans. Chaque lot est pris
+`FOR UPDATE … SKIP LOCKED` et le DELETE répète la règle. Une vérification d'identité n'est supprimée qu'après son effacement
+chez le fournisseur ; factures, achats, ouvertures, éclats et comptes ne sont jamais touchés. Une vraie passe qui a
+supprimé quelque chose écrit une entrée RETENTION_PURGE dans le journal. Flag `retentionPurge` coupé : la passe du jour ne
+fait que compter.
+
+| Test | Comportement attendu |
+|---|---|
+| `never_has_a_rule_on_protected_tables` | Aucune règle sur `Invoice`, `InvoiceCounter`, `Purchase`, `Opening`, `ShardTransaction`, `User` ; 17 durées, 365 jours pour les connexions, 5 ans pour les signalements graves ; résumé (échecs compris) ou « nothing » ; forme du DELETE par lot |
+| `a_dry_run_counts_and_deletes_nothing` | Deux lignes par règle (un jour après / un jour avant l'échéance) : les comptes par table sont exacts, aucune ligne ni aucun fichier ne disparaît, aucune entrée de journal |
+| `a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent` | Lots d'une ligne : seules les lignes échues partent, le fichier joint purgé est effacé, le journal reçoit les comptes ; une deuxième passe ne trouve rien |
+| `the_daily_job_needs_the_flag_to_delete` | Flag coupé : comptes sans suppression ; flag activé : suppression |
+| `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
+| `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
+| `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
 
 ## Écarts connus
 

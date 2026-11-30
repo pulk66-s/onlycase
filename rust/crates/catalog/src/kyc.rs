@@ -199,13 +199,26 @@ async fn apply_outcome(p: &Platform, session_id: &str, status: &str) -> Result<(
 /// `eraseKycSessions`: account deletion erases the creator's verifications at their provider, once our rows are gone. Best
 /// effort: a failure is logged for a manual erasure in the provider's console, it does not block the deletion.
 pub async fn erase_kyc_sessions(p: &Platform, sessions: &[(String, String)]) {
-    for (name, external_id) in sessions.iter().filter(|(name, _)| known(name)) {
-        let result = match provider(p, name) {
-            Ok(prov) => prov.delete_session(external_id).await,
-            Err(e) => Err(e),
-        };
-        if let Err(e) = result {
+    for (name, external_id) in sessions {
+        erase_kyc_session(p, name, external_id).await;
+    }
+}
+
+/// `eraseKycSession`: erases one verification at its provider. True once done (or when no known provider holds it), false
+/// on failure (logged).
+pub async fn erase_kyc_session(p: &Platform, name: &str, external_id: &str) -> bool {
+    if !known(name) {
+        return true;
+    }
+    let result = match provider(p, name) {
+        Ok(prov) => prov.delete_session(external_id).await,
+        Err(e) => Err(e),
+    };
+    match result {
+        Ok(()) => true,
+        Err(e) => {
             eprintln!("KYC erasure failed ({name} {external_id}): {e:?}");
+            false
         }
     }
 }

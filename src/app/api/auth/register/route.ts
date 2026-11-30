@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { register } from "@/server/accounts";
 import { startSession } from "@/server/auth";
+import { clientOf, recordConnection } from "@/server/connection-log";
 import { localeOfRequest } from "@/i18n/server";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
@@ -27,6 +28,9 @@ export const POST = handle(async (req) => {
   await rateLimit(`register:${clientIp(req)}`, 10, 3_600_000);
   const referralCode = (await cookies()).get(REFERRAL_COOKIE)?.value ?? null;
   const userId = await register({ ...body.parse(await req.json()), locale: localeOfRequest(req), referralCode });
-  if (userId) await startSession(userId);
+  if (userId) {
+    await startSession(userId);
+    await recordConnection(clientOf(req), { method: "register", success: true, userId });
+  }
   return Response.json({ ok: true, signedIn: userId !== null });
 });

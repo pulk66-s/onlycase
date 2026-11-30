@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { authenticateBearer } from "@/server/api-tokens";
 import { requireUser } from "@/server/auth";
+import { clientOf } from "@/server/connection-log";
 import { AppError } from "@/server/errors";
 import { createFeatureRequest, featureRequestFeed, listFeatureRequests, MAX_ATTACHMENTS, MAX_DESCRIPTION, MAX_TITLE } from "@/server/feature-requests";
 import { requireFlag } from "@/server/flags";
@@ -19,7 +20,7 @@ const fields = z.object({ title: z.string().max(MAX_TITLE), description: z.strin
 export const GET = handle(async (req) => {
   const authorization = req.headers.get("authorization");
   if (authorization) {
-    const caller = await authenticateBearer(authorization);
+    const caller = await authenticateBearer(authorization, clientOf(req));
     await rateLimit(`feature-feed:${caller.tokenId}`, 60, 60_000);
     // `items`, the shape my_world's poller reads (packages/api/modules/feedback/feature_requests.tr).
     return Response.json({ items: await featureRequestFeed(caller, since.parse(new URL(req.url).searchParams.get("since") ?? 0)) });

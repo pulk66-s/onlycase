@@ -125,8 +125,17 @@ async function applyOutcome(sessionId: string, status: KycStatus) {
  * logged for a manual erasure in the provider's console, it does not block the deletion.
  */
 export async function eraseKycSessions(sessions: { provider: string; externalId: string }[]) {
-  await Promise.all(sessions.map(async (s) => {
-    if (!Object.hasOwn(PROVIDERS, s.provider)) return;
-    await PROVIDERS[s.provider]().deleteSession(s.externalId).catch((e) => console.error(`KYC erasure failed (${s.provider} ${s.externalId})`, e));
-  }));
+  await Promise.all(sessions.map(eraseKycSession));
+}
+
+/** Erases one verification at its provider: true once done (or when no known provider holds it), false on failure (logged). */
+export async function eraseKycSession(s: { provider: string; externalId: string }): Promise<boolean> {
+  if (!Object.hasOwn(PROVIDERS, s.provider)) return true;
+  try {
+    await PROVIDERS[s.provider]().deleteSession(s.externalId);
+    return true;
+  } catch (e) {
+    console.error(`KYC erasure failed (${s.provider} ${s.externalId})`, e);
+    return false;
+  }
 }

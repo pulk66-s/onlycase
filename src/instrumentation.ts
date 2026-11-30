@@ -22,4 +22,11 @@ export async function register() {
   const fans = () => runDemoFans().catch((e) => console.error("demo fans check-in failed", e));
   setInterval(fans, 60 * 60_000).unref();
   void fans();
+
+  // Retention purge (docs/RETENTION.md): every day (and once at start), delete what is kept past its period. With the
+  // `retentionPurge` flag off it is a dry run that only logs the counts. Idempotent; several instances can run it.
+  const { runDailyRetention } = await import("./server/retention");
+  const purge = () => runDailyRetention().catch((e) => console.error("retention purge failed", e));
+  setInterval(purge, 24 * 60 * 60_000).unref();
+  void purge();
 }

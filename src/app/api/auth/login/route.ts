@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { login, normalizeEmail } from "@/server/accounts";
 import { startSession } from "@/server/auth";
+import { clientOf, recordConnection, recordPasswordFailure } from "@/server/connection-log";
 import { handle } from "@/server/http";
 import { clientIp, rateLimit } from "@/server/ratelimit";
 
@@ -10,7 +11,12 @@ export const POST = handle(async (req) => {
   const { email, password } = body.parse(await req.json());
   await rateLimit(`login-ip:${clientIp(req)}`, 30, 900_000);
   await rateLimit(`login:${normalizeEmail(email)}`, 8, 900_000);
-  const user = await login(email, password);
+  const client = clientOf(req);
+  const user = await login(email, password).catch(async (e: unknown) => {
+    await recordPasswordFailure(client, email, e);
+    throw e;
+  });
   await startSession(user.id);
+  await recordConnection(client, { method: "password", success: true, userId: user.id });
   return Response.json({ ok: true });
 });
