@@ -6,12 +6,13 @@ import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_T
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
-import { photoImageUrl, releasedPhoto } from "./collection";
+import { releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
 import { kycState } from "./kyc";
+import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { notifyReview } from "./review-alerts";
 import { deleteImage, saveImage } from "./storage";
 
@@ -523,6 +524,7 @@ export async function getStudio(userId: string) {
   const salesBy = new Map(sales.map((s) => [s.caseId, s]));
   const openingsBy = new Map(openings.map((o) => [o.caseId, o._count._all]));
   const kyc = await kycState(creator);
+  const urls = await mediaUrls(userId);
 
   return {
     creator: {
@@ -531,7 +533,7 @@ export async function getStudio(userId: string) {
     },
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
-      coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null, rightsAttested: s.rightsAttestedAt !== null,
+      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null,
       tiers: parseTiers(s.rarities),
       suggested: (() => {
         const counts: Record<string, number> = {};
@@ -542,7 +544,7 @@ export async function getStudio(userId: string) {
           pity: { topHard: c.pity.hard >= PITY_DISABLED ? null : c.pity.hard, guaranteeEvery: c.pity.rareEvery >= PITY_DISABLED ? null : c.pity.rareEvery, guaranteeFrom: rareFromOf(c) },
         };
       })(),
-      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, isPreview: p.isPreview, hidden: p.hiddenAt !== null, pending: p.pendingAt !== null, imageUrl: `/api/photos/${p.id}/image`, kind: mediaKindOf(p.storageKey) })),
+      photos: s.photos.map((p) => ({ id: p.id, number: p.number, title: p.title, rarity: p.rarity, isBonus: p.isBonus, isPreview: p.isPreview, hidden: p.hiddenAt !== null, pending: p.pendingAt !== null, imageUrl: urls.photo(p.id), kind: mediaKindOf(p.storageKey) })),
       cases: s.cases.map((c) => {
         const sale = salesBy.get(c.id);
         const gross = sale?._sum.amountCents ?? 0;
@@ -578,7 +580,7 @@ export async function listMarketplace() {
   });
   return cases.map((c) => ({
     slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
-    series: { slug: c.series.slug, title: c.series.title, photoCount: c.series.photos.length, coverUrl: c.series.coverKey ? `/api/series/${c.series.slug}/cover` : null },
+    series: { slug: c.series.slug, title: c.series.title, photoCount: c.series.photos.length, coverUrl: c.series.coverKey ? seriesCoverUrl(c.series.slug) : null },
     creator: { handle: c.series.creator.handle, displayName: c.series.creator.displayName },
     tiers: parseTiers(c.series.rarities).map((t) => ({ label: t.label, color: t.color, count: c.series.photos.filter((p) => p.rarity === t.key).length })),
   }));
@@ -631,10 +633,11 @@ export async function listMyCollections(userId: string) {
       select: { photoId: true, photo: { select: { seriesId: true, storageKey: true } } },
     }),
   ]);
+  const urls = await mediaUrls(userId);
   const thumbsOf = new Map<string, string[]>();
   for (const r of recent) {
     const list = thumbsOf.get(r.photo.seriesId) ?? [];
-    if (list.length < 4 && mediaKindOf(r.photo.storageKey) === "image") list.push(`${photoImageUrl(r.photoId)}?size=thumb`);
+    if (list.length < 4 && mediaKindOf(r.photo.storageKey) === "image") list.push(urls.photo(r.photoId, "thumb"));
     thumbsOf.set(r.photo.seriesId, list);
   }
   const ownedOf = new Map(perRarity.map((r) => [`${r.seriesId}/${r.rarity}`, Number(r.owned)]));
@@ -646,7 +649,7 @@ export async function listMyCollections(userId: string) {
     if (!s) return [];
     return [{
       slug: s.slug, title: s.title, creator: s.creator, owned: Number(o.owned), total: s.photos.length,
-      coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null,
+      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null,
       shardBalance: balanceOf.get(s.id) ?? 0,
       completedAt: completedOf.get(s.id) ?? null,
       duplicates: Number(o.spares),

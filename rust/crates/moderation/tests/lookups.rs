@@ -115,12 +115,12 @@ async fn the_banned_filter_lists_the_banned_accounts_latest_first() {
 #[tokio::test]
 async fn lists_the_takedowns() {
     let ctx = setup().await;
-    let empty = list_takedowns(&ctx.p).await.unwrap();
+    let empty = list_takedowns(&ctx.p, &ctx.admin).await.unwrap();
     assert!(empty.series.is_empty() && empty.photos.is_empty());
     set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'SUSPENDED'"#).await;
     set(ctx.pool(), &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{}'"#, ctx.photo)).await;
     set(ctx.pool(), &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() + interval '1 minute' WHERE "id" = '{}'"#, ctx.other_photo)).await;
-    let t = list_takedowns(&ctx.p).await.unwrap();
+    let t = list_takedowns(&ctx.p, &ctx.admin).await.unwrap();
     assert_eq!(t.series.iter().map(|s| (s.title.as_str(), s.creator.as_str())).collect::<Vec<_>>(), vec![("Golden Hour", "lunarivera")]);
     assert_eq!(t.photos.iter().map(|p| (p.label.as_str(), p.series.as_str())).collect::<Vec<_>>(), vec![("#2 Balcony", "Golden Hour"), ("#1 Morning coffee", "Golden Hour")]);
 }

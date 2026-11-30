@@ -2,6 +2,7 @@ import type { ModerationActionType, ReportReason } from "@/generated/prisma/clie
 import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
 import { deleteImage } from "./storage";
@@ -118,7 +119,9 @@ export async function reportSeries(userId: string, slug: string, input: { reason
 export type ReportQueueItem = Awaited<ReturnType<typeof listReportQueue>>[number];
 
 /** One entry per reported photo, with all its reports. `open` = awaiting review, `done` = already handled (latest first). */
-export async function listReportQueue(view: "open" | "done") {
+/** `viewerId`: the moderator the photo URLs are signed for. */
+export async function listReportQueue(view: "open" | "done", viewerId: string) {
+  const urls = await mediaUrls(viewerId);
   const photos = await prisma.photo.findMany({
     where: view === "open" ? { reports: { some: { status: "OPEN" } } } : { reports: { some: {} }, NOT: { reports: { some: { status: "OPEN" } } } },
     take: 100,
@@ -131,7 +134,7 @@ export async function listReportQueue(view: "open" | "done") {
   const items = photos.map((p) => {
     const reports = p.reports.filter((r) => (view === "open" ? r.status === "OPEN" : true));
     return {
-      photo: { id: p.id, number: p.number, title: p.title, hidden: p.hiddenAt !== null, imageUrl: `/api/photos/${p.id}/image` },
+      photo: { id: p.id, number: p.number, title: p.title, hidden: p.hiddenAt !== null, imageUrl: urls.photo(p.id) },
       series: { id: p.series.id, slug: p.series.slug, title: p.series.title, status: p.series.status },
       creator: { handle: p.series.creator.handle, displayName: p.series.creator.displayName, userId: p.series.creator.user.id, banned: p.series.creator.user.bannedAt !== null },
       urgent: reports.some((r) => URGENT.has(r.reason)),
@@ -162,7 +165,7 @@ export async function listSeriesReportQueue(view: "open" | "done") {
   const items = rows.map((s) => {
     const reports = s.reports.filter((r) => (view === "open" ? r.status === "OPEN" : true));
     return {
-      series: { id: s.id, slug: s.slug, title: s.title, status: s.status, photoCount: s._count.photos, coverUrl: `/api/series/${s.slug}/cover` },
+      series: { id: s.id, slug: s.slug, title: s.title, status: s.status, photoCount: s._count.photos, coverUrl: seriesCoverUrl(s.slug) },
       creator: { handle: s.creator.handle, displayName: s.creator.displayName, userId: s.creator.user.id, banned: s.creator.user.bannedAt !== null },
       urgent: reports.some((r) => URGENT.has(r.reason)),
       lastReportAt: reports.at(-1)?.createdAt.toISOString() ?? "",
@@ -286,7 +289,8 @@ export async function restoreSeries(adminId: string, seriesId: string, rawNote?:
 /* ---------- Review before publication ---------- */
 
 /** Collections submitted by their creators, oldest first, with what a reviewer needs to decide. */
-export async function listPendingSeries() {
+export async function listPendingSeries(viewerId: string) {
+  const urls = await mediaUrls(viewerId);
   const rows = await prisma.series.findMany({
     where: { status: "IN_REVIEW" },
     orderBy: { createdAt: "asc" },
@@ -299,7 +303,7 @@ export async function listPendingSeries() {
   });
   return rows.map((s) => ({
     id: s.id, title: s.title, description: s.description, submittedAt: s.rightsAttestedAt, creator: s.creator.handle, creatorName: s.creator.displayName, kycVerified: s.creator.kycVerifiedAt !== null,
-    cases: s.cases, photos: s.photos.map((p) => ({ ...p, imageUrl: `/api/photos/${p.id}/image?size=thumb` })),
+    cases: s.cases, photos: s.photos.map((p) => ({ ...p, imageUrl: urls.photo(p.id, "thumb"), fullUrl: urls.photo(p.id) })),
   }));
 }
 
@@ -329,7 +333,8 @@ export async function rejectSeries(adminId: string, seriesId: string, rawNote?: 
 /* ---------- Photos added to a published collection ---------- */
 
 /** Photos added to live collections and waiting for a moderator, grouped by collection, oldest first. */
-export async function listPendingPhotos() {
+export async function listPendingPhotos(viewerId: string) {
+  const urls = await mediaUrls(viewerId);
   const rows = await prisma.photo.findMany({
     where: { pendingAt: { not: null } },
     orderBy: { pendingAt: "asc" },
@@ -338,11 +343,11 @@ export async function listPendingPhotos() {
       series: { select: { id: true, title: true, slug: true, rarities: true, creator: { select: { handle: true, displayName: true } } } },
     },
   });
-  const bySeries = new Map<string, { id: string; title: string; creator: string; creatorName: string; photos: { id: string; number: number; title: string; rarity: string; addedAt: Date; imageUrl: string }[] }>();
+  const bySeries = new Map<string, { id: string; title: string; creator: string; creatorName: string; photos: { id: string; number: number; title: string; rarity: string; addedAt: Date; imageUrl: string; fullUrl: string }[] }>();
   for (const p of rows) {
     const s = bySeries.get(p.series.id) ?? { id: p.series.id, title: p.series.title, creator: p.series.creator.handle, creatorName: p.series.creator.displayName, photos: [] };
     const label = (p.series.rarities as { key: string; label: string }[]).find((t) => t.key === p.rarity)?.label ?? p.rarity;
-    s.photos.push({ id: p.id, number: p.number, title: p.title, rarity: label, addedAt: p.pendingAt!, imageUrl: `/api/photos/${p.id}/image?size=thumb` });
+    s.photos.push({ id: p.id, number: p.number, title: p.title, rarity: label, addedAt: p.pendingAt!, imageUrl: urls.photo(p.id, "thumb"), fullUrl: urls.photo(p.id) });
     bySeries.set(p.series.id, s);
   }
   return [...bySeries.values()];
@@ -453,14 +458,15 @@ export async function searchUsers(query: string, opts: { banned?: boolean; skip?
 }
 
 /** Series and photos currently taken down, so they can be reviewed and restored. */
-export async function listTakedowns() {
+export async function listTakedowns(viewerId: string) {
+  const urls = await mediaUrls(viewerId);
   const [series, photos] = await Promise.all([
     prisma.series.findMany({ where: { status: "SUSPENDED" }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, title: true, creator: { select: { handle: true } } } }),
     prisma.photo.findMany({ where: { hiddenAt: { not: null } }, orderBy: { hiddenAt: "desc" }, take: 50, select: { id: true, number: true, title: true, series: { select: { title: true } } } }),
   ]);
   return {
     series: series.map((s) => ({ id: s.id, title: s.title, creator: s.creator.handle })),
-    photos: photos.map((p) => ({ id: p.id, label: `#${p.number} ${p.title}`, series: p.series.title })),
+    photos: photos.map((p) => ({ id: p.id, label: `#${p.number} ${p.title}`, series: p.series.title, imageUrl: urls.photo(p.id) })),
   };
 }
 

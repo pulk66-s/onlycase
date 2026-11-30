@@ -8,7 +8,12 @@
 //! - `GET /api/photos/{id}/image[?size=thumb]`: only to the photo's owners and to the creator of its collection
 //!   (moderators: any photo, hidden ones included); a hidden photo is served to nobody else; "doesn't exist" otherwise.
 //!   Private cache headers; videos by byte ranges (206, one 1 MB chunk for an open range, 416 out of range); seeded demo
-//!   photos without a file get a placeholder SVG, never cached.
+//!   photos without a file get a placeholder SVG, never cached. Moderators are `may_moderate` (with SUPER_ADMIN_EMAIL set,
+//!   another ADMIN is not one). Flag `privateMedia` on: the URL must carry a signature for the signed-in member (403 when
+//!   expired, tampered, made for another account or size, or missing after PRIVATE_MEDIA_GRACE_UNTIL), checked after the
+//!   session and before the ownership (a non-holder keeps 404); the cache drops to the rest of the URL's validity (≤ 1 h).
+//! - `GET /api/photos/{id}/url[?size=thumb]`: `{ url }`, a fresh URL of the photo for the signed-in member (signed while
+//!   `privateMedia` is on), `no-store`; it gives no access by itself.
 //! - `GET /api/photos/{id}/preview`: the teaser of a photo marked as preview, for any member while the collection is on
 //!   sale, for its creator, and for moderators.
 //! - `GET /api/series/{slug}/cover`: a draft's cover only for its creator; a suspended collection shows the placeholder
@@ -25,6 +30,7 @@ mod common;
 use axum::http::StatusCode;
 use catalog::creator::{create_case, CaseInput};
 use common::*;
+use platform::media_url::{media_key, signed_media_url, MediaSize, MediaUrls};
 use serde_json::json;
 use test_support::create_demo_series;
 
@@ -32,7 +38,7 @@ use test_support::create_demo_series;
 #[tokio::test]
 async fn catalogue_routes_need_a_session() {
     let ctx = setup().await;
-    for uri in ["/api/creators", "/api/cases", "/api/cases/recommended", "/api/me/collections", "/api/photos/x/image", "/api/photos/x/preview", "/api/series/x/cover", "/api/search", "/api/me/favourites"] {
+    for uri in ["/api/creators", "/api/cases", "/api/cases/recommended", "/api/me/collections", "/api/photos/x/image", "/api/photos/x/preview", "/api/photos/x/url", "/api/series/x/cover", "/api/search", "/api/me/favourites"] {
         assert_eq!(get(&ctx, uri, None).await.status, StatusCode::UNAUTHORIZED, "{uri}");
     }
 }
@@ -249,4 +255,190 @@ async fn search_and_favourites_routes() {
     assert_eq!((limited.status, limited.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
     let other = new_user(&ctx.p, "o@test.local", "o").await;
     assert_eq!(get(&ctx, "/api/search", Some(&cookie_for(&ctx, &other).await)).await.status, StatusCode::OK);
+}
+
+/* ---------- Private media links (flag `privateMedia`) ---------- */
+
+/// A stored photo owned by the buyer: its id and its plain URL.
+async fn owned_photo(ctx: &Ctx) -> (String, String) {
+    let (photo, _) = stored_photo(ctx).await;
+    exec(ctx, &format!(r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source") VALUES ('{}', '{photo}', 1, 'DRAW')"#, ctx.buyer)).await;
+    let uri = format!("/api/photos/{photo}/image");
+    (photo, uri)
+}
+
+/// The URL the services hand to `user` right now.
+async fn url_for(ctx: &Ctx, photo: &str, size: MediaSize, user: &str) -> String {
+    MediaUrls::for_user(&ctx.p, user).await.unwrap().photo_sized(photo, size)
+}
+
+/// Flag off (default): plain URLs, any signature ignored, the photo cached a day as before; a non-holder still gets 404.
+#[tokio::test]
+async fn private_media_off_keeps_plain_urls() {
+    let ctx = setup().await;
+    let (photo, uri) = owned_photo(&ctx).await;
+    assert_eq!(url_for(&ctx, &photo, MediaSize::Thumb, &ctx.buyer).await, format!("{uri}?size=thumb"));
+    let buyer = cookie_for(&ctx, &ctx.buyer).await;
+    let r = get(&ctx, &uri, Some(&buyer)).await;
+    assert_eq!((r.status, r.header("cache-control")), (StatusCode::OK, Some("private, max-age=86400, immutable")));
+    assert_eq!(get(&ctx, &format!("{uri}?exp=1&sig=nope"), Some(&buyer)).await.status, StatusCode::OK);
+    let other = cookie_for(&ctx, &new_user(&ctx.p, "o@test.local", "other").await).await;
+    assert_eq!(get(&ctx, &uri, Some(&other)).await.status, StatusCode::NOT_FOUND);
+}
+
+/// Flag on: the owner's signed URL is served (short private cache, no `immutable`, `Vary: Cookie`); a signature made for
+/// another member, for another size, expired, tampered or missing is a 403; a non-holder with their own signature keeps
+/// 404; the session still comes first (401). The collection hands out the same signed URLs.
+#[tokio::test]
+async fn private_media_on_requires_a_valid_signature() {
+    let ctx = setup().await;
+    let (photo, uri) = owned_photo(&ctx).await;
+    set_flag(&ctx, "privateMedia", true).await;
+    let buyer = cookie_for(&ctx, &ctx.buyer).await;
+    let full = url_for(&ctx, &photo, MediaSize::Full, &ctx.buyer).await;
+    let thumb = url_for(&ctx, &photo, MediaSize::Thumb, &ctx.buyer).await;
+    assert!(full.starts_with(&format!("{uri}?exp=")) && full.contains("&sig="), "{full}");
+    assert!(thumb.starts_with(&format!("{uri}?size=thumb&exp=")), "{thumb}");
+    for url in [&full, &thumb] {
+        let r = get(&ctx, url, Some(&buyer)).await;
+        assert_eq!(r.status, StatusCode::OK, "{url}");
+        let cc = r.header("cache-control").unwrap().to_string();
+        let max_age: i64 = cc.strip_prefix("private, max-age=").unwrap_or_else(|| panic!("{cc}")).parse().unwrap();
+        assert!((0..=3600).contains(&max_age), "{cc}");
+        assert_eq!(r.header("vary"), Some("Cookie"));
+    }
+
+    let other_id = new_user(&ctx.p, "o@test.local", "other").await;
+    let other = cookie_for(&ctx, &other_id).await;
+    assert_eq!(get(&ctx, &full, Some(&other)).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(get(&ctx, &full.replace('?', "?size=thumb&"), Some(&buyer)).await.status, StatusCode::FORBIDDEN);
+    let key = media_key(&ctx.p).unwrap();
+    let expired = signed_media_url(&key, &photo, MediaSize::Full, &ctx.buyer, ctx.p.clock.now_millis() - 3 * 3600 * 1000);
+    assert_eq!(get(&ctx, &expired, Some(&buyer)).await.status, StatusCode::FORBIDDEN);
+    let sig = full.split("sig=").nth(1).unwrap();
+    let flipped = format!("{}{}", &sig[..sig.len() - 1], if sig.ends_with('A') { 'B' } else { 'A' });
+    assert_eq!(get(&ctx, &full.replace(sig, &flipped), Some(&buyer)).await.status, StatusCode::FORBIDDEN);
+    let r = get(&ctx, &uri, Some(&buyer)).await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, json!("FORBIDDEN")));
+    assert_eq!(get(&ctx, &url_for(&ctx, &photo, MediaSize::Full, &other_id).await, Some(&other)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&ctx, &full, None).await.status, StatusCode::UNAUTHORIZED);
+
+    // What the collection hands out is that signed URL.
+    let slug: String = sqlx::query_scalar(r#"SELECT s."slug" FROM "Series" s JOIN "Photo" p ON p."seriesId" = s."id" WHERE p."id" = $1"#).bind(&photo).fetch_one(&ctx.p.pool).await.unwrap();
+    exec(&ctx, r#"UPDATE "Series" SET "status" = 'LIVE'"#).await;
+    let col = economy::Economy::new(ctx.p.clone()).get_collection(&ctx.buyer, &slug).await.unwrap();
+    let p = col.photos.iter().find(|p| p.id == photo).unwrap();
+    assert_eq!((p.image_url.as_deref(), p.thumb_url.as_deref()), (Some(full.as_str()), Some(thumb.as_str())));
+}
+
+/// Flag on: an unsigned URL is refused once PRIVATE_MEDIA_GRACE_UNTIL is past (or unset), and served, not cached, before
+/// it; a bad signature is refused even during the grace period.
+#[tokio::test]
+async fn private_media_grace_period() {
+    for (grace, unsigned) in [(None, StatusCode::FORBIDDEN), (Some(-60), StatusCode::FORBIDDEN), (Some(3600), StatusCode::OK)] {
+        let until = grace.map(|s| (chrono::Utc::now() + chrono::Duration::seconds(s)).to_rfc3339());
+        let ctx = setup_with(|s| match &until { Some(u) => s.with("PRIVATE_MEDIA_GRACE_UNTIL", u), None => s }).await;
+        let (_, uri) = owned_photo(&ctx).await;
+        set_flag(&ctx, "privateMedia", true).await;
+        let buyer = cookie_for(&ctx, &ctx.buyer).await;
+        let r = get(&ctx, &uri, Some(&buyer)).await;
+        assert_eq!(r.status, unsigned, "{until:?}");
+        if unsigned == StatusCode::OK {
+            assert_eq!(r.header("cache-control"), Some("private, no-store"));
+        }
+        assert_eq!(get(&ctx, &format!("{uri}?exp=1&sig=x"), Some(&buyer)).await.status, StatusCode::FORBIDDEN);
+    }
+}
+
+/// A hidden photo is served to moderators only (`may_moderate`): with SUPER_ADMIN_EMAIL set, another ADMIN is not one.
+#[tokio::test]
+async fn hidden_photos_are_for_moderators_only() {
+    for on in [false, true] {
+        let ctx = setup_with(|s| s.with("SUPER_ADMIN_EMAIL", "admin@test.local")).await;
+        let (photo, _) = owned_photo(&ctx).await;
+        set_flag(&ctx, "privateMedia", on).await;
+        exec(&ctx, &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{photo}'"#)).await;
+        let admin = new_user(&ctx.p, "admin@test.local", "admin").await;
+        let admin2 = new_user(&ctx.p, "admin2@test.local", "admin2").await;
+        exec(&ctx, r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "username" IN ('admin', 'admin2')"#).await;
+        for (user, status) in [(&ctx.buyer, StatusCode::NOT_FOUND), (&admin2, StatusCode::NOT_FOUND), (&admin, StatusCode::OK)] {
+            let url = url_for(&ctx, &photo, MediaSize::Full, user).await;
+            assert_eq!(get(&ctx, &url, Some(&cookie_for(&ctx, user).await)).await.status, status, "flag {on}, {user}");
+        }
+    }
+}
+
+/// Previews and covers stay unsigned with the flag on.
+#[tokio::test]
+async fn previews_and_covers_need_no_signature() {
+    let ctx = setup().await;
+    set_flag(&ctx, "privateMedia", true).await;
+    let demo = create_demo_series(&ctx.p.pool, "", None).await;
+    let buyer = cookie_for(&ctx, &ctx.buyer).await;
+    let preview: String = sqlx::query_scalar(r#"SELECT "id" FROM "Photo" WHERE "seriesId" = $1 AND "isPreview" = true LIMIT 1"#).bind(&demo.series_id).fetch_one(&ctx.p.pool).await.unwrap();
+    assert_eq!(get(&ctx, &format!("/api/photos/{preview}/preview"), Some(&buyer)).await.status, StatusCode::OK);
+    assert_eq!(get(&ctx, "/api/series/golden-hour/cover", Some(&buyer)).await.status, StatusCode::OK);
+}
+
+/// Flag on: byte ranges (video seeking) of a signed URL are served with the short cache, and refused unsigned.
+#[tokio::test]
+async fn private_media_byte_ranges() {
+    let ctx = setup().await;
+    let (photo, uri) = owned_photo(&ctx).await;
+    set_flag(&ctx, "privateMedia", true).await;
+    let buyer = cookie_for(&ctx, &ctx.buyer).await;
+    let url = url_for(&ctx, &photo, MediaSize::Full, &ctx.buyer).await;
+    let r = send(&ctx, "GET", &url, Some(&buyer), None, Vec::new(), &[("range", "bytes=0-9")]).await;
+    assert_eq!((r.status, r.bytes.len()), (StatusCode::PARTIAL_CONTENT, 10));
+    assert!(r.header("content-range").unwrap().starts_with("bytes 0-9/"));
+    assert!(r.header("cache-control").unwrap().starts_with("private, max-age="));
+    assert_eq!(send(&ctx, "GET", &uri, Some(&buyer), None, Vec::new(), &[("range", "bytes=0-9")]).await.status, StatusCode::FORBIDDEN);
+}
+
+/// Flag on: the studio's photo URLs are signed for the creator (served to them, refused to anyone else).
+#[tokio::test]
+async fn private_media_studio_urls_are_signed_for_the_creator() {
+    let ctx = setup().await;
+    let (photo, _) = owned_photo(&ctx).await;
+    set_flag(&ctx, "privateMedia", true).await;
+    let studio = catalog::creator::get_studio(&ctx.p, &ctx.creator).await.unwrap();
+    let url = studio.series[0].photos.iter().find(|p| p.id == photo).unwrap().image_url.clone();
+    assert!(url.contains("?exp=") && url.contains("&sig="), "{url}");
+    assert_eq!(get(&ctx, &url, Some(&cookie_for(&ctx, &ctx.creator).await)).await.status, StatusCode::OK);
+    assert_eq!(get(&ctx, &url, Some(&cookie_for(&ctx, &ctx.buyer).await)).await.status, StatusCode::FORBIDDEN);
+}
+
+/// `GET /api/photos/{id}/url`: a fresh URL for the signed-in member (plain while the flag is off); no access by itself.
+#[tokio::test]
+async fn fresh_photo_urls() {
+    let ctx = setup().await;
+    let (photo, uri) = owned_photo(&ctx).await;
+    let buyer = cookie_for(&ctx, &ctx.buyer).await;
+    let fresh = |q: &'static str| format!("/api/photos/{photo}/url{q}");
+    assert_eq!(get(&ctx, &fresh("?size=thumb"), Some(&buyer)).await.json(), json!({ "url": format!("{uri}?size=thumb") }));
+    set_flag(&ctx, "privateMedia", true).await;
+    let r = get(&ctx, &fresh("?size=thumb"), Some(&buyer)).await;
+    assert_eq!(r.header("cache-control"), Some("no-store"));
+    let url = r.json()["url"].as_str().unwrap().to_string();
+    assert_eq!(url, url_for(&ctx, &photo, MediaSize::Thumb, &ctx.buyer).await);
+    assert_eq!(get(&ctx, &url, Some(&buyer)).await.status, StatusCode::OK);
+    let other_id = new_user(&ctx.p, "o@test.local", "other").await;
+    let other = cookie_for(&ctx, &other_id).await;
+    let theirs = get(&ctx, &fresh(""), Some(&other)).await.json()["url"].as_str().unwrap().to_string();
+    assert_eq!(get(&ctx, &theirs, Some(&other)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&ctx, &fresh(""), None).await.status, StatusCode::UNAUTHORIZED);
+}
+
+/// Start-up warning about PRIVATE_MEDIA_GRACE_UNTIL: invalid, or more than 7 days away.
+#[tokio::test]
+async fn grace_period_warnings() {
+    let now = chrono::Utc::now();
+    for (value, warns) in [(None, None), (Some("2026-12-01".to_string()), Some("not an RFC 3339")), (Some((now + chrono::Duration::days(2)).to_rfc3339()), None), (Some((now + chrono::Duration::days(30)).to_rfc3339()), Some("more than 7 days"))] {
+        let ctx = setup_with(|s| match &value { Some(v) => s.with("PRIVATE_MEDIA_GRACE_UNTIL", v), None => s }).await;
+        let w = platform::media_url::media_grace_warning(&ctx.p, ctx.p.clock.now_millis());
+        match warns {
+            Some(text) => assert!(w.as_deref().is_some_and(|w| w.contains(text)), "{value:?}: {w:?}"),
+            None => assert_eq!(w, None, "{value:?}"),
+        }
+    }
 }
