@@ -289,8 +289,7 @@ async fn create_broadcast(State(p): State<AppState>, headers: HeaderMap, body: B
     let id = broadcast.id.clone();
     let platform = p.clone();
     tokio::spawn(async move {
-        let msg = broadcasts::message_of_broadcast(&broadcast);
-        if let Err(e) = broadcasts::deliver_broadcast(&platform, &broadcast.id, &msg, &recipients).await {
+        if let Err(e) = broadcasts::deliver_broadcast(&platform, &broadcast.id, &platform::shutdown::is_stopping).await {
             eprintln!("[broadcast {}] {e:?}", broadcast.id);
         }
     });

@@ -1,9 +1,10 @@
 # Tests du serveur assemblé (`server`)
 
 Le crate `server` assemble les routeurs de tous les services (ou de ceux listés dans `SERVICES`) et lance les tâches
-de fond de `src/instrumentation.ts`. Ses tests vérifient trois choses :
+de fond de `src/instrumentation.ts`. Ses tests vérifient quatre choses :
 - toutes les routes de Next sont servies ;
 - les tâches de fond font leur travail sans jamais s'arrêter ;
+- le serveur s'arrête proprement sur SIGTERM ;
 - des parcours complets traversent correctement plusieurs services.
 
 ```bash
@@ -39,6 +40,7 @@ peut aussi être servi seul, ou avec d'autres, sur sa propre machine (`SERVICES`
 **Fonctionnalité.** Ce que faisait le serveur Node au démarrage :
 - avec `SUPER_ADMIN_EMAIL`, les autres modérateurs sont rétrogradés et leur nombre est journalisé ;
 - toutes les 5 minutes (et une fois au démarrage), les abonnements arrivés à échéance sont renouvelés ou arrêtés ;
+- toutes les minutes (et une fois au démarrage), les envois aux membres coupés par un redémarrage reprennent ;
 - toutes les heures (et une fois au démarrage), les faux fans pointent ;
 - tous les jours (et une fois au démarrage), la purge des données expirées passe (à blanc tant que le flag
   `retentionPurge` est coupé).
@@ -55,6 +57,21 @@ instance qui ne sert que du HTTP.
 | `start_runs_the_jobs_right_away` | `start` lance les tâches immédiatement |
 | `the_retention_job_deletes_only_with_its_flag_on` | Flag coupé : la session expirée reste ; activé : supprimée ; base cassée : erreur journalisée |
 | `jobs_can_be_turned_off` | `JOBS=0` coupe les tâches périodiques ; non défini ou autre valeur : elles tournent |
+
+## `shutdown.rs` et `job_stop.rs`, l'arrêt propre sur SIGTERM / SIGINT
+
+**Fonctionnalité.** Ce que font le gestionnaire de signaux de Next et `src/lib/shutdown.ts` côté Node : au signal, plus
+aucune connexion n'est acceptée et aucune tâche de fond ne repart ; les requêtes en cours finissent (15 s au plus), une
+exécution de tâche en cours a encore 2 s ; le reste est interrompu, le pool de la base est fermé, puis le processus sort
+avec le code 0, avant le `TimeoutStopSec=20` de systemd. Un envoi aux membres s'arrête entre deux copies et reprend
+après le redémarrage (`moderation`, `broadcasts.rs`). `job_stop.rs` est un binaire à part : l'état « en arrêt » vaut
+pour tout le processus.
+
+| Test | Comportement attendu |
+|---|---|
+| `the_in_flight_request_and_the_running_job_finish_then_everything_stops` | La requête en cours reçoit sa réponse 200, une nouvelle connexion est refusée ; la tâche en cours va au bout, la tâche sans fin est interrompue après le délai ; pool fermé ; durée totale chronométrée |
+| `a_hanging_request_cannot_hold_the_stop` | Une requête plus longue que le délai de vidage est coupée : `serve_until` rend la main juste après le délai (chronométré) |
+| `the_job_loops_end_on_the_stop_without_a_new_run` (`job_stop.rs`) | Au signal, une boucle en attente s'arrête aussitôt, une boucle en pleine exécution s'arrête à la fin de celle-ci, sans en relancer |
 
 ## `flows.rs`, des parcours complets à travers les services
 

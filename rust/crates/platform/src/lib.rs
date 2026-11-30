@@ -22,6 +22,7 @@ pub mod ratelimit;
 pub mod retention;
 pub mod session;
 pub mod settings;
+pub mod shutdown;
 pub mod text;
 pub mod time;
 pub mod users;

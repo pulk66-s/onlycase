@@ -2,7 +2,7 @@
 # Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command:
 #   git archive --format=tar.gz <sha> | ssh deploy@server <sha>
 # Builds the release next to the live one, dumps the database (last $KEEP_BACKUPS kept in $BACKUPS), migrates it, swaps
-# the directories, restarts the service and rolls the code back if the app or its static assets don't answer. Migrations are not rolled back,
+# the directories (service stopped in between), starts the service and rolls the code back if the app or its static assets don't answer. Migrations are not rolled back,
 # so they must stay backward compatible; restore a dump with pg_restore --clean if one goes wrong.
 set -euo pipefail
 
@@ -47,11 +47,29 @@ ls -1t "$BACKUPS"/*-predeploy-*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r
 echo "==> Migrating the database"
 as_app npx prisma migrate deploy
 
+# Puts the previous release back in $APP and starts it, whatever step the switch stopped at (after the stop, after one
+# rename, after both); the rollback below uses it too. Best effort, without set -e: every step that can be done is done.
+restore_previous() {
+  trap - ERR
+  set +e
+  systemctl stop $SERVICE
+  if [[ -d $PREV ]]; then
+    if [[ -d $APP ]]; then rm -rf "$NEXT"; mv "$APP" "$NEXT"; fi
+    mv "$PREV" "$APP"
+  fi
+  systemctl start $SERVICE
+}
+
 echo "==> Switching release"
 rm -rf "$PREV"
+# From the stop on, a failing step (a rename, the start) brings the previous release back up instead of leaving the site down.
+trap 'echo "!! switching release failed, restoring the previous one" >&2; restore_previous; exit 1' ERR
+# Stop first: while it drains, the old server still loads chunks lazily from $APP, which must stay its own release.
+systemctl stop $SERVICE
 mv "$APP" "$PREV"
 mv "$NEXT" "$APP"
-systemctl restart $SERVICE
+systemctl start $SERVICE
+trap - ERR
 
 # Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
 assets_ok() {
@@ -80,9 +98,6 @@ if healthy; then
 else
   echo "!! $URL is not answering, rolling back to $(cat "$PREV/REVISION" 2>/dev/null || echo 'the previous release')" >&2
   journalctl -u $SERVICE -n 40 --no-pager >&2 || true
-  rm -rf "$NEXT"
-  mv "$APP" "$NEXT"
-  mv "$PREV" "$APP"
-  systemctl restart $SERVICE
+  restore_previous
   exit 1
 fi

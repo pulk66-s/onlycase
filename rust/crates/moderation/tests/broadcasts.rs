@@ -4,12 +4,13 @@
 //! mailed: verified email, not banned, not deleted, never a seeded `@onlycase.local` account. The broadcast is
 //! recorded and journaled (SEND_BROADCAST, note `audience[ · html] · count`) before any message leaves; then one email
 //! per recipient, personalized (`{username}`), in the recipient's language; a failure is counted and does not stop
-//! the others; counters are saved every 10 recipients and at the end (status SENT). While a broadcast of the last hour
+//! the others; counters are saved every 10 recipients and at the end (status SENT). Each copy is claimed before it is
+//! mailed: a delivery stopped by the shutdown is resumed a minute later without mailing anyone twice. While a broadcast of the last hour
 //! is still sending, a new one is refused. A test send goes to the super admin only and records nothing.
 //!
 //! ## What is tested
 //! `parse_broadcast_body`, `clean`, `recipients_of`, `audience_counts`, `search_recipients`, `send_broadcast_test`,
-//! `create_broadcast`, `deliver_broadcast`, `list_broadcasts` (src/broadcasts.rs): the tests of
+//! `create_broadcast`, `deliver_broadcast`, `resume_broadcasts`, `list_broadcasts` (src/broadcasts.rs): the tests of
 //! `src/server/broadcasts.test.ts` (the `richText` one is in the mail crate) plus every refusal.
 //!
 //! ## How
@@ -21,7 +22,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{count, fake_smtp, set, with_smtp};
+use common::{count, fake_smtp, fake_smtp_gated, set, with_smtp};
 use moderation::broadcasts::*;
 use platform::{ErrorCode, Platform, Settings};
 use serde_json::json;
@@ -75,8 +76,8 @@ fn code<T: std::fmt::Debug>(r: platform::Result<T>) -> ErrorCode {
     r.unwrap_err().code().expect("an app error")
 }
 
-async fn send_all(p: &Platform, b: &Broadcast, recipients: &[Recipient]) -> Delivery {
-    deliver_broadcast(p, &b.id, &message_of_broadcast(b), recipients).await.unwrap()
+async fn send_all(p: &Platform, b: &Broadcast, _recipients: &[Recipient]) -> Delivery {
+    deliver_broadcast(p, &b.id, &|| false).await.unwrap()
 }
 
 /// 4 members reachable (boss, alice, bob, maker), 1 creator; the banned, deleted, unverified and demo accounts never.
@@ -98,7 +99,7 @@ async fn sends_a_personalized_copy_to_every_member_and_keeps_the_counters() {
     let pop = population(&db.pool).await;
     let (b, recipients) = create_broadcast(&p, &pop.admin, &input("Hi {username}", "Hello {username}, see https://onlycase.fr/news.", Audience::All)).await.unwrap();
     assert_eq!(recipients.len(), 4);
-    assert_eq!(send_all(&p, &b, &recipients).await, Delivery { sent: 4, failed: 0 });
+    assert_eq!(send_all(&p, &b, &recipients).await, Delivery { sent: 4, failed: 0, finished: true });
     let sent = p.mailer.sent();
     let alice = sent.iter().find(|m| m.to == "alice@x.fr").unwrap();
     assert_eq!(alice.subject, "Hi alice");
@@ -151,7 +152,7 @@ async fn counts_the_failures_without_stopping() {
     member(&db.pool, "broken", "").await;
     member(&db.pool, "ok", "").await;
     let (b, recipients) = create_broadcast(&p, &admin, &input("S", "B", Audience::All)).await.unwrap();
-    assert_eq!(send_all(&p, &b, &recipients).await, Delivery { sent: 2, failed: 1 });
+    assert_eq!(send_all(&p, &b, &recipients).await, Delivery { sent: 2, failed: 1, finished: true });
     let row = &list_broadcasts(&p).await.unwrap()[0];
     assert_eq!((row.sent_count, row.failed_count), (2, 1));
     let mut got = delivered.lock().unwrap().clone();
@@ -213,14 +214,141 @@ async fn delivers_beyond_the_intermediate_saves() {
         member(&db.pool, &format!("m{i}"), "").await;
     }
     let (b, recipients) = create_broadcast(&p, &admin, &input("S", "B", Audience::All)).await.unwrap();
-    assert_eq!(send_all(&p, &b, &recipients).await, Delivery { sent: 12, failed: 0 });
+    assert_eq!(send_all(&p, &b, &recipients).await, Delivery { sent: 12, failed: 0, finished: true });
     assert_eq!(p.mailer.sent().len(), 12);
     assert_eq!(list_broadcasts(&p).await.unwrap()[0].sent_count, 12);
 }
 
+/// Who got a copy so far, sorted.
+fn mailed(p: &Platform) -> Vec<String> {
+    let mut to: Vec<String> = p.mailer.sent().into_iter().map(|m| m.to).collect();
+    to.sort();
+    to
+}
+
+/// Stopped between two copies by the shutdown, then resumed after the restart: everyone gets exactly one copy, the
+/// broadcast ends SENT with exact counters and its recipient rows are dropped. Right after the restart the cut
+/// delivery took a copy less than a minute ago, so it is left alone; a minute later it is picked up.
+#[tokio::test]
+async fn stops_between_two_copies_and_resumes_without_mailing_anyone_twice() {
+    let (db, p) = platform().await;
+    let pop = population(&db.pool).await;
+    let (b, _) = create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
+    let mailer = p.clone();
+    let stop_after_two = move || mailer.mailer.sent().len() >= 2;
+    assert_eq!(deliver_broadcast(&p, &b.id, &stop_after_two).await.unwrap(), Delivery { sent: 2, failed: 0, finished: false });
+    let row = &list_broadcasts(&p).await.unwrap()[0];
+    assert_eq!((row.status.as_str(), row.sent_count), ("SENDING", 2));
+
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 0);
+    set(&db.pool, &format!(r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '2 minutes' WHERE "id" = '{}'"#, b.id)).await;
+    set(&db.pool, r#"UPDATE "BroadcastRecipient" SET "claimedAt" = now() - interval '2 minutes' WHERE "claimedAt" IS NOT NULL"#).await;
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 1);
+
+    assert_eq!(mailed(&p), vec!["alice@x.fr", "bob@x.fr", "boss@x.fr", "maker@x.fr"]);
+    let row = &list_broadcasts(&p).await.unwrap()[0];
+    assert_eq!((row.status.as_str(), row.sent_count, row.failed_count), ("SENT", 4, 0));
+    assert_eq!(count(&db.pool, r#"SELECT count(*) FROM "BroadcastRecipient""#).await, 0);
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 0);
+}
+
+/// Two deliveries of the same broadcast at once (the send request and a resume): each copy is claimed once.
+#[tokio::test]
+async fn never_mails_a_copy_twice_when_two_deliveries_run_at_once() {
+    let (db, p) = platform().await;
+    let pop = population(&db.pool).await;
+    let (b, _) = create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
+    let (a, c) = tokio::join!(deliver_broadcast(&p, &b.id, &|| false), deliver_broadcast(&p, &b.id, &|| false));
+    assert!(a.unwrap().finished || c.unwrap().finished);
+    assert_eq!(mailed(&p), vec!["alice@x.fr", "bob@x.fr", "boss@x.fr", "maker@x.fr"]);
+    let row = &list_broadcasts(&p).await.unwrap()[0];
+    assert_eq!((row.status.as_str(), row.sent_count, row.failed_count), ("SENT", 4, 0));
+}
+
+/// A copy left SENDING by a crash mid-send (claimed 10 minutes ago) is counted as failed and not resent; a member
+/// banned before their turn is counted as failed and not mailed.
+#[tokio::test]
+async fn counts_as_failed_without_resending_a_copy_cut_by_a_crash_and_a_member_banned_meanwhile() {
+    let (db, p) = platform().await;
+    let pop = population(&db.pool).await;
+    let (b, _) = create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
+    set(&db.pool, r#"UPDATE "BroadcastRecipient" SET "status" = 'SENDING', "claimedAt" = now() - interval '10 minutes'
+                     WHERE "userId" = (SELECT "id" FROM "User" WHERE "username" = 'alice')"#).await;
+    set(&db.pool, &format!(r#"UPDATE "User" SET "bannedAt" = now() WHERE "id" = '{}'"#, pop.bob)).await;
+    assert_eq!(deliver_broadcast(&p, &b.id, &|| false).await.unwrap(), Delivery { sent: 2, failed: 2, finished: true });
+    assert_eq!(mailed(&p), vec!["boss@x.fr", "maker@x.fr"]);
+    assert_eq!(code(deliver_broadcast(&p, "nope", &|| false).await), ErrorCode::NOT_FOUND);
+}
+
+/// A copy held by a slow SMTP server keeps its claim fresh (heartbeat): even with the rows dated minutes back, the resume
+/// job sees a delivery at work and starts no second one; once the server answers, everyone has exactly one copy.
+#[tokio::test]
+async fn a_slow_copy_keeps_its_claim_fresh_so_no_second_delivery_starts() {
+    let db = TestDb::new().await;
+    let permits = Arc::new(tokio::sync::Semaphore::new(0));
+    let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (port, delivered) = fake_smtp_gated(&[], Some(("slow@x.fr", permits.clone(), started.clone()))).await;
+    let p = with_smtp(db.pool.clone(), Settings::development(), port);
+    let admin = member(&db.pool, "boss", r#""role" = 'ADMIN'"#).await;
+    member(&db.pool, "slow", "").await;
+    member(&db.pool, "ok", "").await;
+    let (b, _) = create_broadcast(&p, &admin, &input("S", "B", Audience::All)).await.unwrap();
+    let (dp, id) = (p.clone(), b.id.clone());
+    let delivery = tokio::spawn(async move { deliver_broadcast_with(&dp, &id, &|| false, std::time::Duration::from_millis(50)).await });
+    while !started.load(std::sync::atomic::Ordering::SeqCst) {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    set(&db.pool, &format!(r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '2 minutes' WHERE "id" = '{}'"#, b.id)).await;
+    set(&db.pool, r#"UPDATE "BroadcastRecipient" SET "claimedAt" = now() - interval '2 minutes' WHERE "claimedAt" IS NOT NULL"#).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 0);
+    permits.add_permits(1);
+    assert_eq!(delivery.await.unwrap().unwrap(), Delivery { sent: 3, failed: 0, finished: true });
+    let mut got = delivered.lock().unwrap().clone();
+    got.sort();
+    assert_eq!(got, vec!["boss@x.fr", "ok@x.fr", "slow@x.fr"]);
+}
+
+/// A broadcast with copies left blocks a new one however old it is; with no row left (recorded before they existed)
+/// the hour still applies.
+#[tokio::test]
+async fn a_broadcast_with_copies_left_blocks_a_new_one_however_old() {
+    let (db, p) = platform().await;
+    let pop = population(&db.pool).await;
+    let (b, _) = create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
+    set(&db.pool, &format!(r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '2 hours' WHERE "id" = '{}'"#, b.id)).await;
+    assert_eq!(code(create_broadcast(&p, &pop.admin, &input("S2", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
+    set(&db.pool, r#"DELETE FROM "BroadcastRecipient""#).await;
+    assert!(create_broadcast(&p, &pop.admin, &input("S2", "B", Audience::All)).await.is_ok());
+}
+
+/// A broadcast stuck SENDING with no recipient row blocks a new one until the resume job closes it as SENT, with the
+/// counters of its BROADCAST copies in the email log (another kind is not counted).
+#[tokio::test]
+async fn closes_a_broadcast_stuck_sending_with_no_recipient_row() {
+    let (db, p) = platform().await;
+    let admin = member(&db.pool, "boss", r#""role" = 'ADMIN'"#).await;
+    member(&db.pool, "ok", "").await;
+    set(&db.pool, &format!(
+        r#"INSERT INTO "Broadcast" ("id", "adminId", "subject", "body", "audience", "recipientCount", "createdAt")
+           VALUES ('old', '{admin}', 'Old', 'B', 'ALL', 3, now() - interval '10 minutes')"#
+    )).await;
+    for (to, kind, status) in [("a@x.fr", "BROADCAST", "SENT"), ("b@x.fr", "BROADCAST", "SENT"), ("c@x.fr", "BROADCAST", "FAILED"), ("d@x.fr", "VERIFY", "SENT")] {
+        set(&db.pool, &format!(
+            r#"INSERT INTO "EmailLog" ("id", "to", "kind", "subject", "status") VALUES ('{}', '{to}', '{kind}', 'Old', '{status}')"#,
+            test_support::new_id()
+        )).await;
+    }
+    assert_eq!(code(create_broadcast(&p, &admin, &input("New", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
+    assert_eq!(resume_broadcasts(&p, &|| false).await.unwrap(), 0);
+    let row: (String, i32, i32) = sqlx::query_as(r#"SELECT "status"::text, "sentCount", "failedCount" FROM "Broadcast" WHERE "id" = 'old'"#).fetch_one(&db.pool).await.unwrap();
+    assert_eq!(row, ("SENT".into(), 2, 1));
+    assert!(create_broadcast(&p, &admin, &input("New", "B", Audience::All)).await.is_ok());
+}
+
 /// Empty subject or body, empty selection, no reachable recipient, too long, too many selected: INVALID_INPUT with
-/// the TypeScript messages. While one is sending: BROADCAST_IN_PROGRESS; one sending for more than an hour no longer
-/// blocks.
+/// the TypeScript messages. While one is sending: BROADCAST_IN_PROGRESS, still after an hour while it has copies left;
+/// with no recipient row left, one sending for more than an hour no longer blocks.
 #[tokio::test]
 async fn refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending() {
     let (db, p) = platform().await;
@@ -240,6 +368,8 @@ async fn refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_whil
     create_broadcast(&p, &pop.admin, &input("S", "B", Audience::All)).await.unwrap();
     assert_eq!(code(create_broadcast(&p, &pop.admin, &input("S2", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
     set(&db.pool, r#"UPDATE "Broadcast" SET "createdAt" = now() - interval '61 minutes'"#).await;
+    assert_eq!(code(create_broadcast(&p, &pop.admin, &input("S3", "B", Audience::All)).await), ErrorCode::BROADCAST_IN_PROGRESS);
+    set(&db.pool, r#"DELETE FROM "BroadcastRecipient""#).await;
     create_broadcast(&p, &pop.admin, &input("S3", "B", Audience::All)).await.unwrap();
 }
 

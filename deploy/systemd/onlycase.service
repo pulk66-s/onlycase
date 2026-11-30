@@ -18,6 +18,10 @@ Environment=NODE_ENV=production PORT=3000 HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISA
 ExecStart=/usr/bin/node /srv/onlycase/app/.next/standalone/server.js
 Restart=always
 RestartSec=5
+# On SIGTERM Next drains the in-flight requests and exits 143 (128 + SIGTERM); src/lib/shutdown.ts turns that into 0, but a
+# release without it still counts as a clean stop. Its drain timeout (15 s) plus the close-down (2 s) fit under the stop timeout.
+SuccessExitStatus=143
+TimeoutStopSec=20
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true
