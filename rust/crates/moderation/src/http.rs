@@ -72,9 +72,9 @@ fn one_of<'a>(obj: &'a Map<String, Value>, key: &str, options: &[&str]) -> Resul
 
 /// `{ items }`: the queue; `?view=done` for the handled reports, anything else is the open queue.
 async fn report_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
-    require_admin(&p, &headers).await?;
+    let user = require_admin(&p, &headers).await?;
     let open = q.get("view").map(String::as_str) != Some("done");
-    Ok(Json(json!({ "items": m::list_report_queue(&p, open).await? })).into_response())
+    Ok(Json(json!({ "items": m::list_report_queue(&p, open, &user.id).await? })).into_response())
 }
 
 /// Settles all the open reports of a photo.
@@ -217,9 +217,9 @@ async fn overview(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     let budgets = p.settings.test_budget_enabled() && super_admin;
     let counts = m::moderation_counts(&p).await?;
     let (access_requests, feedback) = beta_counts(&p).await?;
-    let takedowns = m::list_takedowns(&p).await?;
-    let pending_series = m::list_pending_series(&p).await?;
-    let pending_photos = m::list_pending_photos(&p).await?;
+    let takedowns = m::list_takedowns(&p, &user.id).await?;
+    let pending_series = m::list_pending_series(&p, &user.id).await?;
+    let pending_photos = m::list_pending_photos(&p, &user.id).await?;
     let pending_access: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "AccessRequest" WHERE "status" = 'PENDING'"#).fetch_one(&p.pool).await?;
     let pending_budget = if budgets { Some(economy::test_budget::pending_budget_count(&p).await?) } else { None };
     let mut all = serde_json::to_value(&counts).expect("serializable");

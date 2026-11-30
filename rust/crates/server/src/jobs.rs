@@ -23,6 +23,10 @@ pub const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Start-up: demotes the other moderators when a super admin is configured; logs how many, like the Node server.
 pub async fn on_startup(p: &AppState) -> usize {
+    // Private media: say it once when the grace period is unreadable or suspiciously long.
+    if let Some(warning) = platform::media_url::media_grace_warning(p, p.clock.now_millis()) {
+        eprintln!("{warning}");
+    }
     match platform::auth::demote_other_admins(p).await {
         Ok(demoted) => {
             if demoted > 0 {

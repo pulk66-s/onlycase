@@ -37,12 +37,12 @@ const MESSAGE_REASON: Record<string, string> = {
 };
 type PendingSeries = {
   id: string; title: string; description: string | null; submittedAt: string | null; creator: string; creatorName: string; kycVerified: boolean;
-  cases: { name: string; priceCents: number }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string }[];
+  cases: { name: string; priceCents: number }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string; fullUrl: string }[];
 };
 /** Photos added to a live collection, waiting for a moderator before entering the draw. */
 type PendingPhotos = {
   id: string; title: string; creator: string; creatorName: string;
-  photos: { id: string; number: number; title: string; rarity: string; addedAt: string; imageUrl: string }[];
+  photos: { id: string; number: number; title: string; rarity: string; addedAt: string; imageUrl: string; fullUrl: string }[];
 };
 type Overview = {
   counts: { openPhotos: number; openSeries: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
@@ -52,7 +52,7 @@ type Overview = {
   budgets: boolean;
   /** The viewer is the super admin: they can email the members. */
   superAdmin: boolean;
-  takedowns: { series: { id: string; title: string; creator: string }[]; photos: { id: string; label: string; series: string }[] };
+  takedowns: { series: { id: string; title: string; creator: string }[]; photos: { id: string; label: string; series: string; imageUrl: string }[] };
 };
 type AdminUser = {
   id: string; username: string; email: string; role: string; banned: boolean; banReason: string | null; reportsMade: number;
@@ -223,7 +223,7 @@ function AddedPhotosCard({ s, run }: { s: PendingPhotos; run: Run }) {
         return (
           <div key={p.id} className="row added-photo">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <a href={p.imageUrl.replace("?size=thumb", "")} target="_blank" rel="noreferrer"><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
+            <a href={p.fullUrl} target="_blank" rel="noreferrer"><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
             <div className="added-photo-body">
               <p className="note"><b>#{p.number} {p.title}</b> · {p.rarity} · {t("added {date}", { date: fmtDate(locale, p.addedAt) })}</p>
               <input type="text" value={note} maxLength={MAX_NOTE_LEN} onChange={(e) => setNotes((n) => ({ ...n, [p.id]: e.target.value }))} placeholder={t("Note (required to refuse, shown to the creator)")} aria-label={t("Review note")} />
@@ -254,7 +254,7 @@ function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
       <div className="review-grid">
         {s.photos.map((p) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <a key={p.id} href={p.imageUrl.replace("?size=thumb", "")} target="_blank" rel="noreferrer" title={`#${p.number} ${p.title}${p.isBonus ? ` (${t("bonus")})` : ""}`}><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
+          <a key={p.id} href={p.fullUrl} target="_blank" rel="noreferrer" title={`#${p.number} ${p.title}${p.isBonus ? ` (${t("bonus")})` : ""}`}><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
         ))}
       </div>
       <input type="text" value={note} maxLength={MAX_NOTE_LEN} onChange={(e) => setNote(e.target.value)} placeholder={t("Note (required to send back, shown to the creator)")} aria-label={t("Review note")} />
@@ -483,7 +483,7 @@ function Takedowns({ overview, run }: { overview: Overview | null; run: Run }) {
       {photos.map((p) => (
         <div key={p.id} className="admin-row">
           <div><b>{p.label}</b><small>{p.series}</small></div>
-          <a className="btn btn-outline btn-sm" href={`/api/photos/${p.id}/image`} target="_blank" rel="noreferrer">{t("View")}</a>
+          <a className="btn btn-outline btn-sm" href={p.imageUrl} target="_blank" rel="noreferrer">{t("View")}</a>
           <button className="btn btn-outline btn-sm" onClick={() => run(() => api(`/api/admin/photos/${p.id}`, { method: "DELETE" }), t("Photo restored"))}>{t("Restore")}</button>
         </div>
       ))}

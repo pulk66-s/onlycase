@@ -197,6 +197,7 @@ const dict: Record<string, string> = {
   "Unsupported file: attach JPEG, PNG, WebP or GIF images, or a zip archive.": "Fichier non pris en charge : joignez des images JPEG, PNG, WebP ou GIF, ou une archive zip.",
   "Say why the request is turned down.": "Indiquez pourquoi la demande est refusée.",
   "You can't vote on your own request.": "Vous ne pouvez pas voter pour votre propre demande.",
+  "This media link has expired. Reload the page.": "Ce lien de média a expiré. Rechargez la page.",
   "Write a comment.": "Écrivez un commentaire.",
 
   // referrals

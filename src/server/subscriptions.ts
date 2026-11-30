@@ -8,6 +8,7 @@ import { AppError } from "./errors";
 import { assertAgeVerified } from "./flags";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { mails, sendMail } from "./mail";
+import { seriesCoverUrl } from "./media-url";
 import { checkoutSubscription, paymentProviderName } from "./payments";
 import { IDEMPOTENCY_KEY_RE, weeklySpendCents } from "./purchases";
 import { chargeTestBudget } from "./test-budget";
@@ -24,7 +25,7 @@ const DAY_MS = 86_400_000;
 
 type CaseWithSeries = { active: boolean; series: { status: string; creator: { active: boolean } } };
 const caseAvailable = (k: CaseWithSeries) => k.active && k.series.status === "LIVE" && k.series.creator.active;
-const coverUrl = (s: { slug: string; coverKey: string | null }) => (s.coverKey ? `/api/series/${s.slug}/cover` : null);
+const coverUrl = (s: { slug: string; coverKey: string | null }) => (s.coverKey ? seriesCoverUrl(s.slug) : null);
 
 function checkKey(idempotencyKey: string) {
   if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {

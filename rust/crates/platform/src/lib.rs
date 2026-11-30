@@ -16,6 +16,7 @@ pub mod http;
 pub mod i18n;
 pub mod list_query;
 pub mod mail_transport;
+pub mod media_url;
 pub mod password;
 pub mod ratelimit;
 pub mod retention;
