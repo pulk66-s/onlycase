@@ -12,7 +12,7 @@ export const GET = handle(async () => {
   const superAdmin = isSuperAdmin(user.email);
   const budgets = testBudgetEnabled() && superAdmin;
   const [counts, beta, takedowns, pendingSeries, pendingPhotos, pendingAccess, pendingBudget] = await Promise.all([
-    moderationCounts(), betaCounts(), listTakedowns(), listPendingSeries(), listPendingPhotos(), pendingAccessCount(), budgets ? pendingBudgetCount() : null,
+    moderationCounts(), betaCounts(), listTakedowns(user.id), listPendingSeries(user.id), listPendingPhotos(user.id), pendingAccessCount(), budgets ? pendingBudgetCount() : null,
   ]);
   return Response.json({ counts: { ...counts, ...beta, pendingAccess, pendingBudget }, takedowns, pendingSeries, pendingPhotos, budgets, superAdmin });
 });

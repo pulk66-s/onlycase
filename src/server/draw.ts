@@ -4,10 +4,11 @@ import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
 import { FOIL_CHANCE, isFoil } from "@/lib/draw/foil";
-import { completeSeriesIfDone, photoImageUrl, releasedPhoto } from "./collection";
+import { completeSeriesIfDone, releasedPhoto } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { isEnabled } from "./flags";
+import { mediaUrls } from "./media-url";
 import { lockActiveSeed } from "./seeds";
 
 export type DrawResult = {
@@ -197,6 +198,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   await tx.serverSeed.update({ where: { id: seed.id }, data: { nextNonce: seed.nextNonce + draws.length } });
   await tx.purchase.update({ where: { id: purchaseId }, data: { status: "FULFILLED", fulfilledAt: now } });
   const seriesCompleted = await completeSeriesIfDone(tx, userId, seriesId, now);
+  const urls = await mediaUrls(userId, tx);
 
   return {
     purchaseId,
@@ -205,7 +207,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       nonce: d.nonce,
       rarity: d.rarity,
       tier: tierInfo(tiers, d.rarity),
-      photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: photoImageUrl(d.photo.id), kind: mediaKindOf(d.photo.storageKey) },
+      photo: { id: d.photo.id, number: d.photo.number, title: d.photo.title, imageUrl: urls.photo(d.photo.id), kind: mediaKindOf(d.photo.storageKey) },
       isNew: d.isNew,
       foil: d.foil,
       shardsGained: d.shardsGained,
@@ -239,6 +241,7 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
   const pity = await tx.pityState.findUniqueOrThrow({ where: { userId_caseId: { userId: p.userId, caseId: p.caseId } } });
   const balance = await tx.shardBalance.findUnique({ where: { userId_seriesId: key } });
   const completion = await tx.seriesCompletion.findUnique({ where: { userId_seriesId: key } });
+  const urls = await mediaUrls(p.userId, tx);
   return {
     purchaseId: p.id,
     openings: p.openings.map((o) => ({
@@ -246,7 +249,7 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
       nonce: o.nonce,
       rarity: o.rarity,
       tier: tierInfo(tiers, o.rarity),
-      photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: photoImageUrl(o.photo.id), kind: mediaKindOf(o.photo.storageKey) },
+      photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, imageUrl: urls.photo(o.photo.id), kind: mediaKindOf(o.photo.storageKey) },
       isNew: o.isNew,
       foil: o.foil,
       shardsGained: o.shardsGained,

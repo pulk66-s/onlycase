@@ -24,7 +24,8 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::PgConnection;
 
-use crate::collection::{complete_series_if_done, media_kind, photo_image_url};
+use crate::collection::{complete_series_if_done, media_kind};
+use platform::media_url::MediaUrls;
 
 pub const MAX_PER_SIDE: usize = 5;
 pub const OFFER_DAYS: i64 = 7;
@@ -108,7 +109,7 @@ pub struct TradePhoto {
     pub image_url: Option<String>,
 }
 
-fn photo_view(p: &PhotoRow, viewer_owns: bool, foil: bool) -> Result<TradePhoto> {
+fn photo_view(urls: &MediaUrls, p: &PhotoRow, viewer_owns: bool, foil: bool) -> Result<TradePhoto> {
     let tier = parse_tiers(&p.rarities)?.into_iter().find(|t| t.key == p.rarity);
     let kind = media_kind(&p.storage_key);
     Ok(TradePhoto {
@@ -123,8 +124,8 @@ fn photo_view(p: &PhotoRow, viewer_owns: bool, foil: bool) -> Result<TradePhoto>
             color: tier.map(|t| t.color).unwrap_or_else(|| "#9aa5b1".into()),
         },
         series: SeriesLabel { slug: p.series_slug.clone(), title: p.series_title.clone() },
-        thumb_url: (viewer_owns && kind == "image").then(|| format!("{}?size=thumb", photo_image_url(&p.id))),
-        image_url: viewer_owns.then(|| photo_image_url(&p.id)),
+        thumb_url: (viewer_owns && kind == "image").then(|| urls.thumb(&p.id)),
+        image_url: viewer_owns.then(|| urls.photo(&p.id)),
     })
 }
 
@@ -341,6 +342,7 @@ pub async fn find_partners(p: &Platform, user_id: &str, series_slug: &str) -> Re
         entry.1.insert(photo_id, Holding { quantity, foils });
     }
 
+    let urls = MediaUrls::for_user(p, user_id).await?;
     let mut scored: Vec<((usize, usize), Partner)> = Vec::new();
     for uid in &order {
         let (username, qty) = &by_user[uid];
@@ -354,11 +356,11 @@ pub async fn find_partners(p: &Platform, user_id: &str, series_slug: &str) -> Re
             username: username.clone(),
             their_spares: their_spares
                 .iter()
-                .map(|(ph, foil)| Ok(TheirSpare { photo: photo_view(ph, mine.contains_key(&ph.id), *foil)?, missing_for_me: !mine.contains_key(&ph.id) }))
+                .map(|(ph, foil)| Ok(TheirSpare { photo: photo_view(&urls, ph, mine.contains_key(&ph.id), *foil)?, missing_for_me: !mine.contains_key(&ph.id) }))
                 .collect::<Result<_>>()?,
             my_spares: my_spares
                 .iter()
-                .map(|(ph, foil)| Ok(MySpare { photo: photo_view(ph, true, *foil)?, missing_for_them: !qty.contains_key(&ph.id) }))
+                .map(|(ph, foil)| Ok(MySpare { photo: photo_view(&urls, ph, true, *foil)?, missing_for_them: !qty.contains_key(&ph.id) }))
                 .collect::<Result<_>>()?,
         };
         scored.push(((for_me, for_them), partner));
@@ -726,6 +728,7 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
     .collect();
     let holding = |u: &str, ph: &str| inv.get(&(u.to_string(), ph.to_string()));
     let owns = |ph: &str| holding(user_id, ph).is_some_and(|h| h.quantity > 0);
+    let urls = MediaUrls::for_user(p, user_id).await?;
 
     let view = |o: &OfferRow| -> Result<OfferView> {
         let sent = o.sender_id == user_id;
@@ -738,11 +741,11 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
             status: if o.status == "PENDING" && !pending { "EXPIRED".into() } else { o.status.clone() },
             created_at: iso::format(&o.created_at),
             expires_at: iso::format(&o.expires_at),
-            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&i.photo, owns(&i.photo.id), i.foil)).collect::<Result<_>>()?,
+            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&urls, &i.photo, owns(&i.photo.id), i.foil)).collect::<Result<_>>()?,
             get: mine
                 .iter()
                 .filter(|i| i.from_sender != sent)
-                .map(|i| Ok(GetPhoto { photo: photo_view(&i.photo, owns(&i.photo.id), i.foil)?, is_new: !owns(&i.photo.id) }))
+                .map(|i| Ok(GetPhoto { photo: photo_view(&urls, &i.photo, owns(&i.photo.id), i.foil)?, is_new: !owns(&i.photo.id) }))
                 .collect::<Result<_>>()?,
             available: pending
                 && mine.iter().all(|i| !i.is_bonus && i.hidden_at.is_none() && TRADABLE_SERIES.contains(&i.series_status.as_str()))

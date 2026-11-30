@@ -10,6 +10,11 @@ export async function register() {
   const { installShutdown } = await import("./lib/shutdown");
   const shutdown = installShutdown({ disconnect: () => prisma.$disconnect() });
 
+  // Private media: say it once when the grace period is unreadable or suspiciously long.
+  const { mediaGraceWarning } = await import("./server/media-url");
+  const graceWarning = mediaGraceWarning();
+  if (graceWarning) console.warn(graceWarning);
+
   // Subscription renewals: every few minutes, bill (or end) the subscriptions whose period is over. Several instances can run it.
   const { renewDueSubscriptions } = await import("./server/subscriptions");
   shutdown.every("subscription renewals", 5 * 60_000, () => renewDueSubscriptions());
@@ -22,4 +27,9 @@ export async function register() {
   // Does nothing in a database without demo fans; idempotent within a day.
   const { runDemoFans } = await import("./server/demo-fans");
   shutdown.every("demo fans check-in", 60 * 60_000, () => runDemoFans());
+
+  // Retention purge (docs/RETENTION.md): every day (and once at start), delete what is kept past its period. With the
+  // `retentionPurge` flag off it is a dry run that only logs the counts. Idempotent; several instances can run it.
+  const { runDailyRetention } = await import("./server/retention");
+  shutdown.every("retention purge", 24 * 60 * 60_000, () => runDailyRetention());
 }

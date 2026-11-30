@@ -120,7 +120,7 @@ async fn lists_reported_photos_with_their_reports_serious_ones_first() {
     report_photo(p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
     own(ctx.pool(), &ctx.fans[1], &ctx.other_photo).await;
     report_photo(p, &ctx.fans[1], &ctx.other_photo, "NON_CONSENSUAL", Some("no consent")).await.unwrap();
-    let queue = list_report_queue(p, true).await.unwrap();
+    let queue = list_report_queue(p, true, &ctx.admin).await.unwrap();
     assert_eq!(queue.iter().map(|q| (q.photo.id.clone(), q.urgent)).collect::<Vec<_>>(), vec![(ctx.other_photo.clone(), true), (ctx.photo.clone(), false)]);
     let r = &queue[0].reports[0];
     assert_eq!((r.reason.as_str(), r.reporter.as_str(), r.details.as_deref()), ("NON_CONSENSUAL", "fan1", Some("no consent")));
@@ -138,7 +138,7 @@ async fn non_urgent_entries_come_oldest_first_with_their_context() {
     report_photo(p, &ctx.fans[1], &ctx.other_photo, "COPYRIGHT", None).await.unwrap();
     p.clock.set(test_support::now() - chrono::Duration::hours(1));
     report_photo(p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
-    let queue = list_report_queue(p, true).await.unwrap();
+    let queue = list_report_queue(p, true, &ctx.admin).await.unwrap();
     assert_eq!(queue.iter().map(|q| q.photo.id.clone()).collect::<Vec<_>>(), vec![ctx.other_photo.clone(), ctx.photo.clone()]);
     let q = &queue[1];
     assert_eq!(q.photo.image_url, format!("/api/photos/{}/image", ctx.photo));
@@ -160,8 +160,8 @@ async fn dismissing_restores_an_automatically_hidden_photo_and_closes_the_report
     assert!(!ctx.is_hidden(&ctx.photo).await);
     let (status, resolver): (String, Option<String>) = sqlx::query_as(r#"SELECT "status"::text, "resolvedById" FROM "Report""#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!((status.as_str(), resolver.as_deref()), ("DISMISSED", Some(ctx.admin.as_str())));
-    assert!(list_report_queue(p, true).await.unwrap().is_empty());
-    assert_eq!(list_report_queue(p, false).await.unwrap()[0].photo.id, ctx.photo);
+    assert!(list_report_queue(p, true, &ctx.admin).await.unwrap().is_empty());
+    assert_eq!(list_report_queue(p, false, &ctx.admin).await.unwrap()[0].photo.id, ctx.photo);
     let err = decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, None).await.unwrap_err();
     assert_eq!((err.code(), err.message()), (Some(ErrorCode::NOT_FOUND), "These reports were already handled.".to_string()));
     let actions: Vec<String> = ctx.journal().await.into_iter().map(|(a, _)| a).collect();

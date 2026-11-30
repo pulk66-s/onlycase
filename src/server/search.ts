@@ -3,6 +3,7 @@ import { craftCostOf } from "@/lib/draw/config";
 import { parseTiers } from "@/lib/rarity";
 import { releasedPhoto } from "./collection";
 import { prisma } from "./db";
+import { seriesCoverUrl } from "./media-url";
 import { rateLimit } from "./ratelimit";
 
 /**
@@ -126,7 +127,7 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
       craftable: onSale && s.creator.userId !== userId && cost !== null && (balanceOf.get(s.id) ?? 0) >= cost,
       hit: {
         slug: r.slug, name: r.name, priceCents: r.priceCents, bundlePriceCents: r.bundlePriceCents, createdAt: r.createdAt,
-        series: { slug: s.slug, title: s.title, photoCount: total, coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null },
+        series: { slug: s.slug, title: s.title, photoCount: total, coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null },
         creator: { handle: s.creator.handle, displayName: s.creator.displayName },
         tiers: parseTiers(s.rarities).map((t) => ({ label: t.label, color: t.color, count: s.photos.filter((p) => p.rarity === t.key).length })),
         onSale,
@@ -182,7 +183,7 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
       return {
         score,
         hit: {
-          slug: s.slug, title: s.title, createdAt: s.createdAt, coverUrl: s.coverKey ? `/api/series/${s.slug}/cover` : null,
+          slug: s.slug, title: s.title, createdAt: s.createdAt, coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null,
           creator: { handle: c.handle, displayName: c.displayName },
           photoCount: s.photos.length, caseCount: list.length,
           /** The case to open from this result: the cheapest one passing the filters. */

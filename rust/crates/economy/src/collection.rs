@@ -10,12 +10,10 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use platform::error::{Error, ErrorCode, Result};
+use platform::media_url::MediaUrls;
 use platform::time::iso;
 use crate::Economy;
 
-pub fn photo_image_url(photo_id: &str) -> String {
-    format!("/api/photos/{photo_id}/image")
-}
 
 /// Videos are stored as .mp4/.webm; everything else (images, animated GIFs converted to WebP) is an <img>.
 pub fn media_kind(storage_key: &str) -> &'static str {
@@ -222,6 +220,7 @@ impl Economy {
 
         let tiers = parse_tiers(&series.rarities)?;
         let shard_cfg = ShardConfig::parse(&series.shard_config)?;
+        let urls = MediaUrls::for_user(&self.p, user_id).await?;
         let photos: Vec<CollectionPhoto> = photos
             .into_iter()
             .map(|p| {
@@ -229,8 +228,8 @@ impl Economy {
                 let visible = quantity > 0 && p.hidden_at.is_none();
                 let kind = media_kind(&p.storage_key);
                 CollectionPhoto {
-                    image_url: visible.then(|| photo_image_url(&p.id)),
-                    thumb_url: (visible && kind == "image").then(|| format!("{}?size=thumb", photo_image_url(&p.id))),
+                    image_url: visible.then(|| urls.photo(&p.id)),
+                    thumb_url: (visible && kind == "image").then(|| urls.thumb(&p.id)),
                     removed: p.hidden_at.is_some(),
                     kind,
                     quantity,

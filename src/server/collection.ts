@@ -4,6 +4,7 @@ import { parseTiers } from "@/lib/rarity";
 import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { mediaUrls } from "./media-url";
 import { rarityRates } from "./stats";
 
 /** Photos members can see and draw: not those added after publication that a moderator hasn't approved yet. */
@@ -35,7 +36,6 @@ export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: str
   return true;
 }
 
-export const photoImageUrl = (photoId: string) => `/api/photos/${photoId}/image`;
 
 /** A user's collection. The image URL is only provided for owned photos. */
 export async function getCollection(userId: string, seriesSlug: string) {
@@ -49,10 +49,11 @@ export async function getCollection(userId: string, seriesSlug: string) {
   });
   if (!series || series.status === "DRAFT") throw new AppError("NOT_FOUND");
 
-  const [items, balance, completion] = await Promise.all([
+  const [items, balance, completion, urls] = await Promise.all([
     prisma.inventoryItem.findMany({ where: { userId, photo: { seriesId: series.id } } }),
     prisma.shardBalance.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
     prisma.seriesCompletion.findUnique({ where: { userId_seriesId: { userId, seriesId: series.id } } }),
+    mediaUrls(userId),
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
   const foilsOf = new Map(items.map((i) => [i.photoId, i.foils]));
@@ -71,9 +72,9 @@ export async function getCollection(userId: string, seriesSlug: string) {
       /** How many of these copies are foil. */
       foils: foilsOf.get(p.id) ?? 0,
       removed: p.hiddenAt !== null,
-      imageUrl: quantity > 0 && !p.hiddenAt ? photoImageUrl(p.id) : null,
+      imageUrl: quantity > 0 && !p.hiddenAt ? urls.photo(p.id) : null,
       kind: mediaKindOf(p.storageKey),
-      thumbUrl: quantity > 0 && !p.hiddenAt && mediaKindOf(p.storageKey) === "image" ? `${photoImageUrl(p.id)}?size=thumb` : null,
+      thumbUrl: quantity > 0 && !p.hiddenAt && mediaKindOf(p.storageKey) === "image" ? urls.photo(p.id, "thumb") : null,
     };
   });
   const drawable = photos.filter((p) => !p.isBonus);

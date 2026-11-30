@@ -20,6 +20,8 @@ use tokio::task::JoinHandle;
 pub const RENEWALS_EVERY: Duration = Duration::from_secs(5 * 60);
 pub const DEMO_FANS_EVERY: Duration = Duration::from_secs(60 * 60);
 pub const BROADCAST_RESUME_EVERY: Duration = Duration::from_secs(60);
+/// Retention purge (docs/RETENTION.md): once a day; a dry run while the `retentionPurge` flag is off.
+pub const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Start-up: demotes the other moderators when a super admin is configured; logs how many, like the Node server.
 pub async fn on_startup(p: &AppState) -> usize {
@@ -43,6 +45,17 @@ pub async fn renewals_once(p: &AppState) -> bool {
         Ok(_) => true,
         Err(e) => {
             eprintln!("subscription renewals failed {e:?}");
+            false
+        }
+    }
+}
+
+/// One retention pass (a dry run while the flag is off); an error is logged ("retention purge failed").
+pub async fn retention_once(p: &AppState) -> bool {
+    match moderation::retention::run_daily_retention(p).await {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("retention purge failed {e:?}");
             false
         }
     }
@@ -97,11 +110,12 @@ where
     })
 }
 
-/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour).
+/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour, retention purge every day).
 pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
     let renewals = p.clone();
     let resume = p.clone();
-    let fans = p;
+    let fans = p.clone();
+    let retention = p;
     vec![
         every("subscription renewals", RENEWALS_EVERY, move || {
             let p = renewals.clone();
@@ -114,6 +128,10 @@ pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
         every("demo fans check-in", DEMO_FANS_EVERY, move || {
             let p = fans.clone();
             async move { demo_fans_once(&p).await }
+        }),
+        every("retention purge", RETENTION_EVERY, move || {
+            let p = retention.clone();
+            async move { retention_once(&p).await }
         }),
     ]
 }

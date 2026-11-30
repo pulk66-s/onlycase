@@ -68,9 +68,9 @@ async fn restores_only_a_suspended_collection_of_a_creator_in_good_standing() {
 #[tokio::test]
 async fn lists_the_collections_waiting_for_review() {
     let ctx = setup().await;
-    assert!(list_pending_series(&ctx.p).await.unwrap().is_empty());
+    assert!(list_pending_series(&ctx.p, &ctx.admin).await.unwrap().is_empty());
     set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'IN_REVIEW', "description" = 'Sunsets', "rightsAttestedAt" = '2026-10-01T10:00:00'"#).await;
-    let pending = list_pending_series(&ctx.p).await.unwrap();
+    let pending = list_pending_series(&ctx.p, &ctx.admin).await.unwrap();
     assert_eq!(pending.len(), 1);
     let s = &pending[0];
     assert_eq!((s.title.as_str(), s.description.as_deref(), s.creator.as_str(), s.creator_name.as_str(), s.kyc_verified), ("Golden Hour", Some("Sunsets"), "lunarivera", "[Bot] Luna Rivera", true));

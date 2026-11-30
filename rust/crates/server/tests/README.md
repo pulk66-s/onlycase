@@ -41,7 +41,9 @@ peut aussi être servi seul, ou avec d'autres, sur sa propre machine (`SERVICES`
 - avec `SUPER_ADMIN_EMAIL`, les autres modérateurs sont rétrogradés et leur nombre est journalisé ;
 - toutes les 5 minutes (et une fois au démarrage), les abonnements arrivés à échéance sont renouvelés ou arrêtés ;
 - toutes les minutes (et une fois au démarrage), les envois aux membres coupés par un redémarrage reprennent ;
-- toutes les heures (et une fois au démarrage), les faux fans pointent.
+- toutes les heures (et une fois au démarrage), les faux fans pointent ;
+- tous les jours (et une fois au démarrage), la purge des données expirées passe (à blanc tant que le flag
+  `retentionPurge` est coupé).
 
 Une exécution en échec est journalisée et n'arrête jamais sa boucle. `JOBS=0` coupe les tâches périodiques sur une
 instance qui ne sert que du HTTP.
@@ -53,6 +55,7 @@ instance qui ne sert que du HTTP.
 | `the_demo_fans_job_checks_them_in_for_today` | Sans faux fans : rien ; avec : pointage du jour (horloge figée) |
 | `a_failing_run_never_stops_the_loop` | Une boucle de 10 ms dont les exécutions échouent ou paniquent continue de tourner |
 | `start_runs_the_jobs_right_away` | `start` lance les tâches immédiatement |
+| `the_retention_job_deletes_only_with_its_flag_on` | Flag coupé : la session expirée reste ; activé : supprimée ; base cassée : erreur journalisée |
 | `jobs_can_be_turned_off` | `JOBS=0` coupe les tâches périodiques ; non défini ou autre valeur : elles tournent |
 
 ## `shutdown.rs` et `job_stop.rs`, l'arrêt propre sur SIGTERM / SIGINT

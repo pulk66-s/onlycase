@@ -32,20 +32,20 @@ async fn make_pending(ctx: &common::Ctx, photo: &str, at: &str) {
 #[tokio::test]
 async fn lists_the_waiting_photos_by_collection() {
     let ctx = setup().await;
-    assert!(list_pending_photos(&ctx.p).await.unwrap().is_empty());
+    assert!(list_pending_photos(&ctx.p, &ctx.admin).await.unwrap().is_empty());
     make_pending(&ctx, &ctx.other_photo, "2026-10-02 10:00:00").await;
     make_pending(&ctx, &ctx.photo, "2026-10-01 10:00:00").await;
     let other = test_support::create_demo_series(ctx.pool(), "_b", None).await;
     let late: String = scalar(ctx.pool(), &format!(r#"SELECT "id" FROM "Photo" WHERE "seriesId" = '{}' AND "rarity" = 'RARE' LIMIT 1"#, other.series_id)).await;
     make_pending(&ctx, &late, "2026-10-03 10:00:00").await;
-    let list = list_pending_photos(&ctx.p).await.unwrap();
+    let list = list_pending_photos(&ctx.p, &ctx.admin).await.unwrap();
     assert_eq!(list.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec![ctx.demo.series_id.as_str(), other.series_id.as_str()]);
     assert_eq!(list[0].photos.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec![ctx.photo.as_str(), ctx.other_photo.as_str()]);
     let v = serde_json::to_value(&list[0]).unwrap();
     assert_eq!((v["title"].clone(), v["creator"].clone(), v["creatorName"].clone()), (json!("Golden Hour"), json!("lunarivera"), json!("[Bot] Luna Rivera")));
     assert_eq!(
         v["photos"][0],
-        json!({ "id": ctx.photo, "number": 1, "title": "Morning coffee", "rarity": "Common", "addedAt": "2026-10-01T10:00:00.000Z", "imageUrl": format!("/api/photos/{}/image?size=thumb", ctx.photo) })
+        json!({ "id": ctx.photo, "number": 1, "title": "Morning coffee", "rarity": "Common", "addedAt": "2026-10-01T10:00:00.000Z", "imageUrl": format!("/api/photos/{}/image?size=thumb", ctx.photo), "fullUrl": format!("/api/photos/{}/image", ctx.photo) })
     );
     assert_eq!(list[1].photos[0].rarity, "Rare");
 }
@@ -66,7 +66,7 @@ async fn approving_releases_the_photo() {
     let (action, label, note): (String, String, Option<String>) =
         sqlx::query_as(r#"SELECT "action"::text, "targetLabel", "note" FROM "ModerationLog""#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!((action.as_str(), label.as_str(), note.as_deref()), ("APPROVE_PHOTO", "#1 Morning coffee (Golden Hour)", Some("fine")));
-    assert!(list_pending_photos(&ctx.p).await.unwrap().is_empty());
+    assert!(list_pending_photos(&ctx.p, &ctx.admin).await.unwrap().is_empty());
 }
 
 /// Refusal needs a reason; it deletes the photo and its files, gives the reason to the creator and journals
