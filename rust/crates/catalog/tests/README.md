@@ -10,7 +10,7 @@ le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (139 tests)
+cargo test -p catalog                    # tout (148 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
