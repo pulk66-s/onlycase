@@ -24,10 +24,10 @@ use common::*;
 use platform::ErrorCode;
 use sha2::{Digest, Sha256};
 
-const NAMES: [&str; 4] = ["meta.mov", "faststart.mov", "frag.mov", "meta.webm"];
-const SECRETS: [&str; 17] = [
+const NAMES: [&str; 5] = ["meta.mov", "faststart.mov", "frag.mov", "meta.webm", "flac.mkv"];
+const SECRETS: [&str; 18] = [
     "SecretTitle", "JaneDoe", "PrivateComment", "SecretEncoder", "AppleSecret", "iPhoneSecret", "48.8584", "2.2945", "SECRET-TRACK-TEXT",
-    "com.apple.quicktime", "xmpmeta", "GStreamer", "VideoHandler", "SoundHandler", "2024-05-01", "Xiph.Org", "libVorbis",
+    "com.apple.quicktime", "xmpmeta", "GStreamer", "VideoHandler", "SoundHandler", "2024-05-01", "Xiph.Org", "libVorbis", "libFLAC",
 ];
 
 fn dir() -> std::path::PathBuf {
@@ -79,7 +79,7 @@ fn every_identifying_tag_is_removed_and_the_video_kept() {
     let golden: serde_json::Value = serde_json::from_slice(&std::fs::read(dir().join("stripped.sha256.json")).unwrap()).unwrap();
     for name in NAMES {
         let input = fixture(name);
-        for s in &SECRETS[..4] {
+        for s in &SECRETS[..3] {
             assert!(contains(&input, s), "{s} in {name}");
         }
         let r = strip_video_metadata(&input).unwrap();
@@ -108,6 +108,80 @@ fn every_identifying_tag_is_removed_and_the_video_kept() {
             assert_eq!(r.report.tracks.iter().map(|t| t.kind).collect::<Vec<_>>(), [TrackKind::Video, TrackKind::Audio]);
         }
     }
+}
+
+/// `synthetic()` of test/fixtures/video/synthetic.ts: a JPEG video track and a FLAC audio track whose `dfLa` has
+/// VORBIS_COMMENT and PICTURE blocks, a `wave` with an unknown child, a compressor name and an unknown video extension.
+fn synthetic_mp4(encrypted: bool) -> Vec<u8> {
+    fn sbx(kind: &str, parts: &[&[u8]]) -> Vec<u8> {
+        bx(kind, parts)
+    }
+    fn flac_block(last: bool, kind: u8, body: &[u8]) -> Vec<u8> {
+        let n = body.len();
+        [&[(if last { 0x80 } else { 0 }) | kind, (n >> 16) as u8, (n >> 8) as u8, n as u8][..], body].concat()
+    }
+    fn trak(id: u32, handler: &[u8; 4], entry: &[u8], chunk_offset: u32) -> Vec<u8> {
+        let mut tkhd = vec![0; 80];
+        tkhd[8..12].copy_from_slice(&id.to_be_bytes());
+        let mut mdhd = vec![0; 20];
+        mdhd[8..12].copy_from_slice(&1000u32.to_be_bytes());
+        mdhd[12..16].copy_from_slice(&2000u32.to_be_bytes());
+        let stbl = sbx(
+            "stbl",
+            &[
+                &full("stsd", &[&u32b(1), entry]),
+                &full("stts", &[&u32b(1), &u32b(1), &u32b(2000)]),
+                &full("stsz", &[&u32b(4), &u32b(1)]),
+                &full("stsc", &[&u32b(1), &u32b(1), &u32b(1), &u32b(1)]),
+                &full("stco", &[&u32b(1), &u32b(chunk_offset)]),
+            ],
+        );
+        let vide = handler == b"vide";
+        let url = bx("url ", &[&u32b(1)]);
+        let minf = sbx("minf", &[&full(if vide { "vmhd" } else { "smhd" }, &[&vec![0; if vide { 8 } else { 4 }]]), &sbx("dinf", &[&full("dref", &[&u32b(1), &url])]), &stbl]);
+        sbx("trak", &[&full("tkhd", &[&tkhd]), &sbx("mdia", &[&full("mdhd", &[&mdhd]), &full("hdlr", &[&u32b(0), handler, &[0; 12]]), &minf])])
+    }
+    let ftyp = bx("ftyp", &[b"isom", &[0; 4], b"isom"]);
+    let mut visual = vec![0u8; 78];
+    visual[6..8].copy_from_slice(&1u16.to_be_bytes());
+    visual[24..26].copy_from_slice(&64u16.to_be_bytes());
+    visual[26..28].copy_from_slice(&48u16.to_be_bytes());
+    visual[43..59].copy_from_slice(b"CompressorSecret");
+    let video = bx("jpeg", &[&visual, &bx("pasp", &[&u32b(1), &u32b(1)]), &bx("junk", &[b"VisualSecret"])]);
+    let mut sound = vec![0u8; 28];
+    sound[6..8].copy_from_slice(&1u16.to_be_bytes());
+    sound[16..18].copy_from_slice(&1u16.to_be_bytes());
+    sound[18..20].copy_from_slice(&16u16.to_be_bytes());
+    sound[24..28].copy_from_slice(&(44100u32 * 65536).to_be_bytes());
+    let streaminfo: Vec<u8> = (0..34u32).map(|i| ((i * 7 + 3) & 255) as u8).collect();
+    let flac = [flac_block(false, 0, &streaminfo), flac_block(false, 4, b"....reference libFLAC....TITLE=FlacSecret"), flac_block(true, 6, b"PictureSecret-image-bytes")].concat();
+    let wave = bx("wave", &[&bx("frma", &[b"fLaC"]), &bx("junk", &[b"WaveSecret"]), &[0, 0, 0, 8, 0, 0, 0, 0]]);
+    let sinf = if encrypted { bx("sinf", &[&bx("frma", &[b"fLaC"])]) } else { Vec::new() };
+    let audio = bx("fLaC", &[&sound, &full("dfLa", &[&flac]), &wave, &sinf]);
+    let moov_for = |offset: u32| bx("moov", &[&full("mvhd", &[&[0; 96]]), &trak(1, b"vide", &video, offset), &trak(2, b"soun", &audio, offset + 4)]);
+    let head = (ftyp.len() + moov_for(0).len() + 8) as u32;
+    [ftyp, moov_for(head), bx("mdat", &[&[1, 2, 3, 4, 5, 6, 7, 8]])].concat()
+}
+
+/// Port of "keeps only STREAMINFO of FLAC metadata, walks `wave`, blanks sample-entry names and extensions, refuses encryption".
+#[test]
+fn flac_tags_wave_and_sample_entry_extensions_are_blanked() {
+    let golden: serde_json::Value = serde_json::from_slice(&std::fs::read(dir().join("stripped.sha256.json")).unwrap()).unwrap();
+    let input = synthetic_mp4(false);
+    let secrets = ["FlacSecret", "PictureSecret", "libFLAC", "WaveSecret", "VisualSecret", "CompressorSecret"];
+    for s in secrets {
+        assert!(contains(&input, s), "{s}");
+    }
+    let r = strip_video_metadata(&input).unwrap();
+    for s in secrets {
+        assert!(!contains(&r.output, s), "{s} left");
+    }
+    let streaminfo: Vec<u8> = (0..34u32).map(|i| ((i * 7 + 3) & 255) as u8).collect();
+    let at = r.output.windows(34).position(|w| w == streaminfo).unwrap();
+    assert_eq!((r.output[at - 4], r.output[at + 34], r.output[at + 34 + 4 + 41]), (0, 1, 0x81));
+    assert!(!strip_video_metadata(&r.output).unwrap().changed);
+    assert_eq!(hex::encode(Sha256::digest(&r.output)), golden["synthetic"].as_str().unwrap(), "not the TypeScript bytes");
+    assert_eq!(strip_video_metadata(&synthetic_mp4(true)).unwrap_err().0, "encrypted media is not supported");
 }
 
 /// Port of "refuses damaged, truncated or foreign files".

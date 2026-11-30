@@ -10,7 +10,7 @@ le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (138 tests)
+cargo test -p catalog                    # tout (139 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -145,7 +145,8 @@ dans l'analyseur, plus un `timeout` de 10 s autour de la tâche bloquante, dont 
 
 | Test | Comportement attendu |
 |---|---|
-| `every_identifying_tag_is_removed_and_the_video_kept` | MOV (moov à la fin, au début, fragmenté) et WebM : plus aucun secret, même taille, piste vidéo de 2 s, dates à 0, piste de sous-titres retirée, moov avant les données, idempotent, mêmes octets que le TS |
+| `every_identifying_tag_is_removed_and_the_video_kept` | MOV (moov à la fin, au début, fragmenté), WebM (VP8 + Vorbis) et Matroska (VP8 + FLAC) : plus aucun secret, même taille, piste vidéo de 2 s, dates à 0, piste de sous-titres retirée, moov avant les données, idempotent, mêmes octets que le TS |
+| `flac_tags_wave_and_sample_entry_extensions_are_blanked` | MP4 construit à la main : le `dfLa` FLAC ne garde que STREAMINFO (étiquettes et image deviennent du PADDING), le `wave` et les extensions inconnues sont vidés, le nom du compresseur effacé, mêmes octets que le TS ; avec un `sinf` (chiffrement) : refusé |
 | `damaged_truncated_or_foreign_files_are_refused` | Fichier tronqué, boîte trop longue, WebM sans piste vidéo, octets quelconques : erreur |
 | `mutated_files_never_panic` | Fuzzing à graine fixe (30 s au plus) : troncatures et 6 000 mutations, jamais de panique, moins d'une seconde chacune, ce qui est accepté est idempotent |
 | `hostile_inputs_are_refused_fast` | Les entrées piégées de la revue de sécurité (compteurs sans octets derrière, 160 000 mdat, 1,5 M d'échantillons dans le désordre, 6,5 M de petites boîtes, stz2 de 50 Mo, 26 M de Void) : refusées ou traitées en moins d'une seconde |

@@ -23,6 +23,8 @@ pub const MAX_VIDEO_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_ZIP_BYTES: usize = 50 * 1024 * 1024;
 /// Hard limit on cleaning one video (the parser's own budget is 8 s), like the TS worker's timeout.
 const VIDEO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// Videos cleaned at the same time (`MAX_WORKERS` in the TypeScript).
+static VIDEO_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 /// sharp's `limitInputPixels`.
 pub const LIMIT_INPUT_PIXELS: u64 = 50_000_000;
 
@@ -298,13 +300,16 @@ pub async fn save_image(p: &Platform, input: Vec<u8>, kind: Kind) -> Result<Stri
     }
     let root = root(p);
     let dir = kind.dir();
-    // A video is cleaned on its own blocking task first, under a time budget (cooperative inside the parser, plus a
-    // timeout here): if it runs late its result is dropped and nothing is written.
+    // A video is cleaned on its own blocking task first, at most VIDEO_SLOTS at a time (like the TS worker pool). The
+    // real limit is the parser's cooperative budget (8 s, checked in every loop: it returns an error by itself). The
+    // timeout here only bounds the request: a blocking task can't be cancelled, so a late one keeps its thread until
+    // its own budget stops it, but its result is dropped and nothing is written.
     let (input, video) = match video {
         Some(ext) => {
             let unreadable = || Error::msg(ErrorCode::INVALID_IMAGE, "Unreadable or damaged video: upload a valid MP4 or WebM file.");
+            let _slot = VIDEO_SLOTS.acquire().await.map_err(|_| unreadable())?;
             let task = tokio::task::spawn_blocking(move || crate::video_metadata::strip_video_metadata(&input));
-            let clean = tokio::time::timeout(VIDEO_TIMEOUT, task).await.map_err(|_| unreadable())?.expect("video task").map_err(|_| unreadable())?;
+            let clean = tokio::time::timeout(VIDEO_TIMEOUT, task).await.map_err(|_| unreadable())?.map_err(|_| unreadable())?.map_err(|_| unreadable())?;
             (clean.output, Some(ext))
         }
         None => (input, None),

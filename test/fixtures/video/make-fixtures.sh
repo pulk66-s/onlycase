@@ -24,6 +24,11 @@ webm() { # VP8 + Vorbis: vorbisenc writes the tags into its comment header too (
     $VIDEO ! vp8enc deadline=1 ! taginject "tags=$TAGS" ! m. \
     audiotestsrc num-buffers=20 ! audioconvert ! taginject "tags=$TAGS" ! vorbisenc quality=0.1 ! m.
 }
+mkv() { # Matroska VP8 + FLAC: flacenc writes the tags as a VORBIS_COMMENT block in the A_FLAC CodecPrivate.
+  gst-launch-1.0 -q matroskamux name=m ! filesink location=flac.mkv \
+    $VIDEO ! vp8enc deadline=1 ! m. \
+    audiotestsrc num-buffers=10 samplesperbuffer=800 ! audioconvert ! audio/x-raw,rate=8000,channels=1 ! taginject "tags=$TAGS" ! flacenc ! m.
+}
 [[ ${1:-} == --webm-only ]] || {
   qt meta.mov ""                         # moov after mdat (needs the faststart move)
   qt faststart.mov "faststart=true"      # moov already first
@@ -33,4 +38,5 @@ webm() { # VP8 + Vorbis: vorbisenc writes the tags into its comment header too (
   node augment.mjs frag.mov
 }
 webm
+mkv
 ls -la

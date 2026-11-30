@@ -6,6 +6,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readImage, saveImage } from "./storage";
 import { dosInputs } from "../../test/fixtures/video/dos";
+import { STREAMINFO, synthetic } from "../../test/fixtures/video/synthetic";
 import { stripVideoMetadata, stripVideoMetadataIsolated, VideoError } from "./video-metadata";
 
 /** Fixtures made by test/fixtures/video/make-fixtures.sh: 2 s of video with known tags, GPS, device and dates. */
@@ -13,7 +14,8 @@ const FIXTURES = path.join(__dirname, "../../test/fixtures/video");
 const fixture = (name: string) => readFileSync(path.join(FIXTURES, name));
 /** sha256 of each cleaned fixture; rewrite it when the fixtures are rebuilt (or the stripping changes on purpose). */
 const GOLDEN: Record<string, string> = JSON.parse(readFileSync(path.join(FIXTURES, "stripped.sha256.json"), "utf8"));
-const SECRETS = ["SecretTitle", "JaneDoe", "PrivateComment", "SecretEncoder", "AppleSecret", "iPhoneSecret", "48.8584", "2.2945", "SECRET-TRACK-TEXT", "com.apple.quicktime", "xmpmeta", "GStreamer", "VideoHandler", "SoundHandler", "2024-05-01", "Xiph.Org", "libVorbis"];
+const NAMES = ["meta.mov", "faststart.mov", "frag.mov", "meta.webm", "flac.mkv"];
+const SECRETS = ["SecretTitle", "JaneDoe", "PrivateComment", "SecretEncoder", "AppleSecret", "iPhoneSecret", "48.8584", "2.2945", "SECRET-TRACK-TEXT", "com.apple.quicktime", "xmpmeta", "GStreamer", "VideoHandler", "SoundHandler", "2024-05-01", "Xiph.Org", "libVorbis", "libFLAC"];
 
 /** Top-level boxes, and the creation/modification times of every mvhd/tkhd/mdhd (an independent walk of the output). */
 function mp4Facts(b: Buffer) {
@@ -38,10 +40,10 @@ function mp4Facts(b: Buffer) {
 const hasGst = spawnSync("gst-launch-1.0", ["--version"]).status === 0;
 
 describe("video metadata stripping", () => {
-  for (const name of ["meta.mov", "faststart.mov", "frag.mov", "meta.webm"]) {
+  for (const name of NAMES) {
     it(`removes every identifying tag from ${name} and keeps the video`, () => {
       const input = fixture(name);
-      for (const s of SECRETS.slice(0, 4)) expect(input.includes(s), `${s} in the fixture`).toBe(true);
+      for (const s of SECRETS.slice(0, 3)) expect(input.includes(s), `${s} in the fixture`).toBe(true);
       const { output, changed, report } = stripVideoMetadata(input);
       expect(changed).toBe(true);
       for (const s of SECRETS) expect(output.includes(s), s).toBe(false);
@@ -70,7 +72,7 @@ describe("video metadata stripping", () => {
 
   it.skipIf(!hasGst)("leaves files GStreamer still plays to the end, with the same duration and no tags", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "oc-video-"));
-    for (const name of ["meta.mov", "faststart.mov", "frag.mov", "meta.webm"]) {
+    for (const name of NAMES) {
       const file = path.join(dir, name);
       writeFileSync(file, stripVideoMetadata(fixture(name)).output);
       const info = execFileSync("gst-discoverer-1.0", ["-v", file], { encoding: "utf8" });
@@ -86,7 +88,7 @@ describe("video metadata stripping", () => {
     const stopAt = Date.now() + 20_000;
     let seed = 0x2545f491;
     const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8);
-    for (const name of ["meta.mov", "faststart.mov", "frag.mov", "meta.webm"]) {
+    for (const name of NAMES) {
       const input = fixture(name);
       for (let cut = 0; cut < input.length; cut += 97) expect(() => { try { stripVideoMetadata(input.subarray(0, cut)); } catch (e) { if (!(e instanceof VideoError)) throw e; } }).not.toThrow();
       for (let i = 0; i < 1500 && Date.now() < stopAt; i++) {
@@ -104,6 +106,25 @@ describe("video metadata stripping", () => {
         expect(performance.now() - t0, `${name} #${i}`).toBeLessThan(1_000);
       }
     }
+  });
+
+  it("keeps only STREAMINFO of FLAC metadata, walks `wave`, blanks sample-entry names and extensions, refuses encryption", () => {
+    const input = synthetic();
+    const secrets = ["FlacSecret", "PictureSecret", "libFLAC", "WaveSecret", "VisualSecret", "CompressorSecret"];
+    for (const s of secrets) expect(input.includes(s), s).toBe(true);
+    const { output, report } = stripVideoMetadata(input);
+    for (const s of secrets) expect(output.includes(s), s).toBe(false);
+    expect(report.tracks.map((t) => t.kind)).toEqual(["video", "audio"]);
+    // STREAMINFO untouched; the two other blocks are now PADDING (type 1), the last-block flag still on the last one.
+    const at = output.indexOf(STREAMINFO);
+    expect(at).toBeGreaterThan(0);
+    expect(output[at - 4]).toBe(0);
+    expect(output[at + 34]).toBe(1);
+    expect(output[at + 34 + 4 + 41]).toBe(0x81);
+    expect(output.includes("frma") && output.includes("pasp")).toBe(true);
+    expect(stripVideoMetadata(output).changed).toBe(false);
+    expect(createHash("sha256").update(output).digest("hex")).toBe(GOLDEN["synthetic"]);
+    expect(() => stripVideoMetadata(synthetic(true))).toThrow("encrypted media is not supported");
   });
 
   it("refuses damaged, truncated or foreign files", () => {

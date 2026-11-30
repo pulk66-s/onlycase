@@ -11,14 +11,16 @@
  *
  * MP4/MOV (ISO BMFF / QuickTime): udta (©xyz/©day/©mak…), meta (QuickTime keys/ilst), uuid (XMP), prft (wall-clock
  * times) and anything unknown become `free`; mvhd/tkhd/mdhd dates are zeroed, hdlr names and sample-entry vendor and
- * compressor names blanked, unknown sample-entry extensions dropped. Tracks that are neither video nor audio (timed
+ * compressor names blanked, unknown sample-entry extensions dropped (QuickTime `wave` walked the same way), FLAC `dfLa`
+ * reduced to STREAMINFO (tags and pictures become zeroed padding), encrypted entries (`sinf`) refused. Tracks that are neither video nor audio (timed
  * metadata such as iPhone location tracks, subtitles, timecode, chapters) are removed, and every mdat byte that no kept
  * sample points to is zeroed. Files referring to external media are refused.
  *
  * WebM/Matroska: Tags, Chapters, Attachments and any unknown segment child become Void, and so do DateUTC, Title, file
  * names/UIDs in Info, track names and every TrackEntry/BlockGroup/Cues child not needed for playback (BlockAdditions
  * included, so a VP8/VP9 alpha layer is dropped). MuxingApp/WritingApp are emptied (mandatory, a zeroed string is "");
- * the vendor string and comments of a Vorbis CodecPrivate are blanked. Tracks that are neither video nor audio are removed
+ * the vendor string and comments of a Vorbis CodecPrivate are blanked, a FLAC one keeps STREAMINFO only, and the
+ * Video/Audio/ContentEncodings/BlockAdditionMapping masters keep their playback fields only (encryption is refused). Tracks that are neither video nor audio are removed
  * with their blocks. SeekHead entries to removed elements are voided, and so are the CRC-32 of the masters that changed.
  *
  * Not touched (as with ffmpeg -c copy): metadata inside the codec bitstream itself, e.g. H.264/HEVC SEI user data (x264
@@ -295,8 +297,10 @@ function engine() {
   const MOOF_KEEP = ["mfhd", "traf"];
   const TRAF_KEEP = ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "subs", "saiz", "saio", "senc"];
   /** Codec configuration and display boxes a video / audio sample entry may carry; anything else in it is blanked. */
-  const VISUAL_KEEP = ["avcC", "hvcC", "lhvC", "av1C", "vpcC", "vvcC", "esds", "dvcC", "dvvC", "dvwC", "pasp", "colr", "clap", "btrt", "fiel", "gama", "chrm", "mdcv", "clli", "cclv", "amve", "st3d", "sv3d", "vexu", "hfov", "glbl", "sinf", "ccst"];
-  const AUDIO_KEEP = ["esds", "dOps", "dfLa", "dac3", "dec3", "dac4", "alac", "chnl", "chan", "btrt", "wave", "SA3D", "mhaC", "pcmC", "srat", "dmlp", "ddts", "sinf"];
+  const VISUAL_KEEP = ["avcC", "hvcC", "lhvC", "av1C", "vpcC", "vvcC", "esds", "dvcC", "dvvC", "dvwC", "pasp", "colr", "clap", "btrt", "fiel", "gama", "chrm", "mdcv", "clli", "cclv", "amve", "st3d", "sv3d", "vexu", "hfov", "glbl", "ccst"];
+  const AUDIO_KEEP = ["esds", "dOps", "dfLa", "dac3", "dec3", "dac4", "alac", "chnl", "chan", "btrt", "wave", "SA3D", "mhaC", "pcmC", "srat", "dmlp", "ddts"];
+  /** QuickTime `wave` (decompression parameters): format, codec config and channel layout; "\0\0\0\0" is its terminator. */
+  const WAVE_KEEP = ["frma", "mp4a", "esds", "enda", "chan", "alac", "dOps", "dfLa", "\0\0\0\0"];
   const AV = ["vide", "soun"];
 
   function stripMp4(b: Buffer): { report: Report; output: Buffer } {
@@ -436,8 +440,46 @@ function engine() {
         at = e.data + (version === 1 ? 44 : version === 2 ? 64 : 28);
         need(e, at - e.data);
       }
-      keepOnly(b, at, e.end, handler === "vide" ? VISUAL_KEEP : AUDIO_KEEP);
+      extensions(b, at, e.end, handler === "vide" ? VISUAL_KEEP : AUDIO_KEEP);
     }
+  }
+
+  /** Sample-entry extensions: whitelisted, `wave` walked, FLAC tags blanked; encrypted media (`sinf`) is refused. */
+  function extensions(b: Buffer, from: number, to: number, keep: string[]) {
+    for (const x of boxes(b, from, to)) if (x.type === "sinf") fail("encrypted media is not supported");
+    for (const x of keepOnly(b, from, to, keep)) {
+      if (x.type === "wave") extensions(b, x.data, x.end, WAVE_KEEP);
+      else if (x.type === "dfLa") {
+        need(x, 4);
+        blankFlacMetadata(b, x.data + 4, x.end);
+      }
+    }
+  }
+
+  /**
+   * FLAC metadata blocks (MP4 `dfLa` after its version/flags, Matroska A_FLAC CodecPrivate after "fLaC"): STREAMINFO is
+   * kept, every other block (VORBIS_COMMENT tags, PICTURE, APPLICATION, SEEKTABLE, CUESHEET…) becomes a zeroed PADDING
+   * block of the same length, so nothing moves and the last-block flag stays where it was.
+   */
+  function blankFlacMetadata(b: Buffer, from: number, to: number) {
+    let p = from;
+    let first = true;
+    for (;;) {
+      if (p + 4 > to) fail("bad FLAC metadata");
+      const last = b[p] & 0x80;
+      const type = b[p] & 0x7f;
+      const len = b.readUIntBE(p + 1, 3);
+      if (p + 4 + len > to || (first && type !== 0)) fail("bad FLAC metadata");
+      if (type !== 0) {
+        b[p] = last | 1;
+        b.fill(0, p + 4, p + 4 + len);
+      }
+      first = false;
+      p += 4 + len;
+      tick(1);
+      if (last) break;
+    }
+    if (p !== to) fail("bad FLAC metadata");
   }
 
   /** Byte ranges of a classic (non-fragmented) track, chunk by chunk, from stsz/stz2 + stsc + stco/co64. */
@@ -655,6 +697,24 @@ function engine() {
   const BLOCKGROUP_KEEP = [0xa1, 0x9b, 0xfa, 0xfb, 0xa4, 0x75a2, VOID, CRC32];
   const CUEPOINT_KEEP = [0xb3, 0xb7, VOID, CRC32];
   const CUEPOS_KEEP = [0xf7, 0xf1, 0xf0, 0xb2, 0x5378, 0xea, 0xdb, VOID, CRC32];
+  /**
+   * Masters under a TrackEntry, with the children kept in each ([leaves, masters]); anything else is voided.
+   * Video: interlacing, field order, stereo, alpha, pixel/crop/display sizes, unit, aspect, FourCC, frame rate, Colour
+   * (matrix, bit depth, subsampling, siting, range, transfer, primaries, MaxCLL/FALL, MasteringMetadata) and Projection.
+   * Audio: sampling frequencies, channels, positions, bit depth, emphasis. ContentEncodings: compression only
+   * (ContentEncryption is refused). BlockAdditionMapping: id, type and extra data (its Name is voided).
+   */
+  const TREE = new Map<number, [number[], number[]]>([
+    [0xe0, [[0x9a, 0x9d, 0x53b8, 0x53c0, 0xb0, 0xba, 0x54aa, 0x54bb, 0x54cc, 0x54dd, 0x54b0, 0x54ba, 0x54b2, 0x54b3, 0x2eb524, 0x2fb523, 0x2383e3], [0x55b0, 0x7670]]],
+    [0x55b0, [[0x55b1, 0x55b2, 0x55b3, 0x55b4, 0x55b5, 0x55b6, 0x55b7, 0x55b8, 0x55b9, 0x55ba, 0x55bb, 0x55bc, 0x55bd], [0x55d0]]],
+    [0x55d0, [[0x55d1, 0x55d2, 0x55d3, 0x55d4, 0x55d5, 0x55d6, 0x55d7, 0x55d8, 0x55d9, 0x55da], []]],
+    [0x7670, [[0x7671, 0x7672, 0x7673, 0x7674, 0x7675], []]],
+    [0xe1, [[0xb5, 0x78b5, 0x9f, 0x7d7b, 0x6264, 0x52f1], []]],
+    [0x6d80, [[], [0x6240]]],
+    [0x6240, [[0x5031, 0x5032, 0x5033], [0x5034]]],
+    [0x5034, [[0x4254, 0x4255], []]],
+    [0x41e4, [[0x41f0, 0x41e7, 0x41ed], []]],
+  ]);
   /** What can follow an unknown-size Cluster: any segment-level element, or a new EBML header / segment. */
   const CLUSTER_ENDS = [SEEKHEAD, INFO, TRACKS, CLUSTER, CUES, 0x1254c367, 0x1043a770, 0x1941a469, EBML, SEGMENT];
   const SEGMENT_ENDS = [EBML, SEGMENT];
@@ -764,6 +824,15 @@ function engine() {
     return out;
   }
 
+  /** Walks a TrackEntry master by TREE: kept leaves stay, kept masters are walked, the rest is voided. */
+  function tree(b: Buffer, el: El) {
+    const spec = TREE.get(el.id) as [number[], number[]];
+    master(b, el, (kids) => {
+      for (const k of kids) if (k.id === 0x5035) fail("encrypted media is not supported");
+      for (const k of keepEls(b, kids, spec[0].concat(spec[1], [VOID, CRC32]))) if (spec[1].indexOf(k.id) >= 0) tree(b, k);
+    });
+  }
+
   /**
    * Vorbis CodecPrivate = Xiph-laced identification, comment and setup headers. The comment header keeps its length but
    * says "no vendor, no comment" (vendor length 0, 0 comments, framing bit), followed by zeros a decoder never reads.
@@ -843,10 +912,15 @@ function engine() {
             for (const f of keepEls(b, fields, TRACK_KEEP)) {
               if (f.id === 0xd7) num = uint(b, f);
               else if (f.id === 0x83) type = uint(b, f);
+              else if (TREE.has(f.id)) tree(b, f);
               else if (f.id === 0x86) codec = b.toString("latin1", f.data, f.end).replace(/\0+$/, "");
               else if (f.id === 0x63a2) priv = f;
             }
             if (codec === "A_VORBIS" && priv) blankVorbisComment(b, priv);
+            if (codec === "A_FLAC" && priv) {
+              if (priv.end - priv.data < 4 || b.toString("latin1", priv.data, priv.data + 4) !== "fLaC") fail("bad FLAC headers");
+              blankFlacMetadata(b, priv.data + 4, priv.end);
+            }
           });
           if (type === 1 || type === 2) tracks.push({ kind: type === 1 ? "video" : "audio", durationSec: null });
           else {

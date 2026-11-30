@@ -298,10 +298,12 @@ const TRAF_KEEP: &[&[u8; 4]] = &[b"tfhd", b"tfdt", b"trun", b"sbgp", b"sgpd", b"
 /// Codec configuration and display boxes a video / audio sample entry may carry; anything else in it is blanked.
 const VISUAL_KEEP: &[&[u8; 4]] = &[
     b"avcC", b"hvcC", b"lhvC", b"av1C", b"vpcC", b"vvcC", b"esds", b"dvcC", b"dvvC", b"dvwC", b"pasp", b"colr", b"clap", b"btrt", b"fiel", b"gama", b"chrm",
-    b"mdcv", b"clli", b"cclv", b"amve", b"st3d", b"sv3d", b"vexu", b"hfov", b"glbl", b"sinf", b"ccst",
+    b"mdcv", b"clli", b"cclv", b"amve", b"st3d", b"sv3d", b"vexu", b"hfov", b"glbl", b"ccst",
 ];
 const AUDIO_KEEP: &[&[u8; 4]] =
-    &[b"esds", b"dOps", b"dfLa", b"dac3", b"dec3", b"dac4", b"alac", b"chnl", b"chan", b"btrt", b"wave", b"SA3D", b"mhaC", b"pcmC", b"srat", b"dmlp", b"ddts", b"sinf"];
+    &[b"esds", b"dOps", b"dfLa", b"dac3", b"dec3", b"dac4", b"alac", b"chnl", b"chan", b"btrt", b"wave", b"SA3D", b"mhaC", b"pcmC", b"srat", b"dmlp", b"ddts"];
+/// QuickTime `wave` (decompression parameters): format, codec config and channel layout; "\0\0\0\0" is its terminator.
+const WAVE_KEEP: &[&[u8; 4]] = &[b"frma", b"mp4a", b"esds", b"enda", b"chan", b"alac", b"dOps", b"dfLa", b"\0\0\0\0"];
 
 fn is_av(h: &[u8; 4]) -> bool {
     h == b"vide" || h == b"soun"
@@ -485,7 +487,55 @@ fn sample_entries(ctx: &mut Ctx, b: &mut [u8], stsd: &Box, handler: &[u8; 4]) ->
             need(&e, at - e.data)?;
             at
         };
-        keep_only(ctx, b, at, e.end, if handler == b"vide" { VISUAL_KEEP } else { AUDIO_KEEP })?;
+        extensions(ctx, b, at, e.end, if handler == b"vide" { VISUAL_KEEP } else { AUDIO_KEEP })?;
+    }
+    Ok(())
+}
+
+/// Sample-entry extensions: whitelisted, `wave` walked, FLAC tags blanked; encrypted media (`sinf`) is refused.
+fn extensions(ctx: &mut Ctx, b: &mut [u8], from: usize, to: usize, keep: &[&[u8; 4]]) -> R<()> {
+    if boxes(ctx, b, from, to)?.iter().any(|x| x.is(b"sinf")) {
+        return fail("encrypted media is not supported");
+    }
+    for x in keep_only(ctx, b, from, to, keep)? {
+        if x.is(b"wave") {
+            extensions(ctx, b, x.data, x.end, WAVE_KEEP)?;
+        } else if x.is(b"dfLa") {
+            need(&x, 4)?;
+            blank_flac_metadata(ctx, b, x.data + 4, x.end)?;
+        }
+    }
+    Ok(())
+}
+
+/// FLAC metadata blocks: STREAMINFO kept, every other block becomes a zeroed PADDING block of the same length, the
+/// last-block flag untouched (`blankFlacMetadata`).
+fn blank_flac_metadata(ctx: &mut Ctx, b: &mut [u8], from: usize, to: usize) -> R<()> {
+    let mut p = from;
+    let mut first = true;
+    loop {
+        if p + 4 > to {
+            return fail("bad FLAC metadata");
+        }
+        let last = b[p] & 0x80;
+        let kind = b[p] & 0x7f;
+        let len = be(b, p + 1, 3) as usize;
+        if p + 4 + len > to || (first && kind != 0) {
+            return fail("bad FLAC metadata");
+        }
+        if kind != 0 {
+            b[p] = last | 1;
+            b[p + 4..p + 4 + len].fill(0);
+        }
+        first = false;
+        p += 4 + len;
+        ctx.tick(1)?;
+        if last != 0 {
+            break;
+        }
+    }
+    if p != to {
+        return fail("bad FLAC metadata");
     }
     Ok(())
 }
@@ -776,6 +826,40 @@ const CLUSTER_KEEP: &[u32] = &[0xe7, 0x5854, 0xa7, 0xab, 0xa3, 0xa0, 0xaf, VOID,
 const BLOCKGROUP_KEEP: &[u32] = &[0xa1, 0x9b, 0xfa, 0xfb, 0xa4, 0x75a2, VOID, CRC32];
 const CUEPOINT_KEEP: &[u32] = &[0xb3, 0xb7, VOID, CRC32];
 const CUEPOS_KEEP: &[u32] = &[0xf7, 0xf1, 0xf0, 0xb2, 0x5378, 0xea, 0xdb, VOID, CRC32];
+/// Masters under a TrackEntry with the children kept in each (leaves, masters), as `TREE` in the TypeScript: Video,
+/// Colour, MasteringMetadata, Projection, Audio, ContentEncodings (compression only), BlockAdditionMapping.
+const TREE: &[(u32, &[u32], &[u32])] = &[
+    (0xe0, &[0x9a, 0x9d, 0x53b8, 0x53c0, 0xb0, 0xba, 0x54aa, 0x54bb, 0x54cc, 0x54dd, 0x54b0, 0x54ba, 0x54b2, 0x54b3, 0x2e_b524, 0x2f_b523, 0x23_83e3], &[0x55b0, 0x7670]),
+    (0x55b0, &[0x55b1, 0x55b2, 0x55b3, 0x55b4, 0x55b5, 0x55b6, 0x55b7, 0x55b8, 0x55b9, 0x55ba, 0x55bb, 0x55bc, 0x55bd], &[0x55d0]),
+    (0x55d0, &[0x55d1, 0x55d2, 0x55d3, 0x55d4, 0x55d5, 0x55d6, 0x55d7, 0x55d8, 0x55d9, 0x55da], &[]),
+    (0x7670, &[0x7671, 0x7672, 0x7673, 0x7674, 0x7675], &[]),
+    (0xe1, &[0xb5, 0x78b5, 0x9f, 0x7d7b, 0x6264, 0x52f1], &[]),
+    (0x6d80, &[], &[0x6240]),
+    (0x6240, &[0x5031, 0x5032, 0x5033], &[0x5034]),
+    (0x5034, &[0x4254, 0x4255], &[]),
+    (0x41e4, &[0x41f0, 0x41e7, 0x41ed], &[]),
+];
+
+fn tree_spec(id: u32) -> Option<(&'static [u32], &'static [u32])> {
+    TREE.iter().find(|t| t.0 == id).map(|t| (t.1, t.2))
+}
+
+/// Walks a TrackEntry master by TREE: kept leaves stay, kept masters are walked, the rest is voided.
+fn tree(ctx: &mut Ctx, b: &mut [u8], el: &El) -> R<()> {
+    let (leaves, masters) = tree_spec(el.id).unwrap();
+    master(ctx, b, el, |ctx, b, kids| {
+        if kids.iter().any(|k| k.id == 0x5035) {
+            return fail("encrypted media is not supported");
+        }
+        let keep: Vec<u32> = leaves.iter().chain(masters).copied().chain([VOID, CRC32]).collect();
+        for k in keep_els(b, kids, &keep) {
+            if masters.contains(&k.id) {
+                tree(ctx, b, &k)?;
+            }
+        }
+        Ok(())
+    })
+}
 /// What can follow an unknown-size Cluster: any segment-level element, or a new EBML header / segment.
 const CLUSTER_ENDS: &[u32] = &[SEEKHEAD, INFO, TRACKS, CLUSTER, CUES, 0x1254_c367, 0x1043_a770, 0x1941_a469, EBML, SEGMENT];
 const SEGMENT_ENDS: &[u32] = &[EBML, SEGMENT];
@@ -1032,7 +1116,7 @@ fn strip_segment(ctx: &mut Ctx, b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>
         master(ctx, b, el, |ctx, b, entries| {
             for k in keep_els(b, entries, &[0xae, VOID, CRC32]) {
                 let (mut num, mut kind) = (0, 0);
-                master(ctx, b, &k, |_, b, fields| {
+                master(ctx, b, &k, |ctx, b, fields| {
                     let mut codec = String::new();
                     let mut private = None;
                     for f in keep_els(b, fields, TRACK_KEEP) {
@@ -1041,11 +1125,19 @@ fn strip_segment(ctx: &mut Ctx, b: &mut [u8], list: &[El]) -> R<(Vec<VideoTrack>
                             0x83 => kind = uint(b, &f)?,
                             0x86 => codec = String::from_utf8_lossy(&b[f.data..f.end]).trim_end_matches('\0').to_string(),
                             0x63a2 => private = Some(f),
+                            id if tree_spec(id).is_some() => tree(ctx, b, &f)?,
                             _ => {}
                         }
                     }
-                    if let (Some(cp), "A_VORBIS") = (private, codec.as_str()) {
-                        blank_vorbis_comment(b, &cp)?;
+                    match (private, codec.as_str()) {
+                        (Some(cp), "A_VORBIS") => blank_vorbis_comment(b, &cp)?,
+                        (Some(cp), "A_FLAC") => {
+                            if cp.end - cp.data < 4 || &b[cp.data..cp.data + 4] != b"fLaC" {
+                                return fail("bad FLAC headers");
+                            }
+                            blank_flac_metadata(ctx, b, cp.data + 4, cp.end)?;
+                        }
+                        _ => {}
                     }
                     Ok(())
                 })?;
