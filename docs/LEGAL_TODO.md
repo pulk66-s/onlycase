@@ -34,6 +34,11 @@
   - [ ] Confirmer par écrit que Didit accepte une plateforme de contenus adultes ; signer son DPA (sous-traitant, art. 28)
   - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation)
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
+  - [x] Liste attestée des personnes représentées (pseudo/nom, majeur·e, accord écrit, texte versionné) à chaque nouvelle soumission et à chaque photo ajoutée à une collection en ligne ; dépôt facultatif de l'autorisation signée, chiffrée (AES-256-GCM, clé `MODEL_RELEASE_KEY`), ouverte seulement par un modérateur avec motif, journalisée (flag `modelReleases`, coupé ; miroir Rust ; docs/MODEL_RELEASES.md, 4 décembre 2026)
+  - [ ] Générer `MODEL_RELEASE_KEY` en production et la sauvegarder hors ligne (gestionnaire de mots de passe + papier) avant d'activer le flag
+  - [ ] [À DÉCIDER] Durée de conservation des autorisations après retrait de la collection ; les conservations légales (demandes des autorités) doivent primer (crochet `releasesDeletable`)
+  - [ ] Politique de confidentialité : mention des personnes représentées et des autorisations, à publier seulement à l'activation du flag (texte listé dans docs/MODEL_RELEASES.md)
+  - [ ] Vérification Didit de chaque personne représentée (option c)
 - [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)
   - [x] Assiette de la part créateur alignée sur les conditions créateurs : hors TVA et hors frais du prestataire de paiement, arrondie vers le bas achat par achat (`src/lib/revenue-share.ts`, miroir Rust `economy::revenue_share`, 1er décembre 2026). Rien n'est stocké : tableau de bord, studio et abonnements recalculent la part à l'affichage.

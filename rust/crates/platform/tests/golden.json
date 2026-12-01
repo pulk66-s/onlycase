@@ -284,6 +284,16 @@
    "code": "INVALID_SIGNATURE",
    "status": 401,
    "message": "INVALID_SIGNATURE"
+  },
+  {
+   "code": "RELEASE_KEY_UNAVAILABLE",
+   "status": 503,
+   "message": "RELEASE_KEY_UNAVAILABLE"
+  },
+  {
+   "code": "RELEASE_UNREADABLE",
+   "status": 500,
+   "message": "RELEASE_UNREADABLE"
   }
  ],
  "interpolations": [

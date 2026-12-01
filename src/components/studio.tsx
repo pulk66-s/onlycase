@@ -12,10 +12,11 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
 import { customizedSteps } from "@/lib/opening-fx";
+import { ATTESTATION_TEXT, MAX_ALIAS, MAX_DEPICTED } from "@/lib/model-releases";
 import { useT } from "@/i18n/provider";
 import { OpeningFxEditor } from "./fx-studio";
 import type { TFunction } from "@/i18n/translate";
-import { api, eur, pct, tierOf, type PityCfgInput, type Studio, type StudioCase, type StudioPhoto, type StudioSeries, type TierDef } from "./types";
+import { api, eur, pct, tierOf, type PityCfgInput, type Studio, type StudioCase, type StudioDepicted, type StudioPhoto, type StudioSeries, type TierDef } from "./types";
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 const toCents = (v: string) => Math.round(parseFloat(v.replace(",", ".")) * 100);
@@ -222,10 +223,13 @@ function SeriesEditor({ s, kyc, run, onBack }: { s: StudioSeries; kyc: boolean; 
 /** Minimal creation: a title, photos (each with one of the default rarities) and a price. The drop and its odds are derived for you. */
 function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void; onMore: () => void }) {
   const t = useT();
+  const flags = useFlags();
   const drop = s.cases[0];
   const [title, setTitle] = useState(s.title);
   const [price, setPrice] = useState(fromCents(drop?.priceCents ?? 299));
   const [attest, setAttest] = useState(false);
+  const [people, setPeople] = useState(() => initialPeople(s.depicted));
+  const certified = flags.modelReleases ? peopleReady(people) : attest;
   const [uploading, setUploading] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -239,7 +243,7 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
     drawable < MIN_PHOTOS_TO_PUBLISH && t.plural(MIN_PHOTOS_TO_PUBLISH - drawable, { one: "add {n} more photo (at least {min})", other: "add {n} more photos (at least {min})" }, { min: MIN_PHOTOS_TO_PUBLISH }),
     priceErr,
     !kyc && t("verify your identity"),
-    !attest && t("certify your rights below"),
+    !certified && (flags.modelReleases ? t("list the people depicted below") : t("certify your rights below")),
   ].filter(Boolean) as string[];
 
   async function upload(files: FileList | null) {
@@ -313,13 +317,15 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
 
         <section className="section">
           <h2>{t("Submit for review")}</h2>
-          <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
-            <span>{t("I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.")}</span>
-          </label>
+          {flags.modelReleases ? <DepictedEditor rows={people} setRows={setPeople} /> : (
+            <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
+              <span>{t("I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.")}</span>
+            </label>
+          )}
           {missing.length > 0 && <p className="note">{t("To submit: {list}.", { list: missing.join(", ") })}</p>}
           <div className="row" style={{ marginTop: 12 }}>
             <button className="btn btn-gold" disabled={missing.length > 0}
-              onClick={() => run(async () => { await savePrice(); await api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })); }, t("Collection submitted for review ✓"))}>{t("Submit for review")}</button>
+              onClick={() => run(async () => { await savePrice(); await api(`/api/creator/series/${s.id}/publish`, json("POST", publishBody(flags.modelReleases, people))); }, t("Collection submitted for review ✓"))}>{t("Submit for review")}</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => { if (window.confirm(t("Delete this collection and its photos?"))) void run(async () => { await api(`/api/creator/series/${s.id}`, json("DELETE")); onBack(); }, t("Collection deleted")); }}>{t("Delete")}</button>
           </div>
         </section>
@@ -330,6 +336,75 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
         </section>
       </div>
     </div>
+  );
+}
+
+/* ---------- People depicted and model releases (flag modelReleases, docs/MODEL_RELEASES.md) ---------- */
+
+type PersonRow = { key: string; id?: string; alias: string; isCreator: boolean; adult: boolean; consent: boolean };
+let rowSeq = 0;
+const newRow = (isCreator = false): PersonRow => ({ key: `new-${++rowSeq}`, alias: "", isCreator, adult: false, consent: false });
+/** The people already listed, with their certifications unticked: each submission or added photo attests again. */
+const initialPeople = (depicted: StudioDepicted[]): PersonRow[] =>
+  depicted.length ? depicted.map((d) => ({ key: d.id, id: d.id, alias: d.alias, isCreator: d.isCreator, adult: false, consent: false })) : [newRow(true)];
+const peopleReady = (rows: PersonRow[]) =>
+  rows.length > 0 && rows.every((r) => r.alias.trim() && r.adult && r.consent) && rows.filter((r) => r.isCreator).length <= 1;
+const peoplePayload = (rows: PersonRow[]) => rows.map(({ id, alias, isCreator, adult, consent }) => ({ id, alias: alias.trim(), isCreator, adult, consent }));
+const publishBody = (withPeople: boolean, rows: PersonRow[]) => (withPeople ? { attestRights: true, depicted: peoplePayload(rows) } : { attestRights: true });
+
+/** « Who is depicted? »: replaces the single certification checkbox while the flag is on. */
+function DepictedEditor({ rows, setRows, live }: { rows: PersonRow[]; setRows: (f: (rows: PersonRow[]) => PersonRow[]) => void; live?: boolean }) {
+  const t = useT();
+  const set = (key: string, patch: Partial<PersonRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : patch.isCreator ? { ...r, isCreator: false } : r)));
+  return (
+    <div className="depicted">
+      <h3>{t("Who is depicted?")}</h3>
+      <p className="note">{live
+        ? t("Before adding photos, confirm who appears in them: list every person who can be recognized, you included, and certify again for each one.")
+        : t("List every person who can be recognized in these photos, you included. Each one must be an adult and have agreed in writing.")}</p>
+      {rows.map((r) => (
+        <div key={r.key} className="depicted-row">
+          <input type="text" value={r.alias} maxLength={MAX_ALIAS} placeholder={t("Alias or name")} aria-label={t("Alias or name")} onChange={(e) => set(r.key, { alias: e.target.value })} />
+          <label className="check small"><input type="checkbox" checked={r.isCreator} onChange={(e) => set(r.key, { isCreator: e.target.checked })} /><span>{t("This is me")}</span></label>
+          <label className="check small"><input type="checkbox" checked={r.adult} onChange={(e) => set(r.key, { adult: e.target.checked })} /><span>{t("Adult (18 or older)")}</span></label>
+          <label className="check small"><input type="checkbox" checked={r.consent} onChange={(e) => set(r.key, { consent: e.target.checked })} /><span>{t("Gave written consent")}</span></label>
+          {rows.length > 1 && <button className="btn btn-outline btn-sm" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>{t("Remove")}</button>}
+        </div>
+      ))}
+      {rows.length < MAX_DEPICTED && <button className="btn btn-outline btn-sm" onClick={() => setRows((rs) => [...rs, newRow()])}>{t("+ Add a person")}</button>}
+      <p className="note">{t(ATTESTATION_TEXT)}</p>
+    </div>
+  );
+}
+
+/** Optional signed releases, one or more per person: stored encrypted, only moderators can open them. */
+function ReleasesPanel({ s, run }: { s: StudioSeries; run: Run }) {
+  const t = useT();
+  const [busy, setBusy] = useState<string | null>(null);
+  async function send(personId: string, file: File | undefined) {
+    if (!file) return;
+    setBusy(personId);
+    const fd = new FormData();
+    fd.append("file", file);
+    await run(() => api(`/api/creator/series/${s.id}/depicted/${personId}/release`, { method: "POST", body: fd }), t("Release stored (encrypted) ✓"));
+    setBusy(null);
+  }
+  return (
+    <section className="section">
+      <h2>{t("Signed releases")}</h2>
+      <p className="note">{t("Optional: attach the release each person signed (PDF, JPEG or PNG, 10 MB max). It is encrypted as soon as it arrives; only a moderator can open it, with a reason, and every opening is recorded.")}</p>
+      <ul className="depicted-releases">
+        {s.depicted.map((d) => (
+          <li key={d.id} className="row between">
+            <span>{d.alias}{d.isCreator && ` (${t("that's you")})`} · {d.releases > 0 ? t.plural(d.releases, { one: "{n} release on file", other: "{n} releases on file" }) : t("no release yet")}</span>
+            <label className="btn btn-outline btn-sm">
+              {busy === d.id ? t("Sending…") : t("Attach a release")}
+              <input type="file" hidden accept="application/pdf,image/jpeg,image/png" disabled={busy !== null} onChange={(e) => { void send(d.id, e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -360,6 +435,10 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
   const [desc, setDesc] = useState(s.description ?? "");
   const [defaultRarity, setDefaultRarity] = useState(s.tiers[0]?.key ?? "");
   const [attest, setAttest] = useState(false);
+  const [people, setPeople] = useState(() => initialPeople(s.depicted));
+  const certified = flags.modelReleases ? peopleReady(people) : attest;
+  /** Photos added to a live collection come with the people depicted, attested again (flag modelReleases). */
+  const reattest = live && flags.modelReleases;
   const [uploading, setUploading] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
@@ -383,6 +462,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
       const fd = new FormData();
       fd.append("file", f);
       if (kind === "photos") { fd.append("title", f.name.replace(/\.[^.]+$/, "")); fd.append("rarity", uploadRarity || s.tiers[0].key); }
+      if (kind === "photos" && reattest) fd.append("depicted", JSON.stringify(peoplePayload(people)));
       try { await api(`/api/creator/series/${s.id}/${kind}`, { method: "POST", body: fd }); done++; } catch (e) { fail++; window.alert(`${f.name}: ${(e as Error).message}`); }
     }
     setUploading(null);
@@ -428,6 +508,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
             : t("Submitted or published collection: photos and rarities are locked (titles can still be edited).")}
         </p>
         {live && pending > 0 && <p className="note">{t.plural(pending, { one: "{n} photo waiting for review.", other: "{n} photos waiting for review." })}</p>}
+        {reattest && <DepictedEditor rows={people} setRows={setPeople} live />}
         {(draft || live) && (
           <div className="row">
             <label className="inline-label">{draft ? t("Default rarity") : t("Rarity")}
@@ -436,7 +517,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
               </select>
             </label>
             <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden onChange={(e) => { void upload(e.target.files, "photos"); e.target.value = ""; }} />
-            <button className="btn btn-primary btn-sm" disabled={!!uploading} onClick={() => fileRef.current?.click()}>{uploading ? t("Uploading {progress}…", { progress: uploading }) : t("+ Add photos")}</button>
+            <button className="btn btn-primary btn-sm" disabled={!!uploading || (reattest && !certified)} onClick={() => fileRef.current?.click()}>{uploading ? t("Uploading {progress}…", { progress: uploading }) : t("+ Add photos")}</button>
           </div>
         )}
         <div className="photogrid">
@@ -444,6 +525,8 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
         </div>
         {s.photos.length === 0 && <p className="note">{t("No photos yet (JPEG, PNG or WebP, 12 MB max, re-encoded without metadata).")}</p>}
       </section>
+
+      {flags.modelReleases && s.depicted.length > 0 && <ReleasesPanel s={s} run={run} />}
 
       </div>
       <div className="col-b">
@@ -463,12 +546,14 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
             <li className={ready.rates ? "ok" : ""}>{ready.rates ? "✓" : "○"} {t("Rates consistent with the photos")}{issues.length > 0 && <> — {issues[0]}</>}</li>
             {flags.kycVerification && <li className={ready.kyc ? "ok" : ""}>{ready.kyc ? "✓" : "○"} {t("Identity verified")}</li>}
           </ul>
-          <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
-            <span>{t("I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.")}</span>
-          </label>
+          {flags.modelReleases ? <DepictedEditor rows={people} setRows={setPeople} /> : (
+            <label className="check"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
+              <span>{t("I certify that I hold all rights to these photos, and that all people depicted are adults and have given their written consent to this publication.")}</span>
+            </label>
+          )}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn btn-gold" disabled={!attest || !ready.photos || !ready.cases || !ready.kyc || !ready.rates}
-              onClick={() => run(() => api(`/api/creator/series/${s.id}/publish`, json("POST", { attestRights: true })), t("Collection submitted for review ✓"))}>{t("Submit for review")}</button>
+            <button className="btn btn-gold" disabled={!certified || !ready.photos || !ready.cases || !ready.kyc || !ready.rates}
+              onClick={() => run(() => api(`/api/creator/series/${s.id}/publish`, json("POST", publishBody(flags.modelReleases, people))), t("Collection submitted for review ✓"))}>{t("Submit for review")}</button>
             <button className="btn btn-outline btn-sm danger" onClick={() => { if (window.confirm(t("Delete this collection and its photos?"))) void run(async () => { await api(`/api/creator/series/${s.id}`, json("DELETE")); onBack(); }, t("Collection deleted")); }}>{t("Delete")}</button>
           </div>
         </section>

@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (91 tests)
+cargo test -p moderation                    # tout (108 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -222,7 +222,7 @@ lui-même.
 | `a_member_gets_not_found_on_admin_routes` | Un membre reçoit 404 `NOT_FOUND` partout sous `/api/admin` |
 | `with_a_super_admin_only_that_account_moderates` | Un ADMIN ordinaire : 404 ; le super admin (adresse comparée sans casse ni espaces) : 200, et il est promu ADMIN |
 | `broadcasts_are_for_the_super_admin_only` | Sans SUPER_ADMIN_EMAIL, même un ADMIN reçoit 404 ; le super admin : 200 |
-| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 25 flags |
+| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 26 flags |
 
 ## `api_moderation.rs`, les routes de modération
 
@@ -237,7 +237,7 @@ lui-même.
 | `listing_banning_and_unbanning_accounts` | `{ users, total }` avec `?q=` (première valeur d'un paramètre répété), `?banned=1`, `?skip=` (non numérique : 0 ; décimal : 500 comme Prisma) ; ban avec motif, unban, second unban : 404, action inconnue : 400, bannir un modérateur : 403 |
 | `the_journal_and_the_dashboard` | Le journal et le tableau de bord en JSON |
 | `the_overview_of_the_panel` | Compteurs fusionnés (modération dont les photos en attente, demandes d'accès, retours ouverts, accès en attente, budgets null), contenus retirés, file de relecture (collections et photos ajoutées après publication) ; super admin + TEST_BUDGET=1 : budgets visibles |
-| `the_flags_admin` | Liste des 25 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
+| `the_flags_admin` | Liste des 26 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
 | `reporting_a_photo_over_http` | Corps invalides : 400 ; OTHER sans détails : 400 avec le message ; MINOR : `hidden: true` ; doublon : 409 ; inconnu : 404 |
 | `a_foreign_origin_is_refused` | Origine étrangère : 403, rien ne change |
 
@@ -270,6 +270,21 @@ fait que compter.
 | `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
 | `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
+
+## `model_releases.rs`, l'ouverture des autorisations signées par les modérateurs
+
+**Fonctionnalité.** Flag `modelReleases` : seul un modérateur liste les personnes représentées d'une collection et ouvre
+une autorisation signée, avec un motif ; chaque ouverture est inscrite dans `ReleaseAccessLog` et le journal
+(`VIEW_MODEL_RELEASE`) avant le déchiffrement en mémoire. Partie « moderator access » de `src/server/model-releases.test.ts`.
+
+**Méthode.** La collection de démo, une personne « Alice » et son autorisation déposées par le code du catalogue, puis
+les requêtes passent par le routeur (réponse lue en octets).
+
+| Test | Comportement attendu |
+|---|---|
+| `only_moderators_open_releases` | Sans session 401 ; membre ou créateur 404 (ouverture et liste) ; rien de journalisé |
+| `a_moderator_opens_a_release_with_a_reason` | Motif trop court ou absent : 400 ; sinon le PDF d'origine, `attachment`, `nosniff`, `no-store` ; une ligne `ReleaseAccessLog` et une entrée de journal ; la liste compte l'ouverture et ne montre aucune clé |
+| `unreadable_releases_give_one_error` | Clé absente, mauvaise clé, fichier altéré, type stocké hors PDF/JPEG/PNG : la même `RELEASE_UNREADABLE`, chaque tentative journalisée ; autorisation inconnue 404 |
 
 ## Écarts connus
 
