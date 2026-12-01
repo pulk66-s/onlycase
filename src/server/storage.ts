@@ -202,6 +202,49 @@ export async function deleteAttachment(key: string) {
   if (ATTACHMENT_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
 }
 
+/* ---------- Requisition files (src/server/legal.ts) ---------- */
+
+/** Their own key space, never reachable from a photo or feature-request route. */
+const LEGAL_RE = /^legal\/[0-9a-f]{32}\.(pdf|jpg|png)$/;
+export const MAX_LEGAL_FILE_BYTES = 20 * 1024 * 1024;
+export const isLegalKey = (key: string) => LEGAL_RE.test(key);
+export const legalContentType = (key: string) => (key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".png") ? "image/png" : "image/jpeg");
+
+/** Sniffed from the first bytes (never the name or the declared type): PDF, JPEG or PNG only. */
+export function legalFileExt(b: Buffer): "pdf" | "jpg" | "png" | null {
+  if (b.length >= 5 && b.toString("latin1", 0, 5) === "%PDF-") return "pdf";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  return null;
+}
+
+/**
+ * Stores a file of a requisition (the order received, our answer…) byte for byte: it is evidence, so it is never re-encoded,
+ * and it only ever leaves as a download (`Content-Disposition: attachment`, nosniff) to the super admin.
+ */
+export async function saveLegalFile(input: Buffer): Promise<{ key: string; size: number }> {
+  if (input.length === 0 || input.length > MAX_LEGAL_FILE_BYTES) throw new AppError("INVALID_INPUT", "File is empty or too large (20 MB maximum).");
+  const ext = legalFileExt(input);
+  if (!ext) throw new AppError("INVALID_INPUT", "Unsupported file: attach a PDF, JPEG or PNG file.");
+  const key = `legal/${randomBytes(16).toString("hex")}.${ext}`;
+  await mkdir(path.join(root(), "legal"), { recursive: true, mode: 0o700 });
+  await writeFile(path.join(root(), key), input, { mode: 0o600 });
+  return { key, size: input.length };
+}
+
+export async function readLegalFile(key: string): Promise<Buffer> {
+  if (!LEGAL_RE.test(key)) throw new AppError("NOT_FOUND");
+  try {
+    return await readFile(path.join(root(), key));
+  } catch {
+    throw new AppError("NOT_FOUND");
+  }
+}
+
+export async function deleteLegalFile(key: string) {
+  if (LEGAL_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+}
+
 export async function deleteImage(key: string | null | undefined) {
   if (key && KEY_RE.test(key)) {
     await unlink(path.join(root(), key)).catch(() => {});

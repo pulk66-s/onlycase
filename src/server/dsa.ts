@@ -6,6 +6,7 @@ import { prisma, type Tx } from "./db";
 import { dsaMails, receivedAtText } from "./dsa-email";
 import { AppError } from "./errors";
 import { appUrl, sendMail } from "./mail";
+import { isPhotoHeld, isSeriesHeld, isUserHeld, messageHeld, underTakedown } from "./legal-hold";
 import { banUserTx, log, suspendSeriesTx, type BanEffects } from "./moderation";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
@@ -391,6 +392,7 @@ export async function decideOnNotice(adminId: string, noticeId: string, input: N
         if (done) effects.series.push(done);
       }
     } else if (notice.targetType === "MESSAGE" && input.decision === "REMOVED") {
+      if (await messageHeld(tx, notice.targetId)) throw new AppError("INVALID_INPUT", "This message is under a legal hold: it cannot be deleted.");
       await tx.message.delete({ where: { id: notice.targetId } });
       effects.messageDeleted = true;
     }
@@ -486,6 +488,7 @@ export async function listComplaints(view: "open" | "done") {
  * decision changed it again: the ban it set, the photos it hid, the collections it suspended (back to their previous status),
  * the creator profile and cases its ban switched off. `restored` is false when something could not be undone (a later
  * decision, a deleted message): the moderator is told, and so is the complainant, in those words.
+ * Never undone, whatever the complaint: what is under an active legal hold or an emergency takedown (src/server/legal.ts).
  */
 export async function decideOnComplaint(adminId: string, complaintId: string, input: { outcome: "UPHELD" | "REVERSED"; note: string }) {
   const note = clean(input.note, MAX_FACTS);
@@ -525,13 +528,19 @@ async function reverseTx(tx: Tx, adminId: string, s: { userId: string; createdAt
   const later = async (action: "BAN_USER" | "HIDE_PHOTO" | "SUSPEND_SERIES", targetId: string) =>
     (await tx.moderationLog.count({ where: { action, targetId, createdAt: { gt: since } } })) > 0;
   let complete = !e.messageDeleted;
+  // Evidence under a legal hold, or content under an emergency takedown, is never restored by a complaint.
+  const frozen = {
+    user: async (id: string) => (await isUserHeld(tx, id)) || (await underTakedown(tx, "user", id)),
+    series: async (id: string) => (await isSeriesHeld(tx, id)) || (await underTakedown(tx, "series", id)),
+    photo: async (id: string) => (await isPhotoHeld(tx, id)) || (await underTakedown(tx, "photo", id)),
+  };
 
   let banLifted = false;
   if (e.banned) {
     const u = await tx.user.findUnique({ where: { id: s.userId }, select: { username: true, bannedAt: true } });
     if (u?.bannedAt) {
       const sameBan = Math.abs(u.bannedAt.getTime() - s.createdAt.getTime()) <= SAME_DECISION_MS;
-      if (sameBan && !(await later("BAN_USER", s.userId))) {
+      if (sameBan && !(await later("BAN_USER", s.userId)) && !(await frozen.user(s.userId))) {
         await tx.user.update({ where: { id: s.userId }, data: { bannedAt: null, banReason: null } });
         await log(tx, adminId, "UNBAN_USER", "user", s.userId, u.username, note);
         banLifted = true;
@@ -547,14 +556,14 @@ async function reverseTx(tx: Tx, adminId: string, s: { userId: string; createdAt
   for (const x of e.series) {
     const sr = await tx.series.findUnique({ where: { id: x.id }, select: { title: true, status: true, creator: { select: { user: { select: { bannedAt: true } } } } } });
     if (!sr || sr.status !== "SUSPENDED") continue;
-    if (sr.creator.user.bannedAt || (await later("SUSPEND_SERIES", x.id))) { complete = false; continue; }
+    if (sr.creator.user.bannedAt || (await later("SUSPEND_SERIES", x.id)) || (await frozen.series(x.id))) { complete = false; continue; }
     await tx.series.update({ where: { id: x.id }, data: { status: x.prev as "LIVE" | "ARCHIVED" } });
     await log(tx, adminId, "RESTORE_SERIES", "series", x.id, sr.title, note);
   }
   for (const id of e.photos) {
     const p = await tx.photo.findUnique({ where: { id }, include: { series: { select: { title: true } } } });
     if (!p?.hiddenAt) continue;
-    if (await later("HIDE_PHOTO", id)) { complete = false; continue; }
+    if ((await later("HIDE_PHOTO", id)) || (await frozen.photo(id))) { complete = false; continue; }
     await tx.photo.update({ where: { id }, data: { hiddenAt: null } });
     await log(tx, adminId, "RESTORE_PHOTO", "photo", id, `#${p.number} ${p.title} (${p.series.title})`, note);
   }

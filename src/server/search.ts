@@ -83,7 +83,7 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
 
   const rows = await prisma.case.findMany({
     where: favouritesOnly
-      ? { favourites: { some: { userId } }, series: { status: { not: "DRAFT" } } }
+      ? { favourites: { some: { userId } }, series: { status: { not: "DRAFT" }, takenDownAt: null } }
       : { active: true, series: { status: "LIVE", creator: { active: true } } },
     select: {
       id: true, slug: true, name: true, priceCents: true, bundlePriceCents: true, active: true, createdAt: true, drawConfig: true,

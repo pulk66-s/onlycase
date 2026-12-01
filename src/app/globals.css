@@ -1867,3 +1867,27 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 .notice-form > .btn { justify-self: start; }
 .dsa-card .inline-label input, .dsa-card textarea { width: 100%; box-sizing: border-box; }
 .dsa-card fieldset { border: 0; padding: 0; margin: 8px 0; }
+
+/* « Legal » section of the moderation panel (components/legal-admin.tsx): takedowns, register of requisitions, holds, PHAROS. */
+.legal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.legal-head h2 { margin: 0; }
+.legal-warn { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 700; margin: 0; }
+.legal-warn-text { color: var(--warn); font-weight: 700; }
+.legal-dialog, .legal-form, .legal-detail { display: grid; gap: 10px; margin-top: 10px; border: 2px solid var(--line); border-radius: 14px; padding: 14px; }
+.legal-dialog { border-color: var(--err); }
+.legal-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.legal-row .inline-label input, .legal-row select { width: 100%; box-sizing: border-box; }
+.legal-grow { flex: 1 1 220px; }
+.legal-detail h3 { font-size: 14px; margin: 10px 0 0; }
+.legal-hash { font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; }
+.legal-upload { justify-self: start; cursor: pointer; }
+.legal-table { display: grid; gap: 2px; margin-top: 10px; }
+.legal-tr { display: grid; grid-template-columns: 110px 1.4fr 1fr 120px 110px 90px; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+.legal-tr.on { background: var(--bg); outline: 1px solid var(--line); }
+.legal-th { font-size: 12px; font-weight: 700; color: var(--muted); }
+.legal-due { background: var(--warn-bg); }
+.legal-steps { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
+@media (max-width: 720px) {
+  .legal-tr { grid-template-columns: 1fr 1fr; }
+  .legal-th { display: none; }
+}

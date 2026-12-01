@@ -108,6 +108,23 @@ enum ModerationActionType {
   SEND_STATEMENT
   RECEIVE_COMPLAINT
   DECIDE_COMPLAINT
+  /// Emergency takedown (CSAM or an authority order, src/server/legal.ts): content hidden everywhere at once, evidence held;
+  /// lifted later, and the statement of reasons sent once the authority's confidentiality ends.
+  EMERGENCY_TAKEDOWN
+  LIFT_TAKEDOWN
+  /// Legal hold placed on / lifted from some data (kept past its retention period and its owner's erasure request).
+  PLACE_HOLD
+  LIFT_HOLD
+  /// Register of authority requisitions: recorded, updated, viewed, exported (package with its SHA-256), attachment opened.
+  RECORD_REQUISITION
+  UPDATE_REQUISITION
+  VIEW_REQUISITION
+  EXPORT_REQUISITION
+  VIEW_REQUISITION_FILE
+  /// An account deletion was requested while some of its data is under a legal hold: the erasure of that data waits for the
+  /// hold to end (GDPR art. 17(3)(b) and (e)); COMPLETE_ERASURE when it finally ran.
+  DEFER_ERASURE
+  COMPLETE_ERASURE
 }
 
 enum ShardReason {
@@ -168,6 +185,12 @@ model User {
   tipsSeen                     String[]  @default([])
   /// The member turned the onboarding tips off (« Passer les astuces »); « Revoir toutes les astuces » turns them back on.
   tipsOff                      Boolean   @default(false)
+  /// The member asked for their account to be erased while some of its data was under a legal hold: the account is closed
+  /// (deletedAt) but the held data waits; the erasure completes once no hold remains (src/server/account-deletion.ts).
+  erasureDeferredAt            DateTime?
+  /// Emergency takedown of the account (src/server/legal.ts): banned, and its messages, profile and content hidden from
+  /// everyone but the moderators until the takedown is lifted.
+  takenDownAt                  DateTime?
   createdAt                    DateTime  @default(now())
 
   creator           Creator?
@@ -338,6 +361,9 @@ model Series {
   status           SeriesStatus @default(DRAFT)
   /// Why a moderator sent the collection back to draft (shown to the creator; cleared on resubmission).
   reviewNote       String?
+  /// Emergency takedown (src/server/legal.ts): hidden everywhere, for everyone but the moderators, creator included, until
+  /// the takedown is lifted. Its photos are hidden too.
+  takenDownAt      DateTime?
   /// ShardConfig (src/lib/draw/config.ts) : shards per duplicate (crafting a case costs ten average duplicates, see caseCraftCost).
   shardConfig      Json
   createdAt        DateTime     @default(now())
@@ -1412,4 +1438,160 @@ model Complaint {
   createdAt    DateTime        @default(now())
 
   @@index([status, createdAt])
+}
+
+/* ---------- Authorities: requisitions, legal holds, emergency takedowns (src/server/legal.ts) ---------- */
+
+enum RequisitionStatus {
+  RECEIVED
+  IN_PROGRESS
+  ANSWERED
+  CLOSED
+}
+
+/// Register of the requisitions and orders received from authorities (police, judges, Arcom…). Super admin only; every view
+/// and export is journaled. Never purged by the retention job.
+model Requisition {
+  id           String            @id @default(cuid())
+  /// Who sent it ("OFAC", "TJ Paris, juge d'instruction X"…).
+  authority    String
+  /// Their reference (procedure number, PV…).
+  reference    String
+  receivedAt   DateTime
+  subject      String
+  /// Data concerned, as given by the authority: accounts, contents, addresses (free text, the holds point to the rows).
+  dataConcerned String
+  /// What is requested in the export: "identity", "connectionLogs", "purchases", "openings", "messages", "moderation".
+  requested    String[]          @default([])
+  /// Accounts (User ids) the export covers.
+  userIds      String[]          @default([])
+  deadline     DateTime?
+  /// The authority requires confidentiality: no statement of reasons to the person concerned until it ends.
+  confidential Boolean           @default(false)
+  responseText String?
+  respondedAt  DateTime?
+  status       RequisitionStatus @default(RECEIVED)
+  createdById  String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  attachments RequisitionAttachment[]
+  exports     RequisitionExport[]
+  holds       LegalHold[]
+  takedowns   Takedown[]
+
+  @@index([status, receivedAt])
+}
+
+/// A file received with (or sent in answer to) a requisition: private storage (`legal/` keys), never public.
+model RequisitionAttachment {
+  id            String      @id @default(cuid())
+  requisitionId String
+  requisition   Requisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  /// Original file name, for display and download only (never used as a path).
+  name          String
+  storageKey    String
+  size          Int
+  /// SHA-256 of the stored file.
+  sha256        String
+  createdById   String?
+  createdAt     DateTime    @default(now())
+
+  @@index([requisitionId])
+}
+
+/// One data package produced for a requisition: its SHA-256 and when, so what was handed over can be proven later.
+model RequisitionExport {
+  id            String      @id @default(cuid())
+  requisitionId String
+  requisition   Requisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  fileName      String
+  sha256        String
+  size          Int
+  createdById   String?
+  createdAt     DateTime    @default(now())
+
+  @@index([requisitionId, createdAt])
+}
+
+enum HoldEntity {
+  USER
+  PHOTO
+  SERIES
+  MESSAGE
+  CONVERSATION
+  /// The connection logs (LCEN) of an account: entityId is the User id.
+  CONNECTION_LOGS
+  /// An e-mail address (lower case) named by an authority, with or without an account.
+  EMAIL
+}
+
+/// Legal hold: while active (endedAt null), the data it names is never purged by the retention job, never erased by an
+/// account deletion (deferred instead) and never restored by a complaint reversal.
+model LegalHold {
+  id            String       @id @default(cuid())
+  entityType    HoldEntity
+  entityId      String
+  /// Label of the entity at the time (username, title…).
+  label         String
+  reason        String
+  requisitionId String?
+  requisition   Requisition? @relation(fields: [requisitionId], references: [id], onDelete: SetNull)
+  takedownId    String?
+  takedown      Takedown?    @relation(fields: [takedownId], references: [id], onDelete: SetNull)
+  createdById   String?
+  startedAt     DateTime     @default(now())
+  endedAt       DateTime?
+  endedById     String?
+  endNote       String?
+
+  @@index([entityType, entityId, endedAt])
+  @@index([endedAt])
+}
+
+enum TakedownTarget {
+  PHOTO
+  SERIES
+  USER
+}
+
+enum TakedownGround {
+  /// Child sexual abuse material.
+  CSAM
+  /// An order from an authority (judge, police, Arcom…).
+  AUTHORITY_ORDER
+}
+
+/// Emergency takedown: a photo, a collection or an account hidden everywhere at once, its evidence held.
+model Takedown {
+  id                 String         @id @default(cuid())
+  targetType         TakedownTarget
+  targetId           String
+  targetLabel        String
+  ground             TakedownGround
+  requisitionId      String?
+  requisition        Requisition?   @relation(fields: [requisitionId], references: [id], onDelete: SetNull)
+  /// Facts for the statement of reasons (art. 17 DSA), sent now or once confidentiality ends.
+  facts              String
+  /// What it changed (same shape as Statement.effects).
+  effects            Json           @default("{}")
+  /// The person concerned (owner of the content, or the account).
+  userId             String?
+  statementId        String?
+  /// The authority requires confidentiality: the statement waits.
+  confidential       Boolean        @default(false)
+  confidentialReason String?
+  /// When the statement may be sent, or the condition (e.g. "end of the investigation, on the authority's word").
+  notifyAfter        DateTime?
+  notifyCondition    String?
+  createdById        String?
+  createdAt          DateTime       @default(now())
+  liftedAt           DateTime?
+  liftedById         String?
+  liftNote           String?
+
+  holds LegalHold[]
+
+  @@index([targetType, targetId, liftedAt])
+  @@index([createdAt])
 }

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { AppError } from "./errors";
 import { createSession, deleteSession, findSessionUser, SESSION_DAYS } from "./session";
-import { isSuperAdmin, mayModerate, promoteIfSuperAdmin } from "./super-admin";
+import { isSuperAdmin, mayModerate, promoteIfSuperAdmin, requisitionAccess } from "./super-admin";
 
 export const SESSION_COOKIE = "oc_session";
 const cookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" });
@@ -24,7 +24,7 @@ export async function getCurrentUser() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const user = await findSessionUser(token);
-  return user?.emailVerifiedAt && !user.bannedAt ? promoteIfSuperAdmin(user) : null;
+  return user?.emailVerifiedAt && !user.bannedAt && !user.deletedAt ? promoteIfSuperAdmin(user) : null;
 }
 
 export async function requireUser() {
@@ -44,5 +44,12 @@ export async function requireAdmin() {
 export async function requireSuperAdmin() {
   const user = await requireUser();
   if (!isSuperAdmin(user.email)) throw new AppError("NOT_FOUND");
+  return user;
+}
+
+/** Requisitions, legal holds and exports for an authority: the super admin (any ADMIN while SUPER_ADMIN_EMAIL is unset). */
+export async function requireRequisitionAccess() {
+  const user = await requireUser();
+  if (!requisitionAccess(user).allowed) throw new AppError("NOT_FOUND");
   return user;
 }

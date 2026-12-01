@@ -73,8 +73,8 @@ function histogram<T>(items: T[], max: number, gapOf: (item: T) => number, weigh
 
 /** Public stats of a case: announced, consolidated, observed. No personal data. */
 export async function getCaseStats(caseSlug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug: caseSlug }, include: { series: { select: { rarities: true } } } });
-  if (!kase) throw new AppError("NOT_FOUND");
+  const kase = await prisma.case.findUnique({ where: { slug: caseSlug }, include: { series: { select: { rarities: true, status: true, takenDownAt: true } } } });
+  if (!kase || kase.series.status === "DRAFT" || kase.series.takenDownAt) throw new AppError("NOT_FOUND");
   const cfg = parseDrawConfig(kase.drawConfig);
   const tiers = parseTiers(kase.series.rarities);
 
@@ -86,7 +86,7 @@ export async function getCaseStats(caseSlug: string) {
       _count: { _all: true },
     }),
     prisma.opening.findMany({
-      where: { caseId: kase.id, rarity: { in: tiers.slice(-2).map((t) => t.key) } },
+      where: { caseId: kase.id, rarity: { in: tiers.slice(-2).map((t) => t.key) }, photo: { hiddenAt: null } },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: { rarity: true, createdAt: true, photo: { select: { number: true, title: true } } },

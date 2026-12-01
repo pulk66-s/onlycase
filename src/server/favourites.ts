@@ -9,12 +9,12 @@ import { searchCatalog } from "./search";
 
 /** The case behind a slug, as long as its page can be seen (the same rule as `GET /api/cases/[slug]`: not a draft). */
 async function visibleCaseId(slug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, series: { select: { status: true } } } });
-  if (!kase || kase.series.status === "DRAFT") throw new AppError("NOT_FOUND");
+  const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, series: { select: { status: true, takenDownAt: true } } } });
+  if (!kase || kase.series.status === "DRAFT" || kase.series.takenDownAt) throw new AppError("NOT_FOUND");
   return kase.id;
 }
 
-const countOf = (userId: string) => prisma.favourite.count({ where: { userId, case: { series: { status: { not: "DRAFT" } } } } });
+const countOf = (userId: string) => prisma.favourite.count({ where: { userId, case: { series: { status: { not: "DRAFT" }, takenDownAt: null } } } });
 
 /** Stars a case. Starring it again keeps the first date. */
 export async function addFavourite(userId: string, caseSlug: string) {
