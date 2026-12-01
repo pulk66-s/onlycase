@@ -125,7 +125,7 @@ model User {
   googleId                     String?   @unique
   /// Proof of acceptance of the terms of use/sale and of the age declaration at sign-up.
   termsAcceptedAt              DateTime?
-  /// Version (ISO date) of the legal texts accepted; older than termsVersionFor(locale) (src/lib/legal/company.ts) means the user must accept again.
+  /// Version (date) of the legal texts accepted; when it differs from TERMS_VERSION the user must accept again.
   termsVersion                 String?
   adultDeclaredAt              DateTime?
   /// Express request for immediate delivery and waiver of the right of withdrawal (L.221-28 13°), required before the first paid opening.

@@ -9,7 +9,7 @@ import { api, type CheckInResult, type CreatorStreak, type MyStreaks, type Studi
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 
-export const daysLabel = (t: TFunction, n: number) => t.plural(n, { one: "{n} day", other: "{n} days" });
+export const daysLabel = (t: TFunction, n: number) => t(n === 1 ? "{n} day" : "{n} days", { n });
 
 /** "7 days in a row → 2 cases of “Main drop”", "every 7 days in a row → …" */
 export function goalTerms(t: TFunction, g: GoalTerms, caseName: string) {
@@ -165,7 +165,7 @@ export function StudioStreaks({ streaks, series, run }: { streaks: { onStreak: n
     <section className="section">
       <h2>{t("Streaks")}</h2>
       <p className="sub">{t("Reward your most loyal members: they check in on your page every day, and reaching a goal gives them free cases of one of your drops.")}</p>
-      {streaks.onStreak > 0 && <p className="note">{t.plural(streaks.onStreak, { one: "{n} member on a streak right now", other: "{n} members on a streak right now" })}</p>}
+      {streaks.onStreak > 0 && <p className="note">{t(streaks.onStreak === 1 ? "{n} member on a streak right now" : "{n} members on a streak right now", { n: streaks.onStreak })}</p>}
       {drops.length === 0 && <p className="note">{t("Create a drop in one of your collections first.")}</p>}
       <div className="studio-plans">
         {streaks.goals.map((g) => editing === g.id ? (
@@ -175,7 +175,7 @@ export function StudioStreaks({ streaks, series, run }: { streaks: { onStreak: n
           <div key={g.id} className={`studio-plan${g.active ? "" : " off"}`}>
             <div>
               <b>🔥 {goalTerms(t, g, `${g.case.seriesTitle} · ${g.case.name}`)}</b> <span className={`status ${g.active ? "ok" : "draft"}`}>{g.active ? t("Offered") : t("Withdrawn")}</span>
-              <p className="note">{t.plural(g.rewarded, { one: "Reached {n} time", other: "Reached {n} times" })}</p>
+              <p className="note">{t(g.rewarded === 1 ? "Reached {n} time" : "Reached {n} times", { n: g.rewarded })}</p>
             </div>
             <div className="row">
               <button className="btn btn-outline btn-sm" onClick={() => setEditing(g.id)}>{t("Edit")}</button>

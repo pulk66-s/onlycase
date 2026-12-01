@@ -268,8 +268,7 @@
   {
    "code": "BROADCAST_IN_PROGRESS",
    "status": 409,
-   "message": "BROADCAST_IN_PROGRESS"
-  },
+   "message": "BROADCAST_IN_PROGRESS"  },
   {
    "code": "KYC_PROVIDER_UNAVAILABLE",
    "status": 503,
@@ -628,128 +627,6 @@
   {
    "cookie": "oc_locale=FR",
    "out": "en"
-  }
- ],
- "acceptLanguages": [
-  {
-   "cookie": null,
-   "accept": "fr",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "fr-FR",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "fr-CH, fr;q=0.9, en;q=0.8",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "en-US,en;q=0.9,fr;q=0.8",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "de-DE, fr;q=0.5",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "de, es",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "*",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "fr;q=0",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "en;q=0.5, fr;q=0.6",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "en;q=0.5, fr;q=0.5",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "fr;q=1.2.3, en",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "fr;q=abc, en;q=0.9",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "FR-be",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": " fr ; q = 0.7 , de",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "",
-   "out": "en"
-  },
-  {
-   "cookie": null,
-   "accept": "es-ES,es;q=0.9,fr;q=0.8",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "fr;level=1;q=0.4, en;q=0.3",
-   "out": "fr"
-  },
-  {
-   "cookie": null,
-   "accept": "zz, ,fr",
-   "out": "fr"
-  },
-  {
-   "cookie": "oc_locale=en",
-   "accept": "fr",
-   "out": "en"
-  },
-  {
-   "cookie": "oc_locale=de",
-   "accept": "fr",
-   "out": "fr"
-  },
-  {
-   "cookie": "oc_session=x",
-   "accept": "fr",
-   "out": "en"
-  },
-  {
-   "cookie": "a=1; oc_session=x",
-   "accept": "fr",
-   "out": "en"
-  },
-  {
-   "cookie": "oc_session=",
-   "accept": "fr",
-   "out": "en"
-  },
-  {
-   "cookie": "xoc_session=x",
-   "accept": "fr",
-   "out": "fr"
   }
  ],
  "cookieParses": [

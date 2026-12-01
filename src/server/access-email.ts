@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
+import type { Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import { AppError } from "./errors";
 
@@ -62,7 +62,7 @@ ${req.username ? row(t("Wished username"), esc(`@${req.username}`)) : ""}
 ${row(t("Email"), `<a href="mailto:${esc(req.email)}" style="color:#0a84c6">${esc(req.email)}</a>`)}
 ${row(t("Profile"), esc(req.creator ? t("Creator: wants to publish collections") : t("Collector")))}
 ${req.referrer ? row(t("Referred by"), esc(`@${req.referrer}`)) : ""}
-${req.createdAt ? row(t("Sent on"), esc(new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(req.createdAt))) : ""}
+${req.createdAt ? row(t("Sent on"), esc(new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(req.createdAt))) : ""}
 ${row(t("Message"), req.message ? esc(req.message).replace(/\n/g, "<br>") : `<i style="color:#889">${esc(t("No message"))}</i>`)}
 </table>`;
 }

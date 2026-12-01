@@ -188,7 +188,7 @@ fn info_rows(req: &RequestInfo, locale: Locale) -> String {
     let profile = if req.creator { t(locale, "Creator: wants to publish collections") } else { t(locale, "Collector") };
     let sent_on = match &req.created_at {
         Some(at) => {
-            let style = Style::of(locale.format_tag());
+            let style = if locale == Locale::Fr { Style::Fr } else { Style::EnGb };
             row(&t(locale, "Sent on"), &esc(&date_time_long_short(style, at, chrono_tz::Europe::Paris)))
         }
         None => String::new(),

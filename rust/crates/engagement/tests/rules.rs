@@ -184,7 +184,7 @@ fn every_quest_text_is_translated_with_the_same_placeholders() {
     let dictionary: serde_json::Map<String, serde_json::Value> = serde_json::from_str(include_str!("../../platform/src/i18n/fr.json")).unwrap();
     for en in texts {
         assert!(dictionary.contains_key(en), "{en} is not translated");
-        let fr = translate(Locale::FR, en, &Vars::new());
+        let fr = translate(Locale::Fr, en, &Vars::new());
         assert_eq!(placeholders(&fr), placeholders(en), "{en}");
     }
 }

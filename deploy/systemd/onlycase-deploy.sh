@@ -74,13 +74,7 @@ trap - ERR
 # Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
 assets_ok() {
   local page assets asset code
-  local rc
-  page=$(curl -sL --max-redirs 10 "$URL"); rc=$?
-  if (( rc != 0 )); then
-    # Say why: a redirect loop (curl 47), a refused connection (7), a timeout (28)… with the first answer's status and Location.
-    echo "!! curl -sL $URL failed (curl exit $rc): $(curl -s -o /dev/null -w 'HTTP %{http_code}, Location: %{redirect_url}' "$URL" || true)" >&2
-    return 1
-  fi
+  page=$(curl -sL "$URL") || return 1
   assets=$(grep -oE '/_next/static/[^"]+\.(css|js)' <<<"$page" | sort -u)
   [[ -n $assets ]] || { echo "!! $URL links no /_next/static asset" >&2; return 1; }
   for asset in $assets; do

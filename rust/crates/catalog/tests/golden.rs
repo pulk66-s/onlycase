@@ -132,7 +132,7 @@ fn case_issues_match() {
 #[test]
 fn price_errors_match() {
     for v in golden()["prices"].as_array().unwrap() {
-        let got = price_error(v["priceCents"].as_f64().unwrap(), v["bundlePriceCents"].as_f64().unwrap(), Locale::EN);
+        let got = price_error(v["priceCents"].as_f64().unwrap(), v["bundlePriceCents"].as_f64().unwrap(), Locale::En);
         assert_eq!(got.as_deref(), v["error"].as_str(), "{v}");
     }
 }

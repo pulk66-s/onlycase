@@ -53,8 +53,6 @@ d'accès. Les espaces insécables du français font partie du format.
 | `daylight_saving_time_is_applied` | Paris est à UTC+2 en juillet, à UTC+1 en janvier |
 | `money_formats` | « €1,234,567.89 » et « 1 234 567,89 € » (espaces fines insécables entre les groupes, espace insécable avant €), montants négatifs, autres devises écrites avec leur code |
 | `rates_with_at_most_two_decimals` | Taux de TVA : 20, 5.5, 20,5, 0,01 |
-| `spanish_formats` | Espagnol, prêt avant d'être proposé : « 18 de octubre de 2026 a las 14:05 », « 1234,56 € » mais « 12.345,67 € » (groupes à partir de 5 chiffres) |
-| `styles_by_tag` | Une balise prend sa ligne exacte, sinon celle de sa langue (`fr-CA` → français), sinon l'anglais américain |
 | `time_zone_comes_from_tz` | Le fuseau vient de `TZ` ; un fuseau inconnu ou vide vaut UTC, comme dans Node |
 
 ## `access_email.rs`, décider d'une demande d'accès en un clic

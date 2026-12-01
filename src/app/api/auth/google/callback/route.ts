@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     await rateLimit(`google-ip:${clientIp(req)}`, 30, 900_000);
     profile = await fetchGoogleProfile(code, saved.verifier);
     const user = await loginWithGoogle(profile, saved.consent, jar.get(REFERRAL_COOKIE)?.value ?? null);
-    await startSession(user.id, req);
+    await startSession(user.id);
     await recordConnection(client, { method: "google", success: true, userId: user.id });
     return back();
   } catch (e) {

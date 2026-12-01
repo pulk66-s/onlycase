@@ -3,7 +3,7 @@ import { z } from "zod";
 import { register } from "@/server/accounts";
 import { startSession } from "@/server/auth";
 import { clientOf, recordConnection } from "@/server/connection-log";
-import { requestLocale } from "@/server/locales";
+import { localeOfRequest } from "@/i18n/server";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { clientIp, rateLimit } from "@/server/ratelimit";
@@ -27,9 +27,9 @@ export const POST = handle(async (req) => {
   await requireFlag("signups");
   await rateLimit(`register:${clientIp(req)}`, 10, 3_600_000);
   const referralCode = (await cookies()).get(REFERRAL_COOKIE)?.value ?? null;
-  const userId = await register({ ...body.parse(await req.json()), locale: await requestLocale(req), referralCode });
+  const userId = await register({ ...body.parse(await req.json()), locale: localeOfRequest(req), referralCode });
   if (userId) {
-    await startSession(userId, req);
+    await startSession(userId);
     await recordConnection(clientOf(req), { method: "register", success: true, userId });
   }
   return Response.json({ ok: true, signedIn: userId !== null });

@@ -55,7 +55,7 @@ async fn the_email_log_is_for_the_super_admin_only() {
     let boss = session(&db, "boss@x.fr", "boss", false).await;
     let member = session(&db, "member@x.fr", "member", false).await;
     let other_admin = session(&db, "admin2@x.fr", "admin2", true).await;
-    send_mail(&p, mails::reset("bob@x.fr", "l", Locale::EN)).await.unwrap();
+    send_mail(&p, mails::reset("bob@x.fr", "l", Locale::En)).await.unwrap();
     sqlx::query(r#"INSERT INTO "EmailLog" ("id", "to", "kind", "subject", "status", "error") VALUES ('f', 'carol@x.fr', 'RECEIPT', 'S', 'FAILED', 'boom')"#).execute(&db.pool).await.unwrap();
 
     assert_eq!(get(&app, "/api/admin/emails", None).await.0, StatusCode::UNAUTHORIZED);
@@ -96,7 +96,7 @@ async fn the_dev_mail_helper_only_exists_in_development() {
 
     let p = with_transport(db.pool.clone(), Settings::development().with("MAIL_DEV_LINKS", "1"), MailTransport::memory());
     let app = platform::http::with_common_layers(mail::http::router(), p.clone());
-    send_mail(&p, mails::verify("route-dev@test.local", "http://localhost:3000/?verify=abc", Locale::EN)).await.unwrap();
+    send_mail(&p, mails::verify("route-dev@test.local", "http://localhost:3000/?verify=abc", Locale::En)).await.unwrap();
     assert_eq!(get(&app, "/api/auth/dev-mail?email=Route-Dev@test.local", None).await.1, json!({ "link": "http://localhost:3000/?verify=abc" }));
     assert_eq!(get(&app, "/api/auth/dev-mail?email=unknown-route@test.local", None).await.1, json!({ "link": null }));
     assert_eq!(get(&app, "/api/auth/dev-mail", None).await.1, json!({ "link": null }));

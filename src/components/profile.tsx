@@ -93,8 +93,8 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
 
       <section className="section wide">
         <div className="kpis">
-          <div className="kpi"><b>{s.openings}</b><span>{t.plural(s.openings, { one: "opening", other: "openings" })}</span></div>
-          <div className="kpi"><b>{s.distinctPhotos}</b><span>{t.plural(s.distinctPhotos, { one: "unique photo", other: "unique photos" })}</span></div>
+          <div className="kpi"><b>{s.openings}</b><span>{s.openings === 1 ? t("opening") : t("openings")}</span></div>
+          <div className="kpi"><b>{s.distinctPhotos}</b><span>{s.distinctPhotos === 1 ? t("unique photo") : t("unique photos")}</span></div>
           <div className="kpi"><b className="shards">✦ {s.shards}</b><span>{t("shards")}</span></div>
           <div className="kpi"><b>{eur(s.totalSpentCents)}</b><span>{t("spent in total")}</span></div>
           <div className="kpi"><b>{s.completedSeries}</b><span>{t("series completed")}</span></div>

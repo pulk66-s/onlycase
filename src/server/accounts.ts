@@ -1,6 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
-import { termsVersionFor } from "@/lib/legal/company";
+import { TERMS_VERSION } from "@/lib/legal/company";
 import { assertMayRegister, claimInvitation, invitation, markAccessUsed, sendBetaWelcome } from "./access-requests";
 import { prisma } from "./db";
 import { AppError } from "./errors";
@@ -89,7 +89,7 @@ export async function register(input: SignUp): Promise<string | null> {
   }
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: termsVersionFor(input.locale ?? "en"), adultDeclaredAt: now, referredById },
+    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, referredById },
   });
   await markAccessUsed(email, user.id);
   await sendVerification({ ...user, locale: input.locale ?? "en" });
@@ -111,7 +111,7 @@ async function registerInvited(input: SignUp, token: string) {
       const user = await createUser({ email, username: input.username, ageVerifiedAt: ageMock() ? now : null }, tx);
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(input.locale ?? "en"), adultDeclaredAt: now, referredById },
+        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, referredById },
       });
       await tx.accessRequest.update({ where: { id: requestId }, data: { userId: user.id } });
       return user.id;
@@ -220,7 +220,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean, referr
       await markAccessUsed(email, user.id);
       const created = await prisma.user.update({
         where: { id: user.id },
-        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(user.locale), adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null, referredById },
+        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null, referredById },
       });
       await rewardReferrer(created.id);
       void sendBetaWelcome(email);
@@ -238,5 +238,5 @@ export async function createDevAccount() {
   const id = Math.random().toString(36).slice(2, 8);
   const now = new Date();
   const user = await createUser({ email: `dev-${id}@onlycase.local`, username: `dev_${id}`, ageVerifiedAt: now });
-  return prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(user.locale), adultDeclaredAt: now } });
+  return prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now } });
 }
