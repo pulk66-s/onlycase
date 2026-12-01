@@ -2,7 +2,7 @@
 //! accounts.
 
 use chrono::NaiveDateTime;
-use economy::company::TERMS_VERSION;
+use economy::company::terms_version_for;
 use mail::{app_url, mails, send_mail};
 use platform::password::{assert_strong_password, hash_password, verify_password};
 use platform::session::{new_token, sha256};
@@ -152,7 +152,7 @@ pub async fn register(p: &AppState, input: SignUp<'_>) -> Result<Option<String>>
     .bind(hash_password(input.password).await)
     .bind(locale)
     .bind(now)
-    .bind(TERMS_VERSION)
+    .bind(terms_version_for(locale))
     .bind(&referred_by_id)
     .execute(&p.pool)
     .await?;
@@ -182,7 +182,7 @@ async fn register_invited(p: &AppState, input: &SignUp<'_>, token: &str) -> Resu
         .bind(&password_hash)
         .bind(locale)
         .bind(now)
-        .bind(TERMS_VERSION)
+        .bind(terms_version_for(locale))
         .bind(&referred_by_id)
         .execute(&mut *tx)
         .await?;
@@ -380,7 +380,7 @@ pub async fn login_with_google(p: &AppState, g: &GoogleProfile, consent: bool, r
             .bind(&user.id)
             .bind(&g.sub)
             .bind(now)
-            .bind(TERMS_VERSION)
+            .bind(terms_version_for(&user.locale))
             .bind(age_mock(p).then_some(now))
             .bind(&referred_by_id)
             .fetch_one(&p.pool)
@@ -424,7 +424,7 @@ pub async fn create_dev_account(p: &Platform) -> Result<User> {
     ))
     .bind(&user.id)
     .bind(now)
-    .bind(TERMS_VERSION)
+    .bind(terms_version_for(&user.locale))
     .fetch_one(&p.pool)
     .await?)
 }

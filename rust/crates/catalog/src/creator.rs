@@ -624,7 +624,7 @@ pub async fn set_rarities(p: &Platform, user_id: &str, series_id: &str, input: &
 /* ---------- Drops (cases) ---------- */
 
 fn check_prices(price_cents: f64, bundle_price_cents: f64) -> Result<()> {
-    match price_error(price_cents, bundle_price_cents, Locale::En) {
+    match price_error(price_cents, bundle_price_cents, Locale::EN) {
         Some(err) => Err(Error::msg(ErrorCode::INVALID_PRICE, err)),
         None => Ok(()),
     }

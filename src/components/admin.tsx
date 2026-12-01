@@ -151,7 +151,7 @@ function Overview({ go, run, beta }: { go: (s: Section) => void; run: Run; beta:
   const hours = (h: number | null) => (h === null ? "—" : h < 48 ? t("{n} h", { n: Math.round(h) }) : t("{n} d", { n: Math.round(h / 24) }));
   const queue = (section: Section, n: number, label: string, oldest: number | null, urgent = 0) => (
     <button className={`kpi${n > 0 ? " alert" : ""}`} onClick={() => go(section)}>
-      <b>{n}</b><span>{label}{urgent > 0 && ` · ${t("{n} urgent", { n: urgent })}`}{n > 0 && oldest !== null && ` · ${age(oldest)}`}</span>
+      <b>{n}</b><span>{label}{urgent > 0 && ` · ${t.plural(urgent, "{n} urgent")}`}{n > 0 && oldest !== null && ` · ${age(oldest)}`}</span>
     </button>
   );
   const actions = Object.entries(m.actionsLast7Days).sort((x, y) => y[1] - x[1]);
@@ -247,7 +247,7 @@ function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
     <section className="section report">
       <h3>{s.title}</h3>
       <p className="note">
-        {t("by @{handle} ({name})", { handle: s.creator, name: s.creatorName })} · {s.kycVerified ? t("identity verified") : t("identity NOT verified")} · {t(s.photos.length === 1 ? "{n} photo" : "{n} photos", { n: s.photos.length })} · {s.cases.map((k) => `${k.name} ${(k.priceCents / 100).toFixed(2)} €`).join(", ") || t("no draw")}
+        {t("by @{handle} ({name})", { handle: s.creator, name: s.creatorName })} · {s.kycVerified ? t("identity verified") : t("identity NOT verified")} · {t.plural(s.photos.length, { one: "{n} photo", other: "{n} photos" })} · {s.cases.map((k) => `${k.name} ${(k.priceCents / 100).toFixed(2)} €`).join(", ") || t("no draw")}
         {s.submittedAt && ` · ${t("submitted {date}", { date: fmtDate(locale, s.submittedAt) })}`}
       </p>
       {s.description && <p>{s.description}</p>}
@@ -360,7 +360,7 @@ function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open"
         <a href={it.series.coverUrl} target="_blank" rel="noreferrer" className="report-img"><img src={it.series.coverUrl} alt={it.series.title} loading="lazy" /></a>
         <div>
           <b>{it.series.title}</b>
-          <p className="note">{t("by {name} (@{handle})", { name: it.creator.displayName, handle: it.creator.handle })} · {it.series.photoCount === 1 ? t("{n} photo", { n: 1 }) : t("{n} photos", { n: it.series.photoCount })}</p>
+          <p className="note">{t("by {name} (@{handle})", { name: it.creator.displayName, handle: it.creator.handle })} · {t.plural(it.series.photoCount, { one: "{n} photo", other: "{n} photos" })}</p>
           <div>
             {it.urgent && <span className="status ko">{t("Serious")}</span>}{" "}
             {it.series.status === "SUSPENDED" && <span className="status ko">{t("Collection suspended")}</span>} {it.creator.banned && <span className="status ko">{t("Creator banned")}</span>}
@@ -522,7 +522,7 @@ function Users({ run }: { run: Run }) {
         <button className={`fchip${!banned ? " on" : ""}`} onClick={() => pick(false)}>{t("All members")}</button>
         <button className={`fchip${banned ? " on" : ""}`} onClick={() => pick(true)}>{t("Banned accounts")}</button>
       </div>
-      {data && <p className="note">{t(data.total === 1 ? "{n} account" : "{n} accounts", { n: data.total })}</p>}
+      {data && <p className="note">{t.plural(data.total, { one: "{n} account", other: "{n} accounts" })}</p>}
       {data?.users.length === 0 && <p className="note">{t("No account found.")}</p>}
       {data?.users.map((u) => (
         <div key={u.id} className="admin-row">
