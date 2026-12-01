@@ -16,7 +16,7 @@ export function everyLabel(t: TFunction, days: number) {
   if (days % 7 === 0) return t("every {n} weeks", { n: days / 7 });
   return t("every {n} days", { n: days });
 }
-export const casesLabel = (t: TFunction, n: number) => t(n === 1 ? "{n} case" : "{n} cases", { n });
+export const casesLabel = (t: TFunction, n: number) => t.plural(n, { one: "{n} case", other: "{n} cases" });
 
 /** What a plan gives, in one sentence: "2 cases of “Main drop” every week". */
 export function planTerms(t: TFunction, p: { casesPerInterval: number; intervalDays: number }, caseName: string) {
@@ -219,7 +219,7 @@ export function StudioPlans({ plans, series, run }: { plans: StudioPlan[]; serie
             <div>
               <b>{p.name}</b> <span className={`status ${p.active ? "ok" : "draft"}`}>{p.active ? t("Offered") : t("Withdrawn")}</span>
               <p className="note">{planPrice(t, p)} {everyLabel(t, p.intervalDays)} · {planTerms(t, p, `${p.case.seriesTitle} · ${p.case.name}`)}</p>
-              <p className="note">{t(p.subscribers === 1 ? "{n} subscriber" : "{n} subscribers", { n: p.subscribers })} · {t("{amount} earned (your share {share})", { amount: eur(p.grossCents), share: eur(p.creatorShareCents) })}</p>
+              <p className="note">{t.plural(p.subscribers, { one: "{n} subscriber", other: "{n} subscribers" })} · {t("{amount} earned (your share {share})", { amount: eur(p.grossCents), share: eur(p.creatorShareCents) })}</p>
             </div>
             <div className="row">
               <button className="btn btn-outline btn-sm" onClick={() => setEditing(p.id)}>{t("Edit")}</button>

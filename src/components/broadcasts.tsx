@@ -99,7 +99,7 @@ export function Broadcasts({ toast }: { toast: (m: string) => void }) {
         <div className="row">
           <button className="btn btn-outline btn-sm" disabled={!subject.trim() || !body.trim() || busy} onClick={() => void test()}>{t("Send me a test")}</button>
           <button className="btn btn-primary btn-sm" disabled={!ready || sending} onClick={() => void send()}>
-            {t(count === 1 ? "Send to {n} member" : "Send to {n} members", { n: count ?? 0 })}
+            {t.plural(count ?? 0, { one: "Send to {n} member", other: "Send to {n} members" })}
           </button>
         </div>
         {sending && <p className="note">{t("An email is being sent: wait until it's done before sending another one.")}</p>}

@@ -79,7 +79,7 @@ async fn register_refusals_keep_their_status_and_message() {
     let ctx = setup().await;
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({ "email": "a@b.co", "username": "fan", "password": PASSWORD, "acceptTerms": true, "adult": false })).cookie("oc_locale=fr")).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
-    assert_eq!(res.json()["error"]["message"], platform::i18n::t(platform::Locale::Fr, "You must be 18 and accept the terms to create an account."));
+    assert_eq!(res.json()["error"]["message"], platform::i18n::t(platform::Locale::FR, "You must be 18 and accept the terms to create an account."));
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({ "email": "a@b.co", "username": "fan", "password": "short", "acceptTerms": true, "adult": true }))).await;
     assert_eq!((res.status, res.code()), (StatusCode::BAD_REQUEST, json!("WEAK_PASSWORD")));
 }
@@ -118,6 +118,20 @@ async fn login_opens_a_session_cookie() {
     ctx.exec(r#"UPDATE "User" SET "emailVerifiedAt" = NULL"#).await;
     let res = ctx.call(req("POST", "/api/auth/login").json(json!({ "email": "ann@test.local", "password": PASSWORD }))).await;
     assert_eq!((res.status, res.code()), (StatusCode::FORBIDDEN, json!("EMAIL_NOT_VERIFIED")));
+}
+
+/// Signing in on a browser without a language cookie gives it the account's language (a member finds their language
+/// on a new device); a language already chosen is kept.
+#[tokio::test]
+async fn login_gives_the_browser_the_accounts_language() {
+    let ctx = setup().await;
+    let u = ctx.member("ann", Some(PASSWORD)).await;
+    ctx.exec(&format!(r#"UPDATE "User" SET "locale" = 'fr' WHERE "id" = '{}'"#, u.id)).await;
+    let res = ctx.call(req("POST", "/api/auth/login").json(json!({ "email": "ann@test.local", "password": PASSWORD }))).await;
+    let cookies = res.set_cookies();
+    assert!(cookies[0].starts_with("oc_session=") && cookies[1].starts_with("oc_locale=fr; Path=/;") && cookies[1].ends_with("; Max-Age=31536000; SameSite=lax"), "{cookies:?}");
+    let res = ctx.call(req("POST", "/api/auth/login").json(json!({ "email": "ann@test.local", "password": PASSWORD })).cookie("oc_locale=en")).await;
+    assert_eq!(res.set_cookies().len(), 1, "{:?}", res.set_cookies());
 }
 
 /// The session cookie is Secure in production.

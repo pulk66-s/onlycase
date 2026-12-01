@@ -1,21 +1,23 @@
 import Link from "next/link";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Footer } from "@/components/footer";
-import { getT } from "@/i18n/server";
+import { getLocale, getT } from "@/i18n/server";
+import { localeHref } from "@/lib/public-paths";
+import { enabledLocales } from "@/server/locales";
 import { LEGAL_PAGES } from "@/lib/legal/company";
 
-export default async function LegalLayout({ children }: LayoutProps<"/legal">) {
-  const t = await getT();
+export default async function LegalLayout({ children }: LayoutProps<"/[lang]/legal">) {
+  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), enabledLocales()]);
   return (
     <div className="legal">
       <header className="legal-top">
-        <Link href="/" className="logo">Only<b>Case</b></Link>
-        <LocaleSwitcher />
-        <Link href="/" className="back">{t("← Back")}</Link>
+        <Link href={localeHref(locale, "/")} className="logo">Only<b>Case</b></Link>
+        <LocaleSwitcher enabled={enabled} />
+        <Link href={localeHref(locale, "/")} className="back">{t("← Back")}</Link>
       </header>
       <div className="legal-body">
         <nav className="legal-nav" aria-label={t("Legal pages")}>
-          {LEGAL_PAGES.map((p) => <Link key={p.slug} href={`/legal/${p.slug}`}>{t(p.title)}</Link>)}
+          {LEGAL_PAGES.map((p) => <Link key={p.slug} href={localeHref(locale, `/legal/${p.slug}`)}>{t(p.title)}</Link>)}
         </nav>
         <main>
           <p className="draft">

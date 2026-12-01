@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetDb } from "../../test/db";
+import { POST as loginRoute } from "@/app/api/auth/login/route";
+import { PUT as putLocale } from "@/app/api/locale/route";
+import { GET as getMe } from "@/app/api/me/route";
+import { prisma } from "./db";
+import { hashPassword } from "./password";
+import { createSession } from "./session";
+import { createUser } from "./users";
+
+/** The cookie jar Next would hold for this request; what the routes set lands here too. */
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k) } : undefined), set: (k: string, v: string) => { jar.set(k, v); } }),
+}));
+// The routes run outside Next here: no request scope to opt out of prerendering.
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
+
+const PASSWORD = "a-strong-password-42";
+const cookieHeader = () => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+const req = (url: string, init: RequestInit = {}) => new Request(`http://app.test${url}`, { ...init, headers: { "Content-Type": "application/json", cookie: cookieHeader(), ...init.headers } });
+const me = () => getMe(req("/api/me"), undefined);
+const locale = (value: string) => putLocale(req("/api/locale", { method: "PUT", body: JSON.stringify({ locale: value }) }), undefined);
+const stored = async () => (await prisma.user.findUniqueOrThrow({ where: { email: "lea@test.local" } })).locale;
+
+let userId: string;
+beforeEach(async () => {
+  await resetDb();
+  jar.clear();
+  const u = await createUser({ email: "lea@test.local", username: "lea" });
+  userId = (await prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date(), passwordHash: await hashPassword(PASSWORD), locale: "fr" } })).id;
+});
+
+describe("language of a member", () => {
+  it("signing in on a browser without a language cookie gives it the account's language", async () => {
+    const res = await loginRoute(req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "lea@test.local", password: PASSWORD }) }), undefined);
+    expect(res.status).toBe(200);
+    expect(jar.get("oc_locale")).toBe("fr");
+  });
+
+  it("signing in keeps a language the visitor already chose", async () => {
+    jar.set("oc_locale", "en");
+    await loginRoute(req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "lea@test.local", password: PASSWORD }) }), undefined);
+    expect(jar.get("oc_locale")).toBe("en");
+  });
+
+  it("GET /api/me copies the chosen language to the account, and without a choice puts the account's in the cookie", async () => {
+    jar.set("oc_session", (await createSession(userId)).token);
+    expect((await me()).status).toBe(200);
+    expect([await stored(), jar.get("oc_locale")]).toEqual(["fr", "fr"]);
+    jar.set("oc_locale", "en");
+    await me();
+    expect(await stored()).toBe("en");
+    jar.set("oc_locale", "de");
+    await me();
+    expect([await stored(), jar.get("oc_locale")]).toEqual(["en", "de"]);
+  });
+
+  it("PUT /api/locale takes a known language only", async () => {
+    expect((await locale("fr")).status).toBe(200);
+    expect(jar.get("oc_locale")).toBe("fr");
+    expect((await locale("de")).status).toBe(400);
+  });
+});

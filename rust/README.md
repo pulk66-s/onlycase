@@ -105,7 +105,7 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
 
-Total : **1024 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 149 points d'entrée sont
+Total : **1074 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 149 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage
@@ -142,7 +142,7 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | Script | Écrit | Commande |
 |---|---|---|
 | `gen-golden.ts` | `draw-engine/tests/golden.json` | `npx tsx rust/tools/gen-golden.ts` |
-| `export-i18n.ts` | `platform/src/i18n/fr.json` (dictionnaire FR) | `npx tsx rust/tools/export-i18n.ts` |
+| `export-i18n.ts` | `platform/src/i18n/locales.json` (registre des langues), `<langue>.json` (dictionnaires), `dictionaries.rs` | `npx tsx rust/tools/export-i18n.ts` |
 | `platform-golden.ts` | `platform/tests/golden.json` | `npx tsx rust/tools/platform-golden.ts` |
 | `platform-verify-password.ts` | (lancé par les tests : vérifie un hash Rust avec Node) | — |
 | `mail-golden.ts` | `mail/tests/golden.json` | `TZ=Europe/Paris APP_URL=https://onlycase.fr npx tsx rust/tools/mail-golden.ts` |
@@ -153,7 +153,7 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | `demo-golden.ts` | `demo/src/data.json` (specs de démo) et `demo/tests/golden.json` | `npx tsx rust/tools/demo-golden.ts` |
 
 Relance le script concerné quand le TS correspondant change. `export-i18n.ts` en particulier doit tourner à chaque
-modification de `src/i18n/fr`. Ces scripts sont inclus dans le `tsc` et l'`eslint` du projet Node, et les passent.
+modification de `src/i18n` : un test de la suite Node (`src/lib/i18n.test.ts`) échoue tant que ses fichiers sont périmés. Ces scripts sont inclus dans le `tsc` et l'`eslint` du projet Node, et les passent.
 
 ## Écarts connus
 

@@ -1,9 +1,8 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import type { Locale } from "@/i18n/config";
-import { I18nProvider } from "@/i18n/provider";
 import { getLocale } from "@/i18n/server";
 import { SESSION_COOKIE } from "@/server/auth";
+import { enabledLocales } from "@/server/locales";
 import { listPublicCreators } from "@/server/public-creators";
 import { AgeGate } from "./age-gate";
 import { Footer } from "./footer";
@@ -11,22 +10,21 @@ import { Landing, type FeaturedCreator } from "./landing";
 import { Root } from "./root";
 
 /** Home page entry: the app for members, the sign-in screen and the public presentation for everyone else. */
-export function Home({ locale }: { locale: Locale | null }) {
+export function Home() {
   return (
     <Suspense fallback={<div className="auth-loading" aria-busy="true" />}>
-      <Entry locale={locale} />
+      <Entry />
     </Suspense>
   );
 }
 
-/** `locale` forces a language (`/fr`); `null` keeps the visitor's choice (cookie). */
-async function Entry({ locale }: { locale: Locale | null }) {
+/** In the page's language: `/fr` is always French, `/` is the visitor's language (see src/proxy.ts). */
+async function Entry() {
   const signedOut = !(await cookies()).has(SESSION_COOKIE);
-  const lang = locale ?? (await getLocale());
-  const app = <Root signedOut={signedOut} landing={<><Landing locale={lang} creators={signedOut ? await featured() : []} /><Footer /></>} />;
+  const [locale, enabled] = await Promise.all([getLocale(), enabledLocales()]);
+  const app = <Root signedOut={signedOut} landing={<><Landing locale={locale} enabled={enabled} creators={signedOut ? await featured() : []} /><Footer /></>} />;
   // Members (a session cookie) get the app; the age gate only ever concerns visitors.
-  const root = signedOut ? <AgeGate>{app}</AgeGate> : app;
-  return locale ? <I18nProvider locale={locale}>{root}</I18nProvider> : root;
+  return signedOut ? <AgeGate>{app}</AgeGate> : app;
 }
 
 /** Creators linked from the home page, real ones first: the home page must render even if the database is unreachable. */

@@ -43,8 +43,32 @@ pub const COMPANY: Company = Company {
     updated_at: "October 10, 2026",
 };
 
-/// Bump together with `updated_at` whenever the terms change: every user is then asked to accept them again.
-pub const TERMS_VERSION: &str = "2026-10-10";
+/// `TERMS_VERSIONS`: version (ISO date) of the legal texts in force, per language of the texts. Bump a language's date
+/// when its texts change: only the members reading that version are asked to accept again. (A test of the Node suite
+/// checks this table against src/lib/legal/company.ts.)
+pub const TERMS_VERSIONS: &[(&str, &str)] = &[("en", "2026-10-10"), ("fr", "2026-10-10")];
+
+fn version_of(code: &str) -> Option<&'static str> {
+    TERMS_VERSIONS.iter().find(|(c, _)| *c == code).map(|(_, v)| *v)
+}
+
+/// `legalTextLocale`: the language whose legal texts a member reads, theirs when validated, the French ones otherwise.
+pub fn legal_text_locale(locale: platform::Locale) -> platform::Locale {
+    let l = platform::i18n::legal_text_locale(locale);
+    if version_of(l.as_str()).is_some() { l } else { platform::Locale::FR }
+}
+
+/// `termsVersionFor(locale)`: the version a member of this language accepts.
+pub fn terms_version_for(locale: &str) -> &'static str {
+    let l = legal_text_locale(platform::i18n::as_locale(Some(locale)));
+    version_of(l.as_str()).or_else(|| version_of("fr")).expect("TERMS_VERSIONS has the French version")
+}
+
+/// `termsOutdated`: never accepted, or an older version than the one in force for their language (ISO dates compare
+/// as text).
+pub fn terms_outdated(accepted: Option<&str>, locale: &str) -> bool {
+    accepted.is_none_or(|v| v.is_empty() || v < terms_version_for(locale))
+}
 
 /// (slug, title) of the legal pages.
 pub const LEGAL_PAGES: [(&str, &str); 8] = [

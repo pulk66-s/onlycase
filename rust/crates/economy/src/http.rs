@@ -269,7 +269,7 @@ async fn my_invoice(State(p): State<AppState>, Path(id): Path<String>, headers: 
     let user = require_user(&p, &headers).await?;
     let inv = crate::invoices::get_invoice(&p, &user.id, &id).await?.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let download = search_param(&query, "download").as_deref() == Some("1");
-    let html = crate::invoice_html::invoice_html(&inv, platform::i18n::locale_of(&headers));
+    let html = crate::invoice_html::invoice_html(&inv, platform::i18n::request_locale(&p.flags, &headers).await?);
     let disposition = format!("{}; filename=\"invoice-{}.html\"", if download { "attachment" } else { "inline" }, inv.number);
     Ok((
         [

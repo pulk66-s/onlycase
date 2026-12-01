@@ -86,7 +86,7 @@ fn every_drop_is_one_a_creator_could_publish() {
         let tiers = tiers_of(s).unwrap();
         let counts: HashMap<String, i64> = s.photos.iter().enumerate().map(|(i, p)| (tiers[i].key.clone(), p.len() as i64)).collect();
         for c in &s.cases {
-            assert_eq!(price_error(c.price as f64, c.bundle.unwrap_or(c.price * 9) as f64, Locale::En), None, "{} / {}", s.slug, c.name);
+            assert_eq!(price_error(c.price as f64, c.bundle.unwrap_or(c.price * 9) as f64, Locale::EN), None, "{} / {}", s.slug, c.name);
             let cfg = draw_config_for(tiers.len(), c, s.steep).unwrap();
             assert_eq!(case_issues(&tiers, &counts, &cfg), Vec::<String>::new(), "{} / {}", s.slug, c.name);
         }

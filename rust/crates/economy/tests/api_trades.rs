@@ -183,5 +183,5 @@ async fn a_member_who_doesnt_trade_gets_a_translated_refusal() {
         .send(call("POST", "/api/trades").json(json!({ "to": "bob", "give": ["a"], "take": ["b"] })).header("cookie", format!("{}; oc_locale=fr", api.cookie)), false)
         .await;
     assert_ne!(body["error"]["message"], json!("Turn trading on first."));
-    assert_eq!(body["error"]["message"], json!(platform::i18n::t(platform::Locale::Fr, "Turn trading on first.")));
+    assert_eq!(body["error"]["message"], json!(platform::i18n::t(platform::Locale::FR, "Turn trading on first.")));
 }

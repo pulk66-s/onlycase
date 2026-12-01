@@ -224,7 +224,7 @@ async fn enable(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> A
 async fn start_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     p.flags.require(Flag::Studio).await?;
     let user = require_user(&p, &headers).await?;
-    Ok(Json(crate::kyc::start_kyc(&p, &user.id, platform::i18n::locale_of(&headers)).await?).into_response())
+    Ok(Json(crate::kyc::start_kyc(&p, &user.id, platform::i18n::request_locale(&p.flags, &headers).await?).await?).into_response())
 }
 
 /// Back from the provider's page: reads the outcome of the pending verification without waiting for the webhook.

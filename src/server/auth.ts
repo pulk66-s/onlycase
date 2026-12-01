@@ -1,15 +1,26 @@
 import { cookies } from "next/headers";
+import { isLocale, LOCALE_COOKIE } from "@/i18n/config";
+import { prisma } from "./db";
 import { AppError } from "./errors";
+import { enabledLocales } from "./locales";
 import { createSession, deleteSession, findSessionUser, SESSION_DAYS } from "./session";
 import { isSuperAdmin, mayModerate, promoteIfSuperAdmin } from "./super-admin";
 
 export const SESSION_COOKIE = "oc_session";
 const cookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" });
 
-/** Opens a session for this user and sets the cookie (httpOnly, SameSite=Lax). */
+/**
+ * Opens a session for this user and sets the cookie (httpOnly, SameSite=Lax). A browser without a language cookie yet
+ * gets the account's language, so a member signing in on a new device finds the interface in their language.
+ */
 export async function startSession(userId: string) {
   const { token, expiresAt } = await createSession(userId);
-  (await cookies()).set(SESSION_COOKIE, token, { ...cookieBase(), expires: expiresAt, maxAge: SESSION_DAYS * 86_400 });
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, token, { ...cookieBase(), expires: expiresAt, maxAge: SESSION_DAYS * 86_400 });
+  if (jar.get(LOCALE_COOKIE) === undefined) {
+    const { locale } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } });
+    if (isLocale(locale) && (await enabledLocales()).includes(locale)) jar.set(LOCALE_COOKIE, locale, { path: "/", maxAge: 365 * 86_400, sameSite: "lax" });
+  }
 }
 
 export async function endSession() {
