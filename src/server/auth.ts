@@ -50,26 +50,27 @@ export async function endSession() {
 /**
  * Signed-in user (valid session, verified email), otherwise null.
  *
- * A session cookie the server no longer knows (expired, revoked by a password change or a sign-out elsewhere, deleted
- * account) is cleared on the response (`Max-Age=0`): while `oc_session` is set, the bare-path rewrites keep the visitor
- * on English instead of following their browser's language (src/i18n/rewrites.ts). A session that exists but whose
- * member may not sign in yet (email not verified, banned) is kept. Only a route handler or a server function may set a
- * cookie: a server component passes `{ readOnly: true }` and leaves that to the next API call.
+ * `clearStaleCookie`, for `GET /api/me` only (the app's bootstrap call): a session cookie the server no longer knows
+ * (expired, revoked by a password change or a sign-out elsewhere, deleted account) is cleared on the response
+ * (`Max-Age=0`). While `oc_session` is set, the bare-path rewrites keep the visitor on English instead of following
+ * their browser's language (src/i18n/rewrites.ts). A session that exists but whose member may not sign in yet (email not
+ * verified, banned) is kept. Not on every route: a request still in flight with the old token after a password change
+ * or a new sign-in (message polling…) could land after the new cookie and delete it.
  */
-export async function getCurrentUser({ readOnly = false }: { readOnly?: boolean } = {}) {
+export async function getCurrentUser({ clearStaleCookie = false }: { clearStaleCookie?: boolean } = {}) {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const user = await findSessionUser(token);
   if (!user) {
-    if (!readOnly) jar.set(SESSION_COOKIE, "", { ...cookieBase(), maxAge: 0 });
+    if (clearStaleCookie) jar.set(SESSION_COOKIE, "", { ...cookieBase(), maxAge: 0 });
     return null;
   }
   return user.emailVerifiedAt && !user.bannedAt ? promoteIfSuperAdmin(user) : null;
 }
 
-export async function requireUser() {
-  const user = await getCurrentUser();
+export async function requireUser(options?: { clearStaleCookie?: boolean }) {
+  const user = await getCurrentUser(options);
   if (!user) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
   return user;
 }

@@ -92,11 +92,18 @@ run() {
   printf '  %-60s %s\n' "/aide, Accept-Language: fr" "$html"
   [[ $html == 'lang="fr"' ]] || fail "/aide with Accept-Language fr: got ${html:-none}"
 
-  echo "-- stale session cookie: cleared by the API (Max-Age=0), so the browser's language applies again"
-  local sc
-  sc=$(curl -s -o /dev/null -D - "${extra[@]}" -H 'Cookie: oc_session=stale-token' "$BASE/api/me" | tr -d '\r' | awk 'tolower($1) == "set-cookie:" && $2 ~ /^oc_session=/ { $1 = ""; print substr($0, 2) }')
-  printf '  /api/me with a stale oc_session: Set-Cookie %s\n' "${sc:-(none)}"
-  [[ $sc == "oc_session=;"* && $sc == *Max-Age=0* ]] || fail "/api/me with a stale oc_session: expected Set-Cookie oc_session=; Max-Age=0, got « ${sc:-none} »"
+  echo "-- stale session cookie: cleared by GET /api/me only (Max-Age=0), so the browser's language applies again"
+  local sc api
+  for api in /api/me /api/me/history; do
+    sc=$(curl -s -o /dev/null -D - "${extra[@]}" -H 'Cookie: oc_session=stale-token' "$BASE$api" | tr -d '\r' | awk 'tolower($1) == "set-cookie:" && $2 ~ /^oc_session=/ { $1 = ""; print substr($0, 2) }')
+    printf '  %-16s with a stale oc_session: Set-Cookie %s\n' "$api" "${sc:-(none)}"
+    if [[ $api == /api/me ]]; then
+      [[ $sc == "oc_session=;"* && $sc == *Max-Age=0* ]] || fail "$api with a stale oc_session: expected Set-Cookie oc_session=; Max-Age=0, got « ${sc:-none} »"
+    else
+      # Any other route leaves it: a request in flight after a password change must not delete the new cookie.
+      [[ -z $sc ]] || fail "$api with a stale oc_session: expected no Set-Cookie, got « $sc »"
+    fi
+  done
 
   echo "-- Spanish (flag lang_es ${SMOKE_LANG_ES:-off}): bare paths only ever redirected to /es, never rewritten"
   local es_cases spec2 p want2 got2

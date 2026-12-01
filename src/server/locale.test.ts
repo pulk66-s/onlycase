@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { PUT as putLocale } from "@/app/api/locale/route";
+import { GET as history } from "@/app/api/me/history/route";
 import { GET as getMe } from "@/app/api/me/route";
 import { prisma } from "./db";
 import { resetFlagCache } from "./flags";
@@ -100,7 +101,7 @@ describe("a stale session cookie", () => {
   // visitor would stay on English until the cookie expires.
   const cleared = () => jar.get("oc_session") === "" && setOptions.get("oc_session")?.maxAge === 0;
 
-  it("is cleared when the session is unknown, revoked or expired", async () => {
+  it("is cleared by GET /api/me when the session is unknown, revoked or expired", async () => {
     jar.set("oc_session", "forged");
     expect((await me()).status).toBe(401);
     expect(cleared()).toBe(true);
@@ -116,8 +117,17 @@ describe("a stale session cookie", () => {
     await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
     jar.set("oc_session", expired.token);
     setOptions.clear();
-    expect((await locale("fr")).status).toBe(200);
+    expect((await me()).status).toBe(401);
     expect(cleared()).toBe(true);
+  });
+
+  it("is left alone by every other route: a request in flight after a password change must not delete the new cookie", async () => {
+    const { token } = await createSession(userId);
+    await deleteSession(token);
+    jar.set("oc_session", token);
+    expect((await history(req("/api/me/history"), undefined)).status).toBe(401);
+    expect((await locale("fr")).status).toBe(200);
+    expect([jar.get("oc_session"), setOptions.has("oc_session")]).toEqual([token, false]);
   });
 
   it("is kept when the session is valid, even for a member who may not sign in yet", async () => {

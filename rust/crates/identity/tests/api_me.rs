@@ -132,6 +132,30 @@ async fn the_password_route_keeps_this_device_signed_in() {
     assert_eq!(ctx.call(req("PUT", "/api/me/password").session(&fresh).json(json!({}))).await.status, StatusCode::TOO_MANY_REQUESTS);
 }
 
+/// A session the server no longer knows: `GET /api/me` (the app's bootstrap call) answers 401 and clears the cookie
+/// (`Max-Age=0`); any other route answers a plain 401 with no `Set-Cookie`, so a request still in flight after a
+/// password change cannot delete the new cookie.
+#[tokio::test]
+async fn only_the_profile_route_clears_a_stale_session_cookie() {
+    let ctx = setup().await;
+    let (_, token) = signed_in(&ctx, Some(PASSWORD)).await;
+    let res = ctx.call(req("PUT", "/api/me/password").session(&token).json(json!({ "current": PASSWORD, "password": "another-password-1" }))).await;
+    assert_eq!(res.status, StatusCode::OK);
+    for stale in [token.as_str(), "forged"] {
+        let me = ctx.call(req("GET", "/api/me").session(stale)).await;
+        assert_eq!((me.status, me.code()), (StatusCode::UNAUTHORIZED, json!("UNAUTHENTICATED")), "{stale}");
+        assert_eq!(me.set_cookies(), vec!["oc_session=; Path=/; Max-Age=0; HttpOnly; SameSite=lax".to_string()], "{stale}");
+        for path in ["/api/me/history", "/api/me/export"] {
+            let other = ctx.call(req("GET", path).session(stale)).await;
+            assert_eq!((other.status, other.set_cookies()), (StatusCode::UNAUTHORIZED, Vec::<String>::new()), "{path} {stale}");
+        }
+    }
+    // A valid session is never cleared.
+    let fresh = res.session_token().unwrap();
+    let me = ctx.call(req("GET", "/api/me").session(&fresh)).await;
+    assert!(me.set_cookies().iter().all(|c| !c.starts_with("oc_session=")), "{:?}", me.set_cookies());
+}
+
 /// Erasing: the password is checked; a body that is not JSON reads as `{}`; the cookie is cleared.
 #[tokio::test]
 async fn the_delete_route_erases_the_account_and_signs_out() {

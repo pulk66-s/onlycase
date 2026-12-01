@@ -238,6 +238,7 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 | `the_migration_marks_existing_accounts_as_having_seen_every_tip` | The migration's backfill marks every existing account as having seen all the tips; a later account starts with none. |
 | `the_settings_routes_validate_and_apply` | Limit, self-exclusion, waiver, terms and username routes validate their body and answer like the service. |
 | `the_password_route_keeps_this_device_signed_in` | Changing the password opens a fresh session on this device and ends the others; 10 per hour. |
+| `only_the_profile_route_clears_a_stale_session_cookie` | A session the server no longer knows: `GET /api/me` answers 401 and clears the cookie (`Max-Age=0`); any other route answers a plain 401 with no `Set-Cookie`, so a request still in flight after a password change cannot delete the new cookie. |
 | `the_delete_route_erases_the_account_and_signs_out` | Erasing: the password is checked; a body that is not JSON reads as `{}`; the cookie is cleared. |
 | `the_delete_route_is_rate_limited` | Erasing is limited to 5 attempts per hour. |
 | `the_export_route_downloads_a_pretty_json_file` | The export is a pretty-printed JSON attachment. |

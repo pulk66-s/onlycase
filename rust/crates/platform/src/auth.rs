@@ -138,50 +138,24 @@ pub async fn demote_other_admins(p: &Platform) -> Result<usize> {
     Ok(others.len())
 }
 
-tokio::task_local! {
-    /// Set by [`current_user`] when the request's session cookie names a session the server no longer knows; read by
-    /// [`forget_stale_session`], which scopes it to one request.
-    static STALE_SESSION: std::cell::Cell<bool>;
-}
-
 /// `getCurrentUser`: valid session, verified email, not banned (the super admin promoted on the way), else `None`.
-///
-/// A session cookie the server no longer knows (expired, revoked, deleted account) is cleared on the response by
-/// [`forget_stale_session`] (`jar.set(SESSION_COOKIE, "", { maxAge: 0 })` in Node): while `oc_session` is set, the
-/// bare-path rewrites keep a visitor on English instead of following their browser. A session that exists but whose
-/// member may not sign in (unverified, banned) is kept.
 pub async fn current_user(p: &Platform, headers: &HeaderMap) -> Result<Option<User>> {
-    let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok(None) };
-    match find_session_user(p, &token).await? {
-        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => Ok(Some(promote_if_super_admin(p, user).await?)),
-        Some(_) => Ok(None),
-        None => {
-            // Outside a request (a direct call), there is no response to clear the cookie on.
-            let _ = STALE_SESSION.try_with(|stale| stale.set(true));
-            Ok(None)
-        }
-    }
+    Ok(current_user_or_stale(p, headers).await?.0)
 }
 
-/// Middleware (in [`crate::http::with_common_layers`]): when [`current_user`] met a stale session cookie during the
-/// request, the response clears it (`Max-Age=0`, as `endSession` writes it), unless the handler set `oc_session` itself
-/// (a new session: in Node the later `set` of the cookie jar wins).
-pub async fn forget_stale_session(
-    axum::extract::State(p): axum::extract::State<crate::AppState>,
-    req: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    let (stale, mut res) = STALE_SESSION
-        .scope(std::cell::Cell::new(false), async {
-            let res = next.run(req).await;
-            (STALE_SESSION.with(|stale| stale.get()), res)
-        })
-        .await;
-    let sets_session = res.headers().get_all(axum::http::header::SET_COOKIE).iter().any(|v| v.as_bytes().starts_with(format!("{SESSION_COOKIE}=").as_bytes()));
-    if stale && !sets_session {
-        res.headers_mut().append(axum::http::header::SET_COOKIE, session_cookie(&p, "", None, 0));
+/// `getCurrentUser({ clearStaleCookie: true })`, for `GET /api/me` only: [`current_user`], plus, when the cookie names a
+/// session the server no longer knows (expired, revoked, deleted account), the `Set-Cookie` header that clears it
+/// (`Max-Age=0`, as `endSession` writes it). While `oc_session` is set, the bare-path rewrites keep a visitor on English
+/// instead of following their browser. A session that exists but whose member may not sign in (unverified, banned) is
+/// kept. Only that bootstrap call clears it: on any route, a request still in flight with the old token after a
+/// password change or a new sign-in could land after the new cookie and delete it.
+pub async fn current_user_or_stale(p: &Platform, headers: &HeaderMap) -> Result<(Option<User>, Option<HeaderValue>)> {
+    let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok((None, None)) };
+    match find_session_user(p, &token).await? {
+        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => Ok((Some(promote_if_super_admin(p, user).await?), None)),
+        Some(_) => Ok((None, None)),
+        None => Ok((None, Some(session_cookie(p, "", None, 0)))),
     }
-    res
 }
 
 /// `requireUser`.

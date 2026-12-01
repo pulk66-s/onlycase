@@ -13,7 +13,7 @@ import { LOCALE_REGISTRY, SOURCE_LOCALE, type LocaleDef } from "./locales";
  * 1. the `oc_locale` cookie, when it names an offered language;
  * 2. no such cookie and no session (`oc_session`, a member keeps English until signing in copies `User.locale` into the
  *    cookie): the first offered language of `Accept-Language` not refused with `q=0` (q-values are not weighed
- *    otherwise). A session the server no longer knows has its cookie cleared by the next API call (`getCurrentUser`),
+ *    otherwise). A session the server no longer knows has its cookie cleared by the app's next `GET /api/me`,
  *    so a signed-out visitor falls through to this rule again;
  * 3. English.
  *

@@ -6,7 +6,8 @@ import { enabledLocales } from "@/server/locales";
 import { getProfile } from "@/server/profile";
 
 export const GET = handle(async (req) => {
-  const user = await requireUser();
+  // The app's bootstrap call: the only one that clears a stale session cookie (see getCurrentUser).
+  const user = await requireUser({ clearStaleCookie: true });
   // The language shown is the language of our emails: keep the account in line with the visitor's explicit choice (the
   // cookie). Without a usable cookie, the member's language (browser, else account) goes into both.
   const chosen = cookieLocale(req.headers.get("cookie"));

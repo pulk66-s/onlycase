@@ -162,14 +162,9 @@ pub async fn same_origin(axum::extract::State(p): axum::extract::State<crate::Ap
     next.run(req).await
 }
 
-/// Wraps a router with the layers every route of `handle()` gets: a stale session cookie cleared
-/// ([`crate::auth::forget_stale_session`]), origin check, then translated errors.
+/// Wraps a router with the layers every route of `handle()` gets: origin check, then translated errors.
 pub fn with_common_layers(router: axum::Router<crate::AppState>, state: crate::AppState) -> axum::Router {
-    router
-        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::auth::forget_stale_session))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), same_origin))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), localize_offered))
-        .with_state(state)
+    router.layer(axum::middleware::from_fn_with_state(state.clone(), same_origin)).layer(axum::middleware::from_fn_with_state(state.clone(), localize_offered)).with_state(state)
 }
 
 /// `await req.json()`: the parsed body; anything that is not JSON is a 500, as in Node.
