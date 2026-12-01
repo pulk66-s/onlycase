@@ -47,6 +47,7 @@ CREATE TABLE "Requisition" (
     "dataConcerned" TEXT NOT NULL,
     "requested" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "userIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "conversationIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "deadline" TIMESTAMP(3),
     "confidential" BOOLEAN NOT NULL DEFAULT false,
     "responseText" TEXT,

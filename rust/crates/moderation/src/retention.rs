@@ -103,69 +103,14 @@ pub const RULES: &[Rule] = &[
     },
     rule("SpendAlert", Period::SpendAlert, r#"t."createdAt" < $1"#, held_account),
     rule("BudgetRequest", Period::DecidedBudgetRequest, r#"t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1"#, held_account),
-    rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1"#, held_moderation_log),
+    // The journal of the requisitions, takedowns and holds is never purged: it proves what was asked, handed over, kept.
+    rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1 AND t."targetType" NOT IN ('requisition', 'takedown', 'hold')"#, held_moderation_log),
 ];
 
 /* ---------- Legal holds (`hold`, `heldBy`, `withHolds` in retention.ts) ---------- */
 
-/// What an active hold `h` covers, given SQL expressions for the ids of the row: the same fragments as `hold` in Node, so
-/// the SQL is identical (checked against `tests/retention_holds.json`, written by rust/tools/retention-holds-golden.ts).
-pub mod hold {
-    pub fn user(id: &str) -> String {
-        format!(r#"(h."entityType" = 'USER' AND h."entityId" = {id})"#)
-    }
-    /// An address: held itself, or the account that has it.
-    pub fn email(addr: &str) -> String {
-        format!(
-            r#"((h."entityType" = 'EMAIL' AND h."entityId" = lower({addr})) OR (h."entityType" = 'USER' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = h."entityId" AND lower(hu."email") = lower({addr}))))"#
-        )
-    }
-    /// An account: held itself, or through its address.
-    pub fn account(id: &str) -> String {
-        format!(r#"({} OR (h."entityType" = 'EMAIL' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = {id} AND lower(hu."email") = h."entityId")))"#, user(id))
-    }
-    pub fn creator(creator_id: &str) -> String {
-        format!(r#"EXISTS (SELECT 1 FROM "Creator" hc WHERE hc."id" = {creator_id} AND {})"#, account(r#"hc."userId""#))
-    }
-    pub fn series(id: &str) -> String {
-        format!(r#"((h."entityType" = 'SERIES' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Series" hs WHERE hs."id" = {id} AND {}))"#, creator(r#"hs."creatorId""#))
-    }
-    pub fn photo(id: &str) -> String {
-        format!(r#"((h."entityType" = 'PHOTO' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Photo" hp WHERE hp."id" = {id} AND {}))"#, series(r#"hp."seriesId""#))
-    }
-    pub fn conversation(id: &str) -> String {
-        format!(
-            r#"((h."entityType" = 'CONVERSATION' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Conversation" hv WHERE hv."id" = {id} AND ({} OR {} OR (h."entityType" = 'MESSAGE' AND EXISTS (SELECT 1 FROM "Message" hm WHERE hm."conversationId" = hv."id" AND hm."id" = h."entityId")))))"#,
-            account(r#"hv."userId""#),
-            creator(r#"hv."creatorId""#)
-        )
-    }
-    pub fn message(id: &str) -> String {
-        format!(
-            r#"((h."entityType" = 'MESSAGE' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Message" hm2 WHERE hm2."id" = {id} AND ({} OR {})))"#,
-            account(r#"hm2."senderId""#),
-            conversation(r#"hm2."conversationId""#)
-        )
-    }
-    /// A DSA or journal target: `kind` is "photo", "series", "user", "creator", "message" or "conversation" (any case).
-    pub fn target(kind: &str, id: &str) -> String {
-        format!(
-            r#"((lower({kind}::text) = 'photo' AND {}) OR (lower({kind}::text) = 'series' AND {}) OR (lower({kind}::text) = 'user' AND {}) OR (lower({kind}::text) = 'creator' AND {}) OR (lower({kind}::text) = 'message' AND {}) OR (lower({kind}::text) = 'conversation' AND {}))"#,
-            photo(id),
-            series(id),
-            account(id),
-            creator(id),
-            message(id),
-            conversation(id)
-        )
-    }
-    pub fn notice(n: &str) -> String {
-        format!(r#"({} OR {} OR {})"#, target(&format!(r#"{n}."targetType""#), &format!(r#"{n}."targetId""#)), account(&format!(r#"{n}."notifierId""#)), email(&format!(r#"{n}."notifierEmail""#)))
-    }
-    pub fn statement(s: &str) -> String {
-        format!(r#"({} OR {})"#, account(&format!(r#"{s}."userId""#)), target(&format!(r#"{s}."targetType""#), &format!(r#"{s}."targetId""#)))
-    }
-}
+/// The hold fragments, shared with the account deletion (`platform::legal_hold::hold_sql`, `src/server/hold-sql.ts`).
+pub use platform::legal_hold::hold_sql as hold;
 
 fn held_account() -> String {
     hold::account(r#"t."userId""#)

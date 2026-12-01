@@ -99,14 +99,14 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/legal/company` | 23 | 206 |
 | catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 164 |
-| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `dsa`, `legal`, admin des flags | 35 | 141 |
+| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `dsa`, `legal`, admin des flags | 35 | 143 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
-| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 32 | 131 |
+| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 32 | 133 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
 
-Total : **1103 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 173 points d'entrée sont
+Total : **1107 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 173 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage

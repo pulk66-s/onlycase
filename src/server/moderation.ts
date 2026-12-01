@@ -341,6 +341,7 @@ export async function approveSeries(adminId: string, seriesId: string, rawNote?:
     const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true, creator: { select: { active: true, user: { select: { bannedAt: true } } } } } });
     if (!s || s.status !== "IN_REVIEW") throw new AppError("NOT_FOUND");
     if (s.creator.user.bannedAt) throw new AppError("INVALID_INPUT", "The creator is banned.");
+    if (await underTakedown(tx, "series", seriesId)) throw TAKEN_DOWN;
     await tx.series.update({ where: { id: seriesId }, data: { status: "LIVE", reviewNote: null } });
     await log(tx, adminId, "APPROVE_SERIES", "series", seriesId, s.title, rawNote);
   });
@@ -386,6 +387,7 @@ export async function approvePhoto(adminId: string, photoId: string, rawNote?: s
   await prisma.$transaction(async (tx) => {
     const p = await tx.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
     if (!p || !p.pendingAt) throw new AppError("NOT_FOUND");
+    if (await underTakedown(tx, "photo", photoId)) throw TAKEN_DOWN;
     await tx.photo.update({ where: { id: photoId }, data: { pendingAt: null, releasedAt: new Date() } });
     await log(tx, adminId, "APPROVE_PHOTO", "photo", photoId, `#${p.number} ${p.title} (${p.series.title})`, rawNote);
   });

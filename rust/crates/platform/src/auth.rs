@@ -112,11 +112,12 @@ pub fn may_moderate(p: &Platform, user: &User) -> bool {
 }
 
 /// `requisitionAccess`: the register of requisitions, the legal holds and the exports for an authority belong to the super
-/// admin only; without SUPER_ADMIN_EMAIL any ADMIN gets in, and `fallback` tells the page to warn about it.
-/// Returns `(allowed, fallback)`.
-pub fn requisition_access(p: &Platform, user: &User) -> (bool, bool) {
-    let fallback = p.settings.super_admin_email().is_none();
-    (user.role == "ADMIN" && (fallback || is_super_admin(p, &user.email)), fallback)
+/// admin only. Without SUPER_ADMIN_EMAIL: nobody in production (`missing`), any ADMIN elsewhere (`fallback`, the page warns).
+/// Returns `(allowed, fallback, missing)`.
+pub fn requisition_access(p: &Platform, user: &User) -> (bool, bool, bool) {
+    let unset = p.settings.super_admin_email().is_none();
+    let missing = unset && p.settings.production();
+    (user.role == "ADMIN" && !missing && (unset || is_super_admin(p, &user.email)), unset && !missing, missing)
 }
 
 /// `promoteIfSuperAdmin`.

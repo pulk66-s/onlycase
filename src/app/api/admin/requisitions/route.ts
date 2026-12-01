@@ -5,8 +5,8 @@ import { requisitionBody } from "@/server/legal-input";
 
 /** `{ items }`: the register of requisitions and orders, latest first (super admin). */
 export const GET = handle(async () => {
-  await requireRequisitionAccess();
-  return Response.json({ items: await listRequisitions() });
+  const admin = await requireRequisitionAccess();
+  return Response.json({ items: await listRequisitions(admin.id) });
 });
 
 /** Records a requisition; the accounts it names are put under a legal hold. */

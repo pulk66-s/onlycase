@@ -20,7 +20,7 @@ type Takedown = {
   createdAt: string; liftedAt: string | null; liftNote: string | null;
 };
 type Legal = {
-  access: { register: boolean; fallback: boolean };
+  access: { register: boolean; fallback: boolean; missing?: boolean };
   counts: { takedowns: number; holds: number; openRequisitions: number; overdueRequisitions: number; statementsDue: number };
   takedowns: Takedown[]; pharosUrl: string;
 };
@@ -30,6 +30,7 @@ type Requisition = {
   id: string; authority: string; reference: string; receivedAt: string; subject: string; dataConcerned: string; requested: string[]; deadline: string | null;
   confidential: boolean; responseText: string | null; respondedAt: string | null; status: Status; createdAt: string;
   accounts: { id: string; username: string | null; email: string | null }[];
+  conversations: string[];
   attachments: { id: string; name: string; size: number; sha256: string; createdAt: string; by: string | null }[];
   exports: { id: string; fileName: string; sha256: string; size: number; createdAt: string; by: string | null }[];
   holds: { id: string; entityType: HoldEntity; label: string; active: boolean; startedAt: string }[];
@@ -49,7 +50,8 @@ const HOLD_LABEL: Record<HoldEntity, string> = {
 };
 const STATUS_LABEL: Record<Status, string> = { RECEIVED: "Not handled yet", IN_PROGRESS: "In progress", ANSWERED: "Answered", CLOSED: "Closed" };
 const REQUESTED_LABEL: Record<string, string> = {
-  connectionLogs: "Connection logs (IP, date, method)", purchases: "Purchases", openings: "Case openings", messages: "Private messages", moderation: "Moderation history",
+  connectionLogs: "Connection logs (IP, date, method)", purchases: "Purchases", openings: "Case openings", messages: "Messages of the conversations named",
+  allMessages: "Every message of the accounts (only if the authority asks for all of them)", moderation: "Moderation history",
 };
 const json = (method: string, body: unknown) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const fmt = (locale: Locale, iso: string, time = true) =>
@@ -72,6 +74,9 @@ export function LegalSection({ run, toast }: { run: Run; toast: (m: string) => v
   if (!data) return <p className="section note">{t("Loading…")}</p>;
   return (
     <div className="legal">
+      {data.access.missing && (
+        <section className="section"><p className="legal-warn">{t("SUPER_ADMIN_EMAIL is not set on this server: the register of requisitions, the legal holds and the exports are closed until it is set (deploy/systemd/onlycase.service, .env.example).")}</p></section>
+      )}
       {data.access.fallback && (
         <section className="section"><p className="legal-warn">{t("SUPER_ADMIN_EMAIL is not set: every administrator can open the register of requisitions and the legal holds. Set it in production.")}</p></section>
       )}
@@ -223,15 +228,15 @@ function Takedowns({ items, run, canLift }: { items: Takedown[]; run: Run; canLi
 /* ---------- Register of requisitions ---------- */
 
 type Draft = {
-  authority: string; reference: string; receivedAt: string; subject: string; dataConcerned: string; accounts: string; requested: string[];
+  authority: string; reference: string; receivedAt: string; subject: string; dataConcerned: string; accounts: string; conversations: string; requested: string[];
   deadline: string; confidential: boolean; responseText: string; respondedAt: string; status: Status;
 };
 const emptyDraft = (): Draft => ({
-  authority: "", reference: "", receivedAt: new Date().toISOString().slice(0, 10), subject: "", dataConcerned: "", accounts: "", requested: ["connectionLogs"],
+  authority: "", reference: "", receivedAt: new Date().toISOString().slice(0, 10), subject: "", dataConcerned: "", accounts: "", conversations: "", requested: ["connectionLogs"],
   deadline: "", confidential: false, responseText: "", respondedAt: "", status: "RECEIVED",
 });
 const toBody = (d: Draft) => ({
-  ...d, accounts: d.accounts.split(/[\s,;]+/).map((a) => a.trim()).filter(Boolean), deadline: d.deadline || null, respondedAt: d.respondedAt || null, responseText: d.responseText.trim() || null,
+  ...d, accounts: d.accounts.split(/[\s,;]+/).map((a) => a.trim()).filter(Boolean), conversations: d.conversations.split(/[\s,;]+/).map((a) => a.trim()).filter(Boolean), deadline: d.deadline || null, respondedAt: d.respondedAt || null, responseText: d.responseText.trim() || null,
 });
 
 function Register({ items, run, toast, version }: { items: RequisitionRow[]; run: Run; toast: (m: string) => void; version: number }) {
@@ -299,6 +304,9 @@ function RequisitionForm({ initial, submitLabel, onSubmit, onCancel }: { initial
       <label className="inline-label">{t("Accounts concerned: usernames, e-mail addresses or handles, separated by commas (put under a legal hold)")}
         <input type="text" value={d.accounts} onChange={(e) => set("accounts", e.target.value)} />
       </label>
+      <label className="inline-label">{t("Conversations named: their identifiers, separated by commas (put under a legal hold; the only ones exported with « Messages of the conversations named »)")}
+        <input type="text" value={d.conversations} onChange={(e) => set("conversations", e.target.value)} />
+      </label>
       <fieldset className="reasons">
         <legend className="note">{t("Data requested (the identity of the accounts is always included)")}</legend>
         {Object.keys(REQUESTED_LABEL).map((k) => (
@@ -346,7 +354,7 @@ function RequisitionDetail({ id, run, toast }: { id: string; run: Run; toast: (m
   };
   const draft: Draft = {
     authority: r.authority, reference: r.reference, receivedAt: day(r.receivedAt), subject: r.subject, dataConcerned: r.dataConcerned,
-    accounts: r.accounts.map((a) => a.username ?? a.id).join(", "), requested: r.requested, deadline: day(r.deadline), confidential: r.confidential,
+    accounts: r.accounts.map((a) => a.username ?? a.id).join(", "), conversations: r.conversations.join(", "), requested: r.requested, deadline: day(r.deadline), confidential: r.confidential,
     responseText: r.responseText ?? "", respondedAt: day(r.respondedAt), status: r.status,
   };
   return (
@@ -362,6 +370,7 @@ function RequisitionDetail({ id, run, toast }: { id: string; run: Run; toast: (m
           <li><small>{t("Received {date}", { date: fmt(locale, r.receivedAt, false) })}{r.deadline ? ` · ${t("deadline {date}", { date: fmt(locale, r.deadline, false) })}` : ""}</small><p className="note">{r.subject}</p></li>
           {r.dataConcerned && <li><small>{t("Data concerned")}</small><p className="note">{r.dataConcerned}</p></li>}
           <li><small>{t("Accounts concerned")}</small><p className="note">{r.accounts.length ? r.accounts.map((a) => `@${a.username ?? a.id}${a.email ? ` (${a.email})` : ""}`).join(", ") : "—"}</p></li>
+          {r.conversations.length > 0 && <li><small>{t("Conversations named")}</small><p className="note legal-hash">{r.conversations.join(", ")}</p></li>}
           <li><small>{t("Data requested")}</small><p className="note">{[t("Identity"), ...r.requested.map((k) => t(REQUESTED_LABEL[k] ?? k))].join(", ")}</p></li>
           {r.responseText && <li><small>{t("Our answer")}{r.respondedAt ? ` · ${fmt(locale, r.respondedAt, false)}` : ""}</small><p className="note">{r.responseText}</p></li>}
         </ul>

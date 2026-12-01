@@ -87,7 +87,18 @@ async fn owned_series(p: &Platform, user_id: &str, series_id: &str) -> Result<(C
         .fetch_optional(&p.pool)
         .await?;
     let series = series.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    not_taken_down(p, series_id).await?;
     Ok((creator, series))
+}
+
+/// `notTakenDown`: a collection under an emergency takedown (`moderation::legal`) is frozen in the studio; the creator is
+/// not told why.
+async fn not_taken_down(p: &Platform, series_id: &str) -> Result<()> {
+    let down: Option<bool> = sqlx::query_scalar(r#"SELECT "takenDownAt" IS NOT NULL FROM "Series" WHERE "id" = $1"#).bind(series_id).fetch_optional(&p.pool).await?;
+    if down == Some(true) {
+        return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This collection can't be changed right now."));
+    }
+    Ok(())
 }
 
 fn require_draft(status: &str) -> Result<()> {
@@ -260,7 +271,7 @@ pub async fn delete_series(p: &Platform, user_id: &str, series_id: &str) -> Resu
     // Evidence under a legal hold or a takedown (`moderation::legal`) is never destroyed; the creator is not told why.
     {
         let mut conn = p.pool.acquire().await?;
-        if platform::legal_hold::under_takedown(&mut conn, "series", series_id).await? || platform::legal_hold::is_series_held(&mut conn, series_id).await? {
+        if platform::legal_hold::is_series_held(&mut conn, series_id).await? {
             return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This collection can't be deleted right now."));
         }
     }
@@ -447,7 +458,9 @@ async fn owned_photo(p: &Platform, user_id: &str, photo_id: &str) -> Result<Owne
     .bind(&creator.id)
     .fetch_optional(&p.pool)
     .await?;
-    photo.ok_or(Error::app(ErrorCode::NOT_FOUND))
+    let photo = photo.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    not_taken_down(p, &photo.series_id).await?;
+    Ok(photo)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -854,7 +867,9 @@ async fn owned_case(p: &Platform, user_id: &str, case_id: &str) -> Result<OwnedC
     .bind(&creator.id)
     .fetch_optional(&p.pool)
     .await?;
-    kase.ok_or(Error::app(ErrorCode::NOT_FOUND))
+    let kase = kase.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    not_taken_down(p, &kase.series_id).await?;
+    Ok(kase)
 }
 
 /// `updateCase` input: every field optional; `opening_fx: Some(Value::Null)` resets the effects to the defaults.

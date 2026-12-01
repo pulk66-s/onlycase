@@ -37,7 +37,15 @@ async function ownedSeries(userId: string, seriesId: string) {
   const creator = await requireCreator(userId);
   const series = await prisma.series.findFirst({ where: { id: seriesId, creatorId: creator.id } });
   if (!series) throw new AppError("NOT_FOUND");
+  notTakenDown(series);
   return { creator, series };
+}
+/**
+ * A collection under an emergency takedown (src/server/legal.ts) is frozen in the studio: nothing can be edited, added,
+ * submitted or deleted until the takedown is lifted. The creator is not told why.
+ */
+function notTakenDown(series: { takenDownAt: Date | null }) {
+  if (series.takenDownAt) throw new AppError("SERIES_LOCKED", "This collection can't be changed right now.");
 }
 const requireDraft = (status: string) => {
   if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "This collection is submitted or published: its photos and their rarities can no longer change. Create a new collection.");
@@ -117,8 +125,8 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
 export async function deleteSeries(userId: string, seriesId: string) {
   const { series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
-  // Evidence under a legal hold or a takedown (src/server/legal.ts) is never destroyed; the creator is not told why.
-  if (series.takenDownAt || (await isSeriesHeld(prisma, seriesId))) throw new AppError("SERIES_LOCKED", "This collection can't be deleted right now.");
+  // Evidence under a legal hold (src/server/legal.ts) is never destroyed; the creator is not told why.
+  if (await isSeriesHeld(prisma, seriesId)) throw new AppError("SERIES_LOCKED", "This collection can't be deleted right now.");
   const photos = await prisma.photo.findMany({ where: { seriesId }, select: { storageKey: true } });
   const purchases = await prisma.purchase.count({ where: { case: { seriesId } } });
   if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
@@ -206,6 +214,7 @@ async function ownedPhoto(userId: string, photoId: string) {
   const creator = await requireCreator(userId);
   const photo = await prisma.photo.findFirst({ where: { id: photoId, series: { creatorId: creator.id } }, include: { series: true } });
   if (!photo) throw new AppError("NOT_FOUND");
+  notTakenDown(photo.series);
   return photo;
 }
 
@@ -410,6 +419,7 @@ async function ownedCase(userId: string, caseId: string) {
   const creator = await requireCreator(userId);
   const kase = await prisma.case.findFirst({ where: { id: caseId, series: { creatorId: creator.id } }, include: { series: true } });
   if (!kase) throw new AppError("NOT_FOUND");
+  notTakenDown(kase.series);
   return kase;
 }
 

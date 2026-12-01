@@ -8,6 +8,8 @@ const authorities: Record<string, string> = {
   "Authorities": "Autorités",
   "SUPER_ADMIN_EMAIL is not set: every administrator can open the register of requisitions and the legal holds. Set it in production.":
     "SUPER_ADMIN_EMAIL n'est pas défini : tout administrateur peut ouvrir le registre des réquisitions et les gels. À définir en production.",
+  "SUPER_ADMIN_EMAIL is not set on this server: the register of requisitions, the legal holds and the exports are closed until it is set (deploy/systemd/onlycase.service, .env.example).":
+    "SUPER_ADMIN_EMAIL n'est pas défini sur ce serveur : le registre des réquisitions, les gels et les exports restent fermés tant qu'il ne l'est pas (deploy/systemd/onlycase.service, .env.example).",
   "The register of requisitions and the legal holds are reserved to the super admin.": "Le registre des réquisitions et les gels sont réservés au super admin.",
 
   // Emergency takedown
@@ -105,7 +107,14 @@ const authorities: Record<string, string> = {
   "Data requested (the identity of the accounts is always included)": "Données demandées (l'identité des comptes est toujours incluse)",
   "Connection logs (IP, date, method)": "Données de connexion (IP, date, méthode)",
   "Purchases": "Achats",
-  "Private messages": "Messages privés",
+  "Messages of the conversations named": "Messages des conversations visées",
+  "Every message of the accounts (only if the authority asks for all of them)": "Tous les messages des comptes (seulement si l'autorité les demande tous)",
+  "Conversations named: their identifiers, separated by commas (put under a legal hold; the only ones exported with « Messages of the conversations named »)":
+    "Conversations visées : leurs identifiants, séparés par des virgules (gelées ; les seules exportées avec « Messages des conversations visées »)",
+  "Conversations named": "Conversations visées",
+  "At most {max} conversations.": "{max} conversations au maximum.",
+  "Unknown conversation: {ref}": "Conversation inconnue : {ref}",
+  "This collection can't be changed right now.": "Cette collection ne peut pas être modifiée pour le moment.",
   "Moderation history": "Historique de modération",
   "The authority requires confidentiality": "L'autorité exige la confidentialité",
   "Our answer": "Notre réponse",

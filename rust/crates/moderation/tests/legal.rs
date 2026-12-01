@@ -165,7 +165,15 @@ async fn the_register_holds_journals_and_exports_one_hashed_package() {
         &format!(r#"INSERT INTO "KycSession" ("id", "creatorId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('k1', '{}', 'mock', 'k1', 'https://kyc.test/doc', 'APPROVED', now())"#, ctx.demo.creator_id),
     )
     .await;
-    let id = create_requisition(&ctx.p, &ctx.admin, &requisition(&["fan0", "@lunarivera"])).await.unwrap();
+    let creator = ctx.demo.creator_id.clone();
+    set(ctx.pool(), &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('named', '{fan}', '{creator}')"#)).await;
+    set(ctx.pool(), &format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('mn', 'named', '{fan}', 'named message')"#)).await;
+    let other = common::member(ctx.pool(), "zed").await;
+    set(ctx.pool(), &format!(r#"INSERT INTO "Creator" ("id", "userId", "handle", "displayName") VALUES ('cr-zed', '{other}', 'zed', 'Zed')"#)).await;
+    set(ctx.pool(), &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('unnamed', '{fan}', 'cr-zed')"#)).await;
+    set(ctx.pool(), &format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('mu', 'unnamed', '{fan}', 'not named')"#)).await;
+    let id = create_requisition(&ctx.p, &ctx.admin, &RequisitionInput { conversations: vec!["named".into()], ..requisition(&["fan0", "@lunarivera"]) }).await.unwrap();
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "LegalHold" WHERE "entityType" = 'CONVERSATION' AND "entityId" = 'named'"#).await, 1);
     assert!(is_user_held(&mut *conn(&ctx).await, &fan).await.unwrap());
     assert!(is_user_held(&mut *conn(&ctx).await, &ctx.demo.creator_user_id).await.unwrap());
     let r = get_requisition(&ctx.p, &ctx.admin, &id).await.unwrap();
@@ -189,10 +197,37 @@ async fn the_register_holds_journals_and_exports_one_hashed_package() {
     assert_eq!(pkg["accounts"][0]["connectionLogs"][0]["ip"], "203.0.113.9");
     assert_eq!(pkg["accounts"][1]["identity"]["creator"]["kycStatus"], "APPROVED");
     assert!(pkg["accounts"][0].get("openings").is_none());
+    // Minimisation: only the conversation the requisition names, and the package says so.
+    assert_eq!(pkg["requisition"]["messages"], serde_json::json!({ "scope": "named", "conversations": ["named"] }));
+    assert_eq!(pkg["accounts"][0]["conversations"].as_array().unwrap().len(), 1);
+    assert!(!String::from_utf8_lossy(&out.bytes).contains("not named"));
+    moderation::legal::list_requisitions(&ctx.p, &ctx.admin).await.unwrap();
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "ModerationLog" WHERE "action" = 'VIEW_REQUISITION' AND "targetId" = 'register'"#).await, 1);
     assert!(!String::from_utf8_lossy(&out.bytes).contains("kyc.test"));
     let (sha, size): (String, i32) = sqlx::query_as(r#"SELECT "sha256", "size" FROM "RequisitionExport""#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!((sha, size as usize), (out.sha256.clone(), out.bytes.len()));
     assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "ModerationLog" WHERE "action" = 'EXPORT_REQUISITION'"#).await, 1);
+}
+
+/// In production without SUPER_ADMIN_EMAIL, nobody gets in (demo ADMIN accounts may exist there), and the page is told why.
+#[tokio::test]
+async fn in_production_the_register_needs_super_admin_email() {
+    let ctx = setup_with(Settings::development().with("NODE_ENV", "production")).await;
+    let token = ctx.session_for(&ctx.admin).await;
+    let (status, body, _) = send(&ctx.p, "GET", "/api/admin/legal", Some(&token), None).await;
+    assert_eq!(status.as_u16(), 200);
+    assert_eq!(body["access"], serde_json::json!({ "register": false, "fallback": false, "missing": true }));
+    assert_eq!(send(&ctx.p, "GET", "/api/admin/requisitions", Some(&token), None).await.0.as_u16(), 404);
+}
+
+/// A taken-down draft cannot be approved once submitted.
+#[tokio::test]
+async fn a_taken_down_collection_cannot_be_approved() {
+    let ctx = setup().await;
+    let input = TakedownInput { target_type: "SERIES".into(), reference: ctx.demo.series_id.clone(), ground: "CSAM".into(), facts: "f".into(), ..Default::default() };
+    emergency_takedown(&ctx.p, &ctx.admin, &input).await.unwrap();
+    set(ctx.pool(), &format!(r#"UPDATE "Series" SET "status" = 'IN_REVIEW' WHERE "id" = '{}'"#, ctx.demo.series_id)).await;
+    assert_eq!(code(moderation::moderation::approve_series(&ctx.p, &ctx.admin, &ctx.demo.series_id, None).await), ErrorCode::INVALID_INPUT);
 }
 
 /// The super admin only; any ADMIN while SUPER_ADMIN_EMAIL is unset (and told so); a manual hold on an address.
@@ -206,7 +241,7 @@ async fn the_register_is_the_super_admins_only() {
     let token = open.session_for(&open.admin).await;
     let (status, body, _) = send(&open.p, "GET", "/api/admin/legal", Some(&token), None).await;
     assert_eq!(status.as_u16(), 200);
-    assert_eq!(body["access"], serde_json::json!({ "register": true, "fallback": true }));
+    assert_eq!(body["access"], serde_json::json!({ "register": true, "fallback": true, "missing": false }));
     let id = create_requisition(&open.p, &open.admin, &requisition(&["fan1"])).await.unwrap();
     let (status, _, headers) = send(&open.p, "POST", &format!("/api/admin/requisitions/{id}/export"), Some(&token), None).await;
     assert_eq!(status.as_u16(), 200);

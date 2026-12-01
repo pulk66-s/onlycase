@@ -1,5 +1,6 @@
 import { RETENTION_DAYS, type RetentionKey } from "@/lib/retention";
 import { completeDeferredErasures } from "./account-deletion";
+import { hold } from "./hold-sql";
 import { prisma } from "./db";
 import { isEnabled } from "./flags";
 import { eraseKycSession } from "./kyc";
@@ -55,32 +56,6 @@ const noMessageReport = (alias: string) => `NOT EXISTS (SELECT 1 FROM "MessageRe
 const noOpenComplaint = (column: "statementId" | "noticeId") => `NOT EXISTS (SELECT 1 FROM "Complaint" k WHERE k."${column}" = t."id" AND k."status" = 'OPEN')`;
 const serious = `t."reason" IN (${SERIOUS_MESSAGE_REASONS.map((r) => `'${r}'`).join(", ")})`;
 
-/*
- * What an active hold `h` covers, given SQL expressions for the ids of the row. A USER hold covers everything about the
- * account (its content, conversations, e-mail address); an EMAIL hold that address, with or without an account;
- * CONNECTION_LOGS only the account's connection logs; a SERIES hold its photos; a CONVERSATION hold its messages, and a held
- * MESSAGE keeps its conversation.
- */
-export const hold = {
-  user: (id: string) => `(h."entityType" = 'USER' AND h."entityId" = ${id})`,
-  /** An address: held itself, or the account that has it. */
-  email: (addr: string) =>
-    `((h."entityType" = 'EMAIL' AND h."entityId" = lower(${addr})) OR (h."entityType" = 'USER' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = h."entityId" AND lower(hu."email") = lower(${addr}))))`,
-  /** An account: held itself, or through its address. */
-  account: (id: string) => `(${hold.user(id)} OR (h."entityType" = 'EMAIL' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = ${id} AND lower(hu."email") = h."entityId")))`,
-  creator: (creatorId: string) => `EXISTS (SELECT 1 FROM "Creator" hc WHERE hc."id" = ${creatorId} AND ${hold.account('hc."userId"')})`,
-  series: (id: string) => `((h."entityType" = 'SERIES' AND h."entityId" = ${id}) OR EXISTS (SELECT 1 FROM "Series" hs WHERE hs."id" = ${id} AND ${hold.creator('hs."creatorId"')}))`,
-  photo: (id: string) => `((h."entityType" = 'PHOTO' AND h."entityId" = ${id}) OR EXISTS (SELECT 1 FROM "Photo" hp WHERE hp."id" = ${id} AND ${hold.series('hp."seriesId"')}))`,
-  conversation: (id: string) =>
-    `((h."entityType" = 'CONVERSATION' AND h."entityId" = ${id}) OR EXISTS (SELECT 1 FROM "Conversation" hv WHERE hv."id" = ${id} AND (${hold.account('hv."userId"')} OR ${hold.creator('hv."creatorId"')}`
-    + ` OR (h."entityType" = 'MESSAGE' AND EXISTS (SELECT 1 FROM "Message" hm WHERE hm."conversationId" = hv."id" AND hm."id" = h."entityId")))))`,
-  message: (id: string) =>
-    `((h."entityType" = 'MESSAGE' AND h."entityId" = ${id}) OR EXISTS (SELECT 1 FROM "Message" hm2 WHERE hm2."id" = ${id} AND (${hold.account('hm2."senderId"')} OR ${hold.conversation('hm2."conversationId"')})))`,
-  /** A DSA or journal target: `type` is "photo", "series", "user", "creator", "message" or "conversation" (any case). */
-  target: (type: string, id: string) =>
-    `((lower(${type}::text) = 'photo' AND ${hold.photo(id)}) OR (lower(${type}::text) = 'series' AND ${hold.series(id)}) OR (lower(${type}::text) = 'user' AND ${hold.account(id)})`
-    + ` OR (lower(${type}::text) = 'creator' AND ${hold.creator(id)}) OR (lower(${type}::text) = 'message' AND ${hold.message(id)}) OR (lower(${type}::text) = 'conversation' AND ${hold.conversation(id)}))`,
-};
 const noticeHeld = (n: string) => `(${hold.target(`${n}."targetType"`, `${n}."targetId"`)} OR ${hold.account(`${n}."notifierId"`)} OR ${hold.email(`${n}."notifierEmail"`)})`;
 const statementHeld = (s: string) => `(${hold.account(`${s}."userId"`)} OR ${hold.target(`${s}."targetType"`, `${s}."targetId"`)})`;
 const messageReportHeld = `(${hold.conversation('t."conversationId"')} OR ${hold.account('t."reporterId"')} OR ${hold.account('t."reportedUserId"')} OR (t."messageId" IS NOT NULL AND ${hold.message('t."messageId"')}))`;
@@ -134,7 +109,8 @@ export const RULES: Rule[] = [
   { table: "SpendAlert", period: "spendAlert", where: `t."createdAt" < $1`, heldBy: hold.account('t."userId"') },
   { table: "BudgetRequest", period: "decidedBudgetRequest", where: `t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1`, heldBy: hold.account('t."userId"') },
   {
-    table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1`,
+    // The journal of the requisitions, takedowns and holds is never purged: it proves what was asked, handed over, kept.
+    table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1 AND t."targetType" NOT IN ('requisition', 'takedown', 'hold')`,
     heldBy: `(${hold.target('t."targetType"', 't."targetId"')} OR (t."targetType" = 'notice' AND EXISTS (SELECT 1 FROM "Notice" hn WHERE hn."id" = t."targetId" AND ${noticeHeld("hn")})))`,
   },
 ];

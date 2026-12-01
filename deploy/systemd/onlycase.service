@@ -13,6 +13,8 @@ Requires=postgresql.service
 [Service]
 User=onlycase
 WorkingDirectory=/srv/onlycase/app
+# Required in /srv/onlycase/.env: SUPER_ADMIN_EMAIL (the only moderator; without it, the register of authority
+# requisitions, the legal holds and the exports for an authority are closed, see docs/AUTHORITIES.md).
 EnvironmentFile=/srv/onlycase/.env
 Environment=NODE_ENV=production PORT=3000 HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1
 ExecStart=/usr/bin/node /srv/onlycase/app/.next/standalone/server.js

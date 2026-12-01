@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (141 tests)
+cargo test -p moderation                    # tout (143 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -290,7 +290,9 @@ est inscrit ; chaque consultation et chaque export sont journalisés.
 | `an_account_is_taken_down_and_an_order_needs_the_register` | Injonction sans réquisition : `INVALID_INPUT` ; compte banni et marqué, levée du ban refusée, ses photos sous retrait |
 | `a_confidential_takedown_sends_the_statement_later` | Confidentiel sans date ni condition : `INVALID_INPUT` ; aucun exposé, liste « retenu » ; envoi à la main une fois, la seconde refusée |
 | `a_complaint_reversal_never_undoes_a_held_takedown` | Réclamation annulée : `restored` faux, la photo reste masquée |
-| `the_register_holds_journals_and_exports_one_hashed_package` | Comptes visés gelés ; VIEW_REQUISITION ; PDF gardé octet pour octet sous `legal/`, HTML refusé, téléchargement journalisé ; paquet : format, référence, identité, données de connexion, statut KYC sans le lien du fournisseur, rien de non demandé ; SHA-256 et taille inscrits, EXPORT_REQUISITION |
+| `the_register_holds_journals_and_exports_one_hashed_package` | Comptes et conversations visés gelés ; seule la conversation visée est exportée (`requisition.messages` = `named`) ; la consultation du registre est journalisée ; VIEW_REQUISITION ; PDF gardé octet pour octet sous `legal/`, HTML refusé, téléchargement journalisé ; paquet : format, référence, identité, données de connexion, statut KYC sans le lien du fournisseur, rien de non demandé ; SHA-256 et taille inscrits, EXPORT_REQUISITION |
+| `in_production_the_register_needs_super_admin_email` | `NODE_ENV=production` sans SUPER_ADMIN_EMAIL : `access` = `{ register: false, fallback: false, missing: true }`, le registre répond 404 même à un ADMIN |
+| `a_taken_down_collection_cannot_be_approved` | Collection retirée puis soumise : l'approbation est refusée (`INVALID_INPUT`) |
 | `the_register_is_the_super_admins_only` | Avec SUPER_ADMIN_EMAIL, un autre ADMIN reçoit 404 ; sans, accès avec `fallback` ; l'export par la route renvoie `X-Content-SHA256` égal à celui du registre ; gel d'une adresse mise en minuscules |
 
 ## `dsa.rs`, le règlement sur les services numériques : signalements, exposés des motifs, réclamations

@@ -29,13 +29,15 @@ export const TAKEDOWN_TARGETS = ["PHOTO", "SERIES", "USER"] as const satisfies r
 export const TAKEDOWN_GROUNDS = ["CSAM", "AUTHORITY_ORDER"] as const satisfies readonly TakedownGround[];
 export const REQUISITION_STATUSES = ["RECEIVED", "IN_PROGRESS", "ANSWERED", "CLOSED"] as const satisfies readonly RequisitionStatus[];
 /** What an export may contain besides the identity of the accounts (always there). */
-export const REQUESTED_DATA = ["connectionLogs", "purchases", "openings", "messages", "moderation"] as const;
+/** "messages": only the conversations the requisition names; "allMessages": every conversation of the accounts. */
+export const REQUESTED_DATA = ["connectionLogs", "purchases", "openings", "messages", "allMessages", "moderation"] as const;
 export type RequestedData = (typeof REQUESTED_DATA)[number];
 
 export const MAX_SHORT = 200;
 export const MAX_TEXT = 4000;
 export const MAX_REASON = 500;
 export const MAX_ACCOUNTS = 20;
+export const MAX_CONVERSATIONS = 50;
 export const MAX_FILES_PER_REQUISITION = 20;
 /** The PHAROS reporting platform (Ministry of the Interior), for illegal content and CSAM in particular. */
 export const PHAROS_URL = "https://www.internet-signalement.gouv.fr";
@@ -341,7 +343,7 @@ export async function listTakedowns() {
 /* ---------- Register of requisitions ---------- */
 
 export type RequisitionInput = {
-  authority: string; reference: string; receivedAt: string; subject: string; dataConcerned: string; accounts?: string[]; requested?: string[];
+  authority: string; reference: string; receivedAt: string; subject: string; dataConcerned: string; accounts?: string[]; conversations?: string[]; requested?: string[];
   deadline?: string | null; confidential?: boolean; responseText?: string | null; respondedAt?: string | null; status?: RequisitionStatus;
 };
 
@@ -368,6 +370,16 @@ async function accountIds(tx: Tx, refs: string[] = []) {
   return out;
 }
 
+/** The conversations named by the authority (ids); an unknown one is refused. */
+async function conversationIds(tx: Tx, refs: string[] = []) {
+  const list = [...new Set(refs.map((r) => r.trim()).filter(Boolean))];
+  if (list.length > MAX_CONVERSATIONS) throw new AppError("INVALID_INPUT", "At most {max} conversations.", { max: MAX_CONVERSATIONS });
+  const found = await tx.conversation.findMany({ where: { id: { in: list } }, select: { id: true } });
+  const missing = list.find((id) => !found.some((c) => c.id === id));
+  if (missing) throw new AppError("NOT_FOUND", "Unknown conversation: {ref}", { ref: missing });
+  return list;
+}
+
 function fields(input: RequisitionInput) {
   return {
     authority: need(input.authority, MAX_SHORT, "Name the authority."),
@@ -392,9 +404,11 @@ export async function createRequisition(adminId: string, input: RequisitionInput
   const f = fields(input);
   const r = await prisma.$transaction(async (tx) => {
     const accounts = await accountIds(tx, input.accounts);
-    const r = await tx.requisition.create({ data: { ...f, status: f.status ?? "RECEIVED", userIds: accounts.map((a) => a.id), createdById: adminId } });
+    const conversations = await conversationIds(tx, input.conversations);
+    const r = await tx.requisition.create({ data: { ...f, status: f.status ?? "RECEIVED", userIds: accounts.map((a) => a.id), conversationIds: conversations, createdById: adminId } });
     await log(tx, adminId, "RECORD_REQUISITION", "requisition", r.id, `${f.authority} · ${f.reference}`, null);
     for (const a of accounts) await placeHoldTx(tx, adminId, { entityType: "USER", ref: a.id, reason: `Requisition ${f.reference}`, requisitionId: r.id });
+    for (const c of conversations) await placeHoldTx(tx, adminId, { entityType: "CONVERSATION", ref: c, reason: `Requisition ${f.reference}`, requisitionId: r.id });
     return r;
   });
   return { id: r.id };
@@ -407,16 +421,21 @@ export async function updateRequisition(adminId: string, id: string, input: Requ
     const before = await tx.requisition.findUnique({ where: { id } });
     if (!before) throw new AppError("NOT_FOUND");
     const accounts = await accountIds(tx, input.accounts);
-    await tx.requisition.update({ where: { id }, data: { ...f, status: f.status ?? before.status, userIds: accounts.map((a) => a.id) } });
+    const conversations = await conversationIds(tx, input.conversations);
+    await tx.requisition.update({ where: { id }, data: { ...f, status: f.status ?? before.status, userIds: accounts.map((a) => a.id), conversationIds: conversations } });
     for (const a of accounts.filter((a) => !before.userIds.includes(a.id))) {
       await placeHoldTx(tx, adminId, { entityType: "USER", ref: a.id, reason: `Requisition ${f.reference}`, requisitionId: id });
+    }
+    for (const c of conversations.filter((c) => !before.conversationIds.includes(c))) {
+      await placeHoldTx(tx, adminId, { entityType: "CONVERSATION", ref: c, reason: `Requisition ${f.reference}`, requisitionId: id });
     }
     await log(tx, adminId, "UPDATE_REQUISITION", "requisition", id, `${f.authority} · ${f.reference}`, f.status ?? before.status);
   });
 }
 
-/** The register (latest first): what identifies each requisition and where it stands; the detail is `getRequisition`. */
-export async function listRequisitions() {
+/** The register (latest first): what identifies each requisition and where it stands; the detail is `getRequisition`. Journaled. */
+export async function listRequisitions(adminId: string) {
+  await log(prisma, adminId, "VIEW_REQUISITION", "requisition", "register", "Register of requisitions", null);
   const rows = await prisma.requisition.findMany({ orderBy: { receivedAt: "desc" }, take: 200, include: { _count: { select: { attachments: true, exports: true } } } });
   const now = Date.now();
   return rows.map((r) => ({
@@ -441,7 +460,7 @@ export async function getRequisition(adminId: string, id: string) {
   const names = await usernames([...r.exports.map((e) => e.createdById), ...r.attachments.map((a) => a.createdById)]);
   return {
     id: r.id, authority: r.authority, reference: r.reference, receivedAt: r.receivedAt.toISOString(), subject: r.subject, dataConcerned: r.dataConcerned,
-    requested: r.requested, deadline: r.deadline?.toISOString() ?? null, confidential: r.confidential, responseText: r.responseText,
+    requested: r.requested, conversations: r.conversationIds, deadline: r.deadline?.toISOString() ?? null, confidential: r.confidential, responseText: r.responseText,
     respondedAt: r.respondedAt?.toISOString() ?? null, status: r.status, createdAt: r.createdAt.toISOString(),
     accounts: r.userIds.map((uid) => {
       const u = users.find((x) => x.id === uid);
@@ -494,7 +513,7 @@ export async function requisitionFile(adminId: string, fileId: string) {
 export const EXPORT_FORMAT = "onlycase-requisition-export/1";
 
 /** What the package holds about one account. Identity always; the rest as the requisition requests it. */
-async function accountData(userId: string, requested: readonly string[]) {
+async function accountData(userId: string, requested: readonly string[], namedConversations: readonly string[]) {
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -527,9 +546,11 @@ async function accountData(userId: string, requested: readonly string[]) {
       select: { id: true, createdAt: true, purchaseId: true, rarity: true, case: { select: { slug: true } }, photo: { select: { id: true, number: true, title: true, series: { select: { slug: true } } } } },
     })).map((o) => ({ id: o.id, createdAt: o.createdAt, purchaseId: o.purchaseId, case: o.case.slug, rarity: o.rarity, photo: { id: o.photo.id, number: o.photo.number, title: o.photo.title, series: o.photo.series.slug } }));
   }
-  if (requested.includes("messages")) {
+  // Minimisation: only the conversations the requisition names, unless every message was explicitly requested.
+  const all = requested.includes("allMessages");
+  if (all || (requested.includes("messages") && namedConversations.length > 0)) {
     const convs = await prisma.conversation.findMany({
-      where: { OR: [{ userId }, { creator: { userId } }] }, orderBy: { createdAt: "asc" },
+      where: { OR: [{ userId }, { creator: { userId } }], ...(all ? {} : { id: { in: [...namedConversations] } }) }, orderBy: { createdAt: "asc" },
       select: { id: true, createdAt: true, user: { select: { id: true, username: true } }, creator: { select: { handle: true, userId: true } }, messages: { orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true, senderId: true, body: true } } },
     });
     out.conversations = convs.map((c) => ({
@@ -566,11 +587,15 @@ export async function exportRequisition(adminId: string, requisitionId: string) 
     generatedAt: now.toISOString(),
     generatedBy: admin?.username ?? null,
     controller: "OnlyCase",
-    requisition: { id: r.id, authority: r.authority, reference: r.reference, receivedAt: r.receivedAt, subject: r.subject, dataConcerned: r.dataConcerned, requested: ["identity", ...r.requested] },
+    requisition: {
+      id: r.id, authority: r.authority, reference: r.reference, receivedAt: r.receivedAt, subject: r.subject, dataConcerned: r.dataConcerned, requested: ["identity", ...r.requested],
+      // Which messages the package holds: every conversation of the accounts, only those named, or none.
+      messages: r.requested.includes("allMessages") ? { scope: "all" } : r.requested.includes("messages") ? { scope: "named", conversations: r.conversationIds } : { scope: "none" },
+    },
     accounts: [] as unknown[],
     takedowns: r.takedowns.map((t) => ({ id: t.id, at: t.createdAt, targetType: t.targetType, targetId: t.targetId, targetLabel: t.targetLabel, ground: t.ground, facts: t.facts })),
   };
-  for (const id of r.userIds) pkg.accounts.push(await accountData(id, r.requested));
+  for (const id of r.userIds) pkg.accounts.push(await accountData(id, r.requested, r.conversationIds));
   const body = `${JSON.stringify(pkg, null, 2)}\n`;
   const bytes = Buffer.from(body, "utf8");
   const sha256 = createHash("sha256").update(bytes).digest("hex");

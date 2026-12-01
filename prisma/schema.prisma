@@ -207,35 +207,35 @@ model User {
   emailTokens       EmailToken[]
   conversations     Conversation[]
   messages          Message[]
-  reports           Report[]           @relation("Reporter")
+  reports           Report[]             @relation("Reporter")
   seriesReports     SeriesReport[]
   moderationLog     ModerationLog[]
   broadcasts        Broadcast[]
   broadcastCopies   BroadcastRecipient[]
-  messageReports    MessageReport[]    @relation("MessageReporter")
-  messageReported   MessageReport[]    @relation("MessageReported")
+  messageReports    MessageReport[]      @relation("MessageReporter")
+  messageReported   MessageReport[]      @relation("MessageReported")
   notices           Notice[]
   statements        Statement[]
-  blocksGiven       UserBlock[]        @relation("Blocker")
-  blocksReceived    UserBlock[]        @relation("Blocked")
+  blocksGiven       UserBlock[]          @relation("Blocker")
+  blocksReceived    UserBlock[]          @relation("Blocked")
   spendAlerts       SpendAlert[]
   invoices          Invoice[]
   budgetRequests    BudgetRequest[]
   subscriptions     Subscription[]
   streaks           CreatorStreak[]
   streakRewards     StreakReward[]
-  tradesSent        TradeOffer[]       @relation("TradeSender")
-  tradesReceived    TradeOffer[]       @relation("TradeRecipient")
+  tradesSent        TradeOffer[]         @relation("TradeSender")
+  tradesReceived    TradeOffer[]         @relation("TradeRecipient")
   accessRequest     AccessRequest?
-  accessDecisions   AccessRequest[]    @relation("AccessDecider")
+  accessDecisions   AccessRequest[]      @relation("AccessDecider")
   feedback          Feedback[]
-  feedbackResolved  Feedback[]         @relation("FeedbackResolver")
-  referees          User[]             @relation("Referrals")
-  referralsGiven    Referral[]         @relation("Referrer")
-  referralReceived  Referral?          @relation("Referee")
-  accessReferrals   AccessRequest[]    @relation("AccessReferrer")
+  feedbackResolved  Feedback[]           @relation("FeedbackResolver")
+  referees          User[]               @relation("Referrals")
+  referralsGiven    Referral[]           @relation("Referrer")
+  referralReceived  Referral?            @relation("Referee")
+  accessReferrals   AccessRequest[]      @relation("AccessReferrer")
   featureRequests   FeatureRequest[]
-  featureDecisions  FeatureRequest[]   @relation("FeatureStatusChanger")
+  featureDecisions  FeatureRequest[]     @relation("FeatureStatusChanger")
   featureVotes      FeatureVote[]
   featureComments   FeatureComment[]
   featureFollows    FeatureFollow[]
@@ -1093,19 +1093,19 @@ enum BroadcastStatus {
 /// An email written by the super admin and sent to members. Recipients are resolved when it is sent (BroadcastRecipient);
 /// the counters move as the messages leave (one by one after the response, resumed after a restart, see src/server/broadcasts.ts).
 model Broadcast {
-  id             String            @id @default(cuid())
+  id             String               @id @default(cuid())
   adminId        String?
-  admin          User?             @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  admin          User?                @relation(fields: [adminId], references: [id], onDelete: SetNull)
   subject        String
   body           String
   /// The body is a complete HTML email, sent as written (the plain-text part is derived from it). Otherwise plain text, framed by us.
-  html           Boolean           @default(false)
+  html           Boolean              @default(false)
   audience       BroadcastAudience
-  status         BroadcastStatus   @default(SENDING)
+  status         BroadcastStatus      @default(SENDING)
   recipientCount Int
-  sentCount      Int               @default(0)
-  failedCount    Int               @default(0)
-  createdAt      DateTime          @default(now())
+  sentCount      Int                  @default(0)
+  failedCount    Int                  @default(0)
+  createdAt      DateTime             @default(now())
   finishedAt     DateTime?
   recipients     BroadcastRecipient[]
 
@@ -1440,7 +1440,9 @@ model Complaint {
   @@index([status, createdAt])
 }
 
-/* ---------- Authorities: requisitions, legal holds, emergency takedowns (src/server/legal.ts) ---------- */
+/**
+ * ---------- Authorities: requisitions, legal holds, emergency takedowns (src/server/legal.ts) ----------
+ */
 
 enum RequisitionStatus {
   RECEIVED
@@ -1452,28 +1454,31 @@ enum RequisitionStatus {
 /// Register of the requisitions and orders received from authorities (police, judges, Arcom…). Super admin only; every view
 /// and export is journaled. Never purged by the retention job.
 model Requisition {
-  id           String            @id @default(cuid())
+  id              String            @id @default(cuid())
   /// Who sent it ("OFAC", "TJ Paris, juge d'instruction X"…).
-  authority    String
+  authority       String
   /// Their reference (procedure number, PV…).
-  reference    String
-  receivedAt   DateTime
-  subject      String
+  reference       String
+  receivedAt      DateTime
+  subject         String
   /// Data concerned, as given by the authority: accounts, contents, addresses (free text, the holds point to the rows).
-  dataConcerned String
-  /// What is requested in the export: "identity", "connectionLogs", "purchases", "openings", "messages", "moderation".
-  requested    String[]          @default([])
+  dataConcerned   String
+  /// What is requested in the export besides identity: "connectionLogs", "purchases", "openings", "messages" (only the
+  /// conversations named in `conversationIds`), "allMessages" (every conversation of the accounts), "moderation".
+  requested       String[]          @default([])
   /// Accounts (User ids) the export covers.
-  userIds      String[]          @default([])
-  deadline     DateTime?
+  userIds         String[]          @default([])
+  /// Conversations named by the authority (held, and the only ones exported unless "allMessages" is requested).
+  conversationIds String[]          @default([])
+  deadline        DateTime?
   /// The authority requires confidentiality: no statement of reasons to the person concerned until it ends.
-  confidential Boolean           @default(false)
-  responseText String?
-  respondedAt  DateTime?
-  status       RequisitionStatus @default(RECEIVED)
-  createdById  String?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  confidential    Boolean           @default(false)
+  responseText    String?
+  respondedAt     DateTime?
+  status          RequisitionStatus @default(RECEIVED)
+  createdById     String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   attachments RequisitionAttachment[]
   exports     RequisitionExport[]

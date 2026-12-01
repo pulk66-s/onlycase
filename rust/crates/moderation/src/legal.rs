@@ -32,12 +32,14 @@ pub const TAKEDOWN_TARGETS: [&str; 3] = ["PHOTO", "SERIES", "USER"];
 pub const TAKEDOWN_GROUNDS: [&str; 2] = ["CSAM", "AUTHORITY_ORDER"];
 pub const REQUISITION_STATUSES: [&str; 4] = ["RECEIVED", "IN_PROGRESS", "ANSWERED", "CLOSED"];
 /// What an export may contain besides the identity of the accounts (always there).
-pub const REQUESTED_DATA: [&str; 5] = ["connectionLogs", "purchases", "openings", "messages", "moderation"];
+/// "messages": only the conversations the requisition names; "allMessages": every conversation of the accounts.
+pub const REQUESTED_DATA: [&str; 6] = ["connectionLogs", "purchases", "openings", "messages", "allMessages", "moderation"];
 
 pub const MAX_SHORT: usize = 200;
 pub const MAX_TEXT: usize = 4000;
 pub const MAX_REASON: usize = 500;
 pub const MAX_ACCOUNTS: usize = 20;
+pub const MAX_CONVERSATIONS: usize = 50;
 pub const MAX_FILES_PER_REQUISITION: i64 = 20;
 pub const PHAROS_URL: &str = "https://www.internet-signalement.gouv.fr";
 pub const CSAM_CLAUSE: &str = "French Criminal Code, art. 227-23 (child sexual abuse material)";
@@ -604,6 +606,7 @@ pub struct RequisitionInput {
     pub subject: String,
     pub data_concerned: String,
     pub accounts: Vec<String>,
+    pub conversations: Vec<String>,
     pub requested: Vec<String>,
     pub deadline: Option<String>,
     pub confidential: bool,
@@ -654,6 +657,35 @@ fn fields(input: &RequisitionInput) -> Result<Fields> {
         responded_at: date(input.responded_at.as_deref(), false)?,
         status: input.status.clone().filter(|s| REQUISITION_STATUSES.contains(&s.as_str())),
     })
+}
+
+/// `conversationIds`: the conversations named by the authority; an unknown one is refused.
+async fn conversation_ids(conn: &mut PgConnection, refs: &[String]) -> Result<Vec<String>> {
+    let mut list: Vec<String> = Vec::new();
+    for r in refs {
+        let r = platform::text::js_trim(r).to_string();
+        if !r.is_empty() && !list.contains(&r) {
+            list.push(r);
+        }
+    }
+    if list.len() > MAX_CONVERSATIONS {
+        return Err(Error::with_vars(ErrorCode::INVALID_INPUT, "At most {max} conversations.", vars!("max" => MAX_CONVERSATIONS)));
+    }
+    let found: Vec<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Conversation" WHERE "id" = ANY($1)"#).bind(&list).fetch_all(&mut *conn).await?;
+    if let Some(missing) = list.iter().find(|id| !found.contains(id)) {
+        return Err(Error::with_vars(ErrorCode::NOT_FOUND, "Unknown conversation: {ref}", vars!("ref" => missing)));
+    }
+    Ok(list)
+}
+
+/// Records the conversations of a requisition and holds the new ones.
+async fn set_conversations(conn: &mut PgConnection, admin_id: &str, id: &str, reference: &str, conversations: &[String], before: &[String], now: NaiveDateTime) -> Result<()> {
+    sqlx::query(r#"UPDATE "Requisition" SET "conversationIds" = $2 WHERE "id" = $1"#).bind(id).bind(conversations).execute(&mut *conn).await?;
+    for c in conversations.iter().filter(|c| !before.contains(c)) {
+        let h = HoldInput { entity_type: "CONVERSATION".into(), reference: c.clone(), reason: format!("Requisition {reference}"), requisition_id: Some(id.to_string()), takedown_id: None };
+        place_hold_tx(conn, admin_id, &h, now).await?;
+    }
+    Ok(())
 }
 
 async fn account_ids(conn: &mut PgConnection, refs: &[String]) -> Result<Vec<String>> {
@@ -711,6 +743,8 @@ pub async fn create_requisition(p: &Platform, admin_id: &str, input: &Requisitio
         let h = HoldInput { entity_type: "USER".into(), reference: a.clone(), reason: format!("Requisition {}", f.reference), requisition_id: Some(id.clone()), takedown_id: None };
         place_hold_tx(&mut tx, admin_id, &h, now).await?;
     }
+    let conversations = conversation_ids(&mut tx, &input.conversations).await?;
+    set_conversations(&mut tx, admin_id, &id, &f.reference, &conversations, &[], now).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -720,8 +754,10 @@ pub async fn update_requisition(p: &Platform, admin_id: &str, id: &str, input: &
     let f = fields(input)?;
     let now = p.now();
     let mut tx = p.pool.begin().await?;
-    let before: Option<(String, Vec<String>)> = sqlx::query_as(r#"SELECT "status"::text, "userIds" FROM "Requisition" WHERE "id" = $1"#).bind(id).fetch_optional(&mut *tx).await?;
-    let (status_before, users_before) = before.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let before: Option<(String, Vec<String>, Vec<String>)> =
+        sqlx::query_as(r#"SELECT "status"::text, "userIds", "conversationIds" FROM "Requisition" WHERE "id" = $1"#).bind(id).fetch_optional(&mut *tx).await?;
+    let (status_before, users_before, conversations_before) = before.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let conversations = conversation_ids(&mut tx, &input.conversations).await?;
     let accounts = account_ids(&mut tx, &input.accounts).await?;
     let status = f.status.clone().unwrap_or(status_before);
     sqlx::query(
@@ -748,13 +784,18 @@ pub async fn update_requisition(p: &Platform, admin_id: &str, id: &str, input: &
         let h = HoldInput { entity_type: "USER".into(), reference: a.clone(), reason: format!("Requisition {}", f.reference), requisition_id: Some(id.to_string()), takedown_id: None };
         place_hold_tx(&mut tx, admin_id, &h, now).await?;
     }
+    set_conversations(&mut tx, admin_id, id, &f.reference, &conversations, &conversations_before, now).await?;
     log(&mut tx, Some(admin_id), "UPDATE_REQUISITION", "requisition", id, &format!("{} · {}", f.authority, f.reference), Some(&status), now).await?;
     tx.commit().await?;
     Ok(())
 }
 
-/// `listRequisitions`.
-pub async fn list_requisitions(p: &Platform) -> Result<Vec<Value>> {
+/// `listRequisitions`: journaled.
+pub async fn list_requisitions(p: &Platform, admin_id: &str) -> Result<Vec<Value>> {
+    {
+        let mut conn = p.pool.acquire().await?;
+        log(&mut conn, Some(admin_id), "VIEW_REQUISITION", "requisition", "register", "Register of requisitions", None, p.now()).await?;
+    }
     type Row = (String, String, String, NaiveDateTime, Option<NaiveDateTime>, String, bool, i64, i64);
     let rows: Vec<Row> = sqlx::query_as(
         r#"SELECT r."id", r."authority", r."reference", r."receivedAt", r."deadline", r."status"::text, r."confidential",
@@ -788,6 +829,7 @@ pub async fn get_requisition(p: &Platform, admin_id: &str, id: &str) -> Result<V
     .await?;
     let (authority, reference, received, subject, data_concerned, requested, user_ids, deadline, confidential, response, responded, status, created) =
         r.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let conversations: Vec<String> = sqlx::query_scalar(r#"SELECT "conversationIds" FROM "Requisition" WHERE "id" = $1"#).bind(id).fetch_one(&p.pool).await?;
     let now = p.now();
     let mut conn = p.pool.acquire().await?;
     log(&mut conn, Some(admin_id), "VIEW_REQUISITION", "requisition", id, &format!("{authority} · {reference}"), None, now).await?;
@@ -827,7 +869,7 @@ pub async fn get_requisition(p: &Platform, admin_id: &str, id: &str) -> Result<V
     .await?;
     Ok(json!({
         "id": id, "authority": authority, "reference": reference, "receivedAt": iso::format(&received), "subject": subject, "dataConcerned": data_concerned,
-        "requested": requested, "deadline": deadline.as_ref().map(iso::format), "confidential": confidential, "responseText": response,
+        "requested": requested, "conversations": conversations, "deadline": deadline.as_ref().map(iso::format), "confidential": confidential, "responseText": response,
         "respondedAt": responded.as_ref().map(iso::format), "status": status, "createdAt": iso::format(&created), "accounts": accounts,
         "attachments": attachments.into_iter().map(|(id, name, size, sha, at, by)| json!({ "id": id, "name": name, "size": size, "sha256": sha, "createdAt": iso::format(&at), "by": by })).collect::<Vec<_>>(),
         "exports": exports.into_iter().map(|(id, name, sha, size, at, by)| json!({ "id": id, "fileName": name, "sha256": sha, "size": size, "createdAt": iso::format(&at), "by": by })).collect::<Vec<_>>(),
@@ -902,7 +944,7 @@ fn rows_json(rows: Vec<sqlx::postgres::PgRow>) -> Vec<Value> {
 }
 
 /// What the package holds about one account (`accountData`).
-async fn account_data(conn: &mut PgConnection, user_id: &str, requested: &[String]) -> Result<Value> {
+async fn account_data(conn: &mut PgConnection, user_id: &str, requested: &[String], named: &[String]) -> Result<Value> {
     let identity: Option<Value> = sqlx::query_scalar(
         r#"SELECT json_build_object('id', u."id", 'email', u."email", 'username', u."username", 'role', u."role", 'createdAt', u."createdAt",
                   'emailVerifiedAt', u."emailVerifiedAt", 'bannedAt', u."bannedAt", 'banReason', u."banReason", 'deletedAt', u."deletedAt",
@@ -955,16 +997,20 @@ async fn account_data(conn: &mut PgConnection, user_id: &str, requested: &[Strin
         .await?;
         out.insert("openings".into(), Value::Array(rows_json(rows)));
     }
-    if want("messages") {
+    // Minimisation: only the conversations the requisition names, unless every message was explicitly requested.
+    let all = want("allMessages");
+    if all || (want("messages") && !named.is_empty()) {
         let rows = sqlx::query(
             r#"SELECT json_build_object('id', v."id", 'createdAt', v."createdAt", 'member', json_build_object('id', u."id", 'username', u."username"),
                       'creator', json_build_object('userId', c."userId", 'handle', c."handle"),
                       'messages', COALESCE((SELECT json_agg(json_build_object('id', m."id", 'at', m."createdAt", 'senderId', m."senderId", 'body', m."body") ORDER BY m."createdAt", m."id")
                                             FROM "Message" m WHERE m."conversationId" = v."id"), '[]'::json))
                FROM "Conversation" v JOIN "User" u ON u."id" = v."userId" JOIN "Creator" c ON c."id" = v."creatorId"
-               WHERE v."userId" = $1 OR c."userId" = $1 ORDER BY v."createdAt", v."id""#,
+               WHERE (v."userId" = $1 OR c."userId" = $1) AND ($2 OR v."id" = ANY($3)) ORDER BY v."createdAt", v."id""#,
         )
         .bind(user_id)
+        .bind(all)
+        .bind(named)
         .fetch_all(&mut *conn)
         .await?;
         out.insert("conversations".into(), Value::Array(rows_json(rows)));
@@ -1029,6 +1075,14 @@ pub async fn export_requisition(p: &Platform, admin_id: &str, requisition_id: &s
         .fetch_optional(&p.pool)
         .await?;
     let (authority, reference, received, subject, data_concerned, requested, user_ids) = r.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let named: Vec<String> = sqlx::query_scalar(r#"SELECT "conversationIds" FROM "Requisition" WHERE "id" = $1"#).bind(requisition_id).fetch_one(&p.pool).await?;
+    let messages = if requested.iter().any(|r| r == "allMessages") {
+        json!({ "scope": "all" })
+    } else if requested.iter().any(|r| r == "messages") {
+        json!({ "scope": "named", "conversations": named })
+    } else {
+        json!({ "scope": "none" })
+    };
     let mut conn = p.pool.acquire().await?;
     let takedowns = rows_json(
         sqlx::query(
@@ -1046,7 +1100,7 @@ pub async fn export_requisition(p: &Platform, admin_id: &str, requisition_id: &s
     let now = p.now();
     let mut accounts = Vec::new();
     for id in &user_ids {
-        accounts.push(account_data(&mut conn, id, &requested).await?);
+        accounts.push(account_data(&mut conn, id, &requested, &named).await?);
     }
     let mut all_requested = vec!["identity".to_string()];
     all_requested.extend(requested.iter().cloned());
@@ -1055,7 +1109,7 @@ pub async fn export_requisition(p: &Platform, admin_id: &str, requisition_id: &s
         "generatedAt": iso::format(&now),
         "generatedBy": admin,
         "controller": "OnlyCase",
-        "requisition": { "id": requisition_id, "authority": authority, "reference": reference, "receivedAt": iso::format(&received), "subject": subject, "dataConcerned": data_concerned, "requested": all_requested },
+        "requisition": { "id": requisition_id, "authority": authority, "reference": reference, "receivedAt": iso::format(&received), "subject": subject, "dataConcerned": data_concerned, "requested": all_requested, "messages": messages },
         "accounts": accounts,
         "takedowns": takedowns,
     });

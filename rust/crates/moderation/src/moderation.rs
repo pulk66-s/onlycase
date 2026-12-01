@@ -868,6 +868,9 @@ pub async fn approve_series(p: &Platform, admin_id: &str, series_id: &str, raw_n
     if banned_at.is_some() {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "The creator is banned."));
     }
+    if under_takedown(&mut tx, "series", series_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "Series" SET "status" = 'LIVE', "reviewNote" = NULL WHERE "id" = $1"#).bind(series_id).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "APPROVE_SERIES", "series", series_id, &title, raw_note, p.now()).await?;
     tx.commit().await?;
@@ -969,6 +972,9 @@ pub async fn approve_photo(p: &Platform, admin_id: &str, photo_id: &str, raw_not
     .await?;
     let (number, title, _, series_title) = ph.filter(|(_, _, pending, _)| pending.is_some()).ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let now = p.now();
+    if under_takedown(&mut tx, "photo", photo_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "Photo" SET "pendingAt" = NULL, "releasedAt" = $2 WHERE "id" = $1"#).bind(photo_id).bind(now).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "APPROVE_PHOTO", "photo", photo_id, &photo_label(number, &title, &series_title), raw_note, now).await?;
     tx.commit().await?;

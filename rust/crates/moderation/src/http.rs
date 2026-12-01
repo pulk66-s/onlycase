@@ -486,10 +486,10 @@ fn string_array(obj: &Map<String, Value>, key: &str, max_len: usize, max_items: 
 /// `GET /api/admin/legal`: takedowns (any moderator), and whether this moderator may open the register (`access`).
 async fn legal_overview(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     let user = require_admin(&p, &headers).await?;
-    let (register, fallback) = requisition_access(&p, &user);
+    let (register, fallback, missing) = requisition_access(&p, &user);
     let counts = crate::legal::legal_counts(&p).await?;
     let takedowns = crate::legal::list_takedowns(&p).await?;
-    Ok(Json(json!({ "access": { "register": register, "fallback": fallback }, "counts": counts, "takedowns": takedowns, "pharosUrl": crate::legal::PHAROS_URL })).into_response())
+    Ok(Json(json!({ "access": { "register": register, "fallback": fallback, "missing": missing }, "counts": counts, "takedowns": takedowns, "pharosUrl": crate::legal::PHAROS_URL })).into_response())
 }
 
 /// Emergency takedown of a photo, a collection or an account.
@@ -572,6 +572,7 @@ fn requisition_body(body: &Bytes) -> Result<crate::legal::RequisitionInput, Erro
             Some(_) => string_max(obj, "dataConcerned", MAX_TEXT)?.to_string(),
         },
         accounts: string_array(obj, "accounts", 200, MAX_ACCOUNTS, None)?,
+        conversations: string_array(obj, "conversations", 40, crate::legal::MAX_CONVERSATIONS, None)?,
         requested: string_array(obj, "requested", 100, REQUESTED_DATA.len(), Some(&REQUESTED_DATA))?,
         deadline: nullish_string(obj, "deadline", 40)?,
         confidential: optional_bool(obj, "confidential")?,
@@ -583,8 +584,8 @@ fn requisition_body(body: &Bytes) -> Result<crate::legal::RequisitionInput, Erro
 
 /// `{ items }`: the register (super admin).
 async fn requisition_list(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
-    require_requisition_access(&p, &headers).await?;
-    Ok(Json(json!({ "items": crate::legal::list_requisitions(&p).await? })).into_response())
+    let admin = require_requisition_access(&p, &headers).await?;
+    Ok(Json(json!({ "items": crate::legal::list_requisitions(&p, &admin.id).await? })).into_response())
 }
 
 /// Records a requisition; the accounts it names are put under a legal hold.

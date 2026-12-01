@@ -147,3 +147,70 @@ pub fn shown_title(taken_down: &HashSet<String>, photo_id: &str, series_taken_do
         title.to_string()
     }
 }
+
+/* ---------- The holds in SQL (`src/server/hold-sql.ts`) ---------- */
+
+/// What an active hold `h` covers, given SQL expressions for the ids of the row: the same fragments as `hold` in Node, so
+/// the SQL is identical (checked against `moderation/tests/retention_holds.json`, written by rust/tools/retention-holds-golden.ts).
+/// Shared by the retention purge (`moderation::retention`) and the account deletion (`identity::account_deletion`).
+pub mod hold_sql {
+    pub fn user(id: &str) -> String {
+        format!(r#"(h."entityType" = 'USER' AND h."entityId" = {id})"#)
+    }
+    /// An address: held itself, or the account that has it.
+    pub fn email(addr: &str) -> String {
+        format!(
+            r#"((h."entityType" = 'EMAIL' AND h."entityId" = lower({addr})) OR (h."entityType" = 'USER' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = h."entityId" AND lower(hu."email") = lower({addr}))))"#
+        )
+    }
+    /// An account: held itself, or through its address.
+    pub fn account(id: &str) -> String {
+        format!(r#"({} OR (h."entityType" = 'EMAIL' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = {id} AND lower(hu."email") = h."entityId")))"#, user(id))
+    }
+    pub fn creator(creator_id: &str) -> String {
+        format!(r#"EXISTS (SELECT 1 FROM "Creator" hc WHERE hc."id" = {creator_id} AND {})"#, account(r#"hc."userId""#))
+    }
+    pub fn series(id: &str) -> String {
+        format!(r#"((h."entityType" = 'SERIES' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Series" hs WHERE hs."id" = {id} AND {}))"#, creator(r#"hs."creatorId""#))
+    }
+    pub fn photo(id: &str) -> String {
+        format!(r#"((h."entityType" = 'PHOTO' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Photo" hp WHERE hp."id" = {id} AND {}))"#, series(r#"hp."seriesId""#))
+    }
+    pub fn conversation(id: &str) -> String {
+        format!(
+            r#"((h."entityType" = 'CONVERSATION' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Conversation" hv WHERE hv."id" = {id} AND ({} OR {} OR (h."entityType" = 'MESSAGE' AND EXISTS (SELECT 1 FROM "Message" hm WHERE hm."conversationId" = hv."id" AND hm."id" = h."entityId")))))"#,
+            account(r#"hv."userId""#),
+            creator(r#"hv."creatorId""#)
+        )
+    }
+    pub fn message(id: &str) -> String {
+        format!(
+            r#"((h."entityType" = 'MESSAGE' AND h."entityId" = {id}) OR EXISTS (SELECT 1 FROM "Message" hm2 WHERE hm2."id" = {id} AND ({} OR {})))"#,
+            account(r#"hm2."senderId""#),
+            conversation(r#"hm2."conversationId""#)
+        )
+    }
+    /// A DSA or journal target: `kind` is "photo", "series", "user", "creator", "message" or "conversation" (any case).
+    pub fn target(kind: &str, id: &str) -> String {
+        format!(
+            r#"((lower({kind}::text) = 'photo' AND {}) OR (lower({kind}::text) = 'series' AND {}) OR (lower({kind}::text) = 'user' AND {}) OR (lower({kind}::text) = 'creator' AND {}) OR (lower({kind}::text) = 'message' AND {}) OR (lower({kind}::text) = 'conversation' AND {}))"#,
+            photo(id),
+            series(id),
+            account(id),
+            creator(id),
+            message(id),
+            conversation(id)
+        )
+    }
+    pub fn notice(n: &str) -> String {
+        format!(r#"({} OR {} OR {})"#, target(&format!(r#"{n}."targetType""#), &format!(r#"{n}."targetId""#)), account(&format!(r#"{n}."notifierId""#)), email(&format!(r#"{n}."notifierEmail""#)))
+    }
+    /// `isHeldSql`: true when an active hold covers what `fragment` (one of these, in terms of `h`) describes.
+    pub fn is_held(fragment: &str) -> String {
+        format!(r#"EXISTS (SELECT 1 FROM "LegalHold" h WHERE h."endedAt" IS NULL AND {fragment})"#)
+    }
+    pub fn statement(s: &str) -> String {
+        format!(r#"({} OR {})"#, account(&format!(r#"{s}."userId""#)), target(&format!(r#"{s}."targetType""#), &format!(r#"{s}."targetId""#)))
+    }
+}
+

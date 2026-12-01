@@ -264,11 +264,55 @@ async fn a_held_conversation_keeps_its_messages_until_the_hold_ends() {
     ctx.exec(&format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', 'held', '{}', 'evidence')"#, buyer.id)).await;
     ctx.exec(&format!(r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason", "createdById") VALUES ('h1', 'CONVERSATION', 'held', 'c', 'r', '{}')"#, admin.id)).await;
     assert!(delete_account(&ctx.p, &buyer.id, None).await.unwrap());
-    assert_eq!(ctx.user_by_id(&buyer.id).await.email, format!("deleted-{}@deleted.invalid", buyer.id));
+    // Who wrote a held message is part of the evidence: the identity stays.
+    assert_eq!(ctx.user_by_id(&buyer.id).await.email, "gil@test.local");
     let body: String = sqlx::query_scalar(r#"SELECT "body" FROM "Message" WHERE "id" = 'm1'"#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!(body, "evidence");
     moderation::legal::lift_hold(&ctx.p, &admin.id, "h1", Some("done")).await.unwrap();
     identity::account_deletion::complete_deferred_erasures(&ctx.p).await.unwrap();
     assert_eq!(ctx.count("Message", "").await, 0);
     assert_eq!(ctx.count("User", &format!(r#""id" = '{}' AND "erasureDeferredAt" IS NULL"#, buyer.id)).await, 1);
+    assert_eq!(ctx.user_by_id(&buyer.id).await.email, format!("deleted-{}@deleted.invalid", buyer.id));
+}
+
+/// The OTHER party is held: the conversation and all its messages stay; what no hold covers is erased.
+#[tokio::test]
+async fn a_conversation_with_a_held_party_is_kept_whole() {
+    let ctx = setup().await;
+    let fan = ctx.member("ivy", None).await;
+    let held = ctx.member("jon", None).await;
+    let free = ctx.member("kim", None).await;
+    for (id, user, handle) in [("cr-jon", &held.id, "jon"), ("cr-kim", &free.id, "kim")] {
+        ctx.exec(&format!(r#"INSERT INTO "Creator" ("id", "userId", "handle", "displayName") VALUES ('{id}', '{user}', '{handle}', '{handle}')"#)).await;
+    }
+    ctx.exec(&format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('with-held', '{0}', 'cr-jon'), ('with-free', '{0}', 'cr-kim')"#, fan.id)).await;
+    ctx.exec(&format!(
+        r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('a', 'with-held', '{0}', 'from the fan'), ('b', 'with-held', '{1}', 'from jon'), ('c', 'with-free', '{0}', 'not held')"#,
+        fan.id, held.id
+    ))
+    .await;
+    ctx.exec(&format!(r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") VALUES ('h', 'USER', '{}', 'jon', 'r')"#, held.id)).await;
+    assert!(delete_account(&ctx.p, &fan.id, None).await.unwrap());
+    assert_eq!(ctx.count("Conversation", r#""id" = 'with-held'"#).await, 1);
+    assert_eq!(ctx.count("Message", r#""conversationId" = 'with-held'"#).await, 2);
+    assert_eq!(ctx.count("Conversation", r#""id" = 'with-free'"#).await, 0);
+    assert_eq!(ctx.user_by_id(&fan.id).await.email, "ivy@test.local");
+}
+
+/// Held connection logs: the identity and the identity checks stay; a confidential hold: plain closure, journal says why.
+#[tokio::test]
+async fn held_connection_logs_keep_the_identity_and_a_confidential_hold_is_not_told() {
+    let ctx = setup().await;
+    let creator = ctx.member("lea", None).await;
+    ctx.exec(&format!(r#"INSERT INTO "Creator" ("id", "userId", "handle", "displayName") VALUES ('cr-lea', '{}', 'lea', 'Lea')"#, creator.id)).await;
+    ctx.exec(r#"INSERT INTO "KycSession" ("id", "creatorId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('k', 'cr-lea', 'mock', 'k', 'https://kyc.test', 'APPROVED', now())"#).await;
+    ctx.exec(r#"INSERT INTO "Requisition" ("id", "authority", "reference", "receivedAt", "subject", "dataConcerned", "confidential", "updatedAt") VALUES ('rq', 'OFMIN', 'C-1', now(), 's', '', true, now())"#).await;
+    ctx.exec(&format!(r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason", "requisitionId") VALUES ('h', 'CONNECTION_LOGS', '{}', 'l', 'r', 'rq')"#, creator.id)).await;
+    // Deferred, but the member is not told (confidential).
+    assert!(!delete_account(&ctx.p, &creator.id, None).await.unwrap());
+    let u = ctx.user_by_id(&creator.id).await;
+    assert_eq!(u.username, "lea");
+    assert_eq!(ctx.count("Creator", r#""handle" = 'lea'"#).await, 1);
+    assert_eq!(ctx.count("KycSession", "").await, 1);
+    assert_eq!(ctx.count("ModerationLog", r#""action" = 'DEFER_ERASURE' AND "note" LIKE '%confidential%'"#).await, 1);
 }

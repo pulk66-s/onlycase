@@ -58,7 +58,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Fichiers joints aux demandes de fonctionnalités closes (`FeatureRequestAttachment` + fichier) | 1 an | la livraison ou le refus | demandes encore en cours ; la demande elle-même reste | Les zips et captures peuvent contenir des données personnelles ; plus utiles une fois la demande close |
 | Alertes de dépense envoyées (`SpendAlert`) | 1 an | l'envoi | — | Seuls les 7 derniers jours servent (pas de relance) ; 1 an de trace des alertes de jeu responsable |
 | Demandes de budget de test traitées (`BudgetRequest`) | 1 an | la décision | demandes en attente | Bêta fermée, argent fictif |
-| Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | — | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
+| Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | entrées des réquisitions, retraits d'urgence et gels (`targetType` requisition, takedown, hold) : jamais purgées, elles prouvent ce qui a été demandé, remis et conservé | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
 
 ### Conservé sans purge automatique
 
