@@ -29,6 +29,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/series-reports/{seriesId}", post(decide_on_series))
         .route("/api/admin/photos/{id}", post(decide_on_pending_photo).delete(restore_photo))
         .route("/api/admin/series/{id}", post(series_action))
+        .route("/api/admin/series/{id}/depicted", get(series_depicted))
+        .route("/api/admin/releases/{id}", post(open_release))
         .route("/api/admin/users", get(search_users))
         .route("/api/admin/users/{id}", post(user_action))
         .route("/api/admin/log", get(moderation_log))
@@ -128,6 +130,39 @@ async fn restore_photo(State(p): State<AppState>, Path(id): Path<String>, header
     let note = nullish_string(object(&v)?, "note", MAX_NOTE)?;
     m::restore_photo(&p, &admin.id, &id, note.as_deref()).await?;
     Ok(ok())
+}
+
+/// Moderators: the people depicted in a collection and their releases (metadata only, never the files).
+async fn series_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let people = catalog::model_releases::list_depicted_for_moderation(&p, &id).await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({ "people": people }))).into_response())
+}
+
+/// Moderators: opens a model release with a reason (POST: the reason never lands in a URL). Journaled before the file is
+/// decrypted in memory; answered as a download nothing may cache or sniff.
+async fn open_release(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let reason = match object(&v)?.get("reason") {
+        Some(Value::String(r)) if js_len(r) <= 1000 => r.clone(),
+        Some(Value::String(_)) => return Err(Error::invalid(&["reason"], "Too big: expected string to have <=1000 characters")),
+        Some(_) => return Err(Error::invalid(&["reason"], "Invalid input: expected string")),
+        None => return Err(Error::invalid(&["reason"], "Invalid input: expected string, received undefined")),
+    };
+    let opened = catalog::model_releases::open_release(&p, &admin.id, &id, &reason).await?;
+    let len = opened.body.len().to_string();
+    Ok((
+        [
+            (header::CONTENT_TYPE, opened.mime_type),
+            (header::CONTENT_LENGTH, len),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", opened.filename)),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        opened.body,
+    )
+        .into_response())
 }
 
 async fn series_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {

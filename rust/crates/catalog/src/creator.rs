@@ -20,6 +20,7 @@ use sqlx::PgConnection;
 
 use crate::creator_rules::{is_valid_handle, price_error, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE};
 use crate::media::media_kind_of;
+use crate::model_releases::{check_depicted, delete_release_files, depicted_for_studio, save_depicted, DepictedInput, StudioDepicted};
 use crate::opening_fx::{is_default_fx, parse_opening_fx, read_opening_fx, OpeningFx};
 use crate::rarity::{default_rates, shard_config_from_tiers, tier_key, unique_slug, MAX_TIERS, MIN_TIERS};
 use crate::storage::{delete_image, save_image, Kind};
@@ -81,7 +82,7 @@ pub async fn require_creator(p: &Platform, user_id: &str) -> Result<CreatorRow> 
     }
 }
 
-async fn owned_series(p: &Platform, user_id: &str, series_id: &str) -> Result<(CreatorRow, SeriesRow)> {
+pub(crate) async fn owned_series(p: &Platform, user_id: &str, series_id: &str) -> Result<(CreatorRow, SeriesRow)> {
     let creator = require_creator(p, user_id).await?;
     let series: Option<SeriesRow> = sqlx::query_as(&format!(r#"SELECT {SERIES_COLUMNS} FROM "Series" s WHERE s."id" = $1 AND s."creatorId" = $2"#))
         .bind(series_id)
@@ -301,6 +302,8 @@ pub async fn delete_series(p: &Platform, user_id: &str, series_id: &str) -> Resu
     if purchases > 0 {
         return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This collection already has purchases."));
     }
+    // A draft never went online: its model releases (if any) go with it. The rows cascade; the encrypted files are removed below.
+    let releases: Vec<String> = sqlx::query_scalar(r#"SELECT "storageKey" FROM "ModelRelease" WHERE "seriesId" = $1"#).bind(series_id).fetch_all(&p.pool).await?;
     let mut tx = p.pool.begin().await?;
     sqlx::query(r#"DELETE FROM "Case" WHERE "seriesId" = $1"#).bind(series_id).execute(&mut *tx).await?;
     sqlx::query(r#"DELETE FROM "Photo" WHERE "seriesId" = $1"#).bind(series_id).execute(&mut *tx).await?;
@@ -313,6 +316,7 @@ pub async fn delete_series(p: &Platform, user_id: &str, series_id: &str) -> Resu
         delete_image(p, Some(k)).await;
     }
     delete_image(p, series.cover_key.as_deref()).await;
+    delete_release_files(p, &releases).await;
     Ok(())
 }
 
@@ -355,6 +359,12 @@ async fn assert_addable_rarity(p: &Platform, series_id: &str, rarity: &str) -> R
 /// `addPhoto`: one photo (60 at most, one bonus) in a draft collection, or in a live one where it waits for a
 /// moderator (`pendingAt`): in a rarity that already has photos, never as the bonus. Returns `(id, number)`.
 pub async fn add_photo(p: &AppState, user_id: &str, series_id: &str, image: Vec<u8>, meta: AddPhotoMeta) -> Result<(String, i32)> {
+    add_photo_attested(p, user_id, series_id, image, meta, None).await
+}
+
+/// `addPhoto` with `meta.depicted`: with the `modelReleases` flag on, a photo added to a live collection comes with the
+/// people depicted, attested again; without them it is refused. Ignored for drafts and while the flag is off.
+pub async fn add_photo_attested(p: &AppState, user_id: &str, series_id: &str, image: Vec<u8>, meta: AddPhotoMeta, depicted: Option<&[DepictedInput]>) -> Result<(String, i32)> {
     let (creator, series) = owned_series(p, user_id, series_id).await?;
     // Live collection: the photo waits for a moderator before members can see or draw it.
     let after_publication = series.status == "LIVE";
@@ -364,6 +374,7 @@ pub async fn add_photo(p: &AppState, user_id: &str, series_id: &str, image: Vec<
     if !after_publication {
         require_draft(&series.status)?;
     }
+    let depicted = if after_publication && p.flags.is_enabled(Flag::ModelReleases).await? { Some(check_depicted(depicted)?) } else { None };
     let count = count_photos(p, series_id, "").await?;
     if count >= MAX_PHOTOS_PER_SERIES {
         return Err(Error::with_vars(ErrorCode::INVALID_INPUT, "A collection can hold at most {max} photos.", vars! { "max" => MAX_PHOTOS_PER_SERIES }));
@@ -385,7 +396,21 @@ pub async fn add_photo(p: &AppState, user_id: &str, series_id: &str, image: Vec<
         assert_addable_rarity(p, series_id, meta.rarity.as_deref().unwrap_or(&tiers[0].key)).await?;
     }
     let already_pending = after_publication && count_photos(p, series_id, r#"AND "pendingAt" IS NOT NULL"#).await? > 0;
+    // The image is checked (and stored) first: a refused file never records an attestation.
     let key = save_image(p, image, Kind::Photo).await?;
+    if let Some(list) = &depicted {
+        let saved = async {
+            let mut tx = p.pool.begin().await?;
+            save_depicted(&mut tx, series_id, list, user_id, p.now()).await?;
+            tx.commit().await?;
+            Ok::<(), Error>(())
+        }
+        .await;
+        if let Err(e) = saved {
+            delete_image(p, Some(&key)).await;
+            return Err(e);
+        }
+    }
     let title = js_slice(js_trim(meta.title.as_deref().unwrap_or("")), 60).to_string();
     let title = if title.is_empty() { format!("Photo {}", count + 1) } else { title };
     let rarity = if is_bonus { tiers[tiers.len() - 1].key.clone() } else { meta.rarity.clone().unwrap_or_else(|| tiers[0].key.clone()) };
@@ -1011,11 +1036,18 @@ pub async fn series_readiness(p: &Platform, creator_kyc: bool, series_id: &str) 
 
 /// `publishSeries`: submits a draft for review; it goes live once a moderator approves it.
 pub async fn publish_series(p: &AppState, user_id: &str, series_id: &str, attest_rights: bool) -> Result<()> {
+    publish_series_with(p, user_id, series_id, attest_rights, None).await
+}
+
+/// `publishSeries(…, depicted)`: with the `modelReleases` flag on, the single certification is not enough: `depicted`
+/// lists the people depicted (an adult who consented each), recorded with the submission. Flag off: ignored.
+pub async fn publish_series_with(p: &AppState, user_id: &str, series_id: &str, attest_rights: bool, depicted: Option<&[DepictedInput]>) -> Result<()> {
     let (creator, series) = owned_series(p, user_id, series_id).await?;
     require_draft(&series.status)?;
     if !attest_rights {
         return Err(Error::msg(ErrorCode::CONSENT_REQUIRED, "Certify the rights and the consent of the people depicted in order to publish."));
     }
+    let depicted = if p.flags.is_enabled(Flag::ModelReleases).await? { Some(check_depicted(depicted)?) } else { None };
     let kyc = creator.kyc_verified_at.is_some() || !p.flags.is_enabled(Flag::KycVerification).await?;
     let r = series_readiness(p, kyc, series_id).await?;
     if !r.kyc {
@@ -1043,11 +1075,17 @@ pub async fn publish_series(p: &AppState, user_id: &str, series_id: &str, attest
             }
         }
     }
+    let now = p.now();
+    let mut tx = p.pool.begin().await?;
+    if let Some(list) = &depicted {
+        save_depicted(&mut tx, series_id, list, user_id, now).await?;
+    }
     sqlx::query(r#"UPDATE "Series" SET "status" = 'IN_REVIEW', "rightsAttestedAt" = $2, "reviewNote" = NULL WHERE "id" = $1"#)
         .bind(series_id)
-        .bind(p.now())
-        .execute(&p.pool)
+        .bind(now)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     let (title, display_name, handle, n) = (series.title.clone(), creator.display_name.clone(), creator.handle.clone(), r.photo_count);
     let subject_title = title.clone();
     mail::review_alerts::spawn_notify_review(
@@ -1173,6 +1211,8 @@ pub struct StudioSeries {
     pub cover_url: Option<String>,
     pub rights_attested: bool,
     pub combat_allowed: bool,
+    /// The people depicted (flag `modelReleases`), see [`crate::model_releases`].
+    pub depicted: Vec<StudioDepicted>,
     pub tiers: Vec<Tier>,
     pub suggested: Suggested,
     pub photos: Vec<StudioPhoto>,
@@ -1278,6 +1318,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
             .collect();
 
     let urls = MediaUrls::for_user(p, user_id).await?;
+    let mut depicted = depicted_for_studio(p, &ids).await?;
     let mut out = Vec::new();
     for s in series {
         let tiers = parse_tiers(&s.rarities)?;
@@ -1315,6 +1356,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
             cover_url: cover_url(&s.slug, &s.cover_key),
             rights_attested: s.rights_attested_at.is_some(),
             combat_allowed: s.combat_allowed_at.is_some(),
+            depicted: depicted.remove(&s.id).unwrap_or_default(),
             suggested: Suggested { rates_percent: percent(&suggested.rates), pity: StudioPity::of(&suggested) },
             photos: s_photos
                 .iter()

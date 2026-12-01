@@ -13,6 +13,8 @@ import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
 import { kycState } from "./kyc";
+import { checkDepicted, deleteReleaseFiles, depictedForStudio, saveDepicted } from "./model-releases";
+import type { DepictedInput } from "@/lib/model-releases";
 import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { notifyReview } from "./review-alerts";
 import { deleteImage, saveImage } from "./storage";
@@ -137,12 +139,14 @@ export async function deleteSeries(userId: string, seriesId: string) {
   const photos = await prisma.photo.findMany({ where: { seriesId }, select: { storageKey: true } });
   const purchases = await prisma.purchase.count({ where: { case: { seriesId } } });
   if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
+  // A draft never went online: its model releases (if any) go with it. The rows cascade; the encrypted files are removed here.
+  const releases = await prisma.modelRelease.findMany({ where: { seriesId }, select: { storageKey: true } });
   await prisma.$transaction([
     prisma.case.deleteMany({ where: { seriesId } }),
     prisma.photo.deleteMany({ where: { seriesId } }),
     prisma.series.delete({ where: { id: seriesId } }),
   ]);
-  await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey)]);
+  await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey), deleteReleaseFiles(releases.map((r) => r.storageKey))]);
 }
 
 export async function setCover(userId: string, seriesId: string, image: Buffer) {
@@ -164,12 +168,17 @@ async function assertAddableRarity(seriesId: string, rarity: string) {
   }
 }
 
-export async function addPhoto(userId: string, seriesId: string, image: Buffer, meta: { title?: string; rarity?: string; isBonus?: boolean }) {
+/**
+ * `meta.depicted`: with the `modelReleases` flag on, a photo added to a live collection comes with the list of the people
+ * depicted, attested again (see model-releases.ts); without it the photo is refused. Ignored for drafts and while the flag is off.
+ */
+export async function addPhoto(userId: string, seriesId: string, image: Buffer, meta: { title?: string; rarity?: string; isBonus?: boolean; depicted?: DepictedInput[] }) {
   const { creator, series } = await ownedSeries(userId, seriesId);
   // Live collection: the photo waits for a moderator before members can see or draw it.
   const afterPublication = series.status === "LIVE";
   if (series.status === "IN_REVIEW") throw new AppError("SERIES_LOCKED", "This collection is being reviewed: withdraw it from review to change it.");
   if (!afterPublication) requireDraft(series.status);
+  const depicted = afterPublication && (await isEnabled("modelReleases")) ? checkDepicted(meta.depicted) : null;
   const count = await prisma.photo.count({ where: { seriesId } });
   if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", "A collection can hold at most {max} photos.", { max: MAX_PHOTOS_PER_SERIES });
   const isBonus = meta.isBonus ?? false;
@@ -181,7 +190,16 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   if (meta.rarity !== undefined && !tiers.some((t) => t.key === meta.rarity)) throw new AppError("INVALID_INPUT", "Unknown rarity for this collection.");
   if (afterPublication) await assertAddableRarity(seriesId, meta.rarity ?? tiers[0].key);
   const alreadyPending = afterPublication && (await prisma.photo.count({ where: { seriesId, pendingAt: { not: null } } })) > 0;
+  // The image is checked (and stored) first: a refused file never records an attestation.
   const key = await saveImage(image, "photo");
+  if (depicted) {
+    try {
+      await prisma.$transaction((tx) => saveDepicted(tx, seriesId, depicted, userId));
+    } catch (e) {
+      await deleteImage(key);
+      throw e;
+    }
+  }
   const title = (meta.title ?? "").trim().slice(0, 60) || `Photo ${count + 1}`;
   // Numbering is unique per collection; on a race, we retry with the next number.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -489,11 +507,16 @@ export async function seriesReadiness(creatorKyc: boolean, seriesId: string): Pr
   return { photos: photoCount >= MIN_PHOTOS_TO_PUBLISH, photoCount, cases: series.cases.length > 0, kyc: creatorKyc, issues };
 }
 
-/** Submits a draft collection for review: it goes live only once a moderator approves it (see `approveSeries`). */
-export async function publishSeries(userId: string, seriesId: string, attestRights: boolean) {
+/**
+ * Submits a draft collection for review: it goes live only once a moderator approves it (see `approveSeries`).
+ * With the `modelReleases` flag on, the single certification is not enough: `depicted` lists the people depicted (an
+ * adult who consented each), recorded with the submission. Flag off: `depicted` is ignored, as before.
+ */
+export async function publishSeries(userId: string, seriesId: string, attestRights: boolean, depictedInput?: DepictedInput[]) {
   const { creator, series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
   if (!attestRights) throw new AppError("CONSENT_REQUIRED", "Certify the rights and the consent of the people depicted in order to publish.");
+  const depicted = (await isEnabled("modelReleases")) ? checkDepicted(depictedInput) : null;
   const r = await seriesReadiness(creator.kycVerifiedAt !== null || !(await isEnabled("kycVerification")), seriesId);
   if (!r.kyc) throw new AppError("KYC_REQUIRED", "Your identity must be verified before publishing.");
   if (!r.photos) throw new AppError("SERIES_NOT_READY", "At least {min} collectible photos are required (excluding the bonus).", { min: MIN_PHOTOS_TO_PUBLISH });
@@ -506,7 +529,11 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
       if (first) throw new AppError("SERIES_NOT_READY", `{name}: ${first[0]}`, { ...first[1], name: c.name });
     }
   }
-  await prisma.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: new Date(), reviewNote: null } });
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    if (depicted) await saveDepicted(tx, seriesId, depicted, userId, now);
+    await tx.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: now, reviewNote: null } });
+  });
   void notifyReview({
     kind: "SERIES_SUBMITTED",
     section: "review",
@@ -549,6 +576,7 @@ export async function getStudio(userId: string) {
   const openingsBy = new Map(openings.map((o) => [o.caseId, o._count._all]));
   const kyc = await kycState(creator);
   const urls = await mediaUrls(userId);
+  const depicted = await depictedForStudio(series.map((s) => s.id));
 
   return {
     creator: {
@@ -558,6 +586,7 @@ export async function getStudio(userId: string) {
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
       coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null, combatAllowed: s.combatAllowedAt !== null,
+      depicted: depicted.get(s.id) ?? [],
       tiers: parseTiers(s.rarities),
       suggested: (() => {
         const counts: Record<string, number> = {};

@@ -22,6 +22,7 @@ use platform::{AppState, Error, ErrorCode, Flag};
 use serde_json::{json, Map, Value};
 
 use crate::creator::{self, AddPhotoMeta, CaseInput, EnableCreatorInput, PityInput, TierInput, UpdateCaseInput, UpdatePhotoInput};
+use crate::model_releases::{self, DepictedInput};
 use crate::placeholder_art::{placeholder_cover, placeholder_svg};
 use crate::storage::{self, Size};
 
@@ -42,6 +43,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/creator/series/{id}/cover", post(set_cover))
         .route("/api/creator/series/{id}/photos", post(add_photo))
         .route("/api/creator/series/{id}/publish", post(publish).delete(withdraw))
+        .route("/api/creator/series/{id}/depicted", put(attest_depicted))
+        .route("/api/creator/series/{id}/depicted/{personId}/release", post(upload_release))
         .route("/api/creator/series/{id}/rarities", put(set_rarities))
         .route("/api/creator/cases/{id}", patch(update_case).delete(delete_case))
         .route("/api/creator/photos/{id}", patch(update_photo).delete(delete_photo))
@@ -329,17 +332,75 @@ async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: H
         Some("false") => Some(false),
         Some(_) => return Err(Error::invalid(&["isBonus"], "Invalid option: expected one of \"true\"|\"false\"")),
     };
+    let depicted = match form_text(&fields, "depicted", 20_000)? {
+        None => None,
+        Some(raw) => {
+            let v: Value = serde_json::from_str(&raw).map_err(|_| Error::msg(ErrorCode::INVALID_INPUT, "Invalid list of people depicted."))?;
+            Some(depicted_list(&v, &[])?)
+        }
+    };
     let meta = AddPhotoMeta { title, rarity, is_bonus: Some(is_bonus == Some(true)) };
-    let (id, number) = creator::add_photo(&p, &user.id, &id, file, meta).await?;
+    let (id, number) = creator::add_photo_attested(&p, &user.id, &id, file, meta, depicted.as_deref()).await?;
     Ok(Json(json!({ "id": id, "number": number })).into_response())
 }
 
+/// `depictedSchema`: `z.array(z.object({ id: z.string().max(40).optional(), alias: z.string().max(200), isCreator, adult,
+/// consent: z.boolean() })).max(100)`; `path` is where the array sits in the body (for the issues).
+fn depicted_list(v: &Value, path: &[&str]) -> Result<Vec<DepictedInput>, Error> {
+    let a = v.as_array().filter(|a| a.len() <= 100).ok_or_else(|| Error::invalid(path, "Invalid input"))?;
+    a.iter()
+        .map(|item| {
+            let m = item.as_object().ok_or_else(|| Error::invalid(path, "Invalid input: expected object"))?;
+            Ok(DepictedInput {
+                id: opt_str(m, "id", 40)?,
+                alias: req_str(m, "alias", 200)?,
+                is_creator: req_bool(m, "isCreator")?,
+                adult: req_bool(m, "adult")?,
+                consent: req_bool(m, "consent")?,
+            })
+        })
+        .collect()
+}
+
+/// `depicted`: the people depicted, required while the `modelReleases` flag is on (ignored otherwise).
 async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
-    let attest = req_bool(object(&v)?, "attestRights")?;
-    creator::publish_series(&p, &user.id, &id, attest).await?;
+    let m = object(&v)?;
+    let attest = req_bool(m, "attestRights")?;
+    let depicted = m.get("depicted").map(|d| depicted_list(d, &["depicted"])).transpose()?;
+    creator::publish_series_with(&p, &user.id, &id, attest, depicted.as_deref()).await?;
     Ok(ok())
+}
+
+/// Replaces the list of the people depicted in a collection, attested again (flag `modelReleases`).
+async fn attest_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let list = match object(&v)?.get("depicted") {
+        Some(d) => depicted_list(d, &["depicted"])?,
+        None => return Err(Error::invalid(&["depicted"], "Invalid input: expected array, received undefined")),
+    };
+    model_releases::attest_depicted(&p, &user.id, &id, Some(&list)).await?;
+    Ok(ok())
+}
+
+/// Attaches a signed model release (multipart `file`: PDF, JPEG or PNG) to one person depicted. Stored encrypted.
+/// The declared size is checked before the body is read: no Content-Length, or more than the limit, is refused at once.
+async fn upload_release(State(p): State<AppState>, Path((id, person_id)): Path<(String, String)>, headers: HeaderMap, body: Body) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Upload the signed release as a PDF, JPEG or PNG file (10 MB maximum).");
+    let declared = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()));
+    match declared.and_then(|v| v.parse::<usize>().ok()) {
+        Some(n) if n <= model_releases::MAX_RELEASE_REQUEST_BYTES => {}
+        _ => return Err(too_big()),
+    }
+    rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let body = axum::body::to_bytes(body, model_releases::MAX_RELEASE_REQUEST_BYTES).await.map_err(|_| too_big())?;
+    let fields = form_data(&headers, body).await?;
+    let file = form_file(&fields)?;
+    let release = model_releases::upload_release(&p, &user.id, &id, &person_id, file).await?;
+    Ok(Json(json!({ "id": release })).into_response())
 }
 
 /// Takes the collection back from review, to change it.
