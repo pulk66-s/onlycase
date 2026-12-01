@@ -1,10 +1,12 @@
 //! Digital Services Act (`src/server/dsa.ts`): notices of illegal content from anyone (art. 16), statements of reasons
 //! to the person a decision affects (art. 17), internal complaints within 6 months (art. 20). Everything is journaled.
+//! The acknowledgement never repeats the sender's text and is capped per recipient; a reversal undoes only what the
+//! contested decision changed (`Effects`), where no later decision changed it again.
 
 use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
-use mail::dsa_email::{self, notice_reason_label, ComplaintOutcome, NoticeDecisionInfo, NoticeInfo, StatementInfo};
+use mail::dsa_email::{self, received_at_text, ComplaintOutcome, NoticeDecisionInfo, NoticeInfo, StatementInfo};
 use mail::review_alerts::{spawn_notify_review, ReviewAlert, ReviewSection};
 use platform::audit::log;
 use platform::db::new_id;
@@ -14,7 +16,7 @@ use platform::session::{new_token, sha256};
 use platform::text::{js_slice, js_trim, note};
 use platform::time::iso;
 use platform::{vars, AppState, Error, ErrorCode, Locale, Platform, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 
 use crate::moderation::{ban_user_tx, suspend_series_tx};
@@ -37,6 +39,12 @@ pub const MAX_COMPLAINT: usize = 2000;
 const MAX_EXCERPT: usize = 1000;
 pub const NOTICES_PER_HOUR: i64 = 5;
 pub const NOTICES_PER_DAY: i64 = 20;
+/// Acknowledgements per recipient address and per day: past it the notice is stored, the e-mail skipped.
+pub const ACKS_PER_RECIPIENT_PER_DAY: i64 = 3;
+/// At most one e-mail to the moderators per 10 minutes about new notices (one channel for urgent ones, one for the rest).
+pub const NOTICE_ALERT_WINDOW: std::time::Duration = std::time::Duration::from_millis(600_000);
+/// A later journal entry counts as "another decision" past this margin after the statement.
+const SAME_DECISION_MS: i64 = 5_000;
 pub const COMPLAINTS_PER_HOUR: i64 = 5;
 /// Time to lodge an internal complaint (art. 20(1)): 6 months, counted from the decision.
 pub const COMPLAINT_WINDOW_DAYS: i64 = 183;
@@ -74,6 +82,60 @@ fn appeal_link(p: &Platform, kind: &str, id: &str, token: &str) -> String {
     format!("{}/dsa/complaint?{kind}={}&t={}", mail::app_url(p), url::form_urlencoded::byte_serialize(id.as_bytes()).collect::<String>(), url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>())
 }
 
+/// `rateLimit` that answers instead of failing: false once over the limit.
+async fn allowed(p: &Platform, key: &str, max: i64, window: std::time::Duration) -> Result<bool> {
+    match rate_limit(p, key, max, window).await {
+        Ok(()) => Ok(true),
+        Err(e) if e.code() == Some(ErrorCode::RATE_LIMITED) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/* ---------- What a decision changed ---------- */
+
+/// A collection a decision suspended, with the status it had.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeriesPrev {
+    pub id: String,
+    pub prev: String,
+}
+
+/// `Effects`, stored on the statement (JSON, same keys as the TS): exactly what the decision changed, so a reversal undoes
+/// that and nothing else.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Effects {
+    pub photos: Vec<String>,
+    pub series: Vec<SeriesPrev>,
+    pub banned: bool,
+    pub creator_id: Option<String>,
+    pub cases: Vec<String>,
+    pub message_deleted: bool,
+}
+
+impl Effects {
+    /// A collection this decision suspended (`suspend_series_tx` answers `None` when it already was).
+    pub fn add_suspended(&mut self, suspended: Option<(String, String)>) {
+        if let Some((id, prev)) = suspended {
+            self.series.push(SeriesPrev { id, prev });
+        }
+    }
+
+    /// `addBan`.
+    pub fn add_ban(&mut self, ban: crate::moderation::BanEffects) -> &mut Self {
+        self.banned = ban.banned;
+        self.creator_id = ban.creator_id;
+        self.cases.extend(ban.cases);
+        for (id, prev) in ban.series {
+            if !self.series.iter().any(|x| x.id == id) {
+                self.series.push(SeriesPrev { id, prev });
+            }
+        }
+        self
+    }
+}
+
+
 /* ---------- Notices (anyone) ---------- */
 
 /// `targetKey`: the identifier in what the notifier pasted: itself, or the last segment of an address, without a leading @.
@@ -95,15 +157,18 @@ pub struct Resolved {
     pub excerpt: Option<String>,
 }
 
-/// `resolveTarget`: a photo id, a collection slug (or id, not a draft), a creator handle (or id), a message id.
-pub async fn resolve_target(p: &Platform, kind: &str, raw: &str) -> Result<Option<Resolved>> {
+/// `resolveTarget`: only what the notifier can see: a photo shown publicly (not hidden, not waiting for review, its
+/// collection LIVE or ARCHIVED), a collection on public view (slug or id), an active creator (handle or id), a message of a
+/// conversation the signed-in notifier (`user_id`) takes part in.
+pub async fn resolve_target(p: &Platform, kind: &str, raw: &str, user_id: Option<&str>) -> Result<Option<Resolved>> {
     let key = target_key(raw);
     if key.is_empty() {
         return Ok(None);
     }
     Ok(match kind {
         "photo" => sqlx::query_as::<_, (String, i32, String, String)>(
-            r#"SELECT p."id", p."number", p."title", s."title" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" WHERE p."id" = $1"#,
+            r#"SELECT p."id", p."number", p."title", s."title" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId"
+               WHERE p."id" = $1 AND p."hiddenAt" IS NULL AND p."pendingAt" IS NULL AND s."status" IN ('LIVE', 'ARCHIVED')"#,
         )
         .bind(&key)
         .fetch_optional(&p.pool)
@@ -111,22 +176,29 @@ pub async fn resolve_target(p: &Platform, kind: &str, raw: &str) -> Result<Optio
         .map(|(id, n, title, series)| Resolved { target_type: "PHOTO", id, label: format!("#{n} {title} ({series})"), excerpt: None }),
         "series" => sqlx::query_as::<_, (String, String, String)>(
             r#"SELECT s."id", s."title", c."handle" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId"
-               WHERE (s."slug" = $1 OR s."id" = $1) AND s."status" <> 'DRAFT' ORDER BY s."id" LIMIT 1"#,
+               WHERE (s."slug" = $1 OR s."id" = $1) AND s."status" IN ('LIVE', 'ARCHIVED') ORDER BY s."id" LIMIT 1"#,
         )
         .bind(&key)
         .fetch_optional(&p.pool)
         .await?
         .map(|(id, title, handle)| Resolved { target_type: "SERIES", id, label: format!("{title} (@{handle})"), excerpt: None }),
-        "creator" => sqlx::query_as::<_, (String, String)>(r#"SELECT "id", "handle" FROM "Creator" WHERE "handle" = $1 OR "id" = $1 ORDER BY "id" LIMIT 1"#)
+        "creator" => sqlx::query_as::<_, (String, String)>(r#"SELECT "id", "handle" FROM "Creator" WHERE ("handle" = $1 OR "id" = $1) AND "active" ORDER BY "id" LIMIT 1"#)
             .bind(&key)
             .fetch_optional(&p.pool)
             .await?
             .map(|(id, handle)| Resolved { target_type: "CREATOR", id, label: format!("@{handle}"), excerpt: None }),
-        _ => sqlx::query_as::<_, (String, String, String)>(r#"SELECT m."id", m."body", u."username" FROM "Message" m JOIN "User" u ON u."id" = m."senderId" WHERE m."id" = $1"#)
+        _ => {
+            let Some(user_id) = user_id else { return Ok(None) };
+            sqlx::query_as::<_, (String, String, String)>(
+                r#"SELECT m."id", m."body", u."username" FROM "Message" m JOIN "User" u ON u."id" = m."senderId" JOIN "Conversation" c ON c."id" = m."conversationId"
+                   JOIN "Creator" cr ON cr."id" = c."creatorId" WHERE m."id" = $1 AND (c."userId" = $2 OR cr."userId" = $2)"#,
+            )
             .bind(&key)
+            .bind(user_id)
             .fetch_optional(&p.pool)
             .await?
-            .map(|(id, body, username)| Resolved { target_type: "MESSAGE", id, label: format!("Message from @{username}"), excerpt: Some(js_slice(&body, MAX_EXCERPT).to_string()) }),
+            .map(|(id, body, username)| Resolved { target_type: "MESSAGE", id, label: format!("Message from @{username}"), excerpt: Some(js_slice(&body, MAX_EXCERPT).to_string()) })
+        }
     })
 }
 
@@ -173,7 +245,7 @@ pub async fn submit_notice(p: &AppState, input: &NoticeInput, ip: &str, user_id:
     // Counted before the lookup, so the form cannot be used to probe which identifiers exist.
     rate_limit(p, &format!("notice-h:{ip}"), NOTICES_PER_HOUR, HOUR).await?;
     rate_limit(p, &format!("notice-d:{ip}"), NOTICES_PER_DAY, DAY).await?;
-    let target = resolve_target(p, &input.target_type, &input.target_id)
+    let target = resolve_target(p, &input.target_type, &input.target_id, user_id)
         .await?
         .ok_or_else(|| Error::msg(ErrorCode::NOT_FOUND, "We could not find this content. Check its address or identifier."))?;
 
@@ -205,32 +277,54 @@ pub async fn submit_notice(p: &AppState, input: &NoticeInput, ip: &str, user_id:
     tx.commit().await?;
 
     let urgent = is_urgent(&input.reason);
-    let (subject_label, line_label, reason, quoted) = (target.label.clone(), target.label.clone(), input.reason.clone(), format!("« {explanation} »"));
-    spawn_notify_review(
-        p,
-        ReviewAlert {
-            kind: "NOTICE_RECEIVED",
-            section: ReviewSection::Notices,
-            subject: Box::new(move |l| {
-                let template = if urgent { "Urgent notice of illegal content: {target}" } else { "Notice of illegal content: {target}" };
-                translate(l, template, &vars! { "target" => &subject_label })
-            }),
-            lines: Box::new(move |l| {
-                vec![
-                    Some(translate(l, "A notice of illegal content was received about {target}.", &vars! { "target" => &line_label })),
-                    Some(translate(l, "Reason: {reason}", &vars! { "reason" => t(l, notice_reason_label(&reason)) })),
-                    Some(quoted.clone()),
-                ]
-            }),
-        },
-    );
+    let ap = p.clone();
+    tokio::spawn(async move { alert_moderators(&ap, urgent).await });
+    // The acknowledgement carries no text from the form, and each address gets a few a day at most.
     if let Some(to) = &email {
-        let info = NoticeInfo { r#ref: id.clone(), target: target.label.clone(), location: location.clone(), reason: input.reason.clone() };
-        if let Err(e) = mail::send_mail(p, dsa_email::notice_received(to, &info, &mail::app_url(p), locale)).await {
-            eprintln!("notice acknowledgement failed {e:?}");
+        if allowed(p, &format!("notice-ack:{}", sha256(to)), ACKS_PER_RECIPIENT_PER_DAY, DAY).await? {
+            let info = NoticeInfo { r#ref: id.clone(), reason: input.reason.clone(), received_at: received_at_text(&now) };
+            if let Err(e) = mail::send_mail(p, dsa_email::notice_received(to, &info, &mail::app_url(p), locale)).await {
+                eprintln!("notice acknowledgement failed {e:?}");
+            }
         }
     }
     Ok(NoticeReceipt { id, received_at: iso::format(&now) })
+}
+
+/// `alertModerators`: at most one e-mail per 10 minutes per channel (urgent / other), with the counts at that moment.
+/// Never fails.
+async fn alert_moderators(p: &AppState, urgent: bool) {
+    let result: Result<()> = async {
+        if !allowed(p, if urgent { "notice-alert-urgent" } else { "notice-alert" }, 1, NOTICE_ALERT_WINDOW).await? {
+            return Ok(());
+        }
+        let (open, urgent_open): (i64, i64) = sqlx::query_as(
+            r#"SELECT (SELECT count(*) FROM "Notice" WHERE "status" = 'OPEN'),
+                      (SELECT count(*) FROM "Notice" WHERE "status" = 'OPEN' AND "reason" IN ('CHILD_SEXUAL_ABUSE', 'NON_CONSENSUAL_INTIMATE', 'TERRORISM'))"#,
+        )
+        .fetch_one(&p.pool)
+        .await?;
+        let alert = ReviewAlert {
+            kind: "NOTICE_RECEIVED",
+            section: ReviewSection::Notices,
+            subject: Box::new(move |l| {
+                let template = if urgent { "Urgent notices of illegal content to review: {n}" } else { "Notices of illegal content to review: {n}" };
+                translate(l, template, &vars! { "n" => open })
+            }),
+            lines: Box::new(move |l| {
+                vec![
+                    Some(translate(l, "{n} notices of illegal content are waiting, {urgent} of them urgent.", &vars! { "n" => open, "urgent" => urgent_open })),
+                    Some(t(l, "You get at most one such e-mail every 10 minutes.")),
+                ]
+            }),
+        };
+        mail::review_alerts::notify_review(p, &alert).await;
+        Ok(())
+    }
+    .await;
+    if let Err(e) = result {
+        eprintln!("notice alert failed {e:?}");
+    }
 }
 
 /* ---------- Statements of reasons (art. 17) ---------- */
@@ -249,6 +343,7 @@ pub struct StatementInput {
     pub clause: String,
     pub facts: String,
     pub notice_id: Option<String>,
+    pub effects: Effects,
 }
 
 /// A statement recorded in a decision's transaction, to e-mail once committed (`PendingStatement`).
@@ -269,8 +364,8 @@ pub async fn create_statement_tx(conn: &mut PgConnection, admin_id: &str, s: Sta
     let token = new_token();
     let id = new_id();
     sqlx::query(
-        r#"INSERT INTO "Statement" ("id", "userId", "noticeId", "decision", "targetType", "targetId", "targetLabel", "ground", "clause", "facts", "appealTokenHash", "createdById", "createdAt")
-           VALUES ($1, $2, $3, $4::"DsaDecision", $5, $6, $7, $8::"DecisionGround", $9, $10, $11, $12, $13)"#,
+        r#"INSERT INTO "Statement" ("id", "userId", "noticeId", "decision", "targetType", "targetId", "targetLabel", "ground", "clause", "facts", "appealTokenHash", "createdById", "createdAt", "effects")
+           VALUES ($1, $2, $3, $4::"DsaDecision", $5, $6, $7, $8::"DecisionGround", $9, $10, $11, $12, $13, $14::jsonb)"#,
     )
     .bind(&id)
     .bind(&s.user_id)
@@ -285,6 +380,7 @@ pub async fn create_statement_tx(conn: &mut PgConnection, admin_id: &str, s: Sta
     .bind(sha256(&token))
     .bind(admin_id)
     .bind(now)
+    .bind(serde_json::to_string(&s.effects).expect("serializable"))
     .execute(&mut *conn)
     .await?;
     log(conn, Some(admin_id), "SEND_STATEMENT", "user", &s.user_id, &username, Some(&format!("{}: {}", s.decision, s.target_label)), now).await?;
@@ -310,8 +406,9 @@ pub async fn send_statements(p: &Platform, pending: Vec<Option<PendingStatement>
     }
 }
 
-/// `reportStatementTx`: statement for a decision taken on member reports. Ground = our terms; the facts name the report
-/// reasons (English labels, translated here with the clause into the member's language) and the moderator's note.
+/// `reportStatementTx`: statement for a decision taken on member reports. Ground = our terms. `facts` is what the
+/// moderator wrote for the person (required: it is sent to them; the journal note never is), after a line naming the report
+/// reasons (English labels, translated here with the clause into the member's language).
 #[allow(clippy::too_many_arguments)]
 pub async fn report_statement_tx(
     conn: &mut PgConnection,
@@ -321,9 +418,11 @@ pub async fn report_statement_tx(
     target: (&str, &str, &str),
     reasons: &[&str],
     clause: &str,
-    raw_note: Option<&str>,
+    facts: Option<&str>,
+    effects: Effects,
     now: NaiveDateTime,
 ) -> Result<Option<PendingStatement>> {
+    let written = note(facts, MAX_FACTS).ok_or_else(|| Error::msg(ErrorCode::INVALID_INPUT, "Describe the facts for the person concerned: they receive them by e-mail."))?;
     let locale: Option<String> = sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&mut *conn).await?;
     let l = as_locale(locale.as_deref());
     let mut unique: Vec<&str> = Vec::new();
@@ -333,11 +432,8 @@ pub async fn report_statement_tx(
         }
     }
     let listed = unique.iter().map(|r| t(l, r)).collect::<Vec<_>>().join(", ");
-    let mut parts = vec![translate(l, "Reported by members ({reasons}) and reviewed by a moderator.", &vars! { "reasons" => listed })];
-    if let Some(n) = raw_note.map(js_trim).filter(|n| !n.is_empty()) {
-        parts.push(n.to_string());
-    }
-    let facts = js_slice(&parts.join(" "), MAX_FACTS).to_string();
+    let lead = translate(l, "Reported by members ({reasons}) and reviewed by a moderator.", &vars! { "reasons" => listed });
+    let facts = js_slice(&format!("{lead} {written}"), MAX_FACTS).to_string();
     let (target_type, target_id, target_label) = target;
     create_statement_tx(
         conn,
@@ -352,6 +448,7 @@ pub async fn report_statement_tx(
             clause: t(l, clause),
             facts,
             notice_id: None,
+            effects,
         },
         now,
     )
@@ -542,14 +639,16 @@ pub async fn decide_on_notice(p: &Platform, admin_id: &str, notice_id: &str, inp
             .ok_or_else(|| Error::msg(ErrorCode::INVALID_INPUT, "This content no longer exists: decide “No action”."))?;
         let act_note = raw_note.clone().unwrap_or_else(|| format!("Notice {notice_id}"));
         let mut target = (notice.target_type.to_lowercase(), notice.target_id.clone(), notice.target_label.clone());
+        let mut effects = Effects::default();
         match (notice.target_type.as_str(), decision) {
             ("PHOTO", _) => {
                 let hidden = sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = $2 WHERE "id" = $1 AND "hiddenAt" IS NULL"#).bind(&notice.target_id).bind(now).execute(&mut *tx).await?;
                 if hidden.rows_affected() > 0 {
+                    effects.photos.push(notice.target_id.clone());
                     log(&mut tx, Some(admin_id), "HIDE_PHOTO", "photo", &notice.target_id, &notice.target_label, Some(&act_note), now).await?;
                 }
             }
-            ("SERIES", "RESTRICTED") => suspend_series_tx(&mut tx, admin_id, &notice.target_id, Some(&act_note), now).await?,
+            ("SERIES", "RESTRICTED") => effects.add_suspended(suspend_series_tx(&mut tx, admin_id, &notice.target_id, Some(&act_note), now).await?),
             ("CREATOR", "RESTRICTED") => {
                 let live: Vec<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Series" WHERE "creatorId" = $1 AND "status" IN ('LIVE', 'ARCHIVED') ORDER BY "id""#)
                     .bind(&notice.target_id)
@@ -559,16 +658,17 @@ pub async fn decide_on_notice(p: &Platform, admin_id: &str, notice_id: &str, inp
                     return Err(Error::msg(ErrorCode::INVALID_INPUT, "This creator has no published collection to restrict."));
                 }
                 for s in live {
-                    suspend_series_tx(&mut tx, admin_id, &s, Some(&act_note), now).await?;
+                    effects.add_suspended(suspend_series_tx(&mut tx, admin_id, &s, Some(&act_note), now).await?);
                 }
             }
             ("MESSAGE", "REMOVED") => {
                 sqlx::query(r#"DELETE FROM "Message" WHERE "id" = $1"#).bind(&notice.target_id).execute(&mut *tx).await?;
+                effects.message_deleted = true;
             }
             _ => {}
         }
         if decision == "ACCOUNT_SUSPENDED" {
-            ban_user_tx(&mut tx, admin_id, &owner, Some(&act_note), now).await?;
+            effects.add_ban(ban_user_tx(&mut tx, admin_id, &owner, Some(&act_note), now).await?);
             let username: String = sqlx::query_scalar(r#"SELECT "username" FROM "User" WHERE "id" = $1"#).bind(&owner).fetch_one(&mut *tx).await?;
             target = ("user".into(), owner.clone(), format!("@{username} ({})", notice.target_label));
         }
@@ -585,6 +685,7 @@ pub async fn decide_on_notice(p: &Platform, admin_id: &str, notice_id: &str, inp
                 clause: clause.expect("checked"),
                 facts: facts.expect("checked"),
                 notice_id: Some(notice_id.to_string()),
+                effects,
             },
             now,
         )
@@ -638,13 +739,21 @@ pub async fn submit_complaint(p: &AppState, kind: &str, id: &str, token: &str, b
     }
     let complaint_id = new_id();
     let mut tx = p.pool.begin().await?;
-    sqlx::query(&format!(r#"INSERT INTO "Complaint" ("id", "{column}", "body", "createdAt") VALUES ($1, $2, $3, $4)"#))
+    // The unique index settles two complaints sent at once.
+    let inserted = sqlx::query(&format!(r#"INSERT INTO "Complaint" ("id", "{column}", "body", "createdAt") VALUES ($1, $2, $3, $4)"#))
         .bind(&complaint_id)
         .bind(id)
         .bind(&body)
         .bind(now)
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(Error::from);
+    if let Err(e) = inserted {
+        if e.is_unique_violation() {
+            return Err(Error::msg(ErrorCode::ALREADY_REPORTED, "You already contested this decision."));
+        }
+        return Err(e);
+    }
     log(&mut tx, None, "RECEIVE_COMPLAINT", "complaint", &complaint_id, &label, Some(if by_statement { "By the person affected" } else { "By the notifier" }), now).await?;
     tx.commit().await?;
 
@@ -751,10 +860,9 @@ pub async fn list_complaints(p: &Platform, open_view: bool) -> Result<Vec<Compla
 #[sqlx(rename_all = "camelCase")]
 struct ComplaintToDecide {
     statement_id: Option<String>,
-    decision: Option<String>,
-    target_type: Option<String>,
-    target_id: Option<String>,
     user_id: Option<String>,
+    created_at: Option<NaiveDateTime>,
+    effects: Option<String>,
     s_label: Option<String>,
     email: Option<String>,
     user_locale: Option<String>,
@@ -765,11 +873,13 @@ struct ComplaintToDecide {
     notice_locale: Option<String>,
 }
 
-/// `decideOnComplaint`: UPHELD or REVERSED (which undoes what can be undone automatically); the complainant is told.
-pub async fn decide_on_complaint(p: &Platform, admin_id: &str, complaint_id: &str, outcome: &str, raw_note: &str) -> Result<()> {
+/// `decideOnComplaint`: UPHELD or REVERSED. A reversal undoes what the contested decision itself changed, where no later
+/// decision changed it again. Returns `restored`: false when a reversal could not undo everything (the moderator is told,
+/// and the complainant reads the PARTIAL wording).
+pub async fn decide_on_complaint(p: &Platform, admin_id: &str, complaint_id: &str, outcome: &str, raw_note: &str) -> Result<bool> {
     let note_text = note(Some(raw_note), MAX_FACTS).ok_or_else(|| Error::msg(ErrorCode::INVALID_INPUT, "Explain the outcome: it is sent to the person who complained."))?;
     let c: Option<ComplaintToDecide> = sqlx::query_as(
-        r#"SELECT s."id" AS "statementId", s."decision"::text AS "decision", s."targetType", s."targetId", s."userId", s."targetLabel" AS "sLabel",
+        r#"SELECT s."id" AS "statementId", s."userId", s."createdAt", s."effects"::text AS "effects", s."targetLabel" AS "sLabel",
                   u."email", u."locale" AS "userLocale", u."deletedAt", n."id" AS "noticeId", n."targetLabel" AS "nLabel", n."notifierEmail", n."locale" AS "noticeLocale"
            FROM "Complaint" k LEFT JOIN "Statement" s ON s."id" = k."statementId" LEFT JOIN "User" u ON u."id" = s."userId" LEFT JOIN "Notice" n ON n."id" = k."noticeId"
            WHERE k."id" = $1"#,
@@ -794,12 +904,15 @@ pub async fn decide_on_complaint(p: &Platform, admin_id: &str, complaint_id: &st
     if settled.rows_affected() == 0 {
         return Err(Error::msg(ErrorCode::NOT_FOUND, "This complaint was already handled."));
     }
-    log(&mut tx, Some(admin_id), "DECIDE_COMPLAINT", "complaint", complaint_id, &label, Some(&format!("{outcome} · {note_text}")), now).await?;
+    let mut restored = true;
     if outcome == "REVERSED" {
-        if let (Some(decision), Some(target_type), Some(target_id), Some(user_id)) = (&c.decision, &c.target_type, &c.target_id, &c.user_id) {
-            reverse_tx(&mut tx, admin_id, decision, target_type, target_id, user_id, &note_text, now).await?;
+        if let (Some(user_id), Some(created_at)) = (&c.user_id, &c.created_at) {
+            let effects: Effects = c.effects.as_deref().and_then(|e| serde_json::from_str(e).ok()).unwrap_or_default();
+            restored = reverse_tx(&mut tx, admin_id, user_id, *created_at, &effects, &note_text, now).await?;
         }
     }
+    let journal = format!("{outcome}{} · {note_text}", if restored { "" } else { " (partly restored)" });
+    log(&mut tx, Some(admin_id), "DECIDE_COMPLAINT", "complaint", complaint_id, &label, Some(&journal), now).await?;
     tx.commit().await?;
 
     let (to, locale) = if c.statement_id.is_some() {
@@ -807,52 +920,97 @@ pub async fn decide_on_complaint(p: &Platform, admin_id: &str, complaint_id: &st
     } else {
         (c.notifier_email.clone(), c.notice_locale.clone())
     };
+    let wording = if outcome == "UPHELD" { "UPHELD" } else if restored { "REVERSED" } else { "PARTIAL" };
     if let Some(to) = to {
-        let info = ComplaintOutcome { r#ref: c.statement_id.clone().or(c.notice_id.clone()).unwrap_or_default(), reversed: outcome == "REVERSED", note: note_text };
+        let info = ComplaintOutcome { r#ref: c.statement_id.clone().or(c.notice_id.clone()).unwrap_or_default(), outcome: wording.into(), note: note_text };
         if let Err(e) = mail::send_mail(p, dsa_email::complaint_decided(&to, &info, &mail::app_url(p), as_locale(locale.as_deref()))).await {
             eprintln!("complaint outcome e-mail failed {e:?}");
         }
     }
-    Ok(())
+    Ok(outcome == "UPHELD" || restored)
 }
 
-/// `reverseTx`: undoes a decision found wrong on complaint, as far as it can be undone.
-#[allow(clippy::too_many_arguments)]
-async fn reverse_tx(conn: &mut PgConnection, admin_id: &str, decision: &str, target_type: &str, target_id: &str, user_id: &str, note_text: &str, now: NaiveDateTime) -> Result<()> {
-    if decision == "ACCOUNT_SUSPENDED" {
-        let u: Option<(String, Option<NaiveDateTime>)> = sqlx::query_as(r#"SELECT "username", "bannedAt" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&mut *conn).await?;
-        if let Some((username, Some(_))) = u {
-            sqlx::query(r#"UPDATE "User" SET "bannedAt" = NULL, "banReason" = NULL WHERE "id" = $1"#).bind(user_id).execute(&mut *conn).await?;
-            log(conn, Some(admin_id), "UNBAN_USER", "user", user_id, &username, Some(note_text), now).await?;
-        }
-        return Ok(());
-    }
-    if target_type == "photo" {
-        let ph: Option<(i32, String, Option<NaiveDateTime>, String)> = sqlx::query_as(
-            r#"SELECT p."number", p."title", p."hiddenAt", s."title" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" WHERE p."id" = $1"#,
-        )
+/// Was `action` on `target_id` journaled after `since` (another decision)?
+async fn later(conn: &mut PgConnection, action: &str, target_id: &str, since: NaiveDateTime) -> Result<bool> {
+    let n: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "ModerationLog" WHERE "action" = $1::"ModerationActionType" AND "targetId" = $2 AND "createdAt" > $3"#)
+        .bind(action)
         .bind(target_id)
-        .fetch_optional(&mut *conn)
+        .bind(since)
+        .fetch_one(&mut *conn)
         .await?;
-        if let Some((number, title, Some(_), series)) = ph {
-            sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = NULL WHERE "id" = $1"#).bind(target_id).execute(&mut *conn).await?;
-            log(conn, Some(admin_id), "RESTORE_PHOTO", "photo", target_id, &format!("#{number} {title} ({series})"), Some(note_text), now).await?;
+    Ok(n > 0)
+}
+
+/// `reverseTx`: undoes, as far as it is still this decision's doing, what a statement's decision changed. True when
+/// everything was restored.
+async fn reverse_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, created_at: NaiveDateTime, e: &Effects, note_text: &str, now: NaiveDateTime) -> Result<bool> {
+    let since = created_at + chrono::Duration::milliseconds(SAME_DECISION_MS);
+    let mut complete = !e.message_deleted;
+
+    let mut ban_lifted = false;
+    if e.banned {
+        let u: Option<(String, Option<NaiveDateTime>)> = sqlx::query_as(r#"SELECT "username", "bannedAt" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&mut *conn).await?;
+        match u {
+            Some((username, Some(banned_at))) => {
+                let same_ban = (banned_at - created_at).num_milliseconds().abs() <= SAME_DECISION_MS;
+                if same_ban && !later(conn, "BAN_USER", user_id, since).await? {
+                    sqlx::query(r#"UPDATE "User" SET "bannedAt" = NULL, "banReason" = NULL WHERE "id" = $1"#).bind(user_id).execute(&mut *conn).await?;
+                    log(conn, Some(admin_id), "UNBAN_USER", "user", user_id, &username, Some(note_text), now).await?;
+                    ban_lifted = true;
+                } else {
+                    complete = false;
+                }
+            }
+            // Already lifted by someone else.
+            _ => ban_lifted = true,
         }
-    } else if target_type == "series" {
+    }
+    if e.creator_id.is_some() || !e.cases.is_empty() {
+        if !e.banned || ban_lifted {
+            if let Some(creator_id) = &e.creator_id {
+                sqlx::query(r#"UPDATE "Creator" SET "active" = true WHERE "id" = $1 AND NOT "active""#).bind(creator_id).execute(&mut *conn).await?;
+            }
+            if !e.cases.is_empty() {
+                sqlx::query(r#"UPDATE "Case" SET "active" = true WHERE "id" = ANY($1) AND NOT "active""#).bind(&e.cases).execute(&mut *conn).await?;
+            }
+        } else {
+            complete = false;
+        }
+    }
+    for x in &e.series {
         let s: Option<(String, String, Option<NaiveDateTime>)> = sqlx::query_as(
             r#"SELECT s."title", s."status"::text, u."bannedAt" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" JOIN "User" u ON u."id" = c."userId" WHERE s."id" = $1"#,
         )
-        .bind(target_id)
+        .bind(&x.id)
         .fetch_optional(&mut *conn)
         .await?;
-        if let Some((title, status, None)) = s {
-            if status == "SUSPENDED" {
-                sqlx::query(r#"UPDATE "Series" SET "status" = 'LIVE' WHERE "id" = $1"#).bind(target_id).execute(&mut *conn).await?;
-                log(conn, Some(admin_id), "RESTORE_SERIES", "series", target_id, &title, Some(note_text), now).await?;
-            }
+        let Some((title, status, banned_at)) = s else { continue };
+        if status != "SUSPENDED" {
+            continue;
         }
+        if banned_at.is_some() || later(conn, "SUSPEND_SERIES", &x.id, since).await? {
+            complete = false;
+            continue;
+        }
+        sqlx::query(r#"UPDATE "Series" SET "status" = $2::"SeriesStatus" WHERE "id" = $1"#).bind(&x.id).bind(&x.prev).execute(&mut *conn).await?;
+        log(conn, Some(admin_id), "RESTORE_SERIES", "series", &x.id, &title, Some(note_text), now).await?;
     }
-    Ok(())
+    for id in &e.photos {
+        let ph: Option<(i32, String, Option<NaiveDateTime>, String)> = sqlx::query_as(
+            r#"SELECT p."number", p."title", p."hiddenAt", s."title" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" WHERE p."id" = $1"#,
+        )
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some((number, title, Some(_), series)) = ph else { continue };
+        if later(conn, "HIDE_PHOTO", id, since).await? {
+            complete = false;
+            continue;
+        }
+        sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = NULL WHERE "id" = $1"#).bind(id).execute(&mut *conn).await?;
+        log(conn, Some(admin_id), "RESTORE_PHOTO", "photo", id, &format!("#{number} {title} ({series})"), Some(note_text), now).await?;
+    }
+    Ok(complete)
 }
 
 /// `dsaCounts`: open notices and complaints (admin overview).

@@ -55,3 +55,40 @@ pub fn client_ip(headers: &HeaderMap) -> String {
         _ => "local".into(),
     }
 }
+
+/// `ipBucket`: the rate-limit bucket of a client address. IPv4 as is (also when mapped into IPv6), IPv6 cut to its /64,
+/// written `a:b:c:d::/64` (groups without leading zeros). Used by the public DSA forms; [`client_ip`] stays the full address.
+pub fn ip_bucket(ip: &str) -> String {
+    let trimmed = crate::text::js_trim(ip);
+    let no_zone = trimmed.split('%').next().unwrap_or("");
+    let raw = no_zone.strip_prefix('[').unwrap_or(no_zone);
+    let raw = raw.strip_suffix(']').unwrap_or(raw);
+    let v4 = |s: &str| {
+        let parts: Vec<&str> = s.split('.').collect();
+        parts.len() == 4 && parts.iter().all(|p| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let lower = raw.to_lowercase();
+    if let Some(rest) = lower.strip_prefix("::ffff:") {
+        if v4(rest) {
+            return rest.to_string();
+        }
+    }
+    if v4(raw) || !raw.contains(':') {
+        return raw.to_string();
+    }
+    let halves: Vec<&str> = lower.split("::").collect();
+    let head: Vec<&str> = if halves[0].is_empty() { Vec::new() } else { halves[0].split(':').collect() };
+    let tail: Vec<&str> = if halves.len() > 1 && !halves[1].is_empty() { halves[1].split(':').collect() } else { Vec::new() };
+    let groups: Vec<&str> = if halves.len() > 1 {
+        let fill = 8usize.saturating_sub(head.len() + tail.len());
+        head.iter().copied().chain(std::iter::repeat("0").take(fill)).chain(tail.iter().copied()).collect()
+    } else {
+        head
+    };
+    // `parseInt(g, 16) || 0`: the leading hex digits, 0 when there are none.
+    let hex = |g: &str| {
+        let digits: String = g.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
+        u64::from_str_radix(&digits, 16).map(|n| format!("{n:x}")).unwrap_or_else(|_| "0".into())
+    };
+    format!("{}::/64", groups.iter().take(4).map(|g| hex(g)).collect::<Vec<_>>().join(":"))
+}

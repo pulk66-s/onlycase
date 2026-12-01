@@ -42,7 +42,7 @@ async fn bans_the_creator_then_unban_reopens_the_account() {
     let token = ctx.session_for(&creator).await;
     assert!(platform::auth::current_user(p, &cookie(&token)).await.unwrap().is_some());
     report_photo(p, &ctx.fans[0], &ctx.photo, "ILLEGAL", None).await.unwrap();
-    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::BanCreator, Some("illegal content")).await.unwrap();
+    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::BanCreator, Some("illegal content"), Some("f")).await.unwrap();
 
     let (banned_at, reason): (Option<chrono::NaiveDateTime>, Option<String>) =
         sqlx::query_as(r#"SELECT "bannedAt", "banReason" FROM "User" WHERE "id" = $1"#).bind(&creator).fetch_one(ctx.pool()).await.unwrap();

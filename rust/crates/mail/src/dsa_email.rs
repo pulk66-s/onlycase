@@ -1,6 +1,7 @@
 //! E-mails of the Digital Services Act flows (`src/server/dsa-email.ts`): the acknowledgement of a notice (art. 16(4)),
 //! the decision sent to the notifier (art. 16(5)), the statement of reasons sent to the person affected (art. 17) and the
-//! outcome of an internal complaint (art. 20(5)). Plain text, in the recipient's language; no media URL, no date.
+//! outcome of an internal complaint (art. 20(5)). Plain text, in the recipient's language; no media URL. The
+//! acknowledgement goes to an address typed into a public form: it never repeats anything the sender wrote.
 
 use platform::i18n::{t, translate};
 use platform::{vars, Locale};
@@ -42,6 +43,11 @@ fn affected_decision(decision: &str) -> &'static str {
     }
 }
 
+/// `receivedAtText`: the time of receipt in the acknowledgement, UTC, the same in every language (`2026-12-01 09:35 UTC`).
+pub fn received_at_text(t: &chrono::NaiveDateTime) -> String {
+    t.format("%Y-%m-%d %H:%M UTC").to_string()
+}
+
 const REDRESS_OUT_OF_COURT: &str = "Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).";
 const REDRESS_COURTS: &str = "Courts: you can also bring the matter before the competent court at any time.";
 
@@ -57,13 +63,13 @@ fn complaint_line(l: Locale, link: &str) -> String {
     format!("- {}", translate(l, "Internal complaint: within 6 months, free of charge, at {link}", &vars! { "link" => link }))
 }
 
-/// What the acknowledgement repeats of the notice.
+/// What the acknowledgement says: the reference, the category and the time of receipt, nothing the sender wrote.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NoticeInfo {
     pub r#ref: String,
-    pub target: String,
-    pub location: String,
     pub reason: String,
+    pub received_at: String,
 }
 
 /// `dsaMails.noticeReceived`.
@@ -74,12 +80,11 @@ pub fn notice_received(to: &str, n: &NoticeInfo, home: &str, l: Locale) -> Mail 
         translate(l, "We received your report (ref. {ref})", &vars! { "ref" => &n.r#ref }),
         vec![
             t(l, "Hello,"),
-            t(l, "We received your report of illegal content on OnlyCase. Here is what you sent us:"),
+            t(l, "We received your report of illegal content on OnlyCase."),
             [
                 translate(l, "Reference: {ref}", &vars! { "ref" => &n.r#ref }),
-                translate(l, "Content: {target}", &vars! { "target" => &n.target }),
-                translate(l, "Location: {location}", &vars! { "location" => &n.location }),
-                translate(l, "Reason: {reason}", &vars! { "reason" => t(l, notice_reason_label(&n.reason)) }),
+                translate(l, "Category: {reason}", &vars! { "reason" => t(l, notice_reason_label(&n.reason)) }),
+                translate(l, "Received: {date}", &vars! { "date" => &n.received_at }),
             ]
             .join("\n"),
             t(l, "A moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do."),
@@ -159,11 +164,12 @@ pub fn statement(to: &str, s: &StatementInfo, home: &str, l: Locale) -> Mail {
     )
 }
 
-/// The outcome of a complaint.
+/// The outcome of a complaint: `UPHELD`, `REVERSED`, or `PARTIAL` (reversed, but part of the content's current state comes
+/// from another decision or could not be undone).
 #[derive(Debug, Clone, Deserialize)]
 pub struct ComplaintOutcome {
     pub r#ref: String,
-    pub reversed: bool,
+    pub outcome: String,
     pub note: String,
 }
 
@@ -176,7 +182,14 @@ pub fn complaint_decided(to: &str, c: &ComplaintOutcome, home: &str, l: Locale) 
         vec![
             t(l, "Hello,"),
             translate(l, "A moderator reviewed your complaint about the decision ref. {ref}.", &vars! { "ref" => &c.r#ref }),
-            t(l, if c.reversed { "Outcome: the decision is reversed." } else { "Outcome: the decision is maintained." }),
+            t(
+                l,
+                match c.outcome.as_str() {
+                    "UPHELD" => "Outcome: the decision is maintained.",
+                    "REVERSED" => "Outcome: the decision is reversed.",
+                    _ => "Outcome: the decision is reversed, but the current state of the content results from another decision or could not be restored.",
+                },
+            ),
             translate(l, "Explanation: {note}", &vars! { "note" => &c.note }),
             [t(l, "If you still disagree:"), format!("- {}", t(l, REDRESS_OUT_OF_COURT)), format!("- {}", t(l, REDRESS_COURTS))].join("\n"),
             handling(l, home),

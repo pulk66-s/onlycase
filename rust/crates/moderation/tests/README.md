@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (119 tests)
+cargo test -p moderation                    # tout (128 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -284,16 +284,25 @@ Réclamation interne dans les 6 mois avec le lien signé de l'e-mail, sans compt
 | `notices_are_accepted_without_an_account_and_journaled` | Sans compte : ligne `Notice` (cible, libellé, emplacement par défaut `photo:<id>`), RECEIVE_NOTICE par « system », file ouverte avec `receivedAt` et les décisions possibles pour une photo, compteur `openNotices` |
 | `notices_are_rate_limited_per_address` | 5 par heure et par adresse, puis `RATE_LIMITED` ; une autre adresse passe ; les identifiants inconnus comptent aussi |
 | `only_child_sexual_abuse_notices_can_be_anonymous` | Anonyme accepté pour CHILD_SEXUAL_ABUSE seulement ; sans nom ou e-mail, e-mail invalide, explication vide, sans bonne foi, motif inconnu : `INVALID_INPUT` ; cible inconnue : `NOT_FOUND` ; note de journal « (anonymous) » |
-| `the_notifier_gets_an_acknowledgement` | Accusé de réception en français (vouvoiement) avec l'emplacement et le lien `/dsa` ; aucun pour un signalement anonyme |
+| `the_notifier_gets_an_acknowledgement_without_their_text_a_few_a_day` | Accusé de réception en français (vouvoiement) : référence, catégorie, heure de réception (UTC) et lien `/dsa`, jamais le texte de l'auteur (ni emplacement ni explication : pas de relais d'hameçonnage) ; aucun pour un signalement anonyme ; 3 par jour au plus par adresse, le signalement étant enregistré quand même |
+| `ipv6_addresses_are_limited_per_64` | `ip_bucket` : IPv6 ramenée à son /64, IPv4 (même mappée) telle quelle ; par la route, cinq adresses du même /64 épuisent la limite, un autre /64 passe |
+| `notices_only_target_what_the_notifier_can_see` | Message privé : seulement par un participant connecté ; photo masquée, créateur inactif, collection suspendue : `NOT_FOUND` |
+| `moderator_alerts_are_throttled` | Cinq signalements : deux e-mails aux modérateurs (un par canal, urgent ou non) avec les compteurs |
 | `notices_target_photos_collections_creators_and_messages` | Collection depuis son adresse, créateur par @handle, message par id (copie gardée) ; `target_key` |
 | `removing_a_photo_sends_the_statement_and_tells_the_notifier` | Photo masquée, `Statement` enregistré, exposé des motifs à la créatrice (décision, contenu, faits, fondement, aucun moyen automatisé, art. 21, lien `s`), décision à l'auteur (lien `n`), journal complet, seconde décision `NOT_FOUND` |
 | `no_action_tells_only_the_notifier_and_actions_need_their_reasons` | Action sans faits ou inadaptée : `INVALID_INPUT` ; aucune mesure : pas d'exposé, l'auteur est prévenu |
 | `restricts_a_collection_deletes_a_message_suspends_an_account` | Collection SUSPENDED, message supprimé (copie gardée), créatrice bannie ; un exposé par décision, au bon destinataire |
-| `decisions_on_member_reports_send_a_statement` | `decide_on_photo` « remove » : exposé fondé sur les CGU, faits = motifs des signalements + note |
+| `decisions_on_member_reports_send_a_statement` | `decide_on_photo` « remove » sans faits pour la personne : `INVALID_INPUT`, rien ne change ; avec : exposé fondé sur les CGU, faits = motifs des signalements + faits écrits, jamais la note interne |
 | `the_person_affected_contests_and_a_reversal_restores_the_photo` | Mauvais jeton `INVALID_TOKEN`, texte vide `INVALID_INPUT`, deuxième réclamation `ALREADY_REPORTED` ; annulation : photo réaffichée, e-mail de résultat, journal ; seconde décision `NOT_FOUND` |
 | `suspended_members_and_notifiers_can_contest_within_six_months` | Compte banni : réclamation possible ; l'auteur du signalement aussi, et il reçoit le résultat ; après 6 mois : `INVALID_INPUT` |
 | `reversing_a_suspension_lifts_the_ban` | Annuler une suspension de compte lève le bannissement |
-| `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin ou d'un autre site, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
+| `a_later_ban_is_not_lifted_by_a_reversal` | Banni de nouveau par une décision ultérieure : l'annulation ne lève pas ce bannissement (`restored` faux) et l'e-mail dit que l'état actuel résulte d'une autre décision |
+| `a_photo_hidden_again_later_stays_hidden` | Photo masquée de nouveau plus tard : elle reste masquée |
+| `an_archived_collection_goes_back_to_archived` | Collection ARCHIVED restreinte puis annulation : de nouveau ARCHIVED, pas LIVE |
+| `reversing_a_suspension_over_a_photo_restores_everything_it_did` | Compte suspendu pour une photo : photo, collection, profil créateur et caisses rétablis, bannissement levé |
+| `reversing_a_creator_restriction_and_a_deleted_message` | Créateur restreint : ses collections reviennent ; message supprimé : annulation partielle (`restored` faux) |
+| `two_complaints_at_once_file_only_one` | Deux réclamations simultanées sur la même décision : une enregistrée, l'autre `ALREADY_REPORTED` (index unique) |
+| `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin, d'un autre site, ou d'un site qui n'est pas APP_URL même avec un Host assorti, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
 | `the_moderation_routes_are_for_moderators_only` | Routes `/api/admin/notices` et `/api/admin/complaints` : 401 sans session, 404 pour un membre ; décision invalide 400 (le signalement reste ouvert) ; `?view=done` ; compteurs `openNotices`/`openComplaints` de `/api/admin/overview` |
 
 ## Écarts connus

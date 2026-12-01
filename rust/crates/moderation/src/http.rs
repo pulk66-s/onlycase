@@ -90,7 +90,8 @@ async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>
     let obj = object(&v)?;
     let decision = one_of(obj, "decision", &["dismiss", "remove", "suspend_series", "ban_creator"])?;
     let note = nullish_string(obj, "note", MAX_NOTE)?;
-    m::decide_on_photo(&p, &admin.id, &photo_id, PhotoDecision::parse(decision).expect("validated"), note.as_deref()).await?;
+    let facts = nullish_string(obj, "facts", crate::dsa::MAX_FACTS)?;
+    m::decide_on_photo(&p, &admin.id, &photo_id, PhotoDecision::parse(decision).expect("validated"), note.as_deref(), facts.as_deref()).await?;
     Ok(ok())
 }
 
@@ -108,7 +109,8 @@ async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<Strin
     let obj = object(&v)?;
     let decision = one_of(obj, "decision", &["dismiss", "suspend_series", "ban_creator"])?;
     let note = nullish_string(obj, "note", MAX_NOTE)?;
-    m::decide_on_series(&p, &admin.id, &series_id, SeriesDecision::parse(decision).expect("validated"), note.as_deref()).await?;
+    let facts = nullish_string(obj, "facts", crate::dsa::MAX_FACTS)?;
+    m::decide_on_series(&p, &admin.id, &series_id, SeriesDecision::parse(decision).expect("validated"), note.as_deref(), facts.as_deref()).await?;
     Ok(ok())
 }
 
@@ -340,17 +342,25 @@ fn non_empty<'a>(key: &str, s: &'a str) -> Result<&'a str, Error> {
     Ok(s)
 }
 
-/// The DSA public forms need no session, so the Origin header is required (not only checked when present).
-fn require_origin(headers: &HeaderMap) -> Result<(), Error> {
-    if headers.get(header::ORIGIN).is_none() {
-        return Err(Error::msg(ErrorCode::FORBIDDEN_ORIGIN, "Origin not allowed"));
-    }
-    Ok(())
+/// `isAppOrigin`: the DSA public forms need no session, so the Origin header is required and must be the site itself
+/// (APP_URL; the Host header when APP_URL is unset).
+fn require_origin(p: &Platform, headers: &HeaderMap) -> Result<(), Error> {
+    let forbidden = || Error::msg(ErrorCode::FORBIDDEN_ORIGIN, "Origin not allowed");
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()).ok_or_else(forbidden)?;
+    let got = url::Url::parse(origin).map_err(|_| forbidden())?;
+    let ok = match p.settings.var("APP_URL") {
+        Some(app) => url::Url::parse(app).map(|a| a.origin() == got.origin()).unwrap_or(false),
+        None => {
+            let host = got.host_str().map(|h| match got.port() { Some(port) => format!("{h}:{port}"), None => h.to_string() });
+            host.is_some() && host.as_deref() == headers.get(header::HOST).and_then(|v| v.to_str().ok())
+        }
+    };
+    if ok { Ok(()) } else { Err(forbidden()) }
 }
 
 /// DSA art. 16: anyone, with or without an account, reports illegal content. Same-origin required, rate limit per address.
 async fn dsa_notice(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    require_origin(&headers)?;
+    require_origin(&p, &headers)?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
     let target_type = one_of(obj, "targetType", &crate::dsa::NOTICE_TARGETS)?.to_string();
@@ -367,21 +377,21 @@ async fn dsa_notice(State(p): State<AppState>, headers: HeaderMap, body: Bytes) 
     }
     let input = crate::dsa::NoticeInput { target_type, target_id: target_id.to_string(), location, reason, explanation, name, email, good_faith: true };
     let user = platform::auth::current_user(&p, &headers).await?;
-    let ip = platform::ratelimit::client_ip(&headers);
+    let ip = platform::ratelimit::ip_bucket(&platform::ratelimit::client_ip(&headers));
     let receipt = crate::dsa::submit_notice(&p, &input, &ip, user.as_ref().map(|u| u.id.as_str()), platform::i18n::locale_of(&headers)).await?;
     Ok(Json(receipt).into_response())
 }
 
 /// DSA art. 20: contests a decision with the link of its e-mail (`kind` s = statement, n = notice). No session needed.
 async fn dsa_complaint(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    require_origin(&headers)?;
+    require_origin(&p, &headers)?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
     let kind = one_of(obj, "kind", &["s", "n"])?;
     let id = non_empty("id", string_max(obj, "id", 100)?)?;
     let token = non_empty("token", string_max(obj, "token", 200)?)?;
     let text = string_max(obj, "body", crate::dsa::MAX_COMPLAINT)?;
-    let receipt = crate::dsa::submit_complaint(&p, kind, id, token, text, &platform::ratelimit::client_ip(&headers)).await?;
+    let receipt = crate::dsa::submit_complaint(&p, kind, id, token, text, &platform::ratelimit::ip_bucket(&platform::ratelimit::client_ip(&headers))).await?;
     Ok(Json(receipt).into_response())
 }
 
@@ -427,6 +437,6 @@ async fn decide_on_complaint(State(p): State<AppState>, Path(id): Path<String>, 
     let obj = object(&v)?;
     let outcome = one_of(obj, "outcome", &["UPHELD", "REVERSED"])?.to_string();
     let note = string_max(obj, "note", crate::dsa::MAX_FACTS)?.to_string();
-    crate::dsa::decide_on_complaint(&p, &admin.id, &id, &outcome, &note).await?;
-    Ok(ok())
+    let restored = crate::dsa::decide_on_complaint(&p, &admin.id, &id, &outcome, &note).await?;
+    Ok(Json(json!({ "ok": true, "restored": restored })).into_response())
 }

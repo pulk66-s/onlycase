@@ -157,13 +157,13 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
     }
 }
 
-/// Every template, in both languages and with several inputs (117 emails): same `to`, `kind`, `subject`, `text`, `html`.
+/// Every template, in both languages and with several inputs (119 emails): same `to`, `kind`, `subject`, `text`, `html`.
 #[tokio::test]
 async fn every_template_matches_the_typescript_email() {
     let g = golden();
     assert_eq!((g["tz"].as_str(), g["appUrl"].as_str()), (Some("Europe/Paris"), Some("https://onlycase.fr")));
     let templates = g["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 117);
+    assert_eq!(templates.len(), 119);
     for t in templates {
         let name = s(t, "name");
         let loc = t["locale"].as_str().map(|l| Locale::parse(l).unwrap());

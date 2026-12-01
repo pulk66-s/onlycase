@@ -356,6 +356,64 @@ pub struct ExportTrade {
     pub got: Vec<TradePhoto>,
 }
 
+/// A DSA notice the member filed.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct ExportNotice {
+    pub id: String,
+    pub reason: String,
+    pub target_label: String,
+    pub location: String,
+    pub explanation: String,
+    pub notifier_name: Option<String>,
+    pub notifier_email: Option<String>,
+    pub status: String,
+    pub decision: Option<String>,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+    #[serde(with = "iso::option")]
+    pub resolved_at: Option<NaiveDateTime>,
+}
+
+/// A statement of reasons about the member.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct ExportStatement {
+    pub id: String,
+    pub decision: String,
+    pub target_label: String,
+    pub ground: String,
+    pub clause: String,
+    pub facts: String,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+}
+
+/// A complaint of the member (on a statement about them, or on a notice they filed).
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct ExportComplaint {
+    pub body: String,
+    pub status: String,
+    pub outcome_note: Option<String>,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+    #[serde(with = "iso::option")]
+    pub resolved_at: Option<NaiveDateTime>,
+    pub decision_ref: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDsa {
+    pub notices_filed: Vec<ExportNotice>,
+    pub statements_received: Vec<ExportStatement>,
+    pub complaints: Vec<ExportComplaint>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserExport {
@@ -379,6 +437,7 @@ pub struct UserExport {
     pub feature_votes: Vec<ExportFeatureVote>,
     pub favourites: Vec<ExportFavourite>,
     pub trades: Vec<ExportTrade>,
+    pub dsa: ExportDsa,
 }
 
 /// `exportUserData(userId)`. A missing user is a 500 (`findUniqueOrThrow`).
@@ -661,6 +720,34 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         });
     }
 
+    // DSA: notices this member filed (signed in, or with their address), statements about them, their complaints.
+    let email = user.email.to_lowercase();
+    let notices_filed: Vec<ExportNotice> = sqlx::query_as(
+        r#"SELECT "id", "reason"::text AS "reason", "targetLabel", "location", "explanation", "notifierName", "notifierEmail", "status"::text AS "status",
+                  "decision"::text AS "decision", "createdAt", "resolvedAt"
+           FROM "Notice" WHERE "notifierId" = $1 OR "notifierEmail" = $2 ORDER BY "createdAt" ASC, "id""#,
+    )
+    .bind(user_id)
+    .bind(&email)
+    .fetch_all(pool)
+    .await?;
+    let statements_received: Vec<ExportStatement> = sqlx::query_as(
+        r#"SELECT "id", "decision"::text AS "decision", "targetLabel", "ground"::text AS "ground", "clause", "facts", "createdAt"
+           FROM "Statement" WHERE "userId" = $1 ORDER BY "createdAt" ASC, "id""#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let complaints: Vec<ExportComplaint> = sqlx::query_as(
+        r#"SELECT k."body", k."status"::text AS "status", k."outcomeNote", k."createdAt", k."resolvedAt", COALESCE(k."statementId", k."noticeId") AS "decisionRef"
+           FROM "Complaint" k LEFT JOIN "Statement" s ON s."id" = k."statementId" LEFT JOIN "Notice" n ON n."id" = k."noticeId"
+           WHERE s."userId" = $1 OR n."notifierId" = $1 OR n."notifierEmail" = $2 ORDER BY k."createdAt" ASC, k."id""#,
+    )
+    .bind(user_id)
+    .bind(&email)
+    .fetch_all(pool)
+    .await?;
+
     Ok(UserExport {
         exported_at: iso::format(&p.now()),
         user,
@@ -682,5 +769,6 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         feature_votes,
         favourites,
         trades: out_trades,
+        dsa: ExportDsa { notices_filed, statements_received, complaints },
     })
 }

@@ -21,12 +21,13 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use common::{app, count, scalar, send, set, setup, Ctx};
+use common::{app, count, member, scalar, send, set, setup, setup_with, Ctx};
 use moderation::dsa::{
     decide_on_complaint, decide_on_notice, dsa_counts, list_complaints, list_notices, submit_complaint, submit_notice, target_key, NoticeDecisionInput, NoticeInput,
-    COMPLAINT_WINDOW_DAYS, NOTICES_PER_HOUR,
+    ACKS_PER_RECIPIENT_PER_DAY, COMPLAINT_WINDOW_DAYS, NOTICES_PER_HOUR,
 };
-use moderation::moderation::{decide_on_photo, report_photo, PhotoDecision};
+use moderation::moderation::{ban_user, decide_on_photo, report_photo, PhotoDecision};
+use platform::ratelimit::ip_bucket;
 use platform::mail_transport::OutgoingMail;
 use platform::{ErrorCode, Locale, Platform};
 use serde_json::{json, Value};
@@ -51,6 +52,25 @@ fn notice(ctx: &Ctx) -> NoticeInput {
 
 async fn submit(p: &Arc<Platform>, n: &NoticeInput, ip: &str) -> platform::Result<String> {
     submit_notice(p, n, ip, None, Locale::En).await.map(|r| r.id)
+}
+
+/// Same, by a signed-in member (private messages can only be reported by a participant).
+async fn submit_as(p: &Arc<Platform>, n: &NoticeInput, ip: &str, user: &str) -> platform::Result<String> {
+    submit_notice(p, n, ip, Some(user), Locale::En).await.map(|r| r.id)
+}
+
+/// A conversation between `fan0` and the creator, with one message from the fan (`m1`).
+async fn conversation(ctx: &Ctx, body: &str) {
+    let conv = uuid::Uuid::new_v4().to_string();
+    set(ctx.pool(), &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('{conv}', '{}', '{}')"#, ctx.fans[0], ctx.demo.creator_id)).await;
+    set(ctx.pool(), &format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', '{conv}', '{}', '{body}')"#, ctx.fans[0])).await;
+}
+
+/// Moves a decision one hour into the past (its statement, the journal, the ban it set): later actions are other decisions.
+async fn age(ctx: &Ctx) {
+    set(ctx.pool(), r#"UPDATE "Statement" SET "createdAt" = "createdAt" - interval '1 hour'"#).await;
+    set(ctx.pool(), r#"UPDATE "ModerationLog" SET "createdAt" = "createdAt" - interval '1 hour'"#).await;
+    set(ctx.pool(), r#"UPDATE "User" SET "bannedAt" = "bannedAt" - interval '1 hour' WHERE "bannedAt" IS NOT NULL"#).await;
 }
 
 fn act(decision: &str) -> NoticeDecisionInput {
@@ -91,6 +111,19 @@ async fn post_public(p: &Arc<Platform>, uri: &str, origin: Option<&str>, cookie:
     let status = res.status();
     let bytes = http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes();
     (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+/// `POST /api/dsa/notices` from `ip` (our Origin).
+async fn post_from(p: &Arc<Platform>, ip: &str, body: Value) -> StatusCode {
+    let req = Request::builder().method("POST").uri("/api/dsa/notices").header("host", "localhost:3000").header("origin", "http://localhost:3000")
+        .header("content-type", "application/json").header("x-forwarded-for", ip);
+    app(p).oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap().status()
+}
+
+/// `POST /api/dsa/notices` naming another Host and Origin.
+async fn post_with_host(p: &Arc<Platform>, host: &str, origin: &str, body: Value) -> StatusCode {
+    let req = Request::builder().method("POST").uri("/api/dsa/notices").header("host", host).header("origin", origin).header("content-type", "application/json");
+    app(p).oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap().status()
 }
 
 /* ---------- Notices ---------- */
@@ -154,32 +187,98 @@ async fn only_child_sexual_abuse_notices_can_be_anonymous() {
     assert_eq!(note.as_deref(), Some("CHILD_SEXUAL_ABUSE (anonymous)"));
 }
 
-/// The acknowledgement goes to the notifier's address in their language (vouvoiement in French), with the location and
-/// the /dsa page; none when anonymous.
+/// The acknowledgement (French, vouvoiement) gives the reference, the category and the time, never the sender's text (no
+/// relay for a lure); none when anonymous; at most 3 a day per address, the notice being stored anyway.
 #[tokio::test]
-async fn the_notifier_gets_an_acknowledgement() {
+async fn the_notifier_gets_an_acknowledgement_without_their_text_a_few_a_day() {
     let ctx = setup().await;
-    let n = NoticeInput { location: Some("https://onlycase.fr/#photo".into()), ..notice(&ctx) };
+    let lure = "https://evil.example/login click here";
+    let n = NoticeInput { location: Some(lure.into()), explanation: format!("Win a prize at {lure}"), ..notice(&ctx) };
     let r = submit_notice(&ctx.p, &n, "1", None, Locale::Fr).await.unwrap();
     submit(&ctx.p, &NoticeInput { reason: "CHILD_SEXUAL_ABUSE".into(), name: None, email: None, ..notice(&ctx) }, "1").await.unwrap();
     let acks = mails(&ctx.p, "ana@x.fr", "");
     assert_eq!(acks.len(), 1);
     assert_eq!(acks[0].subject, format!("Nous avons bien reçu votre signalement (réf. {})", r.id));
-    assert!(acks[0].text.contains("https://onlycase.fr/#photo"));
+    assert!(!acks[0].text.contains("evil.example") && !acks[0].text.contains("Morning coffee"));
+    assert!(acks[0].text.contains("Catégorie : Atteinte à la vie privée ou au droit à l'image"));
+    assert!(acks[0].text.contains(&format!("Reçu le : {} UTC", r.received_at[..16].replace('T', " "))));
     assert!(acks[0].text.contains("http://localhost:3000/dsa"));
+    for i in 0..4 {
+        submit(&ctx.p, &NoticeInput { email: Some("ANA@x.fr".into()), ..notice(&ctx) }, &format!("198.51.100.{i}")).await.unwrap();
+    }
+    assert_eq!(mails(&ctx.p, "ana@x.fr", "Nous avons").len() + mails(&ctx.p, "ana@x.fr", "We received").len(), ACKS_PER_RECIPIENT_PER_DAY as usize);
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Notice" WHERE "notifierEmail" = 'ana@x.fr'"#).await, 5);
+}
+
+/// IPv6 addresses share one bucket per /64; IPv4 (also mapped) stays as is.
+#[tokio::test]
+async fn ipv6_addresses_are_limited_per_64() {
+    assert_eq!(ip_bucket("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+    assert_eq!(ip_bucket("2001:0db8:0001:0002:ffff:ffff:ffff:ffff"), "2001:db8:1:2::/64");
+    assert_eq!(ip_bucket("2001:db8::1"), "2001:db8:0:0::/64");
+    assert_eq!(ip_bucket("::ffff:203.0.113.7"), "203.0.113.7");
+    assert_eq!(ip_bucket("203.0.113.7"), "203.0.113.7");
+    let ctx = setup().await;
+    let body = json!({ "targetType": "series", "targetId": "golden-hour", "reason": "PRIVACY", "explanation": "e", "name": "Ana", "email": "ana@x.fr", "goodFaith": true });
+    for i in 0..NOTICES_PER_HOUR {
+        let ip = format!("2001:db8:1:2::{}", i + 1);
+        assert_eq!(post_from(&ctx.p, &ip, body.clone()).await, StatusCode::OK);
+    }
+    assert_eq!(post_from(&ctx.p, "2001:db8:1:2:ffff::9", body.clone()).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(post_from(&ctx.p, "2001:db8:1:3::1", body).await, StatusCode::OK);
+}
+
+/// Only content on public view can be reported; a private message only by a participant of its conversation.
+#[tokio::test]
+async fn notices_only_target_what_the_notifier_can_see() {
+    let ctx = setup().await;
+    conversation(&ctx, "hi").await;
+    let stranger = member(ctx.pool(), "stranger").await;
+    let msg = NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..notice(&ctx) };
+    assert_eq!(code(submit(&ctx.p, &msg, "1").await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(submit_as(&ctx.p, &msg, "1", &stranger).await), ErrorCode::NOT_FOUND);
+    submit_as(&ctx.p, &msg, "1", &ctx.demo.creator_user_id).await.unwrap();
+    set(ctx.pool(), &format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{}'"#, ctx.photo)).await;
+    assert_eq!(code(submit(&ctx.p, &notice(&ctx), "2").await), ErrorCode::NOT_FOUND);
+    set(ctx.pool(), r#"UPDATE "Creator" SET "active" = false"#).await;
+    assert_eq!(code(submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), ..notice(&ctx) }, "2").await), ErrorCode::NOT_FOUND);
+    set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'SUSPENDED'"#).await;
+    assert_eq!(code(submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "golden-hour".into(), ..notice(&ctx) }, "2").await), ErrorCode::NOT_FOUND);
+}
+
+/// The moderators get at most one e-mail per 10 minutes per channel (urgent, other), with the counts.
+#[tokio::test]
+async fn moderator_alerts_are_throttled() {
+    let ctx = setup().await;
+    for i in 0..3 {
+        submit(&ctx.p, &notice(&ctx), &format!("10.0.0.{i}")).await.unwrap();
+    }
+    for i in 0..2 {
+        submit(&ctx.p, &NoticeInput { reason: "TERRORISM".into(), ..notice(&ctx) }, &format!("10.0.1.{i}")).await.unwrap();
+    }
+    for _ in 0..300 {
+        if mails(&ctx.p, "admin@test.local", "").len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let alerts = mails(&ctx.p, "admin@test.local", "");
+    assert_eq!(alerts.len(), 2, "{alerts:?}");
+    assert_eq!(alerts.iter().filter(|a| a.subject.starts_with("Urgent notices of illegal content to review: ")).count(), 1);
+    assert_eq!(alerts.iter().filter(|a| a.subject.starts_with("Notices of illegal content to review: ")).count(), 1);
+    assert!(alerts.iter().all(|a| a.text.contains("notices of illegal content are waiting")));
 }
 
 /// Targets: a collection from its address, a creator by handle, a message by id (its copy is kept).
 #[tokio::test]
 async fn notices_target_photos_collections_creators_and_messages() {
     let ctx = setup().await;
-    let conv = uuid::Uuid::new_v4().to_string();
-    set(ctx.pool(), &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('{conv}', '{}', '{}')"#, ctx.fans[0], ctx.demo.creator_id)).await;
-    set(ctx.pool(), &format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', '{conv}', '{}', 'illegal offer')"#, ctx.fans[0])).await;
+    conversation(&ctx, "illegal offer").await;
     let n = notice(&ctx);
     submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "https://onlycase.fr/creators/lunarivera/golden-hour?x=1".into(), ..n.clone() }, "1").await.unwrap();
     submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "@lunarivera".into(), ..n.clone() }, "1").await.unwrap();
-    submit(&ctx.p, &NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..n }, "1").await.unwrap();
+    submit_as(&ctx.p, &NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..n }, "1", &ctx.demo.creator_user_id).await.unwrap();
     let rows: Vec<(String, String, Option<String>)> =
         sqlx::query_as(r#"SELECT "targetType"::text, "targetLabel", "excerpt" FROM "Notice" ORDER BY "createdAt", "targetType""#).fetch_all(ctx.pool()).await.unwrap();
     let mut labels: Vec<_> = rows.iter().map(|(t, l, _)| (t.as_str(), l.as_str())).collect();
@@ -258,14 +357,12 @@ async fn no_action_tells_only_the_notifier_and_actions_need_their_reasons() {
 #[tokio::test]
 async fn restricts_a_collection_deletes_a_message_suspends_an_account() {
     let ctx = setup().await;
-    let conv = uuid::Uuid::new_v4().to_string();
-    set(ctx.pool(), &format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('{conv}', '{}', '{}')"#, ctx.fans[0], ctx.demo.creator_id)).await;
-    set(ctx.pool(), &format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', '{conv}', '{}', 'threat')"#, ctx.fans[0])).await;
+    conversation(&ctx, "threat").await;
     let n = notice(&ctx);
     let s = submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "golden-hour".into(), ..n.clone() }, "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &s, &act("RESTRICTED")).await.unwrap();
     assert_eq!(ctx.series_status().await, "SUSPENDED");
-    let m = submit(&ctx.p, &NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..n.clone() }, "1").await.unwrap();
+    let m = submit_as(&ctx.p, &NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..n.clone() }, "1", &ctx.demo.creator_user_id).await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &m, &act("REMOVED")).await.unwrap();
     assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Message" WHERE "id" = 'm1'"#).await, 0);
     assert_eq!(scalar::<Option<String>>(ctx.pool(), &format!(r#"SELECT "excerpt" FROM "Notice" WHERE "id" = '{m}'"#)).await.as_deref(), Some("threat"));
@@ -281,17 +378,22 @@ async fn restricts_a_collection_deletes_a_message_suspends_an_account() {
     assert_eq!(mails(&ctx.p, "fan0@test.local", "Moderation decision").len(), 1);
 }
 
-/// A decision on member reports sends a statement too: ground = terms, facts = the report reasons + the note.
+/// A decision on member reports sends a statement too: ground = terms, facts = the report reasons + the facts written for
+/// the person (required: without them nothing changes); the internal note is never sent.
 #[tokio::test]
 async fn decisions_on_member_reports_send_a_statement() {
     let ctx = setup().await;
     report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
-    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some("stolen picture")).await.unwrap();
+    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some("internal: repeat offender"), None).await), ErrorCode::INVALID_INPUT);
+    assert!(!ctx.is_hidden(&ctx.photo).await);
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Report" WHERE "status" = 'OPEN'"#).await, 1);
+    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some("internal: repeat offender"), Some("The photo comes from another site.")).await.unwrap();
     let (decision, ground, facts, notice_id): (String, String, String, Option<String>) =
         sqlx::query_as(r#"SELECT "decision"::text, "ground"::text, "facts", "noticeId" FROM "Statement""#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!((decision.as_str(), ground.as_str(), notice_id), ("REMOVED", "TERMS", None));
-    assert_eq!(facts, "Reported by members (Stolen or copyrighted image) and reviewed by a moderator. stolen picture");
-    assert!(mails(&ctx.p, "luna@onlycase.local", "Moderation decision")[0].text.contains("follows a review by our moderators"));
+    assert_eq!(facts, "Reported by members (Stolen or copyrighted image) and reviewed by a moderator. The photo comes from another site.");
+    let mail = &mails(&ctx.p, "luna@onlycase.local", "Moderation decision")[0];
+    assert!(mail.text.contains("follows a review by our moderators") && !mail.text.contains("repeat offender"));
 }
 
 /* ---------- Complaints ---------- */
@@ -319,10 +421,10 @@ async fn the_person_affected_contests_and_a_reversal_restores_the_photo() {
     assert_eq!((open[0].by, open[0].complainant.as_deref(), open[0].decision.as_deref()), ("affected", Some("@lunarivera"), Some("REMOVED")));
 
     assert_eq!(code(decide_on_complaint(&ctx.p, &ctx.admin, &c.id, "REVERSED", " ").await), ErrorCode::INVALID_INPUT);
-    decide_on_complaint(&ctx.p, &ctx.admin, &c.id, "REVERSED", "Rights confirmed.").await.unwrap();
+    assert!(decide_on_complaint(&ctx.p, &ctx.admin, &c.id, "REVERSED", "Rights confirmed.").await.unwrap());
     assert!(!ctx.is_hidden(&ctx.photo).await);
     let outcome = &mails(&ctx.p, "luna@onlycase.local", "Outcome of your complaint")[0];
-    assert!(outcome.text.contains("the decision is reversed") && outcome.text.contains("Rights confirmed."));
+    assert!(outcome.text.contains("Outcome: the decision is reversed.") && outcome.text.contains("Rights confirmed."));
     let done = list_complaints(&ctx.p, false).await.unwrap();
     assert_eq!((done[0].status.as_str(), done[0].resolved_by.as_deref()), ("REVERSED", Some("admin")));
     let actions = journal_actions(&ctx).await;
@@ -368,10 +470,12 @@ async fn reversing_a_suspension_lifts_the_ban() {
 /// lacks the good-faith declaration is 400; a signed-in member is kept as the notifier. `POST /api/dsa/complaints` too.
 #[tokio::test]
 async fn the_public_routes_need_a_same_origin_request_not_a_session() {
-    let ctx = setup().await;
+    let ctx = setup_with(platform::Settings::development().with("APP_URL", "http://localhost:3000")).await;
     let body = json!({ "targetType": "series", "targetId": "golden-hour", "reason": "PRIVACY", "explanation": "e", "name": "Ana", "email": "ana@x.fr", "goodFaith": true });
     assert_eq!(post_public(&ctx.p, "/api/dsa/notices", None, None, body.clone()).await.0, StatusCode::FORBIDDEN);
     assert_eq!(post_public(&ctx.p, "/api/dsa/notices", Some("https://evil.example"), None, body.clone()).await.0, StatusCode::FORBIDDEN);
+    // The Origin must be the site itself (APP_URL), not merely the Host the request names.
+    assert_eq!(post_with_host(&ctx.p, "evil.example", "http://evil.example", body.clone()).await, StatusCode::FORBIDDEN);
     let (status, json) = post_public(&ctx.p, "/api/dsa/notices", Some("http://localhost:3000"), None, body.clone()).await;
     assert_eq!(status, StatusCode::OK);
     assert!(json["id"].is_string() && json["receivedAt"].is_string());
@@ -418,4 +522,99 @@ async fn the_moderation_routes_are_for_moderators_only() {
     assert_eq!((overview["counts"]["openNotices"].as_i64(), overview["counts"]["openComplaints"].as_i64()), (Some(0), Some(0)));
     let (status, json, _) = send(&ctx.p, "GET", "/api/admin/complaints?view=done", Some(&admin), None).await;
     assert_eq!((status, json["items"].as_array().map(Vec::len)), (StatusCode::OK, Some(0)));
+}
+
+/* ---------- Reversals ---------- */
+
+/// The statement link of the latest statement e-mail to `to`, contested.
+async fn contest(ctx: &Ctx, to: &str) -> String {
+    let (k, i, t) = link_of(&mails(&ctx.p, to, "Moderation decision").last().unwrap().text);
+    submit_complaint(&ctx.p, &k, &i, &t, "Mistake", "9.9.9.9").await.unwrap().id
+}
+
+/// A ban set again by a later decision stays; the complainant is told the current state comes from another decision.
+#[tokio::test]
+async fn a_later_ban_is_not_lifted_by_a_reversal() {
+    let ctx = setup().await;
+    let id = submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), ..notice(&ctx) }, "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("ACCOUNT_SUSPENDED")).await.unwrap();
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    age(&ctx).await;
+    set(ctx.pool(), &format!(r#"UPDATE "User" SET "bannedAt" = NULL WHERE "id" = '{}'"#, ctx.demo.creator_user_id)).await;
+    ban_user(&ctx.p, &ctx.admin, &ctx.demo.creator_user_id, Some("new offence")).await.unwrap();
+    assert!(!decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "Wrong account.").await.unwrap());
+    assert_eq!(count(ctx.pool(), &format!(r#"SELECT count(*) FROM "User" WHERE "id" = '{}' AND "bannedAt" IS NOT NULL"#, ctx.demo.creator_user_id)).await, 1);
+    assert!(mails(&ctx.p, "luna@onlycase.local", "Outcome of your complaint")[0].text.contains("the current state of the content results from another decision"));
+}
+
+/// A photo hidden again by a later decision stays hidden.
+#[tokio::test]
+async fn a_photo_hidden_again_later_stays_hidden() {
+    let ctx = setup().await;
+    let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("REMOVED")).await.unwrap();
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    age(&ctx).await;
+    set(ctx.pool(), &format!(r#"INSERT INTO "ModerationLog" ("id", "adminId", "action", "targetType", "targetId", "targetLabel") VALUES ('later', '{}', 'HIDE_PHOTO', 'photo', '{}', 'p')"#, ctx.admin, ctx.photo)).await;
+    assert!(!decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap());
+    assert!(ctx.is_hidden(&ctx.photo).await);
+}
+
+/// An archived collection goes back to ARCHIVED, not LIVE.
+#[tokio::test]
+async fn an_archived_collection_goes_back_to_archived() {
+    let ctx = setup().await;
+    set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'ARCHIVED'"#).await;
+    let id = submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "golden-hour".into(), ..notice(&ctx) }, "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("RESTRICTED")).await.unwrap();
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    assert!(decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap());
+    assert_eq!(ctx.series_status().await, "ARCHIVED");
+}
+
+/// An account suspended over a photo: the photo, the collections, the creator profile and the cases come back.
+#[tokio::test]
+async fn reversing_a_suspension_over_a_photo_restores_everything_it_did() {
+    let ctx = setup().await;
+    let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("ACCOUNT_SUSPENDED")).await.unwrap();
+    assert_eq!(ctx.series_status().await, "SUSPENDED");
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    assert!(decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap());
+    assert!(!ctx.is_hidden(&ctx.photo).await);
+    assert_eq!(ctx.series_status().await, "LIVE");
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Creator" WHERE NOT "active""#).await, 0);
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Case" WHERE NOT "active""#).await, 0);
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "User" WHERE "bannedAt" IS NOT NULL"#).await, 0);
+}
+
+/// A creator restricted: their collections come back. A deleted message cannot: the reversal says so.
+#[tokio::test]
+async fn reversing_a_creator_restriction_and_a_deleted_message() {
+    let ctx = setup().await;
+    let id = submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), ..notice(&ctx) }, "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("RESTRICTED")).await.unwrap();
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    assert!(decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap());
+    assert_eq!(ctx.series_status().await, "LIVE");
+
+    conversation(&ctx, "x").await;
+    let m = submit_as(&ctx.p, &NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..notice(&ctx) }, "1", &ctx.demo.creator_user_id).await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &m, &act("REMOVED")).await.unwrap();
+    let mc = contest(&ctx, "fan0@test.local").await;
+    assert!(!decide_on_complaint(&ctx.p, &ctx.admin, &mc, "REVERSED", "n").await.unwrap());
+}
+
+/// Two complaints at once on the same decision: one is filed, the other is ALREADY_REPORTED (unique index).
+#[tokio::test]
+async fn two_complaints_at_once_file_only_one() {
+    let ctx = setup().await;
+    let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("REMOVED")).await.unwrap();
+    let (k, i, t) = link_of(&mails(&ctx.p, "luna@onlycase.local", "Moderation decision")[0].text);
+    let (a, b) = tokio::join!(submit_complaint(&ctx.p, &k, &i, &t, "a", "8.8.8.1"), submit_complaint(&ctx.p, &k, &i, &t, "b", "8.8.8.2"));
+    assert_eq!([a.is_ok(), b.is_ok()].iter().filter(|x| **x).count(), 1);
+    let err = if a.is_err() { a.unwrap_err() } else { b.unwrap_err() };
+    assert_eq!(err.code(), Some(ErrorCode::ALREADY_REPORTED));
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Complaint""#).await, 1);
 }

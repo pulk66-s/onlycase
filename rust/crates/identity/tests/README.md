@@ -151,6 +151,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `a_banned_account_can_not_erase_itself` | `FORBIDDEN` |
 | `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, cases favorites (celles des autres restent), blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
 | `erases_the_request_on_account_deletion_and_includes_it_in_the_data_export` | Portage de `beta.test.ts` : l'export contient la demande et le feedback, l'effacement les retire |
+| `dsa_notices_statements_and_complaints_are_exported_and_the_notifier_anonymised` | DSA : l'export liste les signalements faits (connecté ou avec son adresse), les exposés des motifs reçus et les réclamations ; la suppression du compte efface nom et adresse de l'auteur sur ses signalements, qui restent le temps de leur conservation |
 
 ## `profile.rs`, profil, limites et réglages
 

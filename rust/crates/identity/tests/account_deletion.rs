@@ -182,3 +182,41 @@ async fn erases_the_request_on_account_deletion_and_includes_it_in_the_data_expo
     assert_eq!(ctx.count("AccessRequest", "").await, 0);
     assert_eq!(ctx.count("Feedback", "").await, 0);
 }
+
+/// DSA (GDPR): the export lists the notices the member filed (signed in, or with their address), the statements of reasons
+/// about them and their complaints; erasing the account removes the notifier's name and address from the notices it filed,
+/// which stay for their retention period.
+#[tokio::test]
+async fn dsa_notices_statements_and_complaints_are_exported_and_the_notifier_anonymised() {
+    let ctx = setup().await;
+    let u = ctx.member("bob", None).await;
+    let email: String = sqlx::query_scalar(r#"SELECT "email" FROM "User" WHERE "id" = $1"#).bind(&u.id).fetch_one(ctx.pool()).await.unwrap();
+    ctx.exec(&format!(
+        r#"INSERT INTO "Notice" ("id", "targetType", "targetId", "targetLabel", "location", "reason", "explanation", "notifierName", "notifierEmail", "notifierId", "status", "decision", "resolvedAt")
+           VALUES ('n1', 'PHOTO', 'p', 'Photo', 'x', 'PRIVACY', 'mine', 'Bob', '{email}', '{0}', 'DECIDED', 'NO_ACTION', now()),
+                  ('n2', 'PHOTO', 'p', 'Photo', 'x', 'PRIVACY', 'signed out', 'Bob', '{email}', NULL, 'OPEN', NULL, NULL),
+                  ('n3', 'PHOTO', 'p', 'Photo', 'x', 'PRIVACY', 'someone else', 'Zoe', 'zoe@x.fr', NULL, 'OPEN', NULL, NULL)"#,
+        u.id
+    ))
+    .await;
+    ctx.exec(&format!(
+        r#"INSERT INTO "Statement" ("id", "userId", "decision", "targetType", "targetId", "targetLabel", "ground", "clause", "facts", "appealTokenHash")
+           VALUES ('s1', '{}', 'REMOVED', 'photo', 'p', 'Photo', 'TERMS', 'c', 'Facts for you.', 'h1')"#,
+        u.id
+    ))
+    .await;
+    ctx.exec(r#"INSERT INTO "Complaint" ("id", "statementId", "body") VALUES ('k1', 's1', 'I disagree'), ('k2', NULL, 'Look again')"#).await;
+    ctx.exec(r#"UPDATE "Complaint" SET "noticeId" = 'n1' WHERE "id" = 'k2'"#).await;
+    let data = serde_json::to_value(identity::profile::export_user_data(&ctx.p, &u.id).await.unwrap()).unwrap();
+    let ids: Vec<&str> = data["dsa"]["noticesFiled"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, vec!["n1", "n2"]);
+    assert_eq!(data["dsa"]["statementsReceived"][0]["facts"], "Facts for you.");
+    let refs: Vec<&str> = data["dsa"]["complaints"].as_array().unwrap().iter().map(|c| c["decisionRef"].as_str().unwrap()).collect();
+    assert_eq!(refs.len(), 2);
+    assert!(refs.contains(&"s1") && refs.contains(&"n1"));
+
+    delete_account(&ctx.p, &u.id, None).await.unwrap();
+    assert_eq!(ctx.count("Notice", r#""notifierName" IS NULL AND "notifierEmail" IS NULL"#).await, 2);
+    assert_eq!(ctx.count("Notice", r#""id" = 'n3' AND "notifierEmail" = 'zoe@x.fr'"#).await, 1);
+    assert_eq!(ctx.count("Statement", "").await, 1);
+}

@@ -215,7 +215,7 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
         )
         .await;
     }
-    for (sid, at) in [("st1", dsa_old.clone()), ("st2", dsa_fresh.clone()), ("st3", dsa_old.clone())] {
+    for (sid, at) in [("st1", dsa_old.clone()), ("st2", dsa_fresh.clone()), ("st3", dsa_old.clone()), ("st4", dsa_fresh.clone()), ("st5", dsa_fresh.clone())] {
         set(
             pool,
             &format!(
@@ -225,10 +225,15 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
         )
         .await;
     }
-    for (kid, status, resolved, created) in [("k1", "OPEN", "NULL".to_string(), dsa_old.clone()), ("k2", "UPHELD", dsa_old.clone(), "now()".to_string()), ("k3", "UPHELD", dsa_fresh.clone(), "now()".to_string())] {
+    // One complaint per statement: an open one keeps an old statement; decided ones go after their own period.
+    for (kid, sid, status, resolved, created) in [
+        ("k1", "st3", "OPEN", "NULL".to_string(), dsa_old.clone()),
+        ("k2", "st4", "UPHELD", dsa_old.clone(), "now()".to_string()),
+        ("k3", "st5", "UPHELD", dsa_fresh.clone(), "now()".to_string()),
+    ] {
         set(
             pool,
-            &format!(r#"INSERT INTO "Complaint" ("id", "statementId", "body", "status", "resolvedAt", "createdAt") VALUES ('{kid}', 'st3', 'b', '{status}', {resolved}, {created})"#),
+            &format!(r#"INSERT INTO "Complaint" ("id", "statementId", "body", "status", "resolvedAt", "createdAt") VALUES ('{kid}', '{sid}', 'b', '{status}', {resolved}, {created})"#),
         )
         .await;
     }

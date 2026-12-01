@@ -45,7 +45,7 @@ async fn the_report_queue_and_a_decision() {
     assert_eq!(send(&ctx.p, "GET", "/api/admin/reports?view=whatever", Some(&admin), None).await.1, queue);
 
     let uri = format!("/api/admin/reports/{}", ctx.photo);
-    let (status, body, _) = send(&ctx.p, "POST", &uri, Some(&admin), Some(r#"{"decision":"remove","note":"stolen"}"#)).await;
+    let (status, body, _) = send(&ctx.p, "POST", &uri, Some(&admin), Some(r#"{"decision":"remove","note":"stolen","facts":"Stolen picture."}"#)).await;
     assert_eq!((status, body), (StatusCode::OK, json!({ "ok": true })));
     assert!(ctx.is_hidden(&ctx.photo).await);
     assert_eq!(send(&ctx.p, "GET", "/api/admin/reports", Some(&admin), None).await.1, json!({ "items": [] }));

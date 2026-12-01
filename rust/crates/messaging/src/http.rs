@@ -124,7 +124,7 @@ async fn admin_list(State(p): State<AppState>, headers: HeaderMap, RawQuery(quer
     Ok(json(&json!({ "items": list_message_reports(&p, view).await? })))
 }
 
-/// `{ decision: enum, note: z.string().max(300).nullish() }`.
+/// `{ decision: enum, note: z.string().max(300).nullish(), facts: z.string().max(1000).nullish() }`.
 async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let body = json_body(&body)?;
@@ -135,7 +135,11 @@ async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers
     if note.as_deref().is_some_and(|n| js_len(n) > moderation::moderation::MAX_NOTE) {
         return Err(Error::invalid(&["note"], "Too big: expected string to have <=300 characters"));
     }
-    decide_on_message_report(&p, &admin.id, &id, decision, note.as_deref()).await?;
+    let facts = nullish_string(o, "facts")?;
+    if facts.as_deref().is_some_and(|n| js_len(n) > moderation::dsa::MAX_FACTS) {
+        return Err(Error::invalid(&["facts"], "Too big: expected string to have <=1000 characters"));
+    }
+    decide_on_message_report(&p, &admin.id, &id, decision, note.as_deref(), facts.as_deref()).await?;
     Ok(json(&json!({ "ok": true })))
 }
 
