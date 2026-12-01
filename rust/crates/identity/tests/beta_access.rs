@@ -143,7 +143,7 @@ async fn the_super_admin_is_notified_of_new_requests_once_per_address() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let notes = ctx.sent_to("boss@test.local");
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].subject, platform::i18n::translate(platform::Locale::FR, "New OnlyCase beta access request: {name}", &platform::vars! { "name" => "Jeanne Martin" }));
+    assert_eq!(notes[0].subject, platform::i18n::translate(platform::Locale::Fr, "New OnlyCase beta access request: {name}", &platform::vars! { "name" => "Jeanne Martin" }));
     // The one-click links point at the decision page with a signed token.
     assert!(notes[0].text.contains("http://app.test/api/access-requests/decide?t="));
 }

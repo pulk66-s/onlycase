@@ -46,7 +46,7 @@ async fn creates_an_already_verified_account_only_with_consent() {
     assert_eq!(u.password_hash, None);
     assert!(u.username.starts_with("newuser"));
     assert_eq!(u.google_id.as_deref(), Some("g-1"));
-    assert_eq!(u.terms_version.as_deref(), Some(economy::company::terms_version_for("en")));
+    assert_eq!(u.terms_version.as_deref(), Some(economy::company::TERMS_VERSION));
     assert_eq!(login_with_google(&ctx.p, &new, false, None).await.unwrap().id, u.id);
 }
 

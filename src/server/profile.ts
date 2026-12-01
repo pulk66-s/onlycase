@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import { termsOutdated, termsVersionFor } from "@/lib/legal/company";
+import { TERMS_VERSION } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { spendAlertLevel } from "@/lib/spend-alert";
 import { asLocale } from "@/i18n/config";
@@ -48,7 +48,7 @@ export async function getProfile(userId: string) {
     ageVerifiedAt: user.ageVerifiedAt,
     emailVerifiedAt: user.emailVerifiedAt,
     withdrawalWaived: user.withdrawalWaivedAt !== null,
-    termsOutdated: termsOutdated(user.termsVersion, user.locale),
+    termsOutdated: user.termsVersion !== TERMS_VERSION,
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
     spendAlert: spendAlertLevel(spentWeek, user.weeklySpendLimitCents),
@@ -302,8 +302,7 @@ export async function waiveWithdrawal(userId: string) {
 
 /** Records that the user accepted the current version of the legal texts (re-consent after an update). */
 export async function acceptCurrentTerms(userId: string) {
-  const { locale } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } });
-  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: termsVersionFor(locale) } });
+  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION } });
 }
 
 export async function setSpendAlertEmails(userId: string, enabled: boolean) {

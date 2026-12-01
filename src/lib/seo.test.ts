@@ -10,22 +10,13 @@ import { SITE_URL } from "@/lib/site";
 describe("sitemap", () => {
   const updatedAt = new Date("2026-10-16");
   const entries = buildSitemap([{ handle: "lena", demo: false, updatedAt }, { handle: "bot", demo: true, updatedAt }]);
-  const both = (path: string) => [`${SITE_URL}${path}`, `${SITE_URL}/fr${path}`];
-  it("lists every public page in both languages: home, creators (demo ones left out), help guide, legal pages", () => {
+  it("lists both home pages linked with hreflang, the creators (demo ones left out), the help guide and every legal page", () => {
     expect(entries.map((e) => e.url)).toEqual([
-      SITE_URL, `${SITE_URL}/fr`, ...both("/creators"), ...both("/aide"), ...both("/creators/lena"), ...LEGAL_PAGES.flatMap((p) => both(`/legal/${p.slug}`)),
+      SITE_URL, `${SITE_URL}/fr`, `${SITE_URL}/creators`, `${SITE_URL}/aide`, `${SITE_URL}/creators/lena`, ...LEGAL_PAGES.map((p) => `${SITE_URL}/legal/${p.slug}`),
     ]);
-  });
-  it("links each page to its other language with hreflang, x-default being the English one", () => {
     for (const home of entries.slice(0, 2)) {
       expect(home.alternates?.languages).toEqual({ en: SITE_URL, fr: `${SITE_URL}/fr`, "x-default": SITE_URL });
     }
-    expect(entries.find((e) => e.url === `${SITE_URL}/fr/aide`)?.alternates?.languages).toEqual({ en: `${SITE_URL}/aide`, fr: `${SITE_URL}/fr/aide`, "x-default": `${SITE_URL}/aide` });
-  });
-  it("never lists a language that is not on offer", () => {
-    const englishOnly = buildSitemap([], ["en"]);
-    expect(englishOnly.every((e) => !e.url.includes("/fr"))).toBe(true);
-    expect(englishOnly[0].alternates?.languages).toEqual({ en: SITE_URL, "x-default": SITE_URL });
   });
 });
 

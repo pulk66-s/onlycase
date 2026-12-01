@@ -1,21 +1,18 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { ZodError } from "zod";
-import type { Locale } from "@/i18n/config";
-import { localeOfRequest } from "@/i18n/request";
+import { localeOfRequest } from "@/i18n/server";
 import { translate } from "@/i18n/translate";
 import { AppError } from "./errors";
-import { enabledLocales } from "./locales";
 
-/** `enabled`: the languages offered (`enabledLocales()`), when one of them is behind a flag. */
-export function errorResponse(e: unknown, req?: Request, enabled?: readonly Locale[]): Response {
+export function errorResponse(e: unknown, req?: Request): Response {
   if (e instanceof AppError) {
     // Messages are written in English; the French dictionary translates them (see src/i18n/fr/server.ts).
-    const message = req ? translate(localeOfRequest(req, enabled), e.template, e.vars) : e.message;
+    const message = req ? translate(localeOfRequest(req), e.template, e.vars) : e.message;
     return Response.json({ error: { code: e.code, message } }, { status: e.status });
   }
   if (e instanceof ZodError) {
-    return Response.json({ error: { code: "INVALID_BODY", issues: req ? e.issues.map((i) => ({ ...i, message: translate(localeOfRequest(req, enabled), i.message) })) : e.issues } }, { status: 400 });
+    return Response.json({ error: { code: "INVALID_BODY", issues: req ? e.issues.map((i) => ({ ...i, message: translate(localeOfRequest(req), i.message) })) : e.issues } }, { status: 400 });
   }
   console.error(e);
   return Response.json({ error: { code: "INTERNAL" } }, { status: 500 });
@@ -44,7 +41,7 @@ export function handle<C>(fn: (req: Request, ctx: C) => Promise<Response>) {
     } catch (e) {
       // Next's own control flow (prerender bail-out on cookies()/headers, redirect, notFound) must reach Next, not become a 500.
       unstable_rethrow(e);
-      return errorResponse(e, req, await enabledLocales().catch(() => undefined));
+      return errorResponse(e, req);
     }
   };
 }

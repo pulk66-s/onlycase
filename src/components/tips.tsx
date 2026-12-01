@@ -283,7 +283,7 @@ export function DuplicateTip({ shards }: { shards: number }) {
     <FloatingTip anchor=".chip.shards" onEscape={() => act({ seen: "duplicate" })}>
       <TipCard id="duplicate" where={t("First duplicate")} title={t("A duplicate is never lost")}>
         <TipFlow steps={[{ label: t("Duplicate photo") }, { label: t("✦ Shards"), shard: true }, ...(craft ? [{ label: t("Crafted case") }] : [])]} />
-        <p>{t.plural(shards, { one: "Your duplicate gave you {n} shard ✦.", other: "Your duplicates gave you {n} shards ✦." })}
+        <p>{shards === 1 ? t("Your duplicate gave you {n} shard ✦.", { n: shards }) : t("Your duplicates gave you {n} shards ✦.", { n: shards })}
           {craft && <>{" "}{t("With enough shards, you craft a case without paying, from Collection.")}</>}</p>
       </TipCard>
     </FloatingTip>

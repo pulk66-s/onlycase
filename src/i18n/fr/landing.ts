@@ -75,17 +75,6 @@ const dict: Record<string, string> = {
   "I am 18 or older": "J'ai 18 ans ou plus",
   "I am under 18": "J'ai moins de 18 ans",
   "Your answer is remembered on this device for a year.": "Votre réponse est mémorisée sur cet appareil pendant un an.",
-  // Search title and description of the home page (src/lib/site.ts), kept within ~60 / ~155 characters.
-  "OnlyCase · Open photo cases from your favourite creators": "OnlyCase · Ouvrez des caisses photo de vos créateurs préférés",
-  "Open cases, collect exclusive photos from creators and complete their series. 5 rarities, provably fair draws, trading and spending limits. 18+.":
-    "Ouvrez des caisses, collectionnez les photos exclusives de vos créateurs et complétez leurs séries. 5 raretés, tirages vérifiables, échanges. 18+.",
-  // Link to the home page of a language, written in that language.
-  "OnlyCase in English": "OnlyCase en français",
-  // Link preview image (app/[lang]/opengraph-image.tsx).
-  "OnlyCase: open photo cases from your favourite creators": "OnlyCase : ouvrez des caisses photo de vos créateurs préférés",
-  "Open a case. Collect the photo.": "Ouvrez une caisse. Collectionnez la photo.",
-  "Creators publish their collections · provably fair draws · trading": "Collections de créateurs · tirages vérifiables · échanges",
-  "Common · Uncommon · Rare · Epic · Legendary": "Commune · Peu commune · Rare · Épique · Légendaire",
 };
 
 export default dict;

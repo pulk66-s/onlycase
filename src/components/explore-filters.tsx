@@ -218,7 +218,7 @@ export function FilterSheet({ f, set, mode, results, onReset, onClose }: {
       <div className="xsheet-foot">
         <button type="button" className="btn btn-outline" onClick={onReset}>{t("Reset")}</button>
         <button type="button" className="btn btn-primary" onClick={onClose}>
-          {results === null ? t("See the results") : t.plural(results, { one: "See {n} result", other: "See {n} results" })}
+          {results === null ? t("See the results") : results === 1 ? t("See {n} result", { n: results }) : t("See {n} results", { n: results })}
         </button>
       </div>
     </Sheet>

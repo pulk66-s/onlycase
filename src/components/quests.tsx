@@ -120,7 +120,7 @@ function LevelBar({ level }: { level: Level }) {
 /** "1 beta point", "12 beta points". */
 function useBetaPoints() {
   const t = useT();
-  return (n: number) => t.plural(n, { one: "1 beta point", other: "{n} beta points" });
+  return (n: number) => (n === 1 ? t("1 beta point") : t("{n} beta points", { n }));
 }
 
 const periodDone = (qs: Quest[]) => qs.filter((q) => q.claimed).length;
@@ -154,7 +154,7 @@ export function PointsMenu({ board, onGo, active: on }: { board: QuestBoard | nu
         title={t("My beta points, level and quests")} aria-label={t("My beta points: {n}", { n: board?.points ?? 0 })}>
         <LevelBadge level={board?.level.level ?? 1} size="sm" />
         <b>{board ? board.points : "…"}</b><span className="pts-unit">{t("pts")}</span>
-        {!!board?.claimable && <span className="pts-dot" aria-label={t.plural(board.claimable, { one: "1 quest to claim", other: "{n} quests to claim" })}>{board.claimable}</span>}
+        {!!board?.claimable && <span className="pts-dot" aria-label={board.claimable === 1 ? t("1 quest to claim") : t("{n} quests to claim", { n: board.claimable })}>{board.claimable}</span>}
       </button>
       {open && (
         <div className="pts-menu" role="menu">
@@ -171,11 +171,11 @@ export function PointsMenu({ board, onGo, active: on }: { board: QuestBoard | nu
               <LevelBar level={board.level} />
               <div className="pts-stats">
                 <div><b>{board.rank ? `#${board.rank}` : "—"}</b><small>{board.participants > 0 ? t("of {n} testers", { n: board.participants }) : t("Rank")}</small></div>
-                <div><b>🔥 {board.streak.days}</b><small>{t.plural(board.streak.days, { one: "day in a row", other: "days in a row" })}</small></div>
+                <div><b>🔥 {board.streak.days}</b><small>{board.streak.days === 1 ? t("day in a row") : t("days in a row")}</small></div>
                 <div><b>{periodDone(board.daily.quests)}/{board.daily.quests.length}</b><small>{t("today")}</small></div>
               </div>
               {board.claimable > 0 ? (
-                <button type="button" className="btn btn-gold pts-claim" role="menuitem" onClick={() => go(treeClaimable(board) === board.claimable ? "tree" : "quests")}>🎁 {t.plural(board.claimable, { one: "1 reward to claim", other: "{n} rewards to claim" })}</button>
+                <button type="button" className="btn btn-gold pts-claim" role="menuitem" onClick={() => go(treeClaimable(board) === board.claimable ? "tree" : "quests")}>🎁 {board.claimable === 1 ? t("1 reward to claim") : t("{n} rewards to claim", { n: board.claimable })}</button>
               ) : (() => {
                 const next = [...board.daily.quests, ...board.weekly.quests].find((q) => !q.done);
                 return next ? (
@@ -255,7 +255,7 @@ export function QuestsPanel({ board, toast, onRules }: { board: QuestBoard | nul
           </div>
           <div className={`qh-streak${board.streak.today ? " lit" : ""}`} title={t("Days in a row with a daily quest claimed")}>
             <b>🔥 {board.streak.days}</b>
-            <small>{t.plural(board.streak.days, { one: "day in a row", other: "days in a row" })}</small>
+            <small>{board.streak.days === 1 ? t("day in a row") : t("days in a row")}</small>
           </div>
         </div>
         <LevelBar level={board.level} />

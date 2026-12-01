@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { drawConfigSchema, PITY_DISABLED, type DrawConfig } from "@/lib/draw/config";
 import { planIssue, priceError } from "@/lib/creator-rules";
 import { goalIssue } from "@/lib/streak";
-import { termsVersionFor } from "@/lib/legal/company";
+import { TERMS_VERSION } from "@/lib/legal/company";
 import { SHARD_LADDER, TIER_PALETTE, shardConfigFromTiers, tierKey, type Tier } from "@/lib/rarity";
 import { caseIssues } from "./creator";
 import { prisma } from "./db";
@@ -1188,7 +1188,7 @@ export async function seedDemoCreators(password: string, opts: { refreshArt?: bo
     const user = await createUser({ email: `${spec.handle}@onlycase.local`, username: spec.handle, ageVerifiedAt: now });
     await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash, role: "CREATOR", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(user.locale), adultDeclaredAt: now },
+      data: { passwordHash, role: "CREATOR", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now },
     });
     const creator = await prisma.creator.create({
       data: { userId: user.id, handle: spec.handle, displayName: BOT_PREFIX + spec.displayName, bio: spec.bio, kycVerifiedAt: now },

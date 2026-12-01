@@ -14,6 +14,6 @@ export const POST = handle(async (req) => {
   const user = await prisma.user.findFirst({ where: { id: userId, email: { endsWith: "@onlycase.local" }, bannedAt: null, emailVerifiedAt: { not: null } } });
   if (!user) throw new AppError("NOT_FOUND");
   await endSession();
-  await startSession(user.id, req);
+  await startSession(user.id);
   return Response.json({ ok: true });
 });

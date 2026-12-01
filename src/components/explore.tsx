@@ -63,7 +63,7 @@ function CaseCard({ c, onOpen, onCreator, onCollection, badge }: {
         {badge && <span className="mcase-tag">{badge}</span>}
         <h3><button className="mcase-name" onClick={() => onOpen(c.slug)}>{c.name}</button></h3>
         <p className="mcase-meta">
-          <span>{c.series.title}<span className="mcase-dot"> · {t.plural(c.series.photoCount, { one: "{n} photo", other: "{n} photos" })}</span></span>
+          <span>{c.series.title}<span className="mcase-dot"> · {c.series.photoCount === 1 ? t("{n} photo", { n: c.series.photoCount }) : t("{n} photos", { n: c.series.photoCount })}</span></span>
           {onCreator
             ? <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><button className="mcase-creator" onClick={() => onCreator(c.creator.handle)}>{c.creator.displayName}</button></span>
             : <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><b>{c.creator.displayName}</b></span>}
@@ -257,10 +257,10 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
   if (res && total !== null) {
     if (mode === "favourites") {
       const off = res.cases.filter((c) => !c.onSale).length, on = res.cases.length - off;
-      summary = t.plural(total, { one: "{n} favourite", other: "{n} favourites" });
+      summary = total === 1 ? t("{n} favourite", { n: total }) : t("{n} favourites", { n: total });
       if (total > 0) summary += ` · ${t("{on} on sale, {off} no longer on sale", { on, off })}`;
     } else {
-      summary = onlyCases ? t.plural(total, { one: "{n} case", other: "{n} cases" }) : t.plural(total, { one: "{n} result", other: "{n} results" });
+      summary = onlyCases ? (total === 1 ? t("{n} case", { n: total }) : t("{n} cases", { n: total })) : (total === 1 ? t("{n} result", { n: total }) : t("{n} results", { n: total }));
     }
   }
   const [summaryCount, ...summaryRest] = (summary ?? "").split(" · ");
@@ -374,7 +374,7 @@ function CreatorRow({ c, onOpen }: { c: CreatorSummary; onOpen: (handle: string)
       <span className="avatar sm">{c.displayName.slice(0, 2).toUpperCase()}</span>
       <span className="xcreator-t">
         <b>{c.displayName}{c.verified && <i className="vbadge" title={t("Identity verified")}>✓</i>}</b>
-        <small>@{c.handle} · {t.plural(c.seriesCount, "{n} series")}</small>
+        <small>@{c.handle} · {t("{n} series", { n: c.seriesCount })}</small>
       </span>
       <svg className="xcreator-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </button>
@@ -398,11 +398,11 @@ function SeriesCard({ s, onOpen, onCreator }: { s: SeriesHit; onOpen: (s: Series
         {badge && <span className="mcase-tag">{badge}</span>}
         <h3><button className="mcase-name" onClick={() => onOpen(s)}>{s.title}</button></h3>
         <p className="mcase-meta">
-          <span>{t.plural(s.photoCount, { one: "{n} photo", other: "{n} photos" })}<span className="mcase-dot"> · {t.plural(s.caseCount, { one: "{n} case", other: "{n} cases" })}</span></span>
+          <span>{s.photoCount === 1 ? t("{n} photo", { n: s.photoCount }) : t("{n} photos", { n: s.photoCount })}<span className="mcase-dot"> · {s.caseCount === 1 ? t("{n} case", { n: s.caseCount }) : t("{n} cases", { n: s.caseCount })}</span></span>
           <span className="mcase-by"><span className="mcase-by-w">{t("by")} </span><button className="mcase-creator" onClick={() => onCreator(s.creator.handle)}>{s.creator.displayName}</button></span>
         </p>
         <p className="mcase-prices"><Price text={(price) => t("from {price} per case", { price })} cents={s.fromPriceCents} /></p>
-        <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(s)}>{t.plural(s.caseCount, { one: "See the case", other: "See its cases" })}</button>
+        <button className="btn btn-outline btn-sm mcase-cta" onClick={() => onOpen(s)}>{s.caseCount === 1 ? t("See the case") : t("See its cases")}</button>
       </div>
     </article>
   );

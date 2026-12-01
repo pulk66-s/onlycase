@@ -162,7 +162,7 @@ function RequestCard({ r, admin, toast, onChanged, patch, focused }: {
       toast(res.following ? t("You'll get an email for each new comment or status.") : t("You won't get emails about this request any more."));
     } catch (e) { toast((e as Error).message); }
   };
-  const commentsLabel = t.plural(r.comments, { one: "1 comment", other: "{n} comments" });
+  const commentsLabel = r.comments === 1 ? t("1 comment") : t("{n} comments", { n: r.comments });
   return (
     <article ref={row} className={`fr-card${open ? " open" : ""}${r.mine ? " mine" : ""}`} role="listitem" aria-labelledby={`fr-${r.id}`}>
       <Votes r={r} toast={toast} patch={patch} />
@@ -255,7 +255,7 @@ function Votes({ r, toast, patch }: { r: FeatureRequest; toast: (m: string) => v
     <div className="fr-vote" data-v={r.myVote} title={why}>
       <button type="button" className="up" disabled={off} title={why ?? t("Vote up")} aria-label={t("Vote up")} aria-pressed={r.myVote === 1} onClick={() => void cast(1)}>▲</button>
       <b aria-label={t("Score: {n}", { n: r.score })}>{r.score}</b>
-      <small aria-hidden="true">{t.plural(Math.abs(r.score), { one: "vote", other: "votes" })}</small>
+      <small aria-hidden="true">{Math.abs(r.score) === 1 ? t("vote") : t("votes")}</small>
       <button type="button" className="down" disabled={off} title={why ?? t("Vote down")} aria-label={t("Vote down")} aria-pressed={r.myVote === -1} onClick={() => void cast(-1)}>▼</button>
     </div>
   );

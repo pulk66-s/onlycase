@@ -106,7 +106,7 @@ fn escapes_what_the_requester_typed_in_the_email() {
     let html = access_requested_html(
         &RequestInfo { email: "a@b.c".into(), first_name: "<script>x</script>".into(), last_name: "Doe".into(), username: Some("x_<b>".into()), creator: true, message: Some("\"><img src=x onerror=alert(1)>".into()), created_at: None, referrer: None },
         &AccessLinks { panel: "http://app.test".into(), approve: Some("http://app.test/a?t=1&x=2".into()), reject: Some("http://app.test/r".into()) },
-        Locale::EN,
+        Locale::En,
     );
     assert!(!html.contains("<script>x"));
     assert!(!html.contains("<img src=x"));
@@ -118,7 +118,7 @@ fn escapes_what_the_requester_typed_in_the_email() {
 #[test]
 fn no_buttons_without_signed_links() {
     let req = RequestInfo { email: "a@b.c".into(), first_name: "Ana".into(), last_name: "Martin".into(), username: None, creator: false, message: None, created_at: None, referrer: None };
-    let html = access_requested_html(&req, &AccessLinks { panel: "http://app.test/p".into(), approve: None, reject: None }, Locale::EN);
+    let html = access_requested_html(&req, &AccessLinks { panel: "http://app.test/p".into(), approve: None, reject: None }, Locale::En);
     assert!(!html.contains("#16a34a"));
     assert!(html.contains(r#"href="http://app.test/p""#));
     assert!(html.contains("No message"));

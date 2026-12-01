@@ -106,7 +106,7 @@ fn state(status: Option<&str>, available: bool) -> KycState {
 #[tokio::test]
 async fn opens_a_session_for_the_creator_and_reuses_it_while_it_is_pending() {
     let (ctx, fake) = kyc_setup().await;
-    let url = start_kyc(&ctx.p, &ctx.creator, Locale::FR).await.unwrap().url;
+    let url = start_kyc(&ctx.p, &ctx.creator, Locale::Fr).await.unwrap().url;
     assert_eq!(url, format!("https://verify.didit.test/{}", last_session(&fake)));
     let (method, path, body, key) = fake.lock().unwrap().calls[0].clone();
     assert_eq!((method.as_str(), path.as_str(), key.as_str()), ("POST", "/v3/session/", "key_test"));
@@ -114,7 +114,7 @@ async fn opens_a_session_for_the_creator_and_reuses_it_while_it_is_pending() {
         body,
         json!({ "workflow_id": "wf_test", "vendor_data": creator_id(&ctx).await, "callback": "http://localhost:3000/#studio", "language": "fr", "contact_details": { "email": "c@test.local" } })
     );
-    assert_eq!(start_kyc(&ctx.p, &ctx.creator, Locale::FR).await.unwrap().url, url);
+    assert_eq!(start_kyc(&ctx.p, &ctx.creator, Locale::Fr).await.unwrap().url, url);
     assert_eq!(fake.lock().unwrap().calls.len(), 1);
     let c = get_studio(&ctx.p, &ctx.creator).await.unwrap().creator.unwrap();
     assert_eq!((c.kyc_verified, c.kyc), (false, state(Some("PENDING"), true)));
@@ -123,7 +123,7 @@ async fn opens_a_session_for_the_creator_and_reuses_it_while_it_is_pending() {
 #[tokio::test]
 async fn verifies_the_creator_on_a_signed_webhook_reading_the_outcome_from_didit() {
     let (ctx, fake) = kyc_setup().await;
-    start_kyc(&ctx.p, &ctx.creator, Locale::EN).await.unwrap();
+    start_kyc(&ctx.p, &ctx.creator, Locale::En).await.unwrap();
     let id = last_session(&fake);
     fake.lock().unwrap().decisions.insert(id.clone(), adult());
 
@@ -144,7 +144,7 @@ async fn verifies_the_creator_on_a_signed_webhook_reading_the_outcome_from_didit
     assert!(verified(&ctx).await);
     let c = get_studio(&ctx.p, &ctx.creator).await.unwrap().creator.unwrap();
     assert_eq!((c.kyc_verified, c.kyc), (true, state(Some("APPROVED"), true)));
-    assert_eq!(code(start_kyc(&ctx.p, &ctx.creator, Locale::EN).await), ErrorCode::KYC_ALREADY_VERIFIED);
+    assert_eq!(code(start_kyc(&ctx.p, &ctx.creator, Locale::En).await), ErrorCode::KYC_ALREADY_VERIFIED);
 }
 
 #[tokio::test]
@@ -175,7 +175,7 @@ async fn refreshes_a_pending_session_and_takes_the_verification_back_when_didit_
     let c = get_studio(&ctx.p, &ctx.creator).await.unwrap().creator.unwrap();
     assert_eq!((c.kyc_verified, c.kyc), (false, state(Some("EXPIRED"), true)));
     // A new attempt opens a new session.
-    let url = start_kyc(&ctx.p, &ctx.creator, Locale::EN).await.unwrap().url;
+    let url = start_kyc(&ctx.p, &ctx.creator, Locale::En).await.unwrap().url;
     assert_eq!(url, format!("https://verify.didit.test/{}", last_session(&fake)));
     assert_ne!(last_session(&fake), id);
 }
@@ -184,18 +184,18 @@ async fn refreshes_a_pending_session_and_takes_the_verification_back_when_didit_
 async fn is_unavailable_without_a_configured_provider() {
     let ctx = setup().await;
     exec(&ctx, r#"UPDATE "Creator" SET "kycVerifiedAt" = NULL"#).await;
-    assert_eq!(code(start_kyc(&ctx.p, &ctx.creator, Locale::EN).await), ErrorCode::KYC_PROVIDER_UNAVAILABLE);
+    assert_eq!(code(start_kyc(&ctx.p, &ctx.creator, Locale::En).await), ErrorCode::KYC_PROVIDER_UNAVAILABLE);
     let c = get_studio(&ctx.p, &ctx.creator).await.unwrap().creator.unwrap();
     assert_eq!(c.kyc, state(None, false));
     let missing_key = setup_with(|s| s.with("KYC_VERIFICATION", "didit").with("DIDIT_WORKFLOW_ID", "wf").with("DIDIT_WEBHOOK_SECRET", "s")).await;
-    assert_eq!(code(start_kyc(&missing_key.p, &missing_key.creator, Locale::EN).await), ErrorCode::KYC_PROVIDER_UNAVAILABLE);
+    assert_eq!(code(start_kyc(&missing_key.p, &missing_key.creator, Locale::En).await), ErrorCode::KYC_PROVIDER_UNAVAILABLE);
 }
 
 #[tokio::test]
 async fn is_switched_off_with_the_kyc_verification_flag() {
     let (ctx, fake) = kyc_setup().await;
     set_flag(&ctx, "kycVerification", false).await;
-    assert_eq!(code(start_kyc(&ctx.p, &ctx.creator, Locale::EN).await), ErrorCode::FEATURE_DISABLED);
+    assert_eq!(code(start_kyc(&ctx.p, &ctx.creator, Locale::En).await), ErrorCode::FEATURE_DISABLED);
     assert_eq!(code(refresh_kyc(&ctx.p, &ctx.creator).await), ErrorCode::FEATURE_DISABLED);
     assert!(fake.lock().unwrap().calls.is_empty());
 }
@@ -203,7 +203,7 @@ async fn is_switched_off_with_the_kyc_verification_flag() {
 #[tokio::test]
 async fn erases_the_sessions_at_didit() {
     let (ctx, fake) = kyc_setup().await;
-    start_kyc(&ctx.p, &ctx.creator, Locale::EN).await.unwrap();
+    start_kyc(&ctx.p, &ctx.creator, Locale::En).await.unwrap();
     let id = last_session(&fake);
     erase_kyc_sessions(&ctx.p, &[("didit".into(), id.clone()), ("mock".into(), "ignored".into())]).await;
     let calls = fake.lock().unwrap().calls.clone();

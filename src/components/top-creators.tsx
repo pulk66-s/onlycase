@@ -48,7 +48,7 @@ function useLabels() {
       new: t("Creators who joined less than 90 days ago, ranked by distinct collectors."),
     } as Record<TopTab, string>,
     series: (n: number) => (n > 1 ? t("{n} series on sale", { n }) : t("1 series on sale")),
-    joined: (n: number) => (n === 0 ? t("joined today") : t.plural(n, { one: "joined 1 day ago", other: "joined {n} days ago" })),
+    joined: (n: number) => (n === 0 ? t("joined today") : n === 1 ? t("joined 1 day ago") : t("joined {n} days ago", { n })),
     listLabel: (tab: TopTab, period: TopPeriod, list: string) => ({
       "7d": t("{list}, over 7 days", { list }), "30d": t("{list}, over 30 days", { list }), all: t("{list}, since the launch", { list }),
     })[period],
@@ -190,7 +190,8 @@ function LowData({ res, onPeriod, onShowAll, onOpen }: { res: TopAnswer; onPerio
   const period = { "7d": t("Over 7 days"), "30d": t("Over 30 days"), all: t("Since the launch") }[res.period];
   const what = { collected: t("who completed one of their collections"), liked: t("who starred one of their cases"), new: t("who collect their photos") }[res.tab];
   const text = n === 0 ? t("{period}, no creator has {min} fans {what} yet.", { period, min, what })
-    : t.plural(n, { one: "{period}, only 1 creator has at least {min} fans {what}.", other: "{period}, only {n} creators have at least {min} fans {what}." }, { period, min, what });
+    : n === 1 ? t("{period}, only 1 creator has at least {min} fans {what}.", { period, min, what })
+      : t("{period}, only {n} creators have at least {min} fans {what}.", { period, n, min, what });
   const wider: TopPeriod | null = res.period === "7d" ? "30d" : res.period === "30d" ? "all" : null;
   return (
     <>

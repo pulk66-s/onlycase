@@ -431,8 +431,8 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
       <span className="cstats-n">{coll.owned}/{coll.total}</span>
       <span className={`cstats-bar${complete ? " ok" : ""}`} role="img" aria-label={t("Progress: {owned} photos of {total}", { owned: coll.owned, total: coll.total })}><i style={{ width: pct }} /></span>
       <span className="cstats-sep" aria-hidden="true" />
-      <span className="cstats-d"><b>{dupes}</b> {t.plural(dupes, { one: "duplicate", other: "duplicates" })}</span>
-      {coll.foils > 0 && <span className="cstats-f"><span className="foil-tag">{t.plural(coll.foils, { one: "{n} foil", other: "{n} foils" })}</span></span>}
+      <span className="cstats-d"><b>{dupes}</b> {dupes === 1 ? t("duplicate") : t("duplicates")}</span>
+      {coll.foils > 0 && <span className="cstats-f"><span className="foil-tag">{coll.foils === 1 ? t("{n} foil", { n: coll.foils }) : t("{n} foils", { n: coll.foils })}</span></span>}
       <span className="cstats-s">✦ {coll.shardBalance}<span className="mobile-only"> {t("shards")}</span></span>
     </div>
   );
@@ -605,7 +605,7 @@ function Tile({ p, label, color, top, total, onOpen }: { p: Photo; label: string
       {p.removed && <span className="removed-tag" title={t("Taken down by a moderator")}>{t("Removed")}</span>}
     </>
   );
-  const name = `#${p.number} ${p.title}, ${label}${p.quantity > 1 ? ` ×${p.quantity}` : ""}${foil ? `, ${t.plural(p.foils, { one: "{n} foil", other: "{n} foils" })}` : ""}`;
+  const name = `#${p.number} ${p.title}, ${label}${p.quantity > 1 ? ` ×${p.quantity}` : ""}${foil ? `, ${p.foils === 1 ? t("{n} foil", { n: p.foils }) : t("{n} foils", { n: p.foils })}` : ""}`;
   return cell(
     <div className={cls}>
       {p.imageUrl ? <button className="ctile-in" onClick={onOpen} aria-label={name}>{body}</button> : <div className="ctile-in" role="img" aria-label={name}>{body}</div>}
@@ -688,7 +688,7 @@ function GetPanel({ mode, coll, cover, complete, canBuy, canCraft, buyCase, craf
       {flags.decraft && (
         <div className="get-sec">
           <div className="get-row"><span className="get-k">{t("Duplicates")}</span>
-            <b>{t.plural(dupes, { one: "{n} duplicate", other: "{n} duplicates" })}{sparesValue > 0 && <> · <span className="shards">+{sparesValue} ✦</span></>}</b>
+            <b>{dupes === 1 ? t("{n} duplicate", { n: dupes }) : t("{n} duplicates", { n: dupes })}{sparesValue > 0 && <> · <span className="shards">+{sparesValue} ✦</span></>}</b>
           </div>
           {sparesValue > 0
             ? <button className="get-turn" disabled={decrafting} onClick={onDecraftAll}>{t("Turn all into shards")}</button>

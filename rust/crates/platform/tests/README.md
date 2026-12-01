@@ -46,9 +46,7 @@ gabarit, le code est son propre message.
 
 **Fonctionnalité.** L'anglais est la langue source et le texte anglais sert de clé. Le français vient du dictionnaire
 du code Node, exporté en JSON. Une traduction manquante retombe sur l'anglais, et les `{placeholders}` sont remplis
-après traduction. La langue d'une requête est donnée par le cookie `oc_locale`, sinon (visiteur non connecté) par la
-meilleure langue proposée d'`Accept-Language`, sinon l'anglais. Les langues sont des données : le registre de
-`src/i18n/locales.ts`, exporté dans `locales.json` ; ajouter une langue ne demande pas de code Rust.
+après traduction. La langue d'une requête est donnée par le cookie `oc_locale`.
 
 | Test | Comportement attendu |
 |---|---|
@@ -56,12 +54,7 @@ meilleure langue proposée d'`Accept-Language`, sinon l'anglais. Les langues son
 | `translate_matches_typescript` | 13 clés dans les deux langues : entrée française si elle existe, clé anglaise sinon |
 | `locale_of_request_matches_typescript` | 22 en-têtes `Cookie` : le premier `oc_locale=` en début d'en-tête ou après un `;` décide ; valeur non gérée → anglais |
 | `locale_of_reads_every_cookie_header` | Plusieurs en-têtes `Cookie` sont joints comme le fait Node |
-| `locales_parse_and_format` | Langue stockée ramenée à une langue gérée ; balises Intl `en-GB` / `fr-FR` ; libellés ; (dé)sérialisation JSON |
-| `accept_language_matches_typescript` | 24 en-têtes `Accept-Language` (q, régions, `*`, q mal formé, membre connecté, cookie) : même langue que `localeOfRequest` |
-| `only_offered_languages_are_picked` | Une langue dont le flag est coupé n'est prise ni dans l'en-tête ni dans le cookie |
-| `registry_is_data` | Registre : anglais et français, toujours proposés, préfixes `""` et `/fr`, textes légaux validés |
-| `plural_categories_match_intl` | Catégories CLDR comme `Intl.PluralRules` : anglais « one » pour 1, français pour 0 et 1 (« many » pour les millions), espagnol |
-| `plurals_pick_the_form_of_the_language` | `plural` : 0 au singulier en français, clé `…|one` quand l'anglais n'a qu'une forme, repli sur l'anglais |
+| `locales_parse_and_format` | Langue stockée ramenée à une langue gérée ; balises Intl `en-GB` / `fr-FR` ; libellés |
 
 ## `text.rs`, les chaînes comme en JavaScript
 

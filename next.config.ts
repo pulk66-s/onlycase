@@ -40,8 +40,6 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  // The root layout sits under app/[lang]: app/global-not-found.tsx answers the addresses that match no route.
-  experimental: { globalNotFound: true },
   turbopack: {
     rules: {
       "*.css": {

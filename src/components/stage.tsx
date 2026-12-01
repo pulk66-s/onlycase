@@ -475,8 +475,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         setHint(""); setRevealAll(false); setRecapList(sorted);
         setTitle({ label: t("Recap"), sub: t("Best pull: {label}", { label: bestOp.tier.label }), big: false });
         const foilCount = ops.filter((o) => o.foil).length;
-        if (foilCount) addBadge(t.plural(foilCount, { one: "FOIL!", other: "{n} foils!" }), "foil");
-        if (newCount) addBadge(t.plural(newCount, "{n} new!"), "new");
+        if (foilCount) addBadge(foilCount === 1 ? t("FOIL!") : t("{n} foils!", { n: foilCount }), "foil");
+        if (newCount) addBadge(t("{n} new!", { n: newCount }), "new");
         if (shardTotal) await countUp(shardTotal, (v) => t("+{n} ✦ shards", { n: v }), "shards", "shard");
         await showProgress(newCount);
         setPityNow(pity);

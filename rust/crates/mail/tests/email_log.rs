@@ -49,8 +49,8 @@ async fn setup() -> (TestDb, std::sync::Arc<Platform>) {
 async fn records_every_email_with_its_template_and_recipient() {
     let (db, p) = setup().await;
     create_user(&db.pool, NewUser { email: "alice@x.fr", username: "alice", ..Default::default() }).await;
-    send_mail(&p, mails::reset("Alice@X.fr", "http://localhost/?reset=secret", Locale::EN)).await.unwrap();
-    send_mail(&p, mails::verify("stranger@y.fr", "http://localhost/verify", Locale::EN)).await.unwrap();
+    send_mail(&p, mails::reset("Alice@X.fr", "http://localhost/?reset=secret", Locale::En)).await.unwrap();
+    send_mail(&p, mails::verify("stranger@y.fr", "http://localhost/verify", Locale::En)).await.unwrap();
 
     let page = list_email_log(&p, EmailLogFilter::default()).await.unwrap();
     let got: Vec<(String, String, String, Option<String>)> = page.emails.iter().map(|m| (m.to.clone(), m.kind.clone(), m.status.clone(), m.username.clone())).collect();
@@ -63,8 +63,8 @@ async fn records_every_email_with_its_template_and_recipient() {
 async fn finds_a_recipient_by_address_or_username_and_filters_the_failures() {
     let (db, p) = setup().await;
     create_user(&db.pool, NewUser { email: "bob@x.fr", username: "bobby", ..Default::default() }).await;
-    send_mail(&p, mails::reset("bob@x.fr", "l", Locale::EN)).await.unwrap();
-    send_mail(&p, mails::reset("carol@x.fr", "l", Locale::EN)).await.unwrap();
+    send_mail(&p, mails::reset("bob@x.fr", "l", Locale::En)).await.unwrap();
+    send_mail(&p, mails::reset("carol@x.fr", "l", Locale::En)).await.unwrap();
     sqlx::query(r#"INSERT INTO "EmailLog" ("id", "to", "kind", "subject", "status", "error") VALUES ('f', 'carol@x.fr', 'RECEIPT', 'Invoice', 'FAILED', 'mailbox full')"#)
         .execute(&db.pool)
         .await
@@ -93,7 +93,7 @@ async fn the_search_keeps_prisma_wildcards() {
 async fn drops_entries_older_than_the_retention_period() {
     let (db, p) = setup().await;
     row(&db, "old@x.fr", "SENT", (EMAIL_LOG_DAYS * 24 + 24) * 60).await;
-    send_mail(&p, mails::verify("new@x.fr", "l", Locale::EN)).await.unwrap();
+    send_mail(&p, mails::verify("new@x.fr", "l", Locale::En)).await.unwrap();
     let page = list_email_log(&p, EmailLogFilter::default()).await.unwrap();
     assert_eq!(page.emails.iter().map(|m| m.to.as_str()).collect::<Vec<_>>(), vec!["new@x.fr"]);
     let left: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "EmailLog""#).fetch_one(&db.pool).await.unwrap();

@@ -232,7 +232,7 @@ export const mails = {
         "",
         t("It will not be renewed and you will not be charged for it any more."),
         s.credits > 0
-          ? t.plural(s.credits, { one: "The case already credited stays usable: {n} case left to open, whenever you like.", other: "The cases already credited stay usable: {n} cases left to open, whenever you like." })
+          ? t(s.credits === 1 ? "The case already credited stays usable: {n} case left to open, whenever you like." : "The cases already credited stay usable: {n} cases left to open, whenever you like.", { n: s.credits })
           : t("The cases already credited stay usable, and everything you opened stays in your collection."),
         "",
         t("See your subscriptions: {link}", vars),

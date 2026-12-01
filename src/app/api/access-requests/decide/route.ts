@@ -1,4 +1,4 @@
-import { requestLocale } from "@/server/locales";
+import { localeOfRequest } from "@/i18n/server";
 import { translator } from "@/i18n/translate";
 import { decisionPageHtml, verifyAccessAction } from "@/server/access-email";
 import { decideAccessRequest } from "@/server/access-requests";
@@ -16,7 +16,7 @@ const page = (html: string, status = 200) =>
   new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin" } });
 
 async function respond(req: Request, token: string | null, confirm: boolean) {
-  const locale = await requestLocale(req);
+  const locale = localeOfRequest(req);
   const t = translator(locale);
   const home = appUrl();
   try {

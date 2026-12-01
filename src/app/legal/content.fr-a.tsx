@@ -75,8 +75,6 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>8. Modification des conditions</h2>
       <p>Nous pouvons mettre à jour les présentes conditions ; les modifications importantes vous seront notifiées à l’avance. Le droit français s’applique, sans préjudice des règles de protection des consommateurs de votre pays de résidence.</p>
-      <h2>9. Langue</h2>
-      <p>Les présentes conditions sont rédigées en français ; leurs traductions sont fournies pour votre commodité. En cas de divergence entre les versions, la version française fait foi, sans préjudice des dispositions impératives du droit de la consommation qui vous protègent, notamment celles de votre pays de résidence.</p>
     </>
   ),
 
@@ -116,8 +114,6 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>7. Service client et litiges</h2>
       <p>Réclamations : <V>{C.email}</V>. Médiation : voir les mentions légales.</p>
-      <h2>8. Langue</h2>
-      <p>Les présentes conditions de vente sont rédigées en français ; leurs traductions sont fournies pour votre commodité. En cas de divergence entre les versions, la version française fait foi, sans préjudice des dispositions impératives du droit de la consommation qui vous protègent, notamment celles de votre pays de résidence.</p>
     </>
   ),
 
@@ -173,8 +169,6 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>Sécurité</h2>
       <p>Connexions chiffrées, journal des tirages en ajout seul, photos servies uniquement à leur propriétaire.</p>
-      <h2>Langue</h2>
-      <p>La présente politique est rédigée en français ; ses traductions sont fournies pour votre commodité. En cas de divergence entre les versions, la version française fait foi, sans préjudice des dispositions impératives du droit de la consommation qui vous protègent, notamment celles de votre pays de résidence.</p>
     </>
   ),
 };

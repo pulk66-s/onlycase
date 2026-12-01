@@ -31,7 +31,7 @@ async fn creates_an_unverified_account_sends_a_link_and_refuses_sign_in_until_ve
     let u = ctx.user("fan@test.local").await;
     assert_eq!(u.email_verified_at, None);
     assert!(!u.password_hash.as_deref().unwrap().contains(PASSWORD));
-    assert_eq!(u.terms_version.as_deref(), Some(economy::company::terms_version_for("en")));
+    assert_eq!(u.terms_version.as_deref(), Some(economy::company::TERMS_VERSION));
     assert!(u.terms_accepted_at.is_some() && u.adult_declared_at.is_some());
     assert_eq!(code(login(&ctx.p, "fan@test.local", PASSWORD).await), ErrorCode::EMAIL_NOT_VERIFIED);
     assert_eq!(code(login(&ctx.p, "fan@test.local", "wrong-password").await), ErrorCode::INVALID_CREDENTIALS);
@@ -131,9 +131,9 @@ async fn an_expired_or_wrong_purpose_link_is_invalid() {
 #[tokio::test]
 async fn the_account_and_its_email_use_the_sign_up_language() {
     let ctx = setup().await;
-    register(&ctx.p, SignUp { locale: Some(platform::Locale::FR), ..signup("fan@test.local", "fan") }).await.unwrap();
+    register(&ctx.p, SignUp { locale: Some(platform::Locale::Fr), ..signup("fan@test.local", "fan") }).await.unwrap();
     assert_eq!(ctx.user("fan@test.local").await.locale, "fr");
-    assert_eq!(ctx.sent()[0].subject, platform::i18n::t(platform::Locale::FR, "Confirm your OnlyCase email address"));
+    assert_eq!(ctx.sent()[0].subject, platform::i18n::t(platform::Locale::Fr, "Confirm your OnlyCase email address"));
 }
 
 /// A failing mail server makes the sign-up fail (the TS awaits the verification email), after the account was created.

@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LOCALE_FORMAT_TAGS, type Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
-import { localeHref } from "@/lib/public-paths";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import type { PublicCreator, listPublicCreators } from "@/server/public-creators";
 
@@ -24,33 +23,32 @@ function money(locale: Locale) {
 
 export function CreatorDirectory({ creators, locale }: { creators: Awaited<ReturnType<typeof listPublicCreators>>; locale: Locale }) {
   const t = translator(locale);
-  const href = (path: string) => localeHref(locale, path);
   const structured = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: t("OnlyCase creators"),
-    url: `${SITE_URL}${href("/creators")}`,
+    url: `${SITE_URL}/creators`,
     isPartOf: { "@id": `${SITE_URL}/#website` },
     mainEntity: {
       "@type": "ItemList",
-      itemListElement: creators.map((c, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${href(creatorPath(c.handle))}`, name: c.displayName })),
+      itemListElement: creators.map((c, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${creatorPath(c.handle)}`, name: c.displayName })),
     },
   };
   return (
     <main className="pub-main">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json(structured) }} />
-      <nav className="pub-crumbs" aria-label={t("Breadcrumb")}><Link href={href("/")}>{SITE_NAME}</Link> › <span>{t("Creators")}</span></nav>
+      <nav className="pub-crumbs" aria-label={t("Breadcrumb")}><Link href="/">{SITE_NAME}</Link> › <span>{t("Creators")}</span></nav>
       <h1>{t("OnlyCase creators")}</h1>
       <p className="pub-lead">{t("Every creator publishes their own photo collections, chooses the rarity of each photo and the price of each case. Pick a creator to discover their collections.")}</p>
       {creators.length === 0 ? <p className="note">{t("No collection is on sale yet.")}</p> : (
         <ul className="pub-cards">
           {creators.map((c) => (
             <li key={c.handle}>
-              <Link href={href(creatorPath(c.handle))} className="pub-card">
+              <Link href={creatorPath(c.handle)} className="pub-card">
                 <span className="pub-avatar" style={art(c.handle)} aria-hidden="true">{initials(c.displayName)}</span>
                 <span className="pub-card-body">
                   <b>{c.displayName}{c.verified && <span className="pub-verified" title={t("Identity verified")}> ✓</span>}</b>
-                  <small>@{c.handle} · {t.plural(c.seriesCount, { one: "{n} collection", other: "{n} collections" })} · {t.plural(c.photoCount, { one: "{n} photo", other: "{n} photos" })}</small>
+                  <small>@{c.handle} · {t(c.seriesCount === 1 ? "{n} collection" : "{n} collections", { n: c.seriesCount })} · {t(c.photoCount === 1 ? "{n} photo" : "{n} photos", { n: c.photoCount })}</small>
                   {c.bio && <span className="pub-card-bio">{c.bio}</span>}
                 </span>
               </Link>
@@ -65,8 +63,7 @@ export function CreatorDirectory({ creators, locale }: { creators: Awaited<Retur
 export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator; locale: Locale }) {
   const t = translator(locale);
   const eur = money(locale);
-  const href = (path: string) => localeHref(locale, path);
-  const url = `${SITE_URL}${href(creatorPath(c.handle))}`;
+  const url = `${SITE_URL}${creatorPath(c.handle)}`;
   const structured = {
     "@context": "https://schema.org",
     "@graph": [
@@ -85,8 +82,8 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: SITE_NAME, item: `${SITE_URL}${href("/") === "/" ? "" : href("/")}` },
-          { "@type": "ListItem", position: 2, name: t("Creators"), item: `${SITE_URL}${href("/creators")}` },
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: t("Creators"), item: `${SITE_URL}/creators` },
           { "@type": "ListItem", position: 3, name: c.displayName, item: url },
         ],
       },
@@ -96,7 +93,7 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
   return (
     <main className="pub-main">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json(structured) }} />
-      <nav className="pub-crumbs" aria-label={t("Breadcrumb")}><Link href={href("/")}>{SITE_NAME}</Link> › <Link href={href("/creators")}>{t("Creators")}</Link> › <span>{c.displayName}</span></nav>
+      <nav className="pub-crumbs" aria-label={t("Breadcrumb")}><Link href="/">{SITE_NAME}</Link> › <Link href="/creators">{t("Creators")}</Link> › <span>{c.displayName}</span></nav>
 
       <header className="pub-head">
         <span className="pub-avatar pub-avatar-lg" style={art(c.handle)} aria-hidden="true">{initials(c.displayName)}</span>
@@ -108,12 +105,12 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
       </header>
 
       <ul className="pub-stats">
-        <li><b>{c.series.length}</b>{t.plural(c.series.length, { one: "collection", other: "collections" })}</li>
-        <li><b>{c.photoCount}</b>{t.plural(c.photoCount, { one: "photo to collect", other: "photos to collect" })}</li>
+        <li><b>{c.series.length}</b>{t(c.series.length === 1 ? "collection" : "collections")}</li>
+        <li><b>{c.photoCount}</b>{t(c.photoCount === 1 ? "photo to collect" : "photos to collect")}</li>
         {c.fromCents !== null && <li><b>{eur(c.fromCents)}</b>{t("lowest price per opening")}</li>}
       </ul>
 
-      <a className="btn btn-primary pub-cta" href={href(`/#creator=${c.handle}`)}>{t("Open the cases")}</a>
+      <a className="btn btn-primary pub-cta" href={`/#creator=${c.handle}`}>{t("Open the cases")}</a>
 
       <section aria-labelledby="pub-collections">
         <h2 id="pub-collections">{t("Collections by {name}", { name: c.displayName })}</h2>
@@ -123,7 +120,7 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
               <div className="pub-cover" style={art(s.slug)} aria-hidden="true"><span>{s.title.slice(0, 1)}</span></div>
               <div className="pub-serie-body">
                 <h3>{s.title}</h3>
-                <p className="note">{t.plural(s.photoCount, { one: "{n} photo", other: "{n} photos" })}{s.hasBonus && ` · ${t("+ a bonus photo for completing the series")}`}</p>
+                <p className="note">{t(s.photoCount === 1 ? "{n} photo" : "{n} photos", { n: s.photoCount })}{s.hasBonus && ` · ${t("+ a bonus photo for completing the series")}`}</p>
                 {s.description && <p>{s.description}</p>}
                 <ul className="pub-tiers" aria-label={t("Rarities")}>
                   {s.tiers.filter((x) => x.count > 0).map((x) => <li key={x.label}><span className="landing-dot" style={{ background: x.color }} />{x.label} <small>×{x.count}</small></li>)}
@@ -139,7 +136,7 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
         </div>
       </section>
 
-      <p className="note pub-note">{t("Photos are only shown to members: sign in to see the previews and open the cases. Adults only (18+).")} <Link href={href("/legal/jeu-responsable")}>{t("Odds and responsible play")}</Link></p>
+      <p className="note pub-note">{t("Photos are only shown to members: sign in to see the previews and open the cases. Adults only (18+).")} <Link href="/legal/jeu-responsable">{t("Odds and responsible play")}</Link></p>
     </main>
   );
 }

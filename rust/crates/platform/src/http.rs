@@ -52,23 +52,10 @@ impl IntoResponse for Error {
     }
 }
 
-/// Middleware: error messages in the request's language (among the always-on languages).
+/// Middleware: error messages in the request's language.
 pub async fn localize(req: Request, next: Next) -> Response {
     let locale = locale_of(req.headers());
-    localized(locale, next.run(req).await)
-}
-
-/// [`localize`] with the languages on offer right now (`errorResponse(e, req, await enabledLocales())`): a language behind
-/// a flag counts while its flag is on. The flags are only read when some language is gated.
-pub async fn localize_offered(axum::extract::State(p): axum::extract::State<crate::AppState>, req: Request, next: Next) -> Response {
-    let locale = match crate::i18n::enabled_locales(&p.flags).await {
-        Ok(enabled) => crate::i18n::locale_of_enabled(req.headers(), &enabled),
-        Err(_) => locale_of(req.headers()),
-    };
-    localized(locale, next.run(req).await)
-}
-
-fn localized(locale: crate::Locale, res: Response) -> Response {
+    let res = next.run(req).await;
     if let Some(l) = res.extensions().get::<Localizable>().cloned() {
         let status = res.status();
         let message = translate(locale, &l.template, &l.vars);
@@ -164,7 +151,7 @@ pub async fn same_origin(axum::extract::State(p): axum::extract::State<crate::Ap
 
 /// Wraps a router with the layers every route of `handle()` gets: origin check, then translated errors.
 pub fn with_common_layers(router: axum::Router<crate::AppState>, state: crate::AppState) -> axum::Router {
-    router.layer(axum::middleware::from_fn_with_state(state.clone(), same_origin)).layer(axum::middleware::from_fn_with_state(state.clone(), localize_offered)).with_state(state)
+    router.layer(axum::middleware::from_fn_with_state(state.clone(), same_origin)).layer(axum::middleware::from_fn(localize)).with_state(state)
 }
 
 /// `await req.json()`: the parsed body; anything that is not JSON is a 500, as in Node.

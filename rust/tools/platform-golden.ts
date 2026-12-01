@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { RequestCookies } from "next/dist/compiled/@edge-runtime/cookies";
 import { interpolate, type Vars } from "../../src/i18n/config";
-import { localeOfRequest } from "../../src/i18n/request";
+import { localeOfRequest } from "../../src/i18n/server";
 import { translate } from "../../src/i18n/translate";
 import { AppError, type ErrorCode } from "../../src/server/errors";
 import { listParams, queryOf } from "../../src/server/list-query";
@@ -66,21 +66,6 @@ const cookieHeaders = [
 const locales = cookieHeaders.map((cookie) => ({
   cookie,
   out: localeOfRequest(new Request("http://x.test/", { headers: cookie === null ? {} : { cookie } })),
-}));
-
-/** `Accept-Language` without a usable cookie (q-values, regions, wildcards, malformed q, signed-in members), and with one. */
-const acceptHeaders = [
-  "fr", "fr-FR", "fr-CH, fr;q=0.9, en;q=0.8", "en-US,en;q=0.9,fr;q=0.8", "de-DE, fr;q=0.5", "de, es", "*", "fr;q=0",
-  "en;q=0.5, fr;q=0.6", "en;q=0.5, fr;q=0.5", "fr;q=1.2.3, en", "fr;q=abc, en;q=0.9", "FR-be", " fr ; q = 0.7 , de", "",
-  "es-ES,es;q=0.9,fr;q=0.8", "fr;level=1;q=0.4, en;q=0.3", "zz, ,fr",
-];
-const acceptLanguages = [
-  ...acceptHeaders.map((accept) => [null, accept] as const),
-  ...(["oc_locale=en", "oc_locale=de", "oc_session=x", "a=1; oc_session=x", "oc_session=", "xoc_session=x"] as const).map((cookie) => [cookie, "fr"] as const),
-].map(([cookie, accept]) => ({
-  cookie,
-  accept,
-  out: localeOfRequest(new Request("http://x.test/", { headers: { ...(cookie === null ? {} : { cookie }), "accept-language": accept } })),
 }));
 
 const cookieParses = [
@@ -165,7 +150,7 @@ for (const password of ["onlycase-dev", "correct horse battery staple", "pâsswo
   passwords.push({ password, hash: await hashPassword(password) });
 }
 const out = fileURLToPath(new URL("../crates/platform/tests/golden.json", import.meta.url));
-writeFileSync(out, JSON.stringify({ statuses, interpolations, translations, locales, acceptLanguages, cookieParses, texts, numbers, lists, strong, passwords, ips, hosts, numberStrings }, null, 1) + "\n");
+writeFileSync(out, JSON.stringify({ statuses, interpolations, translations, locales, cookieParses, texts, numbers, lists, strong, passwords, ips, hosts, numberStrings }, null, 1) + "\n");
 console.log(`wrote ${out}: ${statuses.length} codes, ${translations.length} translations, ${passwords.length} Node password hashes`);
 }
 void main();
