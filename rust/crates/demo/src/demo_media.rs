@@ -109,7 +109,8 @@ fn write_cache(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// `download(url, headers)`: downloads once, then reads from the local cache (so re-running the seed works offline).
-/// A 429/503 is retried (up to 6 times) after the delay the server asks for.
+/// A 429/503 is retried (up to 6 times) after the delay the server asks for. A JPEG/PNG/WebP is stripped of its
+/// metadata (`demo_exif::strip_still_image`) before it is cached.
 pub async fn download(p: &Platform, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
     let file = cache_file(p, url);
     if let Ok(bytes) = std::fs::read(&file) {
@@ -135,6 +136,10 @@ pub async fn download(p: &Platform, url: &str, headers: &[(&str, &str)]) -> Resu
             return Err(Error::internal(format!("{url}: HTTP {status}")));
         }
         let bytes = res.bytes().await.map_err(|e| Error::internal(format!("{url}: {e}")))?.to_vec();
+        let bytes = tokio::task::spawn_blocking(move || crate::demo_exif::strip_still_image(bytes))
+            .await
+            .map_err(|e| Error::internal(e.to_string()))?
+            .map_err(|e| Error::internal(format!("{url}: {e}")))?;
         write_cache(&file, &bytes).map_err(|e| Error::internal(e.to_string()))?;
         return Ok(bytes);
     }
