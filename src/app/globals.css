@@ -1886,6 +1886,10 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 .legal-tr.on { background: var(--bg); outline: 1px solid var(--line); }
 .legal-th { font-size: 12px; font-weight: 700; color: var(--muted); }
 .legal-due { background: var(--warn-bg); }
+.legal .check { display: flex; flex-wrap: nowrap; gap: 8px; align-items: flex-start; }
+.legal .check > span { flex: 1 1 auto; min-width: 0; }
+.legal .check > input { flex: none; margin-top: 3px; }
+.legal-detail > .btn, .legal-dialog .actions { justify-self: start; }
 .legal-steps { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; }
 @media (max-width: 720px) {
   .legal-tr { grid-template-columns: 1fr 1fr; }

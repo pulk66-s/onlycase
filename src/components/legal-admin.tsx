@@ -175,7 +175,7 @@ function TakedownForm({ run, requisitions }: { run: Run; requisitions: Requisiti
           )}
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => setOpen(false)}>{t("Cancel")}</button>
-            <button className="btn btn-primary btn-sm danger" disabled={!ready} onClick={submit}>{t("Take down now")}</button>
+            <button className="btn btn-primary btn-sm" disabled={!ready} onClick={submit}>{t("Take down now")}</button>
           </div>
         </div>
       )}
