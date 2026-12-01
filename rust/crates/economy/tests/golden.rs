@@ -1,16 +1,18 @@
 //! # Feature: invoices, VAT and published odds read exactly as the Node service produced them
 //!
 //! An invoice is a legal document: the Rust service must print the same amounts, VAT rate, dates and wording as Node
-//! (in English and French), split prices into net + VAT the same way, read `VAT_RATE_BPS` the same way, raise the same
-//! spending alerts, and publish the same "consolidated" odds (pity included) on the case pages.
+//! (in English and French), split prices into net + VAT the same way, read `VAT_RATE_BPS` the same way, compute the same
+//! creator revenue share (excluding VAT and PSP fees, `PSP_FEE_*` read the same way), raise the same spending alerts, and
+//! publish the same "consolidated" odds (pity included) on the case pages.
 //!
 //! ## What is tested
 //! `format::{money, hundredths, long_date}` (the `Intl` formatting of Node), `vat::{split_vat, vat_rate_bps}`,
-//! `spend_alert::spend_alert_level`, `invoice_html::invoice_html_in` and `stats::consolidated`.
+//! `revenue_share::{creator_share_cents, psp_fee_cents, psp_fee_fixed_cents, psp_fee_bps}`, `spend_alert::spend_alert_level`, `invoice_html::invoice_html_in` and `stats::consolidated`.
 //!
 //! ## How
 //! `tests/golden/economy.json` is produced by the TypeScript code itself (`TZ=UTC npx tsx rust/tools/economy-golden.ts`
-//! from the repository root): 68 formatted values, 72 VAT splits, 14 `VAT_RATE_BPS` values, 55 spending situations,
+//! from the repository root): 68 formatted values, 72 VAT splits, 14 `VAT_RATE_BPS` values, 480 creator shares (4 VAT
+//! and fee settings × 12 amounts × with or without an invoice net × 5 shares), 15 `PSP_FEE_*` values, 55 spending situations,
 //! 8 complete invoice pages (en/fr, draft and filled seller, HTML escaping, large amounts) and the consolidated odds of
 //! 3 configurations. Every value is compared for exact equality (floats included).
 
@@ -19,6 +21,7 @@ use draw_engine::DrawConfig;
 use economy::format::{hundredths, long_date, money};
 use economy::invoice_html::invoice_html_in;
 use economy::invoices::Invoice;
+use economy::revenue_share::{creator_share_cents, psp_fee_bps, psp_fee_cents, psp_fee_fixed_cents, ShareConfig};
 use economy::spend_alert::spend_alert_level;
 use economy::stats::consolidated;
 use economy::vat::{split_vat, vat_rate_bps};
@@ -67,6 +70,32 @@ fn vat_splits_like_node() {
 fn the_vat_rate_variable_is_read_like_node() {
     for v in golden()["vatEnv"].as_array().unwrap() {
         assert_eq!(i64::from(vat_rate_bps(v["env"].as_str())), v["bps"].as_i64().unwrap(), "{v}");
+    }
+}
+
+/// The creator's share: the invoice net (or the VAT split), minus the PSP fee, times the share, rounded down; never negative.
+#[test]
+fn the_creator_share_is_computed_like_node() {
+    for v in golden()["share"].as_array().unwrap() {
+        let c = &v["cfg"];
+        let cfg = ShareConfig {
+            vat_rate_bps: c["vatRateBps"].as_i64().unwrap() as i32,
+            psp_fee_fixed_cents: c["pspFeeFixedCents"].as_i64().unwrap(),
+            psp_fee_bps: c["pspFeeBps"].as_i64().unwrap(),
+        };
+        let amount = v["amountCents"].as_i64().unwrap();
+        assert_eq!(psp_fee_cents(amount, &cfg), v["fee"].as_i64().unwrap(), "{v}");
+        let share = creator_share_cents(amount, v["netCents"].as_i64(), v["bps"].as_i64().unwrap() as i32, &cfg);
+        assert_eq!(share, v["share"].as_i64().unwrap(), "{v}");
+    }
+}
+
+/// `PSP_FEE_FIXED_CENTS` (0 to 1000) and `PSP_FEE_BPS` (0 to 2000) are read like `Number(env)`; anything else is 0.
+#[test]
+fn the_psp_fee_variables_are_read_like_node() {
+    for v in golden()["feeEnv"].as_array().unwrap() {
+        assert_eq!(psp_fee_fixed_cents(v["env"].as_str()), v["fixed"].as_i64().unwrap(), "{v}");
+        assert_eq!(psp_fee_bps(v["env"].as_str()), v["bps"].as_i64().unwrap(), "{v}");
     }
 }
 

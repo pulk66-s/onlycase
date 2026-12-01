@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale } from "@/i18n/config";
 import { isFreePlan, MAX_ACTIVE_PLANS, planIssue, type PlanTerms } from "@/lib/creator-rules";
+import { creatorShareOfSales } from "@/lib/revenue-share";
 import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
 import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
@@ -105,7 +106,7 @@ export async function deletePlan(userId: string, planId: string) {
   await prisma.subscriptionPlan.delete({ where: { id: planId } });
 }
 
-/** The creator's plans for the studio, with their subscribers and what they brought in. */
+/** The creator's plans for the studio, with their subscribers, what they brought in (VAT included) and the creator's share of it. */
 export async function listCreatorPlans(creatorId: string, revenueShareBps: number) {
   const plans = await prisma.subscriptionPlan.findMany({
     where: { creatorId },
@@ -115,21 +116,21 @@ export async function listCreatorPlans(creatorId: string, revenueShareBps: numbe
   const ids = plans.map((p) => p.id);
   const [active, revenue] = await Promise.all([
     prisma.subscription.groupBy({ by: ["planId"], where: { planId: { in: ids }, status: "ACTIVE" }, _count: { _all: true } }),
-    prisma.$queryRaw<{ planId: string; cents: bigint }[]>`
-      SELECT s."planId", COALESCE(SUM(p."amountCents"), 0) AS cents
-      FROM "Purchase" p JOIN "Subscription" s ON s."id" = p."subscriptionId"
+    prisma.$queryRaw<{ planId: string; amountCents: number; netCents: number | null; count: bigint }[]>`
+      SELECT s."planId", p."amountCents", i."netCents", COUNT(*) AS count
+      FROM "Purchase" p JOIN "Subscription" s ON s."id" = p."subscriptionId" LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
       WHERE p."kind" = 'SUBSCRIPTION' AND p."status" = 'FULFILLED' AND s."planId" = ANY(${ids})
-      GROUP BY 1`,
+      GROUP BY 1, 2, 3`,
   ]);
   const activeBy = new Map(active.map((a) => [a.planId, a._count._all]));
-  const revenueBy = new Map(revenue.map((r) => [r.planId, Number(r.cents)]));
   return plans.map((p) => {
-    const gross = revenueBy.get(p.id) ?? 0;
+    const rows = revenue.filter((r) => r.planId === p.id);
+    const gross = rows.reduce((sum, r) => sum + r.amountCents * Number(r.count), 0);
     return {
       id: p.id, name: p.name, description: p.description, active: p.active,
       priceCents: p.priceCents, intervalDays: p.intervalDays, casesPerInterval: p.casesPerInterval,
       case: { id: p.case.id, name: p.case.name, seriesTitle: p.case.series.title },
-      subscribers: activeBy.get(p.id) ?? 0, grossCents: gross, creatorShareCents: Math.floor((gross * revenueShareBps) / 10_000),
+      subscribers: activeBy.get(p.id) ?? 0, grossCents: gross, creatorShareCents: creatorShareOfSales(rows, revenueShareBps),
     };
   });
 }

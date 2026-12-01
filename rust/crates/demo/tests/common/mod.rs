@@ -119,6 +119,12 @@ pub fn png(w: u32, h: u32) -> Vec<u8> {
     out.into_inner()
 }
 
+/// test/fixtures/demo-exif (shared with `src/server/demo-exif.test.ts`): `gps.jpg`, `gps.png`, `gps.webp`, 40×20 stored
+/// (left half red, right half blue) with orientation 6, EXIF (camera, owner, GPS) and XMP (author).
+pub fn exif_fixture(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/fixtures/demo-exif").join(name)).unwrap()
+}
+
 fn video_fixture(name: &str) -> Vec<u8> {
     std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/fixtures/video").join(name)).unwrap()
 }
@@ -157,6 +163,7 @@ pub async fn fake_media() -> (FakeMedia, String) {
         .route("/thumb/{name}", get(|axum::extract::Path(name): axum::extract::Path<String>| async move {
             if name.starts_with("broken") { (StatusCode::NOT_FOUND, Vec::new()).into_response() } else { png(90, 120).into_response() }
         }))
+        .route("/exif/{name}", get(|axum::extract::Path(name): axum::extract::Path<String>| async move { exif_fixture(&name) }))
         .route("/missing", get(|| async { StatusCode::NOT_FOUND }))
         .route("/busy", get(|State(s): State<FakeMedia>| async move {
             if s.busy.load(Ordering::SeqCst) > 0 {

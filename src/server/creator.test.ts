@@ -261,7 +261,8 @@ describe("creator draws", () => {
 
     const studio = await getStudio(creatorId);
     const stats = studio.series[0].cases.find((x) => x.id === b.id)!;
-    expect(stats).toMatchObject({ purchases: 1, openings: 10, grossCents: 9000, creatorShareCents: 7200 });
+    // 80 % of 90 € excluding VAT (75 €): 60 € (on the price incl. VAT it was 72 €).
+    expect(stats).toMatchObject({ purchases: 1, openings: 10, grossCents: 9000, creatorShareCents: 6000 });
   });
 
   it("draw verification works on a creator collection", async () => {

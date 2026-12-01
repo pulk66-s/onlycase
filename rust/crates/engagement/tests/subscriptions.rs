@@ -173,14 +173,14 @@ async fn plan_edits_are_checked_and_cleaned() {
     assert_eq!(code(delete_plan(&ctx.p, &other.creator_user_id, &p.id).await), ErrorCode::NOT_FOUND);
 }
 
-/// The studio shows each plan's active subscribers, gross revenue and the creator's 80 % share (rounded down).
+/// The studio shows each plan's active subscribers, gross revenue and the creator's 80 % share of it excluding VAT (rounded down).
 #[tokio::test]
 async fn plans_report_subscribers_and_revenue() {
     let ctx = setup().await;
     let p = plan(&ctx, |_| {}).await.unwrap();
     subscribe_and_pay(&ctx, &ctx.fan, &p.id).await;
     let rows = list_creator_plans(&ctx.p, &ctx.demo.creator_id, 8000).await.unwrap();
-    assert_eq!((rows[0].subscribers, rows[0].gross_cents, rows[0].creator_share_cents), (1, 499, 399));
+    assert_eq!((rows[0].subscribers, rows[0].gross_cents, rows[0].creator_share_cents), (1, 499, 332)); // 80 % of 4,16 € excl. VAT (was 3,99 €)
     assert_eq!(rows[0].case.name, "Case Golden Hour");
 }
 

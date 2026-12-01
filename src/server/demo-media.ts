@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "./db";
+import { stripStillImage } from "./demo-exif";
 import { saveImage } from "./storage";
 
 const MDN = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos";
@@ -24,7 +25,8 @@ let lastFetchAt = 0;
 
 /**
  * Downloads once, then reads from the local cache (so re-running the seed works offline). Requests are spaced out and a
- * 429/503 is retried after the delay the server asks for, so public APIs (Wikimedia) are not hammered.
+ * 429/503 is retried after the delay the server asks for, so public APIs (Wikimedia) are not hammered. A JPEG/PNG/WebP is
+ * stripped of its metadata (EXIF, GPS, XMP…, orientation applied) before it is cached: the cache never keeps them.
  */
 export async function download(url: string, headers?: Record<string, string>): Promise<Buffer> {
   const file = cacheFile(url);
@@ -38,7 +40,7 @@ export async function download(url: string, headers?: Record<string, string>): P
       continue;
     }
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
+    const { output: buf } = await stripStillImage(Buffer.from(await res.arrayBuffer()));
     await mkdir(cacheDir(), { recursive: true });
     await writeFile(file, buf);
     return buf;

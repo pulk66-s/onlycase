@@ -219,7 +219,7 @@ export function StudioPlans({ plans, series, run }: { plans: StudioPlan[]; serie
             <div>
               <b>{p.name}</b> <span className={`status ${p.active ? "ok" : "draft"}`}>{p.active ? t("Offered") : t("Withdrawn")}</span>
               <p className="note">{planPrice(t, p)} {everyLabel(t, p.intervalDays)} · {planTerms(t, p, `${p.case.seriesTitle} · ${p.case.name}`)}</p>
-              <p className="note">{t.plural(p.subscribers, { one: "{n} subscriber", other: "{n} subscribers" })} · {t("{amount} earned (your share {share})", { amount: eur(p.grossCents), share: eur(p.creatorShareCents) })}</p>
+              <p className="note">{t.plural(p.subscribers, { one: "{n} subscriber", other: "{n} subscribers" })} · {t("{amount} earned incl. VAT (your share {share}, on the price excl. VAT)", { amount: eur(p.grossCents), share: eur(p.creatorShareCents) })}</p>
             </div>
             <div className="row">
               <button className="btn btn-outline btn-sm" onClick={() => setEditing(p.id)}>{t("Edit")}</button>
