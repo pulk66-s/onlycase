@@ -10,6 +10,6 @@ export const PUT = handle(async (req) => {
   const user = await requireUser();
   await rateLimit(`password:${user.id}`, 10, 3_600_000);
   await changePassword(user.id, body.parse(await req.json()));
-  await startSession(user.id); // every session was revoked: keep this device signed in
+  await startSession(user.id, req); // every session was revoked: keep this device signed in
   return Response.json({ ok: true });
 });

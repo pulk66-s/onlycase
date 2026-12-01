@@ -676,7 +676,7 @@ function PityBlock({ data }: { data: CaseData }) {
     <div className="pity">
       {legOn && (
         <>
-          <div className="kv"><span>🏆 {t("{label} in", { label: data.topTier.label })}</span><b>{me.legendaryGuaranteedIn === 1 ? t("{n} opening", { n: me.legendaryGuaranteedIn }) : t("{n} openings", { n: me.legendaryGuaranteedIn })}</b></div>
+          <div className="kv"><span>🏆 {t("{label} in", { label: data.topTier.label })}</span><b>{t.plural(me.legendaryGuaranteedIn, { one: "{n} opening", other: "{n} openings" })}</b></div>
           <div className="bar gold"><i style={{ width: `${Math.min(100, (me.pity.sinceLegendary / data.pity.hard) * 100)}%` }} /></div>
         </>
       )}
@@ -720,7 +720,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         {/* Onboarding (phone): the odds before the pack and the buy bar. */}
         {tips.current === "case" && !desktop && <CaseTip data={data} />}
         <p className="sub">
-          {data.series.photoCount === 1 ? t("{n} photo to collect", { n: data.series.photoCount }) : t("{n} photos to collect", { n: data.series.photoCount })} · {missing > 0 ? <b>{t("{n} missing", { n: missing })}</b> : <b>{t("series complete 🎉")}</b>}.{" "}
+          {t.plural(data.series.photoCount, { one: "{n} photo to collect", other: "{n} photos to collect" })} · {missing > 0 ? <b>{t.plural(missing, "{n} missing")}</b> : <b>{t("series complete 🎉")}</b>}.{" "}
           {t("Every duplicate gives you shards ✦ to craft free case openings.")}
         </p>
         {buyable ? (
@@ -749,7 +749,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         ))}
         {data.streakRewards.map((r) => (
           <div key={r.id} className="sub-credits">
-            <span>🔥 {t("Streak reward · {days}: {cases} to open", { days: t(r.days === 1 ? "{n} day" : "{n} days", { n: r.days }), cases: casesLabel(t, r.credits) })}</span>
+            <span>🔥 {t("Streak reward · {days}: {cases} to open", { days: t.plural(r.days, { one: "{n} day", other: "{n} days" }), cases: casesLabel(t, r.credits) })}</span>
             <div className="row">
               <button className="btn btn-primary btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenStreak(r.id, 1)}>{t("Open my reward")}</button>
               {r.credits >= 10 && <button className="btn btn-gold btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenStreak(r.id, 10)}>×10</button>}
@@ -758,7 +758,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         ))}
         {onOpenReferral && data.referralCredits > 0 && (
           <div className="sub-credits">
-            <span>🎁 {t(data.referralCredits === 1 ? "Referral credits: {n} free case, for any drop" : "Referral credits: {n} free cases, for any drop", { n: data.referralCredits })}</span>
+            <span>🎁 {t.plural(data.referralCredits, { one: "Referral credits: {n} free case, for any drop", other: "Referral credits: {n} free cases, for any drop" })}</span>
             <div className="row">
               <button className="btn btn-primary btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenReferral(1)}>{t("Open with a referral credit")}</button>
               {data.referralCredits >= 10 && <button className="btn btn-gold btn-sm" disabled={!buyable || !data.case.active || excludedOf(data)} onClick={() => onOpenReferral(10)}>×10</button>}
@@ -807,7 +807,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
               <span className="rname"><i className="dot" />{r.label}</span>
               <div className="rbar"><i style={{ width: `${Math.max(2, r.consolidatedRate * 100)}%` }} /></div>
               <b>{pct(r.consolidatedRate)}</b>
-              <small>{r.photoCount === 1 ? t("{n} photo", { n: r.photoCount }) : t("{n} photos", { n: r.photoCount })}</small>
+              <small>{t.plural(r.photoCount, { one: "{n} photo", other: "{n} photos" })}</small>
             </div>
           ))}
         </div>
@@ -863,7 +863,7 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
     try {
       const r = await api<{ checked: number; mismatches: unknown[]; photoMismatches: unknown[]; foilMismatches: unknown[] }>("/api/fairness/rotate", { method: "POST" });
       const bad = r.mismatches.length + r.photoMismatches.length + r.foilMismatches.length;
-      toast(bad ? (bad === 1 ? t("{n} inconsistent draw!", { n: bad }) : t("{n} inconsistent draws!", { n: bad })) : (r.checked === 1 ? t("Seed revealed: {n} draw verified ✓ (rarity and photo)", { n: r.checked }) : t("Seed revealed: {n} draws verified ✓ (rarity and photo)", { n: r.checked }))); setSeed(""); await onChange();
+      toast(bad ? t.plural(bad, { one: "{n} inconsistent draw!", other: "{n} inconsistent draws!" }) : t.plural(r.checked, { one: "Seed revealed: {n} draw verified ✓ (rarity and photo)", other: "Seed revealed: {n} draws verified ✓ (rarity and photo)" })); setSeed(""); await onChange();
     } catch (e) { toast((e as Error).message); }
   }
   return (
@@ -882,7 +882,7 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
       {stats && (
         <section className="section">
           <h2>{t("Public statistics")}</h2>
-          <p className="sub">{stats.totalOpenings === 1 ? t("{n} opening in total. Advertised, actual with pity, and observed.", { n: stats.totalOpenings }) : t("{n} openings in total. Advertised, actual with pity, and observed.", { n: stats.totalOpenings })}</p>
+          <p className="sub">{t.plural(stats.totalOpenings, { one: "{n} opening in total. Advertised, actual with pity, and observed.", other: "{n} openings in total. Advertised, actual with pity, and observed." })}</p>
           <div className="table-wrap">
             <table>
               <thead><tr><th>{t("Rarity")}</th><th>{t("Advertised")}</th><th>{t("Actual")}</th><th>{t("Observed")}</th></tr></thead>
@@ -904,7 +904,7 @@ function FairnessView({ fair, stats, onChange, toast }: { fair: Fairness; stats:
         {fair.revealedSeeds.length === 0 && <p className="note">{t("None yet.")}</p>}
         {fair.revealedSeeds.map((s) => (
           <div key={s.id}>
-            <div className="note">{s.nextNonce === 1 ? t("{n} draw · hash", { n: s.nextNonce }) : t("{n} draws · hash", { n: s.nextNonce })}</div><div className="mono">{s.hash}</div>
+            <div className="note">{t.plural(s.nextNonce, { one: "{n} draw · hash", other: "{n} draws · hash" })}</div><div className="mono">{s.hash}</div>
             <div className="note">{t("seed")}</div><div className="mono">{s.seed}</div>
             <VerifyButton id={s.id} />
           </div>

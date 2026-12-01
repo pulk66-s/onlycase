@@ -157,6 +157,6 @@ async fn errors_come_back_in_the_visitors_language() {
     assert_eq!(en["error"]["code"], "INVALID_CREDENTIALS");
     assert_eq!(fr["error"]["code"], "INVALID_CREDENTIALS");
     let english = en["error"]["message"].as_str().unwrap();
-    assert_eq!(fr["error"]["message"], platform::i18n::t(platform::Locale::Fr, english));
+    assert_eq!(fr["error"]["message"], platform::i18n::t(platform::Locale::FR, english));
     assert_ne!(fr["error"]["message"], en["error"]["message"]);
 }

@@ -5,7 +5,7 @@ import { useLocale, useT } from "@/i18n/provider";
 import { useFlags } from "./flags";
 import { api, type MyReferrals } from "./types";
 
-const creditsLabel = (t: ReturnType<typeof useT>, n: number) => t(n === 1 ? "{n} credit" : "{n} credits", { n });
+const creditsLabel = (t: ReturnType<typeof useT>, n: number) => t.plural(n, { one: "{n} credit", other: "{n} credits" });
 
 /** Profile section: the member's referral link, their referral credits and the accounts created through the link. */
 export function ReferralSection({ toast }: { toast: (m: string) => void }) {
@@ -41,7 +41,7 @@ export function ReferralSection({ toast }: { toast: (m: string) => void }) {
       <p className="note">{t("Your code: {code}", { code: data.code })}</p>
       <div className="kpis">
         <div className="kpi"><b>🎁 {data.credits}</b><span>{t("credits to use")}</span></div>
-        <div className="kpi"><b>{data.referees.length}</b><span>{data.referees.length === 1 ? t("account created") : t("accounts created")}</span></div>
+        <div className="kpi"><b>{data.referees.length}</b><span>{t.plural(data.referees.length, { one: "account created", other: "accounts created" })}</span></div>
         <div className="kpi"><b>{data.rewarded}/{data.maxRewarded}</b><span>{t("rewarded")}</span></div>
       </div>
       {data.credits > 0 && <p className="note">{t("Open any drop and use your credits from its page.")}</p>}
