@@ -115,7 +115,7 @@ function NoticeCard({ it, run }: { it: NoticeItem; run: Run }) {
   };
   const notifier = it.notifier.name || it.notifier.email ? [it.notifier.name, it.notifier.email].filter(Boolean).join(" · ") : t("Anonymous");
   return (
-    <section className={`section report${it.urgent ? " urgent" : ""}`}>
+    <section className={`section report dsa-card${it.urgent ? " urgent" : ""}`}>
       <div>
         <b>{t(TARGET_LABEL[it.targetType])} · {it.targetLabel}</b>
         <p className="note">
@@ -198,7 +198,7 @@ function ComplaintCard({ it, run }: { it: ComplaintItem; run: Run }) {
     void run(() => api(`/api/admin/complaints/${it.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome, note: note.trim() }) }), t("Complaint decided"));
   };
   return (
-    <section className="section report">
+    <section className="section report dsa-card">
       <div>
         <b>{it.targetLabel}</b>
         <p className="note">
