@@ -1,11 +1,36 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cookieLocale, DEFAULT_LOCALE, HAS_GATED_LOCALES, localizedPath, negotiateLocale, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
+import { cookieLocale, DEFAULT_LOCALE, HAS_GATED_LOCALES, localizedPath, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
 import { isPublicPath } from "@/lib/public-paths";
 
-/** The languages on offer: no database read unless some language waits on a feature flag. */
+/**
+ * The languages on offer: no database read unless some language waits on a feature flag. If the flags cannot be read
+ * (database down), only the always-on languages: a gated one counts as off, and English and French pages keep working.
+ */
 async function enabled(): Promise<readonly Locale[]> {
   if (!HAS_GATED_LOCALES) return STATIC_LOCALES;
-  return (await import("@/server/locales")).enabledLocales();
+  try {
+    return await (await import("@/server/locales")).enabledLocales();
+  } catch {
+    return STATIC_LOCALES;
+  }
+}
+
+const isStatic = (code: string) => (STATIC_LOCALES as readonly string[]).includes(code);
+
+/**
+ * The first language of `Accept-Language` that is on offer, entries with `q=0` skipped: the rule the bare-path rewrites
+ * follow (src/i18n/rewrites.ts, first offered language listed), so the proxy and the rewrites never disagree.
+ */
+function firstListedLocale(header: string | null, offered: readonly Locale[]): Locale | null {
+  for (const part of (header ?? "").split(",")) {
+    const [range, ...params] = part.trim().split(";");
+    const base = range.trim().split("-")[0].toLowerCase();
+    if (!(offered as readonly string[]).includes(base)) continue;
+    const q = params.map((x) => /^\s*q\s*=\s*([0-9.]+)\s*$/i.exec(x)?.[1]).find((x) => x !== undefined);
+    if (q !== undefined && Number(q) === 0) continue;
+    return base as Locale;
+  }
+  return null;
 }
 
 /**
@@ -43,12 +68,12 @@ const SESSION_COOKIE = "oc_session";
 async function gatedLanguageRedirect(req: NextRequest, path: string) {
   if (!isPublicPath(path)) return null;
   const cookie = cookieLocale(req.headers.get("cookie"));
-  const gatedCookie = cookie !== null && !(STATIC_LOCALES as readonly string[]).includes(cookie);
+  const gatedCookie = cookie !== null && !isStatic(cookie);
   if (cookie !== null && !gatedCookie) return null;
   const offered = await enabled();
   let lang: Locale | null = null;
   if (gatedCookie && (offered as readonly string[]).includes(cookie)) lang = cookie as Locale;
-  else if (!req.cookies.has(SESSION_COOKIE)) lang = negotiateLocale(req.headers.get("accept-language"), offered);
+  else if (!req.cookies.has(SESSION_COOKIE)) lang = firstListedLocale(req.headers.get("accept-language"), offered);
   if (!lang || STATIC_LOCALES.includes(lang)) return null;
   return redirectTo(req, localizedPath(lang, path), 307);
 }
@@ -69,8 +94,10 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const { locale, path } = splitLocalePrefix(pathname);
   const first = pathname.split("/")[1];
-  if (!locale && first !== DEFAULT_LOCALE) return (HAS_GATED_LOCALES && (await gatedLanguageRedirect(req, pathname))) || NextResponse.next();
-  const offered = await enabled();
+  // `/index` is how Next names the root's RSC payload (`/index.rsc`): the home page.
+  if (!locale && first !== DEFAULT_LOCALE) return (HAS_GATED_LOCALES && (await gatedLanguageRedirect(req, pathname === "/index" ? "/" : pathname))) || NextResponse.next();
+  // An always-on language (`/en/…`, `/fr/…`) never depends on a flag: no database read.
+  const offered = first === DEFAULT_LOCALE || (locale && isStatic(locale)) ? STATIC_LOCALES : await enabled();
   // Link preview images of each language (app/[lang]/opengraph-image.tsx), English included: served as they are, except
   // for a language that is not on offer.
   if (pathname.includes("/opengraph-image")) return locale && !offered.includes(locale) ? notFound() : NextResponse.next();
@@ -88,12 +115,15 @@ export const config = {
     "/([a-z]{2})/:path*",
     // Bare public pages, only for a visitor who may want a language behind a flag (Spanish, `lang_es`): its cookie, or a
     // browser that lists it while no cookie of an always-on language is set. Everyone else never runs the proxy there.
-    // The source is the bare public pages (`/`, `/aide…`, `/creators…`, `/legal…`: `PUBLIC_PATH_PREFIXES`). One entry
-    // per gated language of the registry (a test checks it); `has` values are matched whole.
-    { source: "/((?:aide|creators|legal)(?:/.*)?)?", has: [{ type: "cookie", key: "oc_locale", value: "es" }] },
+    // The source is the bare public pages (`/`, `/aide…`, `/creators…`, `/legal…`: `PUBLIC_PATH_PREFIXES`; `/index` for
+    // the root's RSC payload). One entry per gated language of the registry (a test checks it); `has` values are matched
+    // whole. The browser condition is the bare-path rewrites' rule (`firstOfferedLanguagePattern("es", [en, fr, es])` of
+    // src/i18n/rewrites.ts): Spanish is the first offered language listed, and not refused with `q=0`. Linear: each
+    // skipped entry can only match one way.
+    { source: "/((?:index|aide|creators|legal)(?:/.*)?)?", has: [{ type: "cookie", key: "oc_locale", value: "es" }] },
     {
-      source: "/((?:aide|creators|legal)(?:/.*)?)?",
-      has: [{ type: "header", key: "accept-language", value: "(?:.*[,\\s;])?[eE][sS](?![a-zA-Z]).*" }],
+      source: "/((?:index|aide|creators|legal)(?:/.*)?)?",
+      has: [{ type: "header", key: "accept-language", value: "(?:(?!\\s*(?:[eE][nN]|[fF][rR]|[eE][sS])(?![a-zA-Z]))[^,]*,)*\\s*[eE][sS](?![a-zA-Z])(?![^,;]*;\\s*[qQ]\\s*=\\s*0(?:\\.0*)?\\s*(?:,|$)).*" }],
       missing: [{ type: "cookie", key: "oc_locale", value: "(?:en|fr)" }, { type: "cookie", key: "oc_session" }],
     },
   ],

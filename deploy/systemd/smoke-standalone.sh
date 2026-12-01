@@ -113,10 +113,26 @@ run() {
     printf '  <html> of %-8s %-30s %s\n' "$p" "$hdr" "$html"
     [[ $html == 'lang="en"' ]] || fail "$p with $hdr: expected lang=\"en\", got ${html:-none}"
   done
+  # A member, or a visitor who chose French, keeps their language whatever the browser says (both modes).
+  local who want_lang
+  for spec2 in "oc_session=x|en" "oc_locale=fr|fr"; do
+    IFS='|' read -r who want_lang <<<"$spec2"
+    got2=$(chain / "${extra[@]}" -H "Cookie: $who" -H "Accept-Language: es-ES,es;q=0.9")
+    html=$(curl -s "${extra[@]}" -H "Cookie: $who" -H "Accept-Language: es-ES,es;q=0.9" "$BASE/" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
+    printf '  /  Cookie: %-14s Accept-Language: es   %s %s\n' "$who" "$got2" "$html"
+    [[ $got2 == 200 && $html == "lang=\"$want_lang\"" ]] || fail "/ with $who and a Spanish browser: expected 200 lang=\"$want_lang\", got « $got2 » ${html:-none}"
+  done
   if [[ ${SMOKE_LANG_ES:-off} == on ]]; then
     html=$(curl -s "${extra[@]}" "$BASE/es" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
     printf '  <html> of /es  %s\n' "$html"
     [[ $html == 'lang="es"' ]] || fail "/es: expected lang=\"es\", got ${html:-none}"
+    # The redirect depends on the cookie or the browser: never stored by a shared cache.
+    local cc307
+    for hdr in "Cookie: oc_locale=es" "Accept-Language: es"; do
+      cc307=$(curl -sI "${extra[@]}" -H "$hdr" "$BASE/aide" | tr -d '\r' | awk 'tolower($1) == "cache-control:" { $1 = ""; print substr($0, 2) }')
+      printf '  307 of /aide (%s): Cache-Control %s\n' "$hdr" "$cc307"
+      [[ $cc307 == *private* && $cc307 == *no-store* ]] || fail "307 of /aide with $hdr: Cache-Control « $cc307 » is not private, no-store"
+    done
   else
     local leak
     leak=$(curl -s "${extra[@]}" "$BASE/sitemap.xml"; curl -s "${extra[@]}" "$BASE/fr"; curl -s "${extra[@]}" "$BASE/")

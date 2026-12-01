@@ -19,9 +19,15 @@ async function route(path: string, headers: Record<string, string> = {}) {
 }
 
 /** The languages on offer, as `enabledLocales()` reads them from the flags: Spanish (`lang_es`) off unless a test says. */
-const state = vi.hoisted(() => ({ offered: ["en", "fr"] }));
-vi.mock("@/server/locales", () => ({ enabledLocales: async () => state.offered }));
-beforeEach(() => { state.offered = ["en", "fr"]; });
+const state = vi.hoisted(() => ({ offered: ["en", "fr"], calls: 0, fail: false }));
+vi.mock("@/server/locales", () => ({
+  enabledLocales: async () => {
+    state.calls++;
+    if (state.fail) throw new Error("database unreachable");
+    return state.offered;
+  },
+}));
+beforeEach(() => { state.offered = ["en", "fr"]; state.calls = 0; state.fail = false; });
 /** The proxy, with these languages on offer. */
 async function withOffered(offered: string[]) {
   state.offered = offered;
@@ -113,12 +119,48 @@ describe("proxy: Spanish behind `lang_es` on bare paths (redirects only, never a
     expect(gatedMatchers.flatMap((m) => m.missing ?? []).find((c) => c.key === "oc_locale")?.value).toBe(`(?:${always.join("|")})`);
     for (const m of gatedMatchers) {
       const re = new RegExp(m.regexp);
-      expect(["/", "/aide", "/creators/lena", "/legal/cgu"].filter((p) => !re.test(p))).toEqual([]);
+      expect(["/", "/aide", "/creators/lena", "/legal/cgu", "/index.rsc"].filter((p) => !re.test(p))).toEqual([]);
       expect(["/demo", "/aidex", "/api/me", "/_next/static/a.js", "/favicon.ico", "/es/aide"].filter((p) => re.test(p))).toEqual([]);
     }
-    const header = gatedMatchers.find((m) => m.has!.some((h) => h.type === "header"))!.has![0].value!;
-    const lists = (v: string) => new RegExp(`^${header}$`).test(v);
-    expect(["es", "es-ES,es;q=0.9", "fr, es;q=0.5", "de;q=0.9,ES"].filter((v) => !lists(v))).toEqual([]);
-    expect(["fr", "en-US,en", "est", "pt-BR, des"].filter(lists)).toEqual([]);
+  });
+
+  const header = () => getMiddlewareMatchers(config.matcher, {}).find((m) => m.has?.some((h) => h.type === "header"))!.has![0].value!;
+
+  it("runs for a browser only when Spanish is its first offered language, like the bare-path rewrites", async () => {
+    const lists = (v: string) => new RegExp(`^${header()}$`).test(v);
+    expect(["es", "es-ES,es;q=0.9", "de;q=0.9,ES", "de-DE, es-MX;q=0.8", " es , fr"].filter((v) => !lists(v))).toEqual([]);
+    // An English or French visitor whose browser also lists Spanish, Spanish refused with q=0, look-alikes.
+    expect(["fr", "en-US,en", "fr,en;q=0.8,es;q=0.5", "en, es", "es;q=0, fr", "es-ES;q=0.0", "est", "pt-BR, des"].filter(lists)).toEqual([]);
+    // The proxy decides with the same rule (first offered language listed, q=0 skipped).
+    const p = await withOffered(["en", "fr", "es"]);
+    expect(await go(p, "/aide", { "accept-language": "de, es;q=0.8" })).toMatchObject({ redirect: "/es/aide" });
+    for (const v of ["es;q=0, fr", "fr, es", "en-GB,es;q=0.9"]) expect([v, await go(p, "/aide", { "accept-language": v })]).toEqual([v, { next: true }]);
+  });
+
+  it("matches a long hostile Accept-Language in linear time (no catastrophic backtracking)", () => {
+    const re = new RegExp(`^${header()}$`);
+    for (const v of ["de-DE,".repeat(20_000) + "x", "a".repeat(100_000), "de;q=0.5 ".repeat(10_000) + ",es;q=0", ",".repeat(50_000) + "e"]) {
+      const t = performance.now();
+      re.test(v);
+      expect(performance.now() - t).toBeLessThan(200);
+    }
+  });
+
+  it("serves English and French prefixes without reading the flags, and treats Spanish as off when they cannot be read", async () => {
+    state.calls = 0;
+    for (const p of ["/fr/aide", "/fr", "/en/aide", "/fr/opengraph-image/card", "/fr/demo"]) await go(proxy, p);
+    expect(state.calls).toBe(0);
+    state.fail = true;
+    state.offered = ["en", "fr", "es"];
+    expect(await go(proxy, "/fr/aide")).toEqual({ next: true });
+    expect(await go(proxy, "/es")).toEqual({ status: 404 });
+    expect(await go(proxy, "/es/aide")).toEqual({ status: 404 });
+    expect(await go(proxy, "/", { cookie: "oc_locale=es" })).toEqual({ next: true });
+    expect(await go(proxy, "/aide", { "accept-language": "es" })).toEqual({ next: true });
+  });
+
+  it("sends the root's RSC payload (/index) of a Spanish visitor to /es too", async () => {
+    const p = await withOffered(["en", "fr", "es"]);
+    expect(await go(p, "/index", { cookie: "oc_locale=es" })).toMatchObject({ redirect: "/es", status: 307 });
   });
 });
