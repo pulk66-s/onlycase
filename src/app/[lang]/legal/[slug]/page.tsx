@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { COMPANY, LEGAL_PAGES, legalTextLocale, type LegalSlug } from "@/lib/legal/company";
 import type { Locale } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
-import { localeAlternates, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
+import { localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
 import { enabledLocales } from "@/server/locales";
 import { CONTENT } from "../content";
 import { CONTENT_FR_A } from "../content.fr-a";
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/legal/[slu
     description,
     alternates,
     openGraph: { ...OPEN_GRAPH, title, description, url: alternates.canonical, ...ogLocales(locale, enabled) },
-    twitter: { ...TWITTER, title, description },
+    twitter: { ...TWITTER, title, description, images: ogImage(locale) },
   };
 }
 

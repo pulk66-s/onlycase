@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { HelpView } from "@/components/help";
 import { getLocale, getT } from "@/i18n/server";
-import { localeAlternates, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
+import { localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
 import { enabledLocales } from "@/server/locales";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     alternates,
     openGraph: { ...OPEN_GRAPH, title, description, url: alternates.canonical, ...ogLocales(locale, enabled) },
-    twitter: { ...TWITTER, title, description },
+    twitter: { ...TWITTER, title, description, images: ogImage(locale) },
   };
 }
 

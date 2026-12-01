@@ -42,7 +42,10 @@ export async function proxy(req: NextRequest) {
   }
   const lang = localeOfHeaders(req.headers.get("cookie"), req.headers.get("accept-language"), offered);
   const res = NextResponse.rewrite(new URL(`/${lang}${pathname === "/" ? "" : pathname}${search}`, req.url));
-  // The same address answers in several languages: shared caches must keep them apart.
+  // The same address answers in several languages. Next 16.4 overwrites `Vary` on app pages (app-page-runtime
+  // `res.setHeader('Vary', …)`), so this does not reach the browser; what keeps shared caches from mixing languages is
+  // that every page is sent `Cache-Control: private, no-cache, no-store`. A cache put in front (nginx) must keep that, or
+  // add `Vary: Cookie, Accept-Language` itself.
   res.headers.append("Vary", "Cookie, Accept-Language");
   return res;
 }

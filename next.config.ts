@@ -36,12 +36,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", has: [{ type: "host", value: "www\\.(?<domain>.+)" }], destination: "https://:domain/:path*", permanent: true }];
   },
   async headers() {
-    return [
-      { source: "/:path*", headers: securityHeaders },
-      // A bare page path answers in the visitor's language (cookie, else Accept-Language, see src/proxy.ts): shared
-      // caches must keep the languages apart. Next appends its own Vary values (rsc…) to this one.
-      { source: "/((?!api/|_next/).*)", headers: [{ key: "Vary", value: "Cookie, Accept-Language" }] },
-    ];
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
   cacheComponents: true,
   partialPrefetching: true,

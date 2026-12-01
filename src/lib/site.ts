@@ -22,8 +22,12 @@ export function localeAlternates(locale: Locale, path: string, enabled: readonly
   return { canonical: localizedPath(locale, path), languages };
 }
 
-/** Open Graph locale of a page and of its other languages. */
+/** Link preview image of a language (app/[lang]/opengraph-image.tsx, image id "card"). */
+export const ogImage = (locale: Locale) => [`/${locale}/opengraph-image/card`];
+
+/** Open Graph locale and preview image of a page, and its other languages. */
 export const ogLocales = (locale: Locale, enabled: readonly Locale[] = STATIC_LOCALES) => ({
+  images: ogImage(locale),
   locale: localeDef(locale).ogLocale,
   alternateLocale: enabled.filter((l) => l !== locale).map((l) => localeDef(l).ogLocale),
 });
@@ -35,8 +39,8 @@ export const homeSeo = (locale: Locale) => ({ title: translate(locale, HOME_TITL
 
 /**
  * A page that sets `openGraph` or `twitter` replaces the parent's object instead of merging with it:
- * spread these so the brand and the card type are kept. The preview image comes from app/[lang]/opengraph-image.tsx,
- * in the page's language (file-based metadata wins over these objects).
+ * spread these so the brand and the card type are kept, with `ogLocales` / `ogImage` for the preview image in the
+ * page's language (the image file of app/[lang] is not inherited by a page that sets its own `openGraph`).
  */
 export const OPEN_GRAPH = { type: "website", siteName: SITE_NAME } satisfies Metadata["openGraph"];
 export const TWITTER = { card: "summary_large_image" } satisfies Metadata["twitter"];

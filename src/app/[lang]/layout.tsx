@@ -5,7 +5,7 @@ import { lang } from "next/root-params";
 import { Suspense } from "react";
 import { isLocale, LOCALES } from "@/i18n/config";
 import { getLocale, LocaleScope } from "@/i18n/server";
-import { homePath, homeSeo, ogLocales, OPEN_GRAPH, SITE_NAME, SITE_URL, TWITTER } from "@/lib/site";
+import { homePath, homeSeo, ogImage, ogLocales, OPEN_GRAPH, SITE_NAME, SITE_URL, TWITTER } from "@/lib/site";
 import { themeBootScript } from "@/lib/theme";
 import { uiBootScript } from "@/lib/ui-version";
 import { UiSwitcherGate } from "@/components/ui-switcher-gate";
@@ -43,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: SITE_NAME,
     category: "entertainment",
     openGraph: { ...OPEN_GRAPH, title, description, url: homePath(locale), ...ogLocales(locale) },
-    twitter: { ...TWITTER, title, description },
+    twitter: { ...TWITTER, title, description, images: ogImage(locale) },
     // Search Console / Bing Webmaster Tools ownership, set on the server when the properties are created.
     verification: { google: process.env.GOOGLE_SITE_VERIFICATION, other: verification },
     formatDetection: { telephone: false, email: false, address: false },

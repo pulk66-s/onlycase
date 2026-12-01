@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { CreatorProfile, creatorPath } from "@/components/public-creator";
 import { LOCALE_FORMAT_TAGS } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
-import { localeAlternates, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
+import { localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
 import { AppError } from "@/server/errors";
 import { enabledLocales } from "@/server/locales";
 import { getPublicCreator } from "@/server/public-creators";
@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/creators/[
     // Demo creators ("[Bot] …") are there to try the app, not to be found.
     robots: c.demo ? { index: false, follow: true } : undefined,
     openGraph: { ...OPEN_GRAPH, type: "profile", username: c.handle, title, description, url: alternates.canonical, ...ogLocales(locale, enabled) },
-    twitter: { ...TWITTER, title, description },
+    twitter: { ...TWITTER, title, description, images: ogImage(locale) },
   };
 }
 
