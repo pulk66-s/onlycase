@@ -10,7 +10,7 @@ import { POST as noticeRoute } from "@/app/api/dsa/notices/route";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import {
-  ACKS_PER_RECIPIENT_PER_DAY, COMPLAINT_WINDOW_DAYS, decideOnComplaint, decideOnNotice, dsaCounts, listComplaints, listNotices, NOTICES_PER_HOUR, submitComplaint, submitNotice,
+  ACKS_PER_HOUR_SITE_WIDE, ACKS_PER_RECIPIENT_PER_DAY, COMPLAINT_WINDOW_DAYS, mailboxKey, decideOnComplaint, decideOnNotice, dsaCounts, listComplaints, listNotices, NOTICES_PER_HOUR, submitComplaint, submitNotice,
   type NoticeInput,
 } from "./dsa";
 import { deleteAccount } from "./account-deletion";
@@ -452,5 +452,53 @@ describe("personal data (GDPR)", () => {
     await decideOnNotice(adminId, p.id, { decision: "REMOVED", ground: "TERMS", clause: "c", facts: "Facts for you." });
     const data = await exportUserData(creatorUserId);
     expect(data.dsa.statementsReceived).toEqual([expect.objectContaining({ decision: "REMOVED", facts: "Facts for you." })]);
+  });
+});
+
+describe("last review fixes", () => {
+  it("count one mailbox once whatever its spelling, and cap acknowledgements site-wide", async () => {
+    expect(mailboxKey(" A.n.a+promo@GoogleMail.com ")).toBe("ana@gmail.com");
+    expect(mailboxKey("a.n.a+x@example.org")).toBe("a.n.a@example.org");
+    for (const [i, email] of ["ana@gmail.com", "a.na+1@gmail.com", "A.N.A+2@googlemail.com", "an.a@gmail.com"].entries()) {
+      await submitNotice(notice({ email }), ctx(`198.51.100.${i}`));
+    }
+    expect(mailsOf("DSA_NOTICE_RECEIVED")).toHaveLength(ACKS_PER_RECIPIENT_PER_DAY);
+    sent.length = 0;
+    await prisma.rateLimitHit.createMany({ data: Array.from({ length: ACKS_PER_HOUR_SITE_WIDE }, () => ({ key: "notice-ack-all" })) });
+    const r = await submitNotice(notice({ email: "zoe@x.fr" }), ctx("198.51.100.9"));
+    expect(mailsOf("DSA_NOTICE_RECEIVED")).toHaveLength(0);
+    expect(await prisma.notice.count({ where: { id: r.id } })).toBe(1);
+  });
+
+  it("a photo hidden by an earlier decision stays hidden when a later decision on it is reversed", async () => {
+    const fan2 = await newUser("fan2");
+    for (const f of [fanId, fan2]) await prisma.inventoryItem.create({ data: { userId: f, photoId, quantity: 1, source: "DRAW" } });
+    await reportPhoto(fanId, photoId, { reason: "COPYRIGHT" });
+    await decideOnPhoto(adminId, photoId, "remove", null, "Decision A.");
+    await reportPhoto(fan2, photoId, { reason: "COPYRIGHT" });
+    await decideOnPhoto(adminId, photoId, "remove", null, "Decision B.");
+    const [, b] = await prisma.statement.findMany({ orderBy: { createdAt: "asc" } });
+    expect(b.effects).toMatchObject({ photos: [] });
+    const c = await submitComplaint({ ...linkOf(mailsOf("DSA_STATEMENT").at(-1)!.text), body: "B was wrong" }, ctx("7.7.7.7"));
+    await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" });
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).not.toBeNull();
+  });
+
+  it("an auto-hidden photo confirmed by the decision is the decision's doing", async () => {
+    await prisma.inventoryItem.create({ data: { userId: fanId, photoId, quantity: 1, source: "DRAW" } });
+    await reportPhoto(fanId, photoId, { reason: "MINOR" }); // hidden at once by the system
+    await decideOnPhoto(adminId, photoId, "remove", null, "f");
+    expect((await prisma.statement.findFirstOrThrow()).effects).toMatchObject({ photos: [photoId] });
+  });
+
+  it("a statement made before effects existed reverses as PARTIAL", async () => {
+    const { id } = await submitNotice(notice(), ctx());
+    await decideOnNotice(adminId, id, { decision: "REMOVED", ground: "TERMS", clause: "c", facts: "f" });
+    await prisma.statement.updateMany({ data: { effects: {} } });
+    const c = await submitComplaint({ ...linkOf(mailsOf("DSA_STATEMENT").at(-1)!.text), body: "x" }, ctx("7.7.7.8"));
+    sent.length = 0;
+    expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: false });
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).not.toBeNull();
+    expect(mailsOf("DSA_COMPLAINT_DECIDED")[0].text).toContain("the current state of the content results from another decision");
   });
 });

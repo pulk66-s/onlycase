@@ -24,7 +24,7 @@ use axum::http::{Request, StatusCode};
 use common::{app, count, member, scalar, send, set, setup, setup_with, Ctx};
 use moderation::dsa::{
     decide_on_complaint, decide_on_notice, dsa_counts, list_complaints, list_notices, submit_complaint, submit_notice, target_key, NoticeDecisionInput, NoticeInput,
-    ACKS_PER_RECIPIENT_PER_DAY, COMPLAINT_WINDOW_DAYS, NOTICES_PER_HOUR,
+    mailbox_key, ACKS_PER_HOUR_SITE_WIDE, ACKS_PER_RECIPIENT_PER_DAY, COMPLAINT_WINDOW_DAYS, NOTICES_PER_HOUR,
 };
 use moderation::moderation::{ban_user, decide_on_photo, report_photo, PhotoDecision};
 use platform::ratelimit::ip_bucket;
@@ -617,4 +617,63 @@ async fn two_complaints_at_once_file_only_one() {
     let err = if a.is_err() { a.unwrap_err() } else { b.unwrap_err() };
     assert_eq!(err.code(), Some(ErrorCode::ALREADY_REPORTED));
     assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Complaint""#).await, 1);
+}
+
+/* ---------- Last review fixes ---------- */
+
+/// One mailbox counts once whatever its spelling (`+tag`, Gmail dots); past the site-wide hourly cap the notice is stored
+/// and the acknowledgement skipped.
+#[tokio::test]
+async fn acknowledgements_are_capped_per_mailbox_and_site_wide() {
+    assert_eq!(mailbox_key(" A.n.a+promo@GoogleMail.com "), "ana@gmail.com");
+    assert_eq!(mailbox_key("a.n.a+x@example.org"), "a.n.a@example.org");
+    let ctx = setup().await;
+    for (i, email) in ["ana@gmail.com", "a.na+1@gmail.com", "A.N.A+2@googlemail.com", "an.a@gmail.com"].iter().enumerate() {
+        submit(&ctx.p, &NoticeInput { email: Some((*email).into()), ..notice(&ctx) }, &format!("198.51.100.{i}")).await.unwrap();
+    }
+    let acks = ctx.p.mailer.sent().into_iter().filter(|m| m.subject.starts_with("We received your report")).count();
+    assert_eq!(acks, ACKS_PER_RECIPIENT_PER_DAY as usize);
+    set(
+        ctx.pool(),
+        &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") SELECT 'notice-ack-all', now() FROM generate_series(1, {ACKS_PER_HOUR_SITE_WIDE})"#),
+    )
+    .await;
+    submit(&ctx.p, &NoticeInput { email: Some("zoe@x.fr".into()), ..notice(&ctx) }, "198.51.100.9").await.unwrap();
+    assert!(mails(&ctx.p, "zoe@x.fr", "").is_empty());
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Notice" WHERE "notifierEmail" = 'zoe@x.fr'"#).await, 1);
+}
+
+/// A photo hidden by an earlier decision stays hidden when a later decision on it is reversed; a photo auto-hidden by
+/// the reports being decided is that decision's doing.
+#[tokio::test]
+async fn reversing_a_later_decision_keeps_a_photo_hidden_by_an_earlier_one() {
+    let ctx = setup().await;
+    report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
+    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, None, Some("Decision A.")).await.unwrap();
+    report_photo(&ctx.p, &ctx.fans[1], &ctx.photo, "COPYRIGHT", None).await.unwrap();
+    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, None, Some("Decision B.")).await.unwrap();
+    let b: String = scalar(ctx.pool(), r#"SELECT "effects"->>'photos' FROM "Statement" WHERE "facts" LIKE '%Decision B.%'"#).await;
+    assert_eq!(b, "[]");
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap();
+    assert!(ctx.is_hidden(&ctx.photo).await);
+
+    common::own(ctx.pool(), &ctx.fans[0], &ctx.other_photo).await;
+    report_photo(&ctx.p, &ctx.fans[0], &ctx.other_photo, "MINOR", None).await.unwrap(); // hidden at once by the system
+    decide_on_photo(&ctx.p, &ctx.admin, &ctx.other_photo, PhotoDecision::Remove, None, Some("f")).await.unwrap();
+    let own = count(ctx.pool(), &format!(r#"SELECT count(*) FROM "Statement" WHERE "effects"->'photos' ? '{}'"#, ctx.other_photo)).await;
+    assert_eq!(own, 1);
+}
+
+/// A statement made before effects existed (`{}`) reverses as PARTIAL: nothing undone, accurate wording.
+#[tokio::test]
+async fn a_statement_without_effects_reverses_as_partial() {
+    let ctx = setup().await;
+    let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
+    decide_on_notice(&ctx.p, &ctx.admin, &id, &act("REMOVED")).await.unwrap();
+    set(ctx.pool(), r#"UPDATE "Statement" SET "effects" = '{}'"#).await;
+    let c = contest(&ctx, "luna@onlycase.local").await;
+    assert!(!decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap());
+    assert!(ctx.is_hidden(&ctx.photo).await);
+    assert!(mails(&ctx.p, "luna@onlycase.local", "Outcome of your complaint")[0].text.contains("the current state of the content results from another decision"));
 }

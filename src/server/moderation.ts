@@ -227,10 +227,14 @@ export async function decideOnPhoto(adminId: string, photoId: string, decision: 
       await log(tx, adminId, "DISMISS_REPORTS", "photo", photoId, label, rawNote);
       return null;
     }
+    // The photo is this decision's doing if it hides it now, or if it was hidden automatically by the reports being decided
+    // (latest hide by the system). Hidden by an earlier, separate decision: a reversal of this one must not show it again.
+    const ownHide = !photo.hiddenAt
+      || (await tx.moderationLog.findFirst({ where: { action: "HIDE_PHOTO", targetId: photoId }, orderBy: { createdAt: "desc" }, select: { adminId: true } }))?.adminId === null;
     if (!photo.hiddenAt) await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: now } });
     await log(tx, adminId, "HIDE_PHOTO", "photo", photoId, label, rawNote);
     const userId = photo.series.creator.userId;
-    const effects = { ...noEffects(), photos: [photoId] };
+    const effects = { ...noEffects(), photos: ownHide ? [photoId] : [] };
     const base = { userId, reasons, clause: CONTENT_CLAUSE, facts };
     if (decision === "remove") return reportStatementTx(tx, adminId, { ...base, decision: "REMOVED", targetType: "photo", targetId: photoId, targetLabel: label, effects });
     const suspended = await suspendSeriesTx(tx, adminId, photo.series.id, rawNote);

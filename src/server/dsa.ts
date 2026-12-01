@@ -51,6 +51,8 @@ export const NOTICES_PER_HOUR = 5;
 export const NOTICES_PER_DAY = 20;
 /** Acknowledgements per recipient address and per day: past it the notice is stored, the e-mail skipped. */
 export const ACKS_PER_RECIPIENT_PER_DAY = 3;
+/** Acknowledgements per hour on the whole site: past it notices are stored, the e-mails skipped. */
+export const ACKS_PER_HOUR_SITE_WIDE = 200;
 /** At most one e-mail to the moderators per 10 minutes about new notices (one channel for urgent ones, one for the rest). */
 export const NOTICE_ALERT_WINDOW_MS = 600_000;
 /** Complaints per address and per hour. */
@@ -75,6 +77,23 @@ export const CONDUCT_CLAUSE = "Terms of use, art. 6 (Prohibited behavior)";
 const clean = (raw: string | null | undefined, max: number) => raw?.trim().slice(0, max) || null;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const appealLink = (kind: "s" | "n", id: string, token: string) => `${appUrl()}/dsa/complaint?${kind}=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`;
+
+/**
+ * One mailbox, one key: lower case, no `+tag`, and for Gmail no dots in the local part (`A.n.a+x@googlemail.com` →
+ * `ana@gmail.com`), so the per-recipient cap cannot be dodged by spelling one address many ways.
+ */
+export function mailboxKey(email: string) {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at < 0) return e;
+  let local = e.slice(0, at).split("+")[0];
+  let domain = e.slice(at + 1);
+  if (domain === "gmail.com" || domain === "googlemail.com") {
+    local = local.replaceAll(".", "");
+    domain = "gmail.com";
+  }
+  return `${local}@${domain}`;
+}
 
 /** `rateLimit` that answers instead of throwing: false once over the limit. */
 async function allowed(key: string, max: number, windowMs: number) {
@@ -190,7 +209,7 @@ export async function submitNotice(input: NoticeInput, ctx: { ip: string; userId
 
   void alertModerators(URGENT_NOTICE_REASONS.includes(input.reason));
   // The acknowledgement carries no text from the form, and each address gets a few a day at most.
-  if (email && (await allowed(`notice-ack:${sha256(email)}`, ACKS_PER_RECIPIENT_PER_DAY, 86_400_000))) {
+  if (email && (await allowed(`notice-ack:${sha256(mailboxKey(email))}`, ACKS_PER_RECIPIENT_PER_DAY, 86_400_000)) && (await allowed("notice-ack-all", ACKS_PER_HOUR_SITE_WIDE, 3_600_000))) {
     try {
       await sendMail(dsaMails.noticeReceived(email, { ref: notice.id, reason: input.reason, receivedAt: receivedAtText(notice.createdAt) }, appUrl(), ctx.locale));
     } catch (e) {
@@ -499,6 +518,8 @@ export async function decideOnComplaint(adminId: string, complaintId: string, in
 
 /** Undoes, as far as it is still this decision's doing, what a statement's decision changed. True when everything was restored. */
 async function reverseTx(tx: Tx, adminId: string, s: { userId: string; createdAt: Date; effects: Prisma.JsonValue }, note: string) {
+  // Made before effects were recorded: what it changed is unknown, so nothing is undone automatically (PARTIAL).
+  if (!s.effects || typeof s.effects !== "object" || Array.isArray(s.effects) || Object.keys(s.effects).length === 0) return false;
   const e = asEffects(s.effects);
   const since = new Date(s.createdAt.getTime() + SAME_DECISION_MS);
   const later = async (action: "BAN_USER" | "HIDE_PHOTO" | "SUSPEND_SERIES", targetId: string) =>

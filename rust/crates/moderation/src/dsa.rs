@@ -41,6 +41,8 @@ pub const NOTICES_PER_HOUR: i64 = 5;
 pub const NOTICES_PER_DAY: i64 = 20;
 /// Acknowledgements per recipient address and per day: past it the notice is stored, the e-mail skipped.
 pub const ACKS_PER_RECIPIENT_PER_DAY: i64 = 3;
+/// Acknowledgements per hour on the whole site: past it notices are stored, the e-mails skipped.
+pub const ACKS_PER_HOUR_SITE_WIDE: i64 = 200;
 /// At most one e-mail to the moderators per 10 minutes about new notices (one channel for urgent ones, one for the rest).
 pub const NOTICE_ALERT_WINDOW: std::time::Duration = std::time::Duration::from_millis(600_000);
 /// A later journal entry counts as "another decision" past this margin after the statement.
@@ -80,6 +82,19 @@ fn valid_email(s: &str) -> bool {
 
 fn appeal_link(p: &Platform, kind: &str, id: &str, token: &str) -> String {
     format!("{}/dsa/complaint?{kind}={}&t={}", mail::app_url(p), url::form_urlencoded::byte_serialize(id.as_bytes()).collect::<String>(), url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>())
+}
+
+/// `mailboxKey`: one mailbox, one key: lower case, no `+tag`, and for Gmail no dots in the local part.
+pub fn mailbox_key(email: &str) -> String {
+    let e = js_trim(email).to_lowercase();
+    let Some(at) = e.rfind('@') else { return e };
+    let mut local = e[..at].split('+').next().unwrap_or("").to_string();
+    let mut domain = e[at + 1..].to_string();
+    if domain == "gmail.com" || domain == "googlemail.com" {
+        local = local.replace('.', "");
+        domain = "gmail.com".into();
+    }
+    format!("{local}@{domain}")
 }
 
 /// `rateLimit` that answers instead of failing: false once over the limit.
@@ -281,7 +296,9 @@ pub async fn submit_notice(p: &AppState, input: &NoticeInput, ip: &str, user_id:
     tokio::spawn(async move { alert_moderators(&ap, urgent).await });
     // The acknowledgement carries no text from the form, and each address gets a few a day at most.
     if let Some(to) = &email {
-        if allowed(p, &format!("notice-ack:{}", sha256(to)), ACKS_PER_RECIPIENT_PER_DAY, DAY).await? {
+        if allowed(p, &format!("notice-ack:{}", sha256(&mailbox_key(to))), ACKS_PER_RECIPIENT_PER_DAY, DAY).await?
+            && allowed(p, "notice-ack-all", ACKS_PER_HOUR_SITE_WIDE, HOUR).await?
+        {
             let info = NoticeInfo { r#ref: id.clone(), reason: input.reason.clone(), received_at: received_at_text(&now) };
             if let Err(e) = mail::send_mail(p, dsa_email::notice_received(to, &info, &mail::app_url(p), locale)).await {
                 eprintln!("notice acknowledgement failed {e:?}");
@@ -907,8 +924,15 @@ pub async fn decide_on_complaint(p: &Platform, admin_id: &str, complaint_id: &st
     let mut restored = true;
     if outcome == "REVERSED" {
         if let (Some(user_id), Some(created_at)) = (&c.user_id, &c.created_at) {
-            let effects: Effects = c.effects.as_deref().and_then(|e| serde_json::from_str(e).ok()).unwrap_or_default();
-            restored = reverse_tx(&mut tx, admin_id, user_id, *created_at, &effects, &note_text, now).await?;
+            // Made before effects were recorded (`{}`): what it changed is unknown, nothing is undone automatically (PARTIAL).
+            let raw: serde_json::Value = c.effects.as_deref().and_then(|e| serde_json::from_str(e).ok()).unwrap_or(serde_json::Value::Null);
+            restored = match raw.as_object() {
+                Some(o) if !o.is_empty() => {
+                    let effects: Effects = serde_json::from_value(raw.clone()).unwrap_or_default();
+                    reverse_tx(&mut tx, admin_id, user_id, *created_at, &effects, &note_text, now).await?
+                }
+                _ => false,
+            };
         }
     }
     let journal = format!("{outcome}{} · {note_text}", if restored { "" } else { " (partly restored)" });

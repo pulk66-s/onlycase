@@ -610,12 +610,22 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
         tx.commit().await?;
         return Ok(());
     }
+    // The photo is this decision's doing if it hides it now, or if it was hidden automatically by the reports being decided
+    // (latest hide by the system). Hidden by an earlier, separate decision: a reversal of this one must not show it again.
+    let own_hide = photo.hidden_at.is_none() || {
+        let last: Option<Option<String>> =
+            sqlx::query_scalar(r#"SELECT "adminId" FROM "ModerationLog" WHERE "action" = 'HIDE_PHOTO' AND "targetId" = $1 ORDER BY "createdAt" DESC, "id" DESC LIMIT 1"#)
+                .bind(photo_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        matches!(last, Some(None))
+    };
     if photo.hidden_at.is_none() {
         sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = $2 WHERE "id" = $1"#).bind(photo_id).bind(now).execute(&mut *tx).await?;
     }
     log(&mut tx, Some(admin_id), "HIDE_PHOTO", "photo", photo_id, &label, raw_note, now).await?;
     let user_id = photo.creator_user_id.as_str();
-    let mut effects = Effects { photos: vec![photo_id.to_string()], ..Default::default() };
+    let mut effects = Effects { photos: if own_hide { vec![photo_id.to_string()] } else { Vec::new() }, ..Default::default() };
     let statement = match decision {
         PhotoDecision::Remove => report_statement_tx(&mut tx, admin_id, user_id, "REMOVED", ("photo", photo_id, &label), &reasons, CONTENT_CLAUSE, facts, effects, now).await?,
         PhotoDecision::SuspendSeries => {

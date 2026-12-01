@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (128 tests)
+cargo test -p moderation                    # tout (131 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -301,6 +301,9 @@ Réclamation interne dans les 6 mois avec le lien signé de l'e-mail, sans compt
 | `an_archived_collection_goes_back_to_archived` | Collection ARCHIVED restreinte puis annulation : de nouveau ARCHIVED, pas LIVE |
 | `reversing_a_suspension_over_a_photo_restores_everything_it_did` | Compte suspendu pour une photo : photo, collection, profil créateur et caisses rétablis, bannissement levé |
 | `reversing_a_creator_restriction_and_a_deleted_message` | Créateur restreint : ses collections reviennent ; message supprimé : annulation partielle (`restored` faux) |
+| `acknowledgements_are_capped_per_mailbox_and_site_wide` | `mailbox_key` (minuscules, sans `+étiquette`, sans points pour Gmail) : 4 orthographes d'une même boîte n'ont que 3 accusés ; au-delà de 200 accusés par heure sur le site, le signalement est enregistré sans e-mail |
+| `reversing_a_later_decision_keeps_a_photo_hidden_by_an_earlier_one` | Photo masquée par une décision A, décision B sur la même photo puis annulée : elle reste masquée ; une photo masquée automatiquement par les signalements tranchés appartient à la décision |
+| `a_statement_without_effects_reverses_as_partial` | Exposé antérieur aux `effects` (`{}`) : rien n'est défait, résultat PARTIAL, e-mail exact |
 | `two_complaints_at_once_file_only_one` | Deux réclamations simultanées sur la même décision : une enregistrée, l'autre `ALREADY_REPORTED` (index unique) |
 | `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin, d'un autre site, ou d'un site qui n'est pas APP_URL même avec un Host assorti, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
 | `the_moderation_routes_are_for_moderators_only` | Routes `/api/admin/notices` et `/api/admin/complaints` : 401 sans session, 404 pour un membre ; décision invalide 400 (le signalement reste ouvert) ; `?view=done` ; compteurs `openNotices`/`openComplaints` de `/api/admin/overview` |
