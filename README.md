@@ -128,6 +128,18 @@ that already has openings**: verification of past draws depends on it. New confi
 - **Weekly spending limit** checked under lock (pending purchases count).
 - **Append-only draw log**: a PostgreSQL trigger rejects UPDATE/DELETE on `Opening`.
 - **Protected photos**: an image is served only to its owner; no URL for a photo not obtained.
+- **No metadata in stored media** (`STORAGE_DIR`, files mode 0600): images are re-encoded as WebP (no EXIF/GPS). Videos
+  (MP4/MOV, WebM/Matroska) are remuxed without re-encoding by `src/server/video-metadata.ts` (Rust:
+  `rust/crates/catalog/src/video_metadata.rs`). It drops GPS (©xyz, QuickTime location keys, XMP), device, dates,
+  encoder/muxer, titles and non-audio/video tracks, and puts the MP4 moov first. It is pure TypeScript with no ffmpeg
+  and no server package. A video it can't fully parse is refused with `INVALID_IMAGE` (400), never stored as is.
+  The parsing runs in a worker thread (384 MB heap, 10 s timeout, 2 at a time), never on the event loop. Declared
+  counts are bounded by real bytes and boxes are capped, so a crafted file can't freeze or crash the server.
+  Videos stored before this change: `npm run media:strip-video-metadata -- --dry-run`, then without `--dry-run`
+  (`--limit N` to go step by step). It is idempotent. It replaces files atomically and keeps their mode and owner, and it skips files owned by another
+  user (root is allowed) and videos deleted during the run. On the
+  server: `cd /srv/onlycase/app && sudo -u onlycase HOME=/srv/onlycase npm run media:strip-video-metadata -- --dry-run`.
+  Fixtures: `test/fixtures/video` (rebuilt by `make-fixtures.sh`, which needs GStreamer).
 
 ## API
 

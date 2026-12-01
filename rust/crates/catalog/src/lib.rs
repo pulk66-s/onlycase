@@ -20,3 +20,4 @@ pub mod search;
 pub mod storage;
 pub mod top_creators;
 pub mod util;
+pub mod video_metadata;

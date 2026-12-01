@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -131,10 +131,10 @@ describe("collection, prices and publication", () => {
     expect(gKey).toMatch(/\.webp$/);
     expect((await sharp(await readImage(gKey), { animated: true }).metadata()).pages).toBe(2);
 
-    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(32)]);
+    const mp4 = readFileSync(path.join(__dirname, "../../test/fixtures/video/faststart.mov"));
     const v = await addPhoto(creatorId, s.id, mp4, {});
     expect(mediaKindOf((await prisma.photo.findUniqueOrThrow({ where: { id: v.id } })).storageKey)).toBe("video");
-    const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(32)]);
+    const webm = readFileSync(path.join(__dirname, "../../test/fixtures/video/meta.webm"));
     expect((await prisma.photo.findUniqueOrThrow({ where: { id: (await addPhoto(creatorId, s.id, webm, {})).id } })).storageKey).toMatch(/\.webm$/);
 
     await expect(saveImage(mp4, "cover")).rejects.toMatchObject({ code: "INVALID_IMAGE" });

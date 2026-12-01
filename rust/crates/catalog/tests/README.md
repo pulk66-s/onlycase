@@ -1,16 +1,16 @@
 # Tests du catalogue et du studio créateur (`catalog`)
 
 Ces tests vérifient le **studio créateur** (mode créateur, collections, photos, raretés, drops, publication), le
-**stockage privé des médias** (images réencodées, vidéos, miniatures, teasers floutés, pièces jointes), la
+**stockage privé des médias** (images réencodées, vidéos sans métadonnées, miniatures, teasers floutés, pièces jointes), la
 **découverte** (recherche de créateurs, pages publiques, recommandations), la **recherche de l'Explorer et les favoris**,
 le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes. Ils reprennent tous les tests de
 `creator.test.ts`, `creator-search.test.ts`, `public-creators.test.ts`, `recommendations.test.ts`, `search.test.ts`,
-`favourites.test.ts`, `top-creators.test.ts`, `storage.test.ts`, `dashboard.test.ts` (partie créateur),
+`favourites.test.ts`, `top-creators.test.ts`, `storage.test.ts`, `video-metadata.test.ts`, `dashboard.test.ts` (partie créateur),
 `src/lib/dashboard.test.ts`, `src/lib/top-creators.test.ts` et `src/lib/opening-fx.test.ts`, puis couvrent chaque refus et chaque route.
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (147 tests)
+cargo test -p catalog                    # tout (164 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -111,13 +111,13 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 
 **Fonctionnalité.** Les fichiers sont rangés hors de tout dossier servi, sous des clés imprévisibles. Les images sont
 réencodées en WebP (sans métadonnées EXIF/GPS) et réduites à leur cadre, jamais agrandies. Les GIF/WebP animés
-restent animés ; les vidéos sont gardées à l'octet près et lues par plages ; les couvertures n'acceptent que des
+restent animés ; les vidéos sont nettoyées de leurs métadonnées (voir `video_metadata.rs`) et lues par plages ; les couvertures n'acceptent que des
 images fixes. Chaque photo a une miniature et un teaser dont le bas est flouté avant l'encodage. Les pièces jointes
 sont des images (réencodées) ou des zips (gardés tels quels, jamais ouverts). Fichiers en mode 0600.
 
 | Test | Comportement attendu |
 |---|---|
-| `video_byte_ranges_are_clamped_to_the_end_of_the_file` | Une vidéo est stockée telle quelle ; plage lue exactement, coupée à la fin du fichier |
+| `video_byte_ranges_are_clamped_to_the_end_of_the_file` | Une vidéo déjà propre est stockée à l'identique ; plage lue exactement, coupée à la fin du fichier |
 | `keys_outside_the_store_are_refused` | Remontée de dossier, mauvais espace de clés, clé mal formée : `NOT_FOUND` |
 | `animated_gifs_stay_animated_and_videos_are_photos_only` | GIF animé → WebP animé (2 images), miniature = première image ; WebM accepté ; vidéo refusée en couverture ; GIF d'une image = image fixe |
 | `images_are_reencoded_and_shrunk_to_their_box` | Photo dans 1600×2400, couverture dans 1400×1400, miniature dans 420×560, jamais agrandie ; JPEG accepté |
@@ -128,6 +128,31 @@ sont des images (réencodées) ou des zips (gardés tels quels, jamais ouverts).
 | `missing_thumbnails_are_rebuilt` | Une miniature manquante est reconstruite et gardée |
 | `files_are_private_and_deleted_with_their_derivatives` | Mode 0600 ; la suppression retire original, miniature et teaser ; clés inconnues ignorées |
 | `feature_request_attachments` | Zip gardé (50 Mo max, archive vide acceptée) ; image réencodée dans 2400×2400 ; autre fichier refusé ; GIF animé gardé animé ; suppression |
+
+## `video_metadata.rs`, les vidéos sans métadonnées
+
+**Fonctionnalité.** Une vidéo envoyée perd ses métadonnées avant d'être stockée, sans réencodage : GPS (©xyz, clés de
+localisation QuickTime, XMP), marque et modèle de l'appareil, dates (mvhd/tkhd/mdhd, DateUTC), encodeur et muxer,
+titres, commentaires, et toute piste qui n'est ni vidéo ni audio. Le moov d'un MP4 passe devant les données
+(faststart). Une vidéo qu'on ne sait pas lire entièrement est refusée, jamais stockée telle quelle.
+
+**Méthode.** Les fixtures de `test/fixtures/video` (2 s de GStreamer avec des étiquettes connues, voir
+`make-fixtures.sh`). La sortie est relue par un petit lecteur de boîtes indépendant, et son sha256 est comparé à celui du
+TypeScript (`stripped.sha256.json`, vérifié aussi par `video-metadata.test.ts`). Les entrées piégées sont construites
+comme dans `test/fixtures/video/dos.ts`. Côté Rust, le nettoyage d'un envoi a un budget de temps : 8 s coopératives
+dans l'analyseur, plus un `timeout` de 10 s autour de la tâche bloquante, dont le résultat est alors jeté sans rien
+écrire.
+
+| Test | Comportement attendu |
+|---|---|
+| `every_identifying_tag_is_removed_and_the_video_kept` | MOV (moov à la fin, au début, fragmenté), WebM (VP8 + Vorbis) et Matroska (VP8 + FLAC) : plus aucun secret, même taille, piste vidéo de 2 s, dates à 0, piste de sous-titres retirée, moov avant les données, idempotent, mêmes octets que le TS |
+| `flac_tags_wave_and_sample_entry_extensions_are_blanked` | MP4 construit à la main : le `dfLa` FLAC ne garde que STREAMINFO (étiquettes et image deviennent du PADDING), le `wave` et les extensions inconnues sont vidés, le nom du compresseur effacé, mêmes octets que le TS ; avec un `sinf` (chiffrement) : refusé |
+| `damaged_truncated_or_foreign_files_are_refused` | Fichier tronqué, boîte trop longue, WebM sans piste vidéo, octets quelconques : erreur |
+| `mutated_files_never_panic` | Fuzzing à graine fixe (30 s au plus) : troncatures et 6 000 mutations, jamais de panique, moins d'une seconde chacune, ce qui est accepté est idempotent |
+| `hostile_inputs_are_refused_fast` | Les entrées piégées de la revue de sécurité (compteurs sans octets derrière, 160 000 mdat, 1,5 M d'échantillons dans le désordre, 6,5 M de petites boîtes, stz2 de 50 Mo, 26 M de Void) : refusées ou traitées en moins d'une seconde |
+| `the_time_budget_stops_a_long_parse` | Avec un budget de temps nul, une analyse longue s'arrête sur « time budget exceeded » |
+| `uploads_store_the_cleaned_file` | `save_image` stocke la version nettoyée (MOV en `.mp4`, WebM en `.webm`) |
+| `a_damaged_upload_is_refused_and_nothing_is_written` | Vidéo abîmée ou simple en-tête `ftyp` : `INVALID_IMAGE`, aucun fichier écrit |
 
 ## `discovery.rs`, trouver des créateurs et des drops
 

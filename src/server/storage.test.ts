@@ -1,13 +1,15 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readImage, readImageRange, saveImage, storedSize } from "./storage";
+import { stripVideoMetadata } from "./video-metadata";
 
 beforeAll(() => { process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "oc-test-")); });
 
 describe("byte ranges of a stored video", () => {
-  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.from(Array.from({ length: 500 }, (_, i) => i % 256))]);
+  // A real (tiny) video: uploads are parsed and cleaned, so random bytes behind an ftyp are refused.
+  const mp4 = stripVideoMetadata(readFileSync(path.join(__dirname, "../../test/fixtures/video/faststart.mov"))).output;
 
   it("reads only the requested slice, clamped to the end of the file", async () => {
     const key = await saveImage(mp4, "photo");

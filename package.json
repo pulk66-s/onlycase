@@ -22,6 +22,7 @@
     "db:seed-fans": "tsx prisma/seed-fans.ts",
     "admin:grant": "tsx prisma/grant-admin.ts",
     "mcp:token": "tsx prisma/mcp-token.ts",
+    "media:strip-video-metadata": "tsx prisma/strip-video-metadata.ts",
     "retention:purge": "tsx prisma/retention-purge.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate"
