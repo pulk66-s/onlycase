@@ -235,6 +235,10 @@ pub async fn resend_verification(p: &Platform, email_raw: &str) -> Result<()> {
 
 /// `assertNotBanned`.
 pub fn assert_not_banned(user: &User) -> Result<()> {
+    // A closed account whose erasure waits for a legal hold keeps its address: it answers like an unknown account.
+    if user.deleted_at.is_some() {
+        return Err(Error::msg(ErrorCode::INVALID_CREDENTIALS, "Incorrect email or password."));
+    }
     if user.banned_at.is_some() {
         return Err(Error::msg(ErrorCode::ACCOUNT_BANNED, "This account has been suspended by a moderator."));
     }

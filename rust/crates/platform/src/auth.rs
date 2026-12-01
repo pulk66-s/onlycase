@@ -111,6 +111,14 @@ pub fn may_moderate(p: &Platform, user: &User) -> bool {
     user.role == "ADMIN" && (p.settings.super_admin_email().is_none() || is_super_admin(p, &user.email))
 }
 
+/// `requisitionAccess`: the register of requisitions, the legal holds and the exports for an authority belong to the super
+/// admin only; without SUPER_ADMIN_EMAIL any ADMIN gets in, and `fallback` tells the page to warn about it.
+/// Returns `(allowed, fallback)`.
+pub fn requisition_access(p: &Platform, user: &User) -> (bool, bool) {
+    let fallback = p.settings.super_admin_email().is_none();
+    (user.role == "ADMIN" && (fallback || is_super_admin(p, &user.email)), fallback)
+}
+
 /// `promoteIfSuperAdmin`.
 pub async fn promote_if_super_admin(p: &Platform, mut user: User) -> Result<User> {
     if user.role == "ADMIN" || !is_super_admin(p, &user.email) {
@@ -142,7 +150,7 @@ pub async fn demote_other_admins(p: &Platform) -> Result<usize> {
 pub async fn current_user(p: &Platform, headers: &HeaderMap) -> Result<Option<User>> {
     let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok(None) };
     match find_session_user(p, &token).await? {
-        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => Ok(Some(promote_if_super_admin(p, user).await?)),
+        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() && user.deleted_at.is_none() => Ok(Some(promote_if_super_admin(p, user).await?)),
         _ => Ok(None),
     }
 }
@@ -156,6 +164,15 @@ pub async fn require_user(p: &Platform, headers: &HeaderMap) -> Result<User> {
 pub async fn require_admin(p: &Platform, headers: &HeaderMap) -> Result<User> {
     let user = require_user(p, headers).await?;
     if !may_moderate(p, &user) {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
+    Ok(user)
+}
+
+/// `requireRequisitionAccess`: requisitions, legal holds and exports (see [`requisition_access`]).
+pub async fn require_requisition_access(p: &Platform, headers: &HeaderMap) -> Result<User> {
+    let user = require_user(p, headers).await?;
+    if !requisition_access(p, &user).0 {
         return Err(Error::app(ErrorCode::NOT_FOUND));
     }
     Ok(user)

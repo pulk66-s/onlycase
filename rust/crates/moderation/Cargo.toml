@@ -17,6 +17,9 @@ url.workspace = true
 economy.workspace = true
 mail.workspace = true
 catalog.workspace = true
+sha2.workspace = true
+multer = "3"
+futures-util = "0.3"
 
 [dev-dependencies]
 test-support.workspace = true

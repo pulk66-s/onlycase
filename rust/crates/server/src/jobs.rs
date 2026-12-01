@@ -67,6 +67,10 @@ pub async fn top_creators_once(p: &AppState) -> bool {
 
 /// One retention pass (a dry run while the flag is off); an error is logged ("retention purge failed").
 pub async fn retention_once(p: &AppState) -> bool {
+    // Erasures requested by members and deferred by a legal hold that has ended since (not a retention matter: always run).
+    if let Err(e) = identity::account_deletion::complete_deferred_erasures(p).await {
+        eprintln!("deferred erasures failed {e:?}");
+    }
     match moderation::retention::run_daily_retention(p).await {
         Ok(_) => true,
         Err(e) => {

@@ -325,8 +325,9 @@ pub async fn search_history(p: &Platform, user_id: &str, query: &HistoryQuery) -
     let total: i64 = count.build_query_scalar().fetch_one(&p.pool).await?;
     let order = if query.order.as_deref() == Some("asc") { "ASC" } else { "DESC" };
     let mut select = QueryBuilder::<Postgres>::new(format!(
-        r#"SELECT o."id", o."createdAt", o."rarity", ph."number", ph."title", c."name" AS "caseName", o."isNew", o."foil", o."shardsGained", o."nonce",
-                  pu."quantity", s."rarities"{from}"#
+        r#"SELECT o."id", o."createdAt", o."rarity", ph."number", {shown} AS "title", c."name" AS "caseName", o."isNew", o."foil", o."shardsGained", o."nonce",
+                  pu."quantity", s."rarities"{from}"#,
+        shown = platform::legal_hold::shown_title_sql("ph")
     ));
     filters(&mut select);
     // Prisma orders by createdAt only; the draws of one purchase share it, so their position breaks the tie.

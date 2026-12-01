@@ -454,6 +454,79 @@ pub async fn delete_attachment(p: &Platform, key: &str) {
     }
 }
 
+/* ---------- Requisition files (`moderation::legal`) ---------- */
+
+/// `MAX_LEGAL_FILE_BYTES`.
+pub const MAX_LEGAL_FILE_BYTES: usize = 20 * 1024 * 1024;
+
+/// `LEGAL_RE`: `^legal/[0-9a-f]{32}\.(pdf|jpg|png)$`, a key space of its own.
+pub fn is_legal_key(key: &str) -> bool {
+    let Some(file) = key.strip_prefix("legal/") else { return false };
+    let Some((name, ext)) = file.split_once('.') else { return false };
+    is_hex32(name) && matches!(ext, "pdf" | "jpg" | "png")
+}
+
+/// `legalContentType`.
+pub fn legal_content_type(key: &str) -> &'static str {
+    if key.ends_with(".pdf") {
+        "application/pdf"
+    } else if key.ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    }
+}
+
+/// `legalFileExt`: sniffed from the first bytes (never the name or the declared type): PDF, JPEG or PNG only.
+pub fn legal_file_ext(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(b"%PDF-") {
+        Some("pdf")
+    } else if b.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("jpg")
+    } else if b.starts_with(&[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) {
+        Some("png")
+    } else {
+        None
+    }
+}
+
+/// `saveLegalFile(input)`: stored byte for byte (evidence, never re-encoded). Returns the key and the size.
+pub async fn save_legal_file(p: &Platform, input: Vec<u8>) -> Result<(String, usize)> {
+    if input.is_empty() || input.len() > MAX_LEGAL_FILE_BYTES {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "File is empty or too large (20 MB maximum)."));
+    }
+    let Some(ext) = legal_file_ext(&input) else { return Err(Error::msg(ErrorCode::INVALID_INPUT, "Unsupported file: attach a PDF, JPEG or PNG file.")) };
+    let root = root(p);
+    blocking(move || {
+        let key = format!("legal/{}.{ext}", random_name());
+        let dir = root.join("legal");
+        std::fs::create_dir_all(&dir).map_err(|e| Error::internal(e.to_string()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        }
+        write_private(&root.join(&key), &input).map_err(|e| Error::internal(e.to_string()))?;
+        Ok((key, input.len()))
+    })
+    .await
+}
+
+/// `readLegalFile(key)`.
+pub async fn read_legal_file(p: &Platform, key: &str) -> Result<Vec<u8>> {
+    if !is_legal_key(key) {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
+    tokio::fs::read(root(p).join(key)).await.map_err(|_| Error::app(ErrorCode::NOT_FOUND))
+}
+
+/// `deleteLegalFile(key)`.
+pub async fn delete_legal_file(p: &Platform, key: &str) {
+    if is_legal_key(key) {
+        let _ = tokio::fs::remove_file(root(p).join(key)).await;
+    }
+}
+
 /// `deleteImage(key)`: the original, its thumbnail and its teaser.
 pub async fn delete_image(p: &Platform, key: Option<&str>) {
     if let Some(key) = key.filter(|k| is_stored_key(k)) {

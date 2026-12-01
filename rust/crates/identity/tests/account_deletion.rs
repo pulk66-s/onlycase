@@ -220,3 +220,55 @@ async fn dsa_notices_statements_and_complaints_are_exported_and_the_notifier_ano
     assert_eq!(ctx.count("Notice", r#""id" = 'n3' AND "notifierEmail" = 'zoe@x.fr'"#).await, 1);
     assert_eq!(ctx.count("Statement", "").await, 1);
 }
+
+/// Legal hold on the account: closed at once (no credential, no session) but identifiable; the erasure is deferred, journaled,
+/// and completes once the hold is lifted.
+#[tokio::test]
+async fn defers_the_erasure_of_a_held_account_until_the_hold_is_lifted() {
+    let ctx = setup().await;
+    let u = ctx.member("fay", Some("correct horse battery 9!")).await;
+    let admin = ctx.member("boss", None).await;
+    ctx.exec(&format!(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = '{}'"#, admin.id)).await;
+    ctx.session_for(&u.id).await;
+    let hold = moderation::legal::place_hold(&ctx.p, &admin.id, &moderation::legal::HoldInput { entity_type: "USER".into(), reference: "fay".into(), reason: "Requisition PV-2".into(), ..Default::default() })
+        .await
+        .unwrap();
+    assert!(delete_account(&ctx.p, &u.id, Some("correct horse battery 9!")).await.unwrap());
+    let after = ctx.user_by_id(&u.id).await;
+    assert_eq!((after.email.as_str(), after.username.as_str()), ("fay@test.local", "fay"));
+    assert_eq!((after.password_hash, after.email_verified_at), (None, None));
+    assert!(after.deleted_at.is_some());
+    assert_eq!(ctx.count("Session", &format!(r#""userId" = '{}'"#, u.id)).await, 0);
+    assert_eq!(ctx.count("ModerationLog", r#""action" = 'DEFER_ERASURE'"#).await, 1);
+    assert_eq!(ctx.count("User", &format!(r#""id" = '{}' AND "erasureDeferredAt" IS NOT NULL"#, u.id)).await, 1);
+    // Nothing more while the hold is there.
+    assert_eq!(identity::account_deletion::complete_deferred_erasures(&ctx.p).await.unwrap(), 0);
+
+    moderation::legal::lift_hold(&ctx.p, &admin.id, &hold, Some("Case closed")).await.unwrap();
+    assert_eq!(identity::account_deletion::complete_deferred_erasures(&ctx.p).await.unwrap(), 1);
+    let erased = ctx.user_by_id(&u.id).await;
+    assert_eq!(erased.email, format!("deleted-{}@deleted.invalid", u.id));
+    assert_eq!(ctx.count("User", &format!(r#""id" = '{}' AND "erasureDeferredAt" IS NULL"#, u.id)).await, 1);
+    assert_eq!(ctx.count("ModerationLog", r#""action" = 'COMPLETE_ERASURE'"#).await, 1);
+}
+
+/// A held conversation keeps its messages; the rest of the account is erased; lifting the hold erases them too.
+#[tokio::test]
+async fn a_held_conversation_keeps_its_messages_until_the_hold_ends() {
+    let ctx = setup().await;
+    let buyer = ctx.member("gil", None).await;
+    let owner = ctx.member("hal", None).await;
+    let admin = ctx.member("boss", None).await;
+    ctx.exec(&format!(r#"INSERT INTO "Creator" ("id", "userId", "handle", "displayName") VALUES ('cr-hal', '{}', 'hal', 'Hal')"#, owner.id)).await;
+    ctx.exec(&format!(r#"INSERT INTO "Conversation" ("id", "userId", "creatorId") VALUES ('held', '{}', 'cr-hal')"#, buyer.id)).await;
+    ctx.exec(&format!(r#"INSERT INTO "Message" ("id", "conversationId", "senderId", "body") VALUES ('m1', 'held', '{}', 'evidence')"#, buyer.id)).await;
+    ctx.exec(&format!(r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason", "createdById") VALUES ('h1', 'CONVERSATION', 'held', 'c', 'r', '{}')"#, admin.id)).await;
+    assert!(delete_account(&ctx.p, &buyer.id, None).await.unwrap());
+    assert_eq!(ctx.user_by_id(&buyer.id).await.email, format!("deleted-{}@deleted.invalid", buyer.id));
+    let body: String = sqlx::query_scalar(r#"SELECT "body" FROM "Message" WHERE "id" = 'm1'"#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(body, "evidence");
+    moderation::legal::lift_hold(&ctx.p, &admin.id, "h1", Some("done")).await.unwrap();
+    identity::account_deletion::complete_deferred_erasures(&ctx.p).await.unwrap();
+    assert_eq!(ctx.count("Message", "").await, 0);
+    assert_eq!(ctx.count("User", &format!(r#""id" = '{}' AND "erasureDeferredAt" IS NULL"#, buyer.id)).await, 1);
+}

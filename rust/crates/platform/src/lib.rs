@@ -14,6 +14,7 @@ pub mod error;
 pub mod flags;
 pub mod http;
 pub mod i18n;
+pub mod legal_hold;
 pub mod list_query;
 pub mod mail_transport;
 pub mod media_url;

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
+use platform::legal_hold::{shown_body_sql, shown_title_sql};
 use platform::time::iso;
 use platform::{Platform, Result};
 use serde::Serialize;
@@ -442,6 +443,7 @@ pub struct UserExport {
 
 /// `exportUserData(userId)`. A missing user is a 500 (`findUniqueOrThrow`).
 pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport> {
+    let ph_title = shown_title_sql("ph");
     let pool = &p.pool;
     let mut user: ExportUser = sqlx::query_as(
         r#"SELECT u."email", u."username", u."role"::text AS "role", u."createdAt", u."ageVerifiedAt", u."adultDeclaredAt", u."termsAcceptedAt",
@@ -462,10 +464,11 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     .fetch_all(pool)
     .await?;
 
-    let openings: Vec<(String, i32, i32, String, bool, i32, NaiveDateTime, i32, String)> = sqlx::query_as(
-        r#"SELECT o."purchaseId", o."index", o."nonce", o."rarity", o."isNew", o."shardsGained", o."createdAt", ph."number", ph."title"
+    // Exports never carry the title of a photo taken down (`moderation::legal`), nor what a taken-down account wrote.
+    let openings: Vec<(String, i32, i32, String, bool, i32, NaiveDateTime, i32, String)> = sqlx::query_as(&format!(
+        r#"SELECT o."purchaseId", o."index", o."nonce", o."rarity", o."isNew", o."shardsGained", o."createdAt", ph."number", {ph_title}
            FROM "Opening" o JOIN "Photo" ph ON ph."id" = o."photoId" WHERE o."userId" = $1 ORDER BY o."createdAt" ASC, o."nonce" ASC"#,
-    )
+    ))
     .bind(user_id)
     .fetch_all(pool)
     .await?;
@@ -483,10 +486,10 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         })
         .collect();
 
-    let inventory: Vec<(i32, String, NaiveDateTime, i32, String, String)> = sqlx::query_as(
-        r#"SELECT i."quantity", i."source"::text, i."firstObtainedAt", ph."number", ph."title", ph."rarity"
+    let inventory: Vec<(i32, String, NaiveDateTime, i32, String, String)> = sqlx::query_as(&format!(
+        r#"SELECT i."quantity", i."source"::text, i."firstObtainedAt", ph."number", {ph_title}, ph."rarity"
            FROM "InventoryItem" i JOIN "Photo" ph ON ph."id" = i."photoId" WHERE i."userId" = $1 ORDER BY i."photoId""#,
-    )
+    ))
     .bind(user_id)
     .fetch_all(pool)
     .await?;
@@ -541,7 +544,7 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     .await?;
     let ids: Vec<String> = conversations.iter().map(|c| c.0.clone()).collect();
     let messages: Vec<(String, String, String, NaiveDateTime)> = sqlx::query_as(
-        r#"SELECT "conversationId", "senderId", "body", "createdAt" FROM "Message" WHERE "conversationId" = ANY($1) ORDER BY "createdAt" ASC, "id""#,
+        &format!(r#"SELECT m."conversationId", m."senderId", {}, m."createdAt" FROM "Message" m WHERE m."conversationId" = ANY($1) ORDER BY m."createdAt" ASC, m."id""#, shown_body_sql("m")),
     )
     .bind(&ids)
     .fetch_all(pool)
@@ -567,8 +570,8 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     let blocked_users = blocks.into_iter().map(|(username, at)| ExportBlock { username, at }).collect();
 
     let photo_reports: Vec<(String, Option<String>, String, NaiveDateTime, i32, String)> = sqlx::query_as(
-        r#"SELECT r."reason"::text, r."details", r."status"::text, r."createdAt", ph."number", ph."title" FROM "Report" r JOIN "Photo" ph ON ph."id" = r."photoId"
-           WHERE r."reporterId" = $1 ORDER BY r."id""#,
+        &format!(r#"SELECT r."reason"::text, r."details", r."status"::text, r."createdAt", ph."number", {ph_title} FROM "Report" r JOIN "Photo" ph ON ph."id" = r."photoId"
+           WHERE r."reporterId" = $1 ORDER BY r."id""#),
     )
     .bind(user_id)
     .fetch_all(pool)
@@ -701,8 +704,8 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     let mut out_trades = Vec::with_capacity(trades.len());
     for (id, sender_id, status, created_at, closed_at, sender, recipient) in trades {
         let items: Vec<(bool, String, i32, String)> = sqlx::query_as(
-            r#"SELECT i."fromSender", s."slug", ph."number", ph."title" FROM "TradeItem" i JOIN "Photo" ph ON ph."id" = i."photoId" JOIN "Series" s ON s."id" = ph."seriesId"
-               WHERE i."tradeId" = $1 ORDER BY i."id""#,
+            &format!(r#"SELECT i."fromSender", s."slug", ph."number", {ph_title} FROM "TradeItem" i JOIN "Photo" ph ON ph."id" = i."photoId" JOIN "Series" s ON s."id" = ph."seriesId"
+               WHERE i."tradeId" = $1 ORDER BY i."id""#),
         )
         .bind(&id)
         .fetch_all(pool)

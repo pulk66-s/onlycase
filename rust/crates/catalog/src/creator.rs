@@ -257,6 +257,13 @@ pub async fn update_series(p: &Platform, user_id: &str, series_id: &str, title: 
 pub async fn delete_series(p: &Platform, user_id: &str, series_id: &str) -> Result<()> {
     let (_, series) = owned_series(p, user_id, series_id).await?;
     require_draft(&series.status)?;
+    // Evidence under a legal hold or a takedown (`moderation::legal`) is never destroyed; the creator is not told why.
+    {
+        let mut conn = p.pool.acquire().await?;
+        if platform::legal_hold::under_takedown(&mut conn, "series", series_id).await? || platform::legal_hold::is_series_held(&mut conn, series_id).await? {
+            return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This collection can't be deleted right now."));
+        }
+    }
     let keys: Vec<String> = sqlx::query_scalar(r#"SELECT "storageKey" FROM "Photo" WHERE "seriesId" = $1"#).bind(series_id).fetch_all(&p.pool).await?;
     let purchases: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" WHERE c."seriesId" = $1"#)
         .bind(series_id)
@@ -524,6 +531,9 @@ pub async fn delete_photo(p: &Platform, user_id: &str, photo_id: &str) -> Result
     let photo = owned_photo(p, user_id, photo_id).await?;
     if photo.pending_at.is_none() {
         require_draft(&photo.series_status)?;
+    }
+    if platform::legal_hold::is_photo_held(&mut *p.pool.acquire().await?, photo_id).await? {
+        return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This photo can't be deleted right now."));
     }
     sqlx::query(r#"DELETE FROM "Photo" WHERE "id" = $1"#).bind(photo_id).execute(&p.pool).await?;
     delete_image(p, Some(&photo.storage_key)).await;
@@ -1477,7 +1487,7 @@ pub async fn list_my_collections(p: &Platform, user_id: &str) -> Result<Vec<MyCo
     let ids: Vec<String> = owned.iter().map(|(id, _, _)| id.clone()).collect();
     let series: Vec<CollectionRow> = sqlx::query_as(
         r#"SELECT s."id", s."slug", s."title", s."coverKey", cr."displayName", cr."handle", s."rarities"
-           FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."id" = ANY($1)"#,
+           FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."id" = ANY($1) AND s."takenDownAt" IS NULL"#,
     )
     .bind(&ids)
     .fetch_all(&p.pool)

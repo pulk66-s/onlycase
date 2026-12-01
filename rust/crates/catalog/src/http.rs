@@ -623,17 +623,18 @@ async fn photo_preview(State(p): State<AppState>, Path(id): Path<String>, header
 /// placeholder for everyone except its creator and moderators.
 async fn series_cover(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
-    let series: Option<(String, String, Option<String>, String)> = sqlx::query_as(
-        r#"SELECT s."slug", s."status"::text, s."coverKey", c."userId" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."slug" = $1"#,
+    let series: Option<(String, String, Option<String>, String, bool)> = sqlx::query_as(
+        r#"SELECT s."slug", s."status"::text, s."coverKey", c."userId", s."takenDownAt" IS NOT NULL FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."slug" = $1"#,
     )
     .bind(&slug)
     .fetch_optional(&p.pool)
     .await?;
-    let (slug, status, cover_key, creator_user) = match series {
+    let (slug, status, cover_key, creator_user, taken_down) = match series {
         Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) => s,
         _ => return Err(Error::app(ErrorCode::NOT_FOUND)),
     };
-    let cover_visible = status != "SUSPENDED" || creator_user == user.id || may_moderate(&p, &user);
+    // Taken down in an emergency (`moderation::legal`): the placeholder for everyone but the moderators.
+    let cover_visible = may_moderate(&p, &user) || (!taken_down && (status != "SUSPENDED" || creator_user == user.id));
     if let Some(key) = cover_key.filter(|k| cover_visible && storage::is_stored_key(k)) {
         let body = storage::read_image(&p, &key, Size::Full).await?;
         return Ok(with_headers(
