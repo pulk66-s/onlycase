@@ -8,6 +8,7 @@
 # Checks status codes and redirect chains, <html lang> per cookie / Accept-Language, Cache-Control of pages, that every
 # /_next/static asset of the home page loads, and that no redirect points at localhost. With SMOKE_UNIT=<systemd --user
 # unit> or SMOKE_LOG=<file>, also fails if the server logged « Failed to proxy » (a proxy rewrite that left the process).
+# SMOKE_LANG_ES=off (default, the flag's default) or on: the Spanish checks for that state of the `lang_es` flag.
 # Exits 1 on any failure.
 set -uo pipefail
 
@@ -80,6 +81,63 @@ run() {
   html=$(curl -s "${extra[@]}" -H 'Accept-Language: fr' "$BASE/aide" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
   printf '  %-60s %s\n' "/aide, Accept-Language: fr" "$html"
   [[ $html == 'lang="fr"' ]] || fail "/aide with Accept-Language fr: got ${html:-none}"
+
+  echo "-- Spanish (flag lang_es ${SMOKE_LANG_ES:-off}): bare paths only ever redirected to /es, never rewritten"
+  local es_cases spec2 p want2 got2
+  if [[ ${SMOKE_LANG_ES:-off} == on ]]; then
+    es_cases=(
+      "/es||200" "/es/aide||200" "/es/legal/cgu||200" "/es/demo||307 -> /demo | 200"
+      "/|Cookie: oc_locale=es|307 -> /es | 200"
+      "/aide|Accept-Language: es-ES,es;q=0.9|307 -> /es/aide | 200"
+      "/demo|Cookie: oc_locale=es|200"
+      "/|Accept-Language: fr, es;q=0.5|200"
+    )
+  else
+    es_cases=(
+      "/es||404" "/es/aide||404" "/es/legal/cgu||404" "/es/opengraph-image/card||404"
+      "/|Cookie: oc_locale=es|200" "/aide|Accept-Language: es-ES,es;q=0.9|200"
+    )
+  fi
+  for spec2 in "${es_cases[@]}"; do
+    IFS='|' read -r p hdr want2 <<<"$spec2"; want2=${spec2#*|*|}
+    if [[ -n $hdr ]]; then got2=$(chain "$p" "${extra[@]}" -H "$hdr"); else got2=$(chain "$p" "${extra[@]}"); fi
+    printf '  %-14s %-34s %s\n' "$p" "${hdr:-(no header)}" "$got2"
+    [[ $got2 == "$want2" ]] || fail "$p ${hdr}: expected « $want2 », got « $got2 »"
+    [[ $got2 == *localhost* ]] && fail "$p: a redirect points at localhost"
+  done
+  local es_lang_cases=("/|Cookie: oc_locale=es" "/|Accept-Language: es" "/aide|Accept-Language: es-ES" "/demo|Cookie: oc_locale=es")
+  [[ ${SMOKE_LANG_ES:-off} == on ]] && es_lang_cases=("/demo|Cookie: oc_locale=es")
+  for spec2 in "${es_lang_cases[@]}"; do
+    IFS='|' read -r p hdr <<<"$spec2"
+    html=$(curl -s "${extra[@]}" -H "$hdr" "$BASE$p" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
+    printf '  <html> of %-8s %-30s %s\n' "$p" "$hdr" "$html"
+    [[ $html == 'lang="en"' ]] || fail "$p with $hdr: expected lang=\"en\", got ${html:-none}"
+  done
+  # A member, or a visitor who chose French, keeps their language whatever the browser says (both modes).
+  local who want_lang
+  for spec2 in "oc_session=x|en" "oc_locale=fr|fr"; do
+    IFS='|' read -r who want_lang <<<"$spec2"
+    got2=$(chain / "${extra[@]}" -H "Cookie: $who" -H "Accept-Language: es-ES,es;q=0.9")
+    html=$(curl -s "${extra[@]}" -H "Cookie: $who" -H "Accept-Language: es-ES,es;q=0.9" "$BASE/" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
+    printf '  /  Cookie: %-14s Accept-Language: es   %s %s\n' "$who" "$got2" "$html"
+    [[ $got2 == 200 && $html == "lang=\"$want_lang\"" ]] || fail "/ with $who and a Spanish browser: expected 200 lang=\"$want_lang\", got « $got2 » ${html:-none}"
+  done
+  if [[ ${SMOKE_LANG_ES:-off} == on ]]; then
+    html=$(curl -s "${extra[@]}" "$BASE/es" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
+    printf '  <html> of /es  %s\n' "$html"
+    [[ $html == 'lang="es"' ]] || fail "/es: expected lang=\"es\", got ${html:-none}"
+    # The redirect depends on the cookie or the browser: never stored by a shared cache.
+    local cc307
+    for hdr in "Cookie: oc_locale=es" "Accept-Language: es"; do
+      cc307=$(curl -sI "${extra[@]}" -H "$hdr" "$BASE/aide" | tr -d '\r' | awk 'tolower($1) == "cache-control:" { $1 = ""; print substr($0, 2) }')
+      printf '  307 of /aide (%s): Cache-Control %s\n' "$hdr" "$cc307"
+      [[ $cc307 == *private* && $cc307 == *no-store* ]] || fail "307 of /aide with $hdr: Cache-Control « $cc307 » is not private, no-store"
+    done
+  else
+    local leak
+    leak=$(curl -s "${extra[@]}" "$BASE/sitemap.xml"; curl -s "${extra[@]}" "$BASE/fr"; curl -s "${extra[@]}" "$BASE/")
+    if grep -qE '/es[/"<]|hrefLang="es"|>Español<' <<<"$leak"; then fail "Spanish leaks (sitemap, hreflang or language menu) while lang_es is off"; else echo "  no /es in the sitemap, no es hreflang, no Español in the menu"; fi
+  fi
 
   echo "-- Cache-Control of pages"
   local cc

@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { Home } from "@/components/home";
 import { getLocale } from "@/i18n/server";
 import { homePath, homeSeo, localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
-import { enabledLocales } from "@/server/locales";
+import { offeredLocales } from "@/server/locales";
 
 /** Home page of a language (`/`, `/fr`…): the entry point of the app, and what search engines index of each language. */
 export async function generateMetadata(): Promise<Metadata> {
-  const [locale, enabled] = await Promise.all([getLocale(), enabledLocales()]);
+  const [locale, enabled] = await Promise.all([getLocale(), offeredLocales()]);
   const { title, description } = homeSeo(locale);
   return {
     title: { absolute: title },

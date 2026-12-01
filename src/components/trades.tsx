@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { MediaKind } from "@/lib/media";
+import { LOCALE_FORMAT_TAGS } from "@/i18n/config";
 import { useLocale, useT } from "@/i18n/provider";
 import { CardZoom, type ZoomCard } from "./card-zoom";
 import { Media } from "./media";
@@ -108,7 +109,7 @@ function OptIn({ canTrade, busy, onStart }: { canTrade: boolean; busy: boolean; 
 function OfferCard({ offer: o, children }: { offer: Offer; children?: ReactNode }) {
   const t = useT();
   const locale = useLocale();
-  const date = (iso: string) => new Date(iso).toLocaleDateString(locale === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short" });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(LOCALE_FORMAT_TAGS[locale], { day: "numeric", month: "short" });
   return (
     <div className="offer">
       <div className="offer-head">

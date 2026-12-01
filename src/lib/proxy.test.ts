@@ -1,10 +1,12 @@
 import * as staticInfo from "next/dist/build/analysis/get-page-static-info";
 import { NextRequest } from "next/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCALE_REGISTRY, type LocaleDef } from "@/i18n/locales";
 import { config, proxy } from "@/proxy";
 
 /** Next's own reading of `config.matcher` (not in its type declarations). */
-const { getMiddlewareMatchers } = staticInfo as unknown as { getMiddlewareMatchers: (matcher: unknown, nextConfig: unknown) => { regexp: string }[] };
+type Condition = { type: string; key: string; value?: string };
+const { getMiddlewareMatchers } = staticInfo as unknown as { getMiddlewareMatchers: (matcher: unknown, nextConfig: unknown) => { regexp: string; has?: Condition[]; missing?: Condition[] }[] };
 
 /** What the proxy answers: a redirect, a 404, or the request let through. Never a rewrite. */
 async function route(path: string, headers: Record<string, string> = {}) {
@@ -14,6 +16,22 @@ async function route(path: string, headers: Record<string, string> = {}) {
   if (location) return { redirect: new URL(location).pathname + new URL(location).search, status: res.status };
   if (res.status === 404) return { status: 404 };
   return { next: true };
+}
+
+/** The languages on offer, as `enabledLocales()` reads them from the flags: Spanish (`lang_es`) off unless a test says. */
+const state = vi.hoisted(() => ({ offered: ["en", "fr"], calls: 0, fail: false }));
+vi.mock("@/server/locales", () => ({
+  enabledLocales: async () => {
+    state.calls++;
+    if (state.fail) throw new Error("database unreachable");
+    return state.offered;
+  },
+}));
+beforeEach(() => { state.offered = ["en", "fr"]; state.calls = 0; state.fail = false; });
+/** The proxy, with these languages on offer. */
+async function withOffered(offered: string[]) {
+  state.offered = offered;
+  return proxy;
 }
 
 describe("proxy: language prefixes only", () => {
@@ -47,31 +65,102 @@ describe("proxy: language prefixes only", () => {
   });
 
   it("answers a plain 404 for the prefix of a language whose flag is off", async () => {
-    vi.resetModules();
-    vi.doMock("@/i18n/locales", async (orig) => {
-      const real = await orig<typeof import("@/i18n/locales")>();
-      const es = { code: "es", tag: "es-ES", name: "Español", prefix: "/es", ogLocale: "es_ES", enabled: { flag: "x" }, legalValidated: false };
-      return { ...real, LOCALE_REGISTRY: [...real.LOCALE_REGISTRY, es] };
-    });
-    vi.doMock("@/server/locales", () => ({ enabledLocales: async () => ["en", "fr"] }));
-    try {
-      const gated = (await import("@/proxy")).proxy;
-      for (const p of ["/es", "/es/aide", "/es/opengraph-image/card"]) {
-        const res = await gated(new NextRequest(`http://localhost:3000${p}`));
-        expect([p, res.status, res.headers.get("x-middleware-rewrite"), res.headers.get("location")]).toEqual([p, 404, null, null]);
-      }
-      expect((await gated(new NextRequest("http://localhost:3000/fr/aide"))).headers.get("x-middleware-next")).toBe("1");
-    } finally {
-      vi.doUnmock("@/i18n/locales");
-      vi.doUnmock("@/server/locales");
-      vi.resetModules();
+    // Spanish waits on `lang_es` (src/i18n/locales.ts), off here.
+    const gated = await withOffered(["en", "fr"]);
+    for (const p of ["/es", "/es/aide", "/es/opengraph-image/card"]) {
+      const res = await gated(new NextRequest(`http://localhost:3000${p}`));
+      expect([p, res.status, res.headers.get("x-middleware-rewrite"), res.headers.get("location")]).toEqual([p, 404, null, null]);
     }
+    expect((await gated(new NextRequest("http://localhost:3000/fr/aide"))).headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("runs only on two-letter first segments", () => {
-    const res = getMiddlewareMatchers(config.matcher, {}).map((m) => new RegExp(m.regexp));
+  it("runs only on two-letter first segments, and on bare public pages for a visitor who may want a gated language", () => {
+    const all = getMiddlewareMatchers(config.matcher, {});
+    const res = all.filter((m) => !m.has).map((m) => new RegExp(m.regexp));
     const runs = (p: string) => res.some((re) => re.test(p));
     expect(["/fr", "/fr/aide", "/en", "/en/aide", "/fr/opengraph-image/card", "/de/aide"].filter((p) => !runs(p))).toEqual([]);
     expect(["/", "/aide", "/demo", "/fresh", "/api/me", "/_next/static/a.js", "/favicon.ico", "/icon"].filter(runs)).toEqual([]);
+  });
+});
+
+describe("proxy: Spanish behind `lang_es` on bare paths (redirects only, never a rewrite)", () => {
+  const go = async (proxyFn: typeof proxy, path: string, headers: Record<string, string> = {}) => {
+    const res = await proxyFn(new NextRequest(`http://localhost:3000${path}`, { headers }));
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    const location = res.headers.get("location");
+    return location ? { redirect: new URL(location).pathname + new URL(location).search, status: res.status, cache: res.headers.get("cache-control") } : res.status === 404 ? { status: 404 } : { next: true };
+  };
+
+  it("on: a bare public page goes to its /es address for an es cookie, or a Spanish browser without a session", async () => {
+    const p = await withOffered(["en", "fr", "es"]);
+    expect(await go(p, "/", { cookie: "oc_locale=es" })).toEqual({ redirect: "/es", status: 307, cache: "private, no-store" });
+    expect(await go(p, "/aide?q=1", { cookie: "oc_session=x; oc_locale=es" })).toMatchObject({ redirect: "/es/aide?q=1", status: 307 });
+    expect(await go(p, "/legal/cgu", { "accept-language": "es-ES,es;q=0.9,en;q=0.8" })).toMatchObject({ redirect: "/es/legal/cgu" });
+    expect(await go(p, "/creators/lena", { "accept-language": "de, es;q=0.8" })).toMatchObject({ redirect: "/es/creators/lena" });
+    // Served by the rewrites: an app page (no /es address), a French browser, a member without the cookie.
+    expect(await go(p, "/demo", { cookie: "oc_locale=es" })).toEqual({ next: true });
+    expect(await go(p, "/", { "accept-language": "fr, es;q=0.5" })).toEqual({ next: true });
+    expect(await go(p, "/", { cookie: "oc_session=x", "accept-language": "es" })).toEqual({ next: true });
+    expect(await go(p, "/es/aide", { cookie: "oc_locale=es" })).toEqual({ next: true });
+  });
+
+  it("off (the default): nothing goes to Spanish, /es answers 404", async () => {
+    const p = await withOffered(["en", "fr"]);
+    expect(await go(p, "/", { cookie: "oc_locale=es" })).toEqual({ next: true });
+    expect(await go(p, "/aide", { "accept-language": "es-ES,es;q=0.9" })).toEqual({ next: true });
+    expect(await go(p, "/es", { cookie: "oc_locale=es" })).toEqual({ status: 404 });
+  });
+
+  it("runs on bare paths only for the gated languages of the registry, and only on public pages", () => {
+    const gatedMatchers = getMiddlewareMatchers(config.matcher, {}).filter((m) => m.has);
+    const gated = LOCALE_REGISTRY.filter((l) => (l as LocaleDef).enabled !== true).map((l) => l.code);
+    const always = LOCALE_REGISTRY.filter((l) => (l as LocaleDef).enabled === true).map((l) => l.code);
+    expect(gatedMatchers.flatMap((m) => m.has!.filter((h) => h.type === "cookie").map((h) => h.value))).toEqual(gated);
+    expect(gatedMatchers.flatMap((m) => m.missing ?? []).find((c) => c.key === "oc_locale")?.value).toBe(`(?:${always.join("|")})`);
+    for (const m of gatedMatchers) {
+      const re = new RegExp(m.regexp);
+      expect(["/", "/aide", "/creators/lena", "/legal/cgu", "/index.rsc"].filter((p) => !re.test(p))).toEqual([]);
+      expect(["/demo", "/aidex", "/api/me", "/_next/static/a.js", "/favicon.ico", "/es/aide"].filter((p) => re.test(p))).toEqual([]);
+    }
+  });
+
+  const header = () => getMiddlewareMatchers(config.matcher, {}).find((m) => m.has?.some((h) => h.type === "header"))!.has![0].value!;
+
+  it("runs for a browser only when Spanish is its first offered language, like the bare-path rewrites", async () => {
+    const lists = (v: string) => new RegExp(`^${header()}$`).test(v);
+    expect(["es", "es-ES,es;q=0.9", "de;q=0.9,ES", "de-DE, es-MX;q=0.8", " es , fr"].filter((v) => !lists(v))).toEqual([]);
+    // An English or French visitor whose browser also lists Spanish, Spanish refused with q=0, look-alikes.
+    expect(["fr", "en-US,en", "fr,en;q=0.8,es;q=0.5", "en, es", "es;q=0, fr", "es-ES;q=0.0", "est", "pt-BR, des"].filter(lists)).toEqual([]);
+    // The proxy decides with the same rule (first offered language listed, q=0 skipped).
+    const p = await withOffered(["en", "fr", "es"]);
+    expect(await go(p, "/aide", { "accept-language": "de, es;q=0.8" })).toMatchObject({ redirect: "/es/aide" });
+    for (const v of ["es;q=0, fr", "fr, es", "en-GB,es;q=0.9"]) expect([v, await go(p, "/aide", { "accept-language": v })]).toEqual([v, { next: true }]);
+  });
+
+  it("matches a long hostile Accept-Language in linear time (no catastrophic backtracking)", () => {
+    const re = new RegExp(`^${header()}$`);
+    for (const v of ["de-DE,".repeat(20_000) + "x", "a".repeat(100_000), "de;q=0.5 ".repeat(10_000) + ",es;q=0", ",".repeat(50_000) + "e"]) {
+      const t = performance.now();
+      re.test(v);
+      expect(performance.now() - t).toBeLessThan(200);
+    }
+  });
+
+  it("serves English and French prefixes without reading the flags, and treats Spanish as off when they cannot be read", async () => {
+    state.calls = 0;
+    for (const p of ["/fr/aide", "/fr", "/en/aide", "/fr/opengraph-image/card", "/fr/demo"]) await go(proxy, p);
+    expect(state.calls).toBe(0);
+    state.fail = true;
+    state.offered = ["en", "fr", "es"];
+    expect(await go(proxy, "/fr/aide")).toEqual({ next: true });
+    expect(await go(proxy, "/es")).toEqual({ status: 404 });
+    expect(await go(proxy, "/es/aide")).toEqual({ status: 404 });
+    expect(await go(proxy, "/", { cookie: "oc_locale=es" })).toEqual({ next: true });
+    expect(await go(proxy, "/aide", { "accept-language": "es" })).toEqual({ next: true });
+  });
+
+  it("sends the root's RSC payload (/index) of a Spanish visitor to /es too", async () => {
+    const p = await withOffered(["en", "fr", "es"]);
+    expect(await go(p, "/index", { cookie: "oc_locale=es" })).toMatchObject({ redirect: "/es", status: 307 });
   });
 });

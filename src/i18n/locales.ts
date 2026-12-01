@@ -34,6 +34,7 @@ export type LocaleDef = {
 export const LOCALE_REGISTRY = [
   { code: "en", tag: "en-GB", name: "English", prefix: "", ogLocale: "en_GB", enabled: true, legalValidated: true },
   { code: "fr", tag: "fr-FR", name: "Français", prefix: "/fr", ogLocale: "fr_FR", enabled: true, legalValidated: true },
+  { code: "es", tag: "es-ES", name: "Español", prefix: "/es", ogLocale: "es_ES", enabled: { flag: "lang_es" }, legalValidated: false },
 ] as const satisfies readonly LocaleDef[];
 
 /** The source language: dictionary keys are its text, it fills any gap, and its pages are the bare paths (x-default). */

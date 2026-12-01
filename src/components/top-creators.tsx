@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { LOCALE_FORMAT_TAGS } from "@/i18n/config";
 import { useLocale, useT } from "@/i18n/provider";
 import type { TopPeriod, TopTab } from "@/lib/top-creators";
 import { Sheet, useDesktop } from "./collection";
@@ -145,7 +146,7 @@ export function TopCreators({ tabs, onOpenCreator, onShowAll }: {
 function Updated({ res }: { res: TopAnswer }) {
   const t = useT();
   const locale = useLocale();
-  const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(res.computedAt));
+  const date = new Intl.DateTimeFormat(LOCALE_FORMAT_TAGS[locale], { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(res.computedAt));
   return <>{t("Updated every day at 6 am (last update: {date}).", { date })}</>;
 }
 

@@ -113,17 +113,19 @@ describe("top creators: never any spending data", () => {
 
   it("the screen only reads the ranking: its imports, its code and the one endpoint it calls", () => {
     const src = code("../components/top-creators.tsx");
-    expect(importsOf(src).sort()).toEqual(["./collection", "./types", "@/i18n/provider", "@/lib/top-creators", "react"]);
+    expect(importsOf(src).sort()).toEqual(["./collection", "./types", "@/i18n/config", "@/i18n/provider", "@/lib/top-creators", "react"]);
     expect(namesFrom(src, "./collection").sort()).toEqual(["Sheet", "useDesktop"]);
     expect(namesFrom(src, "./types")).toEqual(["api"]);
     expect(withoutStrings(src)).not.toMatch(FORBIDDEN);
     expect([...src.matchAll(/\/api\/[\w/-]*/g)].map((m) => m[0])).toEqual(["/api/top-creators"]);
   });
 
-  it("the French texts are data only", () => {
-    const src = code("../i18n/fr/top-creators.ts");
-    expect(importsOf(src)).toEqual([]);
-    expect(withoutStrings(src).replace(/\s+/g, " ")).toMatch(/^ const topCreators: Record<string, string> = \{ ("": "",? ?)+\}; export default topCreators; $/);
+  it("the French and Spanish texts are data only", () => {
+    for (const l of ["fr", "es"]) {
+      const src = code(`../i18n/${l}/top-creators.ts`);
+      expect(importsOf(src)).toEqual([]);
+      expect(withoutStrings(src).replace(/\s+/g, " ")).toMatch(/^ const topCreators: Record<string, string> = \{ ("": "",? ?)+\}; export default topCreators; $/);
+    }
   });
 
   it("the scan does catch a forbidden word or import, however it is written", () => {

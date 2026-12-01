@@ -27,6 +27,12 @@ describe("sitemap", () => {
     expect(englishOnly.every((e) => !e.url.includes("/fr"))).toBe(true);
     expect(englishOnly[0].alternates?.languages).toEqual({ en: SITE_URL, "x-default": SITE_URL });
   });
+  it("lists Spanish, with hreflang, only once `lang_es` puts it on offer", () => {
+    expect(entries.some((e) => e.url.includes("/es"))).toBe(false);
+    const withSpanish = buildSitemap([], ["en", "fr", "es"]);
+    expect(withSpanish.slice(0, 3).map((e) => e.url)).toEqual([SITE_URL, `${SITE_URL}/fr`, `${SITE_URL}/es`]);
+    expect(withSpanish.find((e) => e.url === `${SITE_URL}/es/aide`)?.alternates?.languages).toEqual({ en: `${SITE_URL}/aide`, fr: `${SITE_URL}/fr/aide`, es: `${SITE_URL}/es/aide`, "x-default": `${SITE_URL}/aide` });
+  });
 });
 
 describe("robots", () => {

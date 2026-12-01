@@ -5,7 +5,7 @@ import { COMPANY, LEGAL_PAGES, legalTextLocale, type LegalSlug } from "@/lib/leg
 import type { Locale } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
 import { localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
-import { enabledLocales } from "@/server/locales";
+import { offeredLocales } from "@/server/locales";
 import { CONTENT } from "../content";
 import { CONTENT_FR_A } from "../content.fr-a";
 import { CONTENT_FR_B } from "../content.fr-b";
@@ -22,7 +22,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/legal/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), enabledLocales()]);
+  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), offeredLocales()]);
   const page = LEGAL_PAGES.find((p) => p.slug === slug);
   if (!page) return { robots: { index: false } };
   const title = t(page.title);

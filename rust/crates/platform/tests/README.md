@@ -59,7 +59,7 @@ meilleure langue proposée d'`Accept-Language`, sinon l'anglais. Les langues son
 | `locales_parse_and_format` | Langue stockée ramenée à une langue gérée ; balises Intl `en-GB` / `fr-FR` ; libellés ; (dé)sérialisation JSON |
 | `accept_language_matches_typescript` | 24 en-têtes `Accept-Language` (q, régions, `*`, q mal formé, membre connecté, cookie) : même langue que `localeOfRequest` |
 | `only_offered_languages_are_picked` | Une langue dont le flag est coupé n'est prise ni dans l'en-tête ni dans le cookie |
-| `registry_is_data` | Registre : anglais et français, toujours proposés, préfixes `""` et `/fr`, textes légaux validés |
+| `registry_is_data` | Registre : anglais et français toujours proposés, espagnol derrière le flag `lang_es` (proposé seulement flag actif), préfixes `""`, `/fr` et `/es` ; textes légaux validés en anglais et français, l'espagnol se rabat sur le français |
 | `plural_categories_match_intl` | Catégories CLDR comme `Intl.PluralRules` : anglais « one » pour 1, français pour 0 et 1 (« many » pour les millions), espagnol |
 | `plurals_pick_the_form_of_the_language` | `plural` : 0 au singulier en français, clé `…|one` quand l'anglais n'a qu'une forme, repli sur l'anglais |
 
@@ -167,14 +167,14 @@ tous les autres.
 
 ## `flags.rs`, les interrupteurs
 
-**Fonctionnalité.** Les 24 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat` et `shardsOnDecraftOnly`. Une ligne de `FeatureFlag` remplace le
+**Fonctionnalité.** Les 25 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly` et `lang_es`. Une ligne de `FeatureFlag` remplace le
 défaut, l'état est mis en cache 3 secondes, et un changement est journalisé (`TOGGLE_FLAG`) seulement s'il change
 vraiment quelque chose. L'achat et les actions apparentées exigent un âge vérifié, sauf si le flag `ageVerification`
 est coupé.
 
 | Test | Comportement attendu |
 |---|---|
-| `the_flags_are_those_of_typescript` | Les 24 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat` et `shardsOnDecraftOnly`, avec leurs libellés |
+| `the_flags_are_those_of_typescript` | Les 25 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly` et `lang_es`, avec leurs libellés |
 | `rows_override_the_defaults` | Une ligne coupe son flag, une ligne inconnue est ignorée ; forme JSON de `GET /api/flags` |
 | `the_state_is_cached_until_reset` | Un changement fait ailleurs n'est visible qu'après le cache ou un reset |
 | `require_refuses_a_switched_off_feature` | Flag coupé : 503 `FEATURE_DISABLED` « This feature is temporarily unavailable. » |
