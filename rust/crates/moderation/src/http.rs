@@ -42,6 +42,12 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/broadcasts/recipients", get(search_recipients))
         .route("/api/admin/broadcasts/test", post(test_broadcast))
         .route("/api/admin/broadcasts/{id}/recipients", get(broadcast_recipients))
+        .route("/api/dsa/notices", post(dsa_notice))
+        .route("/api/dsa/complaints", post(dsa_complaint))
+        .route("/api/admin/notices", get(notice_queue))
+        .route("/api/admin/notices/{id}", post(decide_on_notice))
+        .route("/api/admin/complaints", get(complaint_queue))
+        .route("/api/admin/complaints/{id}", post(decide_on_complaint))
 }
 
 fn ok() -> Response {
@@ -226,6 +232,9 @@ async fn overview(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     let map = all.as_object_mut().expect("object");
     map.insert("accessRequests".into(), json!(access_requests));
     map.insert("feedback".into(), json!(feedback));
+    for (k, v) in crate::dsa::dsa_counts(&p).await? {
+        map.insert(k.into(), json!(v));
+    }
     map.insert("pendingAccess".into(), json!(pending_access));
     map.insert("pendingBudget".into(), json!(pending_budget));
     Ok(Json(json!({ "counts": all, "takedowns": takedowns, "pendingSeries": pending_series, "pendingPhotos": pending_photos, "budgets": budgets, "superAdmin": super_admin })).into_response())
@@ -310,4 +319,114 @@ async fn test_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Byt
     let me = Recipient { email: admin.email.clone(), username: admin.username.clone(), locale: admin.locale.clone() };
     broadcasts::send_broadcast_test(&p, &me, &input).await?;
     Ok(Json(json!({ "to": admin.email })).into_response())
+}
+
+/* ---------- Digital Services Act (src/app/api/dsa, src/app/api/admin/notices, src/app/api/admin/complaints) ---------- */
+
+/// `z.string().max(n)` (required).
+fn string_max<'a>(obj: &'a Map<String, Value>, key: &str, max: usize) -> Result<&'a str, Error> {
+    match obj.get(key) {
+        Some(Value::String(s)) if js_len(s) <= max => Ok(s),
+        Some(Value::String(_)) => Err(Error::invalid(&[key], format!("Too big: expected string to have <={max} characters"))),
+        _ => Err(Error::invalid(&[key], "Invalid input: expected string")),
+    }
+}
+
+/// `z.string().min(1)` on top of [`string_max`].
+fn non_empty<'a>(key: &str, s: &'a str) -> Result<&'a str, Error> {
+    if s.is_empty() {
+        return Err(Error::invalid(&[key], "Too small: expected string to have >=1 characters"));
+    }
+    Ok(s)
+}
+
+/// The DSA public forms need no session, so the Origin header is required (not only checked when present).
+fn require_origin(headers: &HeaderMap) -> Result<(), Error> {
+    if headers.get(header::ORIGIN).is_none() {
+        return Err(Error::msg(ErrorCode::FORBIDDEN_ORIGIN, "Origin not allowed"));
+    }
+    Ok(())
+}
+
+/// DSA art. 16: anyone, with or without an account, reports illegal content. Same-origin required, rate limit per address.
+async fn dsa_notice(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    require_origin(&headers)?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let target_type = one_of(obj, "targetType", &crate::dsa::NOTICE_TARGETS)?.to_string();
+    // z.string().trim().min(1).max(200)
+    let target_id = platform::text::js_trim(string_max(obj, "targetId", 200)?);
+    non_empty("targetId", target_id)?;
+    let location = nullish_string(obj, "location", crate::dsa::MAX_LOCATION)?;
+    let reason = one_of(obj, "reason", &crate::dsa::NOTICE_REASONS)?.to_string();
+    let explanation = string_max(obj, "explanation", crate::dsa::MAX_EXPLANATION)?.to_string();
+    let name = nullish_string(obj, "name", crate::dsa::MAX_NAME)?;
+    let email = nullish_string(obj, "email", 254)?;
+    if obj.get("goodFaith") != Some(&Value::Bool(true)) {
+        return Err(Error::invalid(&["goodFaith"], "Confirm that your report is accurate and made in good faith."));
+    }
+    let input = crate::dsa::NoticeInput { target_type, target_id: target_id.to_string(), location, reason, explanation, name, email, good_faith: true };
+    let user = platform::auth::current_user(&p, &headers).await?;
+    let ip = platform::ratelimit::client_ip(&headers);
+    let receipt = crate::dsa::submit_notice(&p, &input, &ip, user.as_ref().map(|u| u.id.as_str()), platform::i18n::locale_of(&headers)).await?;
+    Ok(Json(receipt).into_response())
+}
+
+/// DSA art. 20: contests a decision with the link of its e-mail (`kind` s = statement, n = notice). No session needed.
+async fn dsa_complaint(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    require_origin(&headers)?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let kind = one_of(obj, "kind", &["s", "n"])?;
+    let id = non_empty("id", string_max(obj, "id", 100)?)?;
+    let token = non_empty("token", string_max(obj, "token", 200)?)?;
+    let text = string_max(obj, "body", crate::dsa::MAX_COMPLAINT)?;
+    let receipt = crate::dsa::submit_complaint(&p, kind, id, token, text, &platform::ratelimit::client_ip(&headers)).await?;
+    Ok(Json(receipt).into_response())
+}
+
+/// `{ items }`: notices; `?view=done` for the decided ones, anything else is the open queue.
+async fn notice_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let open = q.get("view").map(String::as_str) != Some("done");
+    Ok(Json(json!({ "items": crate::dsa::list_notices(&p, open).await? })).into_response())
+}
+
+/// Decides on a notice: `{ decision, ground?, clause?, facts?, note? }`.
+async fn decide_on_notice(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let decision = one_of(obj, "decision", &crate::dsa::DSA_DECISIONS)?.to_string();
+    let ground = match obj.get("ground") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(one_of(obj, "ground", &crate::dsa::DECISION_GROUNDS)?.to_string()),
+    };
+    let input = crate::dsa::NoticeDecisionInput {
+        decision,
+        ground,
+        clause: nullish_string(obj, "clause", crate::dsa::MAX_CLAUSE)?,
+        facts: nullish_string(obj, "facts", crate::dsa::MAX_FACTS)?,
+        note: nullish_string(obj, "note", MAX_NOTE)?,
+    };
+    crate::dsa::decide_on_notice(&p, &admin.id, &id, &input).await?;
+    Ok(ok())
+}
+
+/// `{ items }`: internal complaints; `?view=done` for the decided ones.
+async fn complaint_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let open = q.get("view").map(String::as_str) != Some("done");
+    Ok(Json(json!({ "items": crate::dsa::list_complaints(&p, open).await? })).into_response())
+}
+
+/// Upholds or reverses the contested decision: `{ outcome: "UPHELD" | "REVERSED", note }`.
+async fn decide_on_complaint(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let outcome = one_of(obj, "outcome", &["UPHELD", "REVERSED"])?.to_string();
+    let note = string_max(obj, "note", crate::dsa::MAX_FACTS)?.to_string();
+    crate::dsa::decide_on_complaint(&p, &admin.id, &id, &outcome, &note).await?;
+    Ok(ok())
 }

@@ -16,6 +16,10 @@ pub enum ReviewSection {
     Messages,
     Feedback,
     Budgets,
+    /// DSA notices of illegal content.
+    Notices,
+    /// DSA internal complaints.
+    Complaints,
 }
 
 impl ReviewSection {
@@ -27,6 +31,8 @@ impl ReviewSection {
             Self::Messages => "messages",
             Self::Feedback => "feedback",
             Self::Budgets => "budgets",
+            Self::Notices => "notices",
+            Self::Complaints => "complaints",
         }
     }
 }
@@ -38,7 +44,7 @@ type Lines = Box<dyn Fn(Locale) -> Vec<Option<String>> + Send + Sync>;
 /// `lines(t)` in the TS: here the closures receive the locale and translate with it).
 pub struct ReviewAlert {
     /// Template name in the email log: FEEDBACK_RECEIVED, PHOTO_REPORTED, SERIES_REPORTED, MESSAGE_REPORTED, SERIES_SUBMITTED,
-    /// PHOTOS_SUBMITTED or BUDGET_REQUESTED.
+    /// PHOTOS_SUBMITTED, BUDGET_REQUESTED, NOTICE_RECEIVED or COMPLAINT_RECEIVED.
     pub kind: &'static str,
     pub section: ReviewSection,
     pub subject: Text,

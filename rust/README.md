@@ -23,7 +23,8 @@ rust/
 │   ├── catalog/       studio créateur, stockage des médias, pages créateurs, recommandations, découverte,
 │   │                  recherche de l'Explorer, favoris et Top créateurs
 │   ├── moderation/    signalements, photos masquées, collections suspendues ou en relecture, bannissements,
-│   │                  journal, tableau de bord admin, flags, annonces (broadcasts)
+│   │                  journal, tableau de bord admin, flags, annonces (broadcasts), DSA (signalements de
+│   │                  contenus illicites, exposés des motifs, réclamations)
 │   ├── messaging/     messages privés, blocages, signalements de messages
 │   ├── engagement/    abonnements, séries (streaks), parrainage, quêtes et score bêta, demandes de
 │   │                  fonctionnalités, feedback, page caisse, studio et pages créateurs composés
@@ -98,14 +99,14 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/legal/company` | 23 | 206 |
 | catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 164 |
-| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, admin des flags | 17 | 97 |
+| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `dsa`, admin des flags | 23 | 119 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
 | identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 128 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
 
-Total : **1024 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 149 points d'entrée sont
+Total : **1046 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 155 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage

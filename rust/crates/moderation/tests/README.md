@@ -1,7 +1,7 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
-`src/server/retention.ts`,
+`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`),
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
 `/api/flags`, `/api/photos/{id}/report` et `/api/series/{slug}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (91 tests)
+cargo test -p moderation                    # tout (119 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -271,6 +271,31 @@ fait que compter.
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
 | `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
 
+## `dsa.rs`, le règlement sur les services numériques : signalements, exposés des motifs, réclamations
+
+**Fonctionnalité.** Toute personne, avec ou sans compte, signale un contenu illicite (photo, collection, créateur, message
+privé) : nom et e-mail obligatoires sauf pour un contenu pédopornographique, déclaration de bonne foi toujours ; accusé de
+réception par e-mail. Une décision qui retire ou restreint un contenu ou suspend un compte envoie l'exposé des motifs à la
+personne visée (aussi après une décision sur des signalements de membres) ; l'auteur du signalement reçoit la décision.
+Réclamation interne dans les 6 mois avec le lien signé de l'e-mail, sans compte ; un modérateur maintient ou annule.
+
+| Test | Comportement attendu |
+|---|---|
+| `notices_are_accepted_without_an_account_and_journaled` | Sans compte : ligne `Notice` (cible, libellé, emplacement par défaut `photo:<id>`), RECEIVE_NOTICE par « system », file ouverte avec `receivedAt` et les décisions possibles pour une photo, compteur `openNotices` |
+| `notices_are_rate_limited_per_address` | 5 par heure et par adresse, puis `RATE_LIMITED` ; une autre adresse passe ; les identifiants inconnus comptent aussi |
+| `only_child_sexual_abuse_notices_can_be_anonymous` | Anonyme accepté pour CHILD_SEXUAL_ABUSE seulement ; sans nom ou e-mail, e-mail invalide, explication vide, sans bonne foi, motif inconnu : `INVALID_INPUT` ; cible inconnue : `NOT_FOUND` ; note de journal « (anonymous) » |
+| `the_notifier_gets_an_acknowledgement` | Accusé de réception en français (vouvoiement) avec l'emplacement et le lien `/dsa` ; aucun pour un signalement anonyme |
+| `notices_target_photos_collections_creators_and_messages` | Collection depuis son adresse, créateur par @handle, message par id (copie gardée) ; `target_key` |
+| `removing_a_photo_sends_the_statement_and_tells_the_notifier` | Photo masquée, `Statement` enregistré, exposé des motifs à la créatrice (décision, contenu, faits, fondement, aucun moyen automatisé, art. 21, lien `s`), décision à l'auteur (lien `n`), journal complet, seconde décision `NOT_FOUND` |
+| `no_action_tells_only_the_notifier_and_actions_need_their_reasons` | Action sans faits ou inadaptée : `INVALID_INPUT` ; aucune mesure : pas d'exposé, l'auteur est prévenu |
+| `restricts_a_collection_deletes_a_message_suspends_an_account` | Collection SUSPENDED, message supprimé (copie gardée), créatrice bannie ; un exposé par décision, au bon destinataire |
+| `decisions_on_member_reports_send_a_statement` | `decide_on_photo` « remove » : exposé fondé sur les CGU, faits = motifs des signalements + note |
+| `the_person_affected_contests_and_a_reversal_restores_the_photo` | Mauvais jeton `INVALID_TOKEN`, texte vide `INVALID_INPUT`, deuxième réclamation `ALREADY_REPORTED` ; annulation : photo réaffichée, e-mail de résultat, journal ; seconde décision `NOT_FOUND` |
+| `suspended_members_and_notifiers_can_contest_within_six_months` | Compte banni : réclamation possible ; l'auteur du signalement aussi, et il reçoit le résultat ; après 6 mois : `INVALID_INPUT` |
+| `reversing_a_suspension_lifts_the_ban` | Annuler une suspension de compte lève le bannissement |
+| `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin ou d'un autre site, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
+| `the_moderation_routes_are_for_moderators_only` | Routes `/api/admin/notices` et `/api/admin/complaints` : 401 sans session, 404 pour un membre ; décision invalide 400 (le signalement reste ouvert) ; `?view=done` ; compteurs `openNotices`/`openComplaints` de `/api/admin/overview` |
+
 ## Écarts connus
 
 - **`GET /api/admin/overview`** : `betaCounts` (`src/server/beta.ts`) et `pendingAccessCount` (`src/server/access-requests.ts`)
@@ -280,6 +305,8 @@ fait que compter.
 - **Course entre deux envois simultanés** : comme dans le TypeScript, la vérification « un envoi est en cours » n'est pas
   verrouillée. Deux `POST` exactement simultanés peuvent donc passer tous les deux. La logique est gardée telle quelle,
   et seul le cas séquentiel est testé.
+- **DSA** : à date égale, les files de signalements et de réclamations sont triées par `id` ; zod rapporte toutes les
+  erreurs d'un corps invalide, le Rust la première.
 - **Ordre des listes imbriquées sans `orderBy`** (caisses d'une collection en relecture, collections d'une créatrice dans
   la recherche) : Prisma ne fixe pas d'ordre ; le Rust trie par `id` pour être déterministe.
 - **Paramètre de requête répété** (`?q=a&q=b`) : `searchParams.get` prend la première valeur, l'extracteur axum la

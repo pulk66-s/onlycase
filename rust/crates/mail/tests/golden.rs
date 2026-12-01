@@ -5,7 +5,7 @@
 //! same subject, text and HTML, byte for byte.
 //!
 //! ## What is tested
-//! Every template of `mails` (src/mails.rs) in English and French, the HTML helpers (`html_to_text`, `rich_text`, `esc`,
+//! Every template of `mails` (src/mails.rs) and `dsa_email` in English and French, the HTML helpers (`html_to_text`, `rich_text`, `esc`,
 //! `personalize`, `broadcast_footer`, `broadcast_html`, `access_requested_html`, `decision_page_html`), the beta welcome
 //! email and the signed decision tokens.
 //!
@@ -20,6 +20,7 @@ mod common;
 use common::{golden, golden_settings, offline};
 use mail::access_email::{access_requested_html, decision_page_html, esc, sign_access_action, verify_access_action, AccessAction, AccessLinks, DecisionPage, RequestInfo};
 use mail::beta_welcome_email::{beta_welcome_html, beta_welcome_text, BETA_WELCOME_SUBJECT};
+use mail::dsa_email;
 use mail::broadcast_email::{broadcast_footer, broadcast_html, html_to_text, personalize, rich_text};
 use mail::mails::{self, BroadcastMessage, BroadcastRecipient, FeatureCommentInfo, FeatureRequestInfo, FeatureStatusInfo, Receipt, SellerSnapshot, SpendAlertLevel};
 use mail::Mail;
@@ -108,6 +109,10 @@ fn render(name: &str, loc: Option<Locale>, input: &Value) -> Mail {
         }
         "betaWelcome" => mails::beta_welcome(&p, to),
         "toReview" => mails::to_review(to, &review_alert(&input["alert"]), s(input, "link"), loc.unwrap()),
+        "dsaNoticeReceived" => dsa_email::notice_received(to, &serde_json::from_value(from(&input["n"])).unwrap(), s(input, "home"), loc.unwrap()),
+        "dsaNoticeDecided" => dsa_email::notice_decided(to, &serde_json::from_value(from(&input["n"])).unwrap(), s(input, "home"), loc.unwrap()),
+        "dsaStatement" => dsa_email::statement(to, &serde_json::from_value(from(&input["s"])).unwrap(), s(input, "home"), loc.unwrap()),
+        "dsaComplaintDecided" => dsa_email::complaint_decided(to, &serde_json::from_value(from(&input["c"])).unwrap(), s(input, "home"), loc.unwrap()),
         other => panic!("unknown template {other}"),
     }
 }
@@ -127,6 +132,8 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
         "collections" => mail::review_alerts::ReviewSection::Collections,
         "messages" => mail::review_alerts::ReviewSection::Messages,
         "budgets" => mail::review_alerts::ReviewSection::Budgets,
+        "notices" => mail::review_alerts::ReviewSection::Notices,
+        "complaints" => mail::review_alerts::ReviewSection::Complaints,
         _ => mail::review_alerts::ReviewSection::Review,
     };
     let kind: &'static str = Box::leak(a["kind"].as_str().unwrap().to_string().into_boxed_str());
@@ -150,13 +157,13 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
     }
 }
 
-/// Every template, in both languages and with several inputs (89 emails): same `to`, `kind`, `subject`, `text`, `html`.
+/// Every template, in both languages and with several inputs (117 emails): same `to`, `kind`, `subject`, `text`, `html`.
 #[tokio::test]
 async fn every_template_matches_the_typescript_email() {
     let g = golden();
     assert_eq!((g["tz"].as_str(), g["appUrl"].as_str()), (Some("Europe/Paris"), Some("https://onlycase.fr")));
     let templates = g["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 89);
+    assert_eq!(templates.len(), 117);
     for t in templates {
         let name = s(t, "name");
         let loc = t["locale"].as_str().map(|l| Locale::parse(l).unwrap());

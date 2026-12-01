@@ -4,6 +4,7 @@
 //! The journal itself is written by [`platform::audit::log`] (the `log()` of the TS file).
 
 use chrono::NaiveDateTime;
+use crate::dsa::{report_statement_tx, send_statements, CONTENT_CLAUSE};
 use platform::audit::log;
 use platform::db::new_id;
 use platform::ratelimit::rate_limit;
@@ -580,6 +581,11 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
     let now = p.now();
 
     let mut tx = p.pool.begin().await?;
+    let reasons: Vec<String> = sqlx::query_scalar(r#"SELECT "reason"::text FROM "Report" WHERE "photoId" = $1 AND "status" = 'OPEN' ORDER BY "createdAt", "id""#)
+        .bind(photo_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    let reasons: Vec<&str> = reasons.iter().map(|r| photo_reason_label(r)).collect();
     let status = if decision == PhotoDecision::Dismiss { "DISMISSED" } else { "ACTIONED" };
     let settled = sqlx::query(
         r#"UPDATE "Report" SET "status" = $2::"ReportStatus", "resolvedById" = $3, "resolvedAt" = $4 WHERE "photoId" = $1 AND "status" = 'OPEN'"#,
@@ -607,13 +613,22 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
         sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = $2 WHERE "id" = $1"#).bind(photo_id).bind(now).execute(&mut *tx).await?;
     }
     log(&mut tx, Some(admin_id), "HIDE_PHOTO", "photo", photo_id, &label, raw_note, now).await?;
-    if decision != PhotoDecision::Remove {
-        suspend_series_tx(&mut tx, admin_id, &photo.series_id, raw_note, now).await?;
-        if decision == PhotoDecision::BanCreator {
-            ban_user_tx(&mut tx, admin_id, &photo.creator_user_id, raw_note, now).await?;
+    let user_id = photo.creator_user_id.as_str();
+    let statement = match decision {
+        PhotoDecision::Remove => report_statement_tx(&mut tx, admin_id, user_id, "REMOVED", ("photo", photo_id, &label), &reasons, CONTENT_CLAUSE, raw_note, now).await?,
+        PhotoDecision::SuspendSeries => {
+            suspend_series_tx(&mut tx, admin_id, &photo.series_id, raw_note, now).await?;
+            report_statement_tx(&mut tx, admin_id, user_id, "RESTRICTED", ("series", &photo.series_id, &photo.series_title), &reasons, CONTENT_CLAUSE, raw_note, now).await?
         }
-    }
+        _ => {
+            suspend_series_tx(&mut tx, admin_id, &photo.series_id, raw_note, now).await?;
+            ban_user_tx(&mut tx, admin_id, user_id, raw_note, now).await?;
+            report_statement_tx(&mut tx, admin_id, user_id, "ACCOUNT_SUSPENDED", ("user", user_id, &label), &reasons, CONTENT_CLAUSE, raw_note, now).await?
+        }
+    };
     tx.commit().await?;
+    // Art. 17 DSA: the creator gets the statement of reasons of a decision against their content or account.
+    send_statements(p, vec![statement]).await;
     Ok(())
 }
 
@@ -651,6 +666,11 @@ pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, dec
     let now = p.now();
 
     let mut tx = p.pool.begin().await?;
+    let reasons: Vec<String> = sqlx::query_scalar(r#"SELECT "reason"::text FROM "SeriesReport" WHERE "seriesId" = $1 AND "status" = 'OPEN' ORDER BY "createdAt", "id""#)
+        .bind(series_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    let reasons: Vec<&str> = reasons.iter().map(|r| photo_reason_label(r)).collect();
     let status = if decision == SeriesDecision::Dismiss { "DISMISSED" } else { "ACTIONED" };
     let settled = sqlx::query(
         r#"UPDATE "SeriesReport" SET "status" = $2::"ReportStatus", "resolvedById" = $3, "resolvedAt" = $4 WHERE "seriesId" = $1 AND "status" = 'OPEN'"#,
@@ -671,10 +691,14 @@ pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, dec
         return Ok(());
     }
     suspend_series_tx(&mut tx, admin_id, series_id, raw_note, now).await?;
-    if decision == SeriesDecision::BanCreator {
+    let statement = if decision == SeriesDecision::BanCreator {
         ban_user_tx(&mut tx, admin_id, &creator_user_id, raw_note, now).await?;
-    }
+        report_statement_tx(&mut tx, admin_id, &creator_user_id, "ACCOUNT_SUSPENDED", ("user", &creator_user_id, &title), &reasons, CONTENT_CLAUSE, raw_note, now).await?
+    } else {
+        report_statement_tx(&mut tx, admin_id, &creator_user_id, "RESTRICTED", ("series", series_id, &title), &reasons, CONTENT_CLAUSE, raw_note, now).await?
+    };
     tx.commit().await?;
+    send_statements(p, vec![statement]).await;
     Ok(())
 }
 
