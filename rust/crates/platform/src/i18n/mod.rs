@@ -310,6 +310,19 @@ pub fn negotiate_locale(header: Option<&str>, enabled: &[Locale]) -> Option<Loca
     ranked.into_iter().filter(|r| r.1 > 0.0).find_map(|r| enabled.iter().copied().find(|l| l.as_str() == r.0))
 }
 
+/// `memberLocale`: a signed-in member's language when the browser has no usable cookie: the browser's
+/// (`Accept-Language`) when it matches an offered language, else the account's, else English.
+pub fn member_locale(accept_language: Option<&str>, stored: Option<&str>, enabled: &[Locale]) -> Locale {
+    negotiate_locale(accept_language, enabled)
+        .or_else(|| stored.and_then(Locale::parse).filter(|l| enabled.contains(l)))
+        .unwrap_or(DEFAULT_LOCALE)
+}
+
+/// `isOfferedLocale(cookieLocale(...))`: the `oc_locale` cookie names a language on offer.
+pub fn offered_cookie_locale(headers: &axum::http::HeaderMap, enabled: &[Locale]) -> Option<Locale> {
+    cookie_locale(headers).as_deref().and_then(Locale::parse).filter(|l| enabled.contains(l))
+}
+
 /// `localeOfHeaders`: the `oc_locale` cookie when that language is offered, else (for a visitor who is not signed in)
 /// `Accept-Language`, else English.
 pub fn locale_of_enabled(headers: &axum::http::HeaderMap, enabled: &[Locale]) -> Locale {

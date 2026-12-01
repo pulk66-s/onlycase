@@ -20,7 +20,7 @@ mod common;
 
 use common::{cookie_headers, golden};
 use platform::i18n::{
-    as_locale, interpolate, legal_text_locale, locale_of, locale_of_enabled, locales, locales_enabled_by, negotiate_locale, plural, plural_category, static_locales, t, translate, Gate, Locale,
+    as_locale, interpolate, legal_text_locale, locale_of, locale_of_enabled, locales, member_locale, locales_enabled_by, negotiate_locale, plural, plural_category, static_locales, t, translate, Gate, Locale,
 };
 use platform::Vars;
 use serde_json::Value;
@@ -113,6 +113,11 @@ fn only_offered_languages_are_picked() {
     let h = common::headers(&[("cookie", "oc_locale=fr"), ("accept-language", "fr")]);
     assert_eq!(locale_of_enabled(&h, &en_only), Locale::EN);
     assert_eq!(locale_of_enabled(&h, &static_locales()), Locale::FR);
+    // `memberLocale`: the browser's language if offered, else the account's, else English.
+    assert_eq!(member_locale(Some("fr-FR"), Some("en"), &static_locales()), Locale::FR);
+    assert_eq!(member_locale(Some("de"), Some("fr"), &static_locales()), Locale::FR);
+    assert_eq!(member_locale(None, Some("xx"), &static_locales()), Locale::EN);
+    assert_eq!(member_locale(Some("fr"), Some("en"), &en_only), Locale::EN);
 }
 
 /// The registry: English and French, both always offered, with their legal texts validated; a gated language would

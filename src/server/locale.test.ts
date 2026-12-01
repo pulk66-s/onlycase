@@ -38,6 +38,18 @@ describe("language of a member", () => {
     expect(jar.get("oc_locale")).toBe("fr");
   });
 
+  it("signing in without a language cookie prefers the browser's language, and stores it on the account too", async () => {
+    await prisma.user.update({ where: { id: userId }, data: { locale: "en" } });
+    await loginRoute(req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "lea@test.local", password: PASSWORD }), headers: { "accept-language": "fr-FR,fr;q=0.9" } }), undefined);
+    expect([jar.get("oc_locale"), await stored()]).toEqual(["fr", "fr"]);
+  });
+
+  it("signing in replaces a language cookie that is no longer usable", async () => {
+    jar.set("oc_locale", "de");
+    await loginRoute(req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "lea@test.local", password: PASSWORD }), headers: { "accept-language": "en" } }), undefined);
+    expect([jar.get("oc_locale"), await stored()]).toEqual(["en", "en"]);
+  });
+
   it("signing in keeps a language the visitor already chose", async () => {
     jar.set("oc_locale", "en");
     await loginRoute(req("/api/auth/login", { method: "POST", body: JSON.stringify({ email: "lea@test.local", password: PASSWORD }) }), undefined);
@@ -51,9 +63,10 @@ describe("language of a member", () => {
     jar.set("oc_locale", "en");
     await me();
     expect(await stored()).toBe("en");
+    // An unusable cookie is replaced by the member's language (browser, else account).
     jar.set("oc_locale", "de");
     await me();
-    expect([await stored(), jar.get("oc_locale")]).toEqual(["en", "de"]);
+    expect([await stored(), jar.get("oc_locale")]).toEqual(["en", "en"]);
   });
 
   it("PUT /api/locale takes a known language only", async () => {

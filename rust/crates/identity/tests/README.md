@@ -189,6 +189,7 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 | `register_with_an_invitation_signs_in_at_once` | An invitation signs in at once (`signedIn: true` and a session cookie), whatever email is typed (even empty). |
 | `login_opens_a_session_cookie` | Sign-in opens a session cookie (Path=/, 30 days, HttpOnly, SameSite=lax; Secure only in production) and the session works; wrong pairs are 401 INVALID_CREDENTIALS, an unverified address 403. |
 | `login_gives_the_browser_the_accounts_language` | Signing in on a browser without a language cookie gives it the account's language (`oc_locale`, one year); a language already chosen is kept. |
+| `login_prefers_the_browsers_language_and_stores_it` | Without a usable cookie, the browser's language (if offered) wins over the account's and goes into both the cookie and the account; an unknown cookie is replaced. |
 | `the_session_cookie_is_secure_in_production` | The session cookie is Secure in production. |
 | `login_validates_the_body_then_limits_attempts_per_address` | Sign-in: an invalid body is 400 before any rate limit; 8 attempts per address per 15 minutes. |
 | `logout_deletes_the_session_and_clears_the_cookie` | Sign-out deletes the session and clears the cookie (`Max-Age=0`), even without a session. |
@@ -231,7 +232,7 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 | Test | Comportement attendu |
 |---|---|
 | `every_me_route_needs_a_session` | Every `/api/me` route answers 401 without a session. |
-| `me_returns_the_profile_and_follows_the_language_cookie` | The profile route returns the profile and aligns the account's language with the cookie; without a cookie the account keeps its language and the browser gets it as its cookie; an unknown language changes nothing. |
+| `me_returns_the_profile_and_follows_the_language_cookie` | The profile route returns the profile and aligns the account's language with the cookie; without a cookie the account keeps its language and the browser gets it as its cookie; an unknown language is replaced by the member's language. |
 | `the_tips_route_marks_turns_off_and_resets` | The tips route: the `onboardingTips` flag first (503 while off), then the body (400); marks a tip seen once, turns tips off and on, starts over; `/api/me` follows. |
 | `the_tips_route_is_rate_limited` | The tips route: 120 changes per hour, then 429. |
 | `the_migration_marks_existing_accounts_as_having_seen_every_tip` | The migration's backfill marks every existing account as having seen all the tips; a later account starts with none. |

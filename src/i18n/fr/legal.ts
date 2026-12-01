@@ -28,7 +28,7 @@ const dict: Record<string, string> = {
 
   "Last updated: {date}": "Dernière mise à jour : {date}",
   "Loading…": "Chargement…",
-  "October 10, 2026": "10 octobre 2026",
+  "December 1, 2026": "1er décembre 2026",
   // Banner of a legal page shown in French because its language has no translation validated by a lawyer yet.
   "This page is shown in French, the version that prevails. A translation validated by a lawyer is on its way.":
     "Cette page est affichée en français, la version qui fait foi. Une traduction validée par un avocat arrive bientôt.",

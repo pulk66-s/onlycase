@@ -21,7 +21,7 @@ export const COMPANY = {
   mediator: "[Name and contact details of the consumer mediator]",
   paymentProvider: "[Payment provider]",
   ageProvider: "[Age verification provider]",
-  updatedAt: "October 10, 2026",
+  updatedAt: "December 1, 2026",
 } as const;
 
 /**

@@ -40,7 +40,7 @@ pub const COMPANY: Company = Company {
     mediator: "[Name and contact details of the consumer mediator]",
     payment_provider: "[Payment provider]",
     age_provider: "[Age verification provider]",
-    updated_at: "October 10, 2026",
+    updated_at: "December 1, 2026",
 };
 
 /// `TERMS_VERSIONS`: version (ISO date) of the legal texts in force, per language of the texts. Bump a language's date

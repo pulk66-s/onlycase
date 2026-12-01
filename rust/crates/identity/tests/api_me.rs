@@ -73,9 +73,10 @@ async fn me_returns_the_profile_and_follows_the_language_cookie() {
     let res = ctx.call(req("GET", "/api/me").session(&token)).await;
     assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
     assert!(res.set_cookies().iter().any(|c| c.starts_with("oc_locale=fr; Path=/;")), "{:?}", res.set_cookies());
-    // A cookie with an unknown language changes nothing.
-    ctx.call(req("GET", "/api/me").cookie(format!("oc_session={token}; oc_locale=de"))).await;
+    // A cookie with an unknown language is replaced by the member's language (browser, else account).
+    let res = ctx.call(req("GET", "/api/me").cookie(format!("oc_session={token}; oc_locale=de"))).await;
     assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
+    assert!(res.set_cookies().iter().any(|c| c.starts_with("oc_locale=fr;")), "{:?}", res.set_cookies());
     ctx.call(req("GET", "/api/me").cookie(format!("oc_session={token}; oc_locale=en"))).await;
     assert_eq!(ctx.user_by_id(&u.id).await.locale, "en");
 }

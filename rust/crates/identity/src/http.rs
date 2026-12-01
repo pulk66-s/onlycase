@@ -14,7 +14,7 @@ use engagement::referrals::REFERRAL_COOKIE;
 use mail::access_email::{decision_page_html, verify_access_action, AccessAction, DecisionForm, DecisionPage, RequestInfo};
 use mail::{app_url, dev_links_enabled};
 use platform::auth::{cookie, current_user, end_session, require_admin, require_user, start_session};
-use platform::i18n::{cookie_locale, enabled_locales, request_locale};
+use platform::i18n::{enabled_locales, member_locale, offered_cookie_locale, request_locale};
 use platform::connection_log::{self, client_of, failure_reason};
 use platform::http::{assert_same_origin, json_body};
 use platform::i18n::{locale_of, t, translate, Locale, LOCALE_COOKIE};
@@ -92,15 +92,28 @@ fn with_cookies(mut res: Response, cookies: impl IntoIterator<Item = HeaderValue
 /// member signing in on a new device finds the interface in their language.
 async fn session_cookies(p: &AppState, headers: &HeaderMap, user_id: &str) -> Result<Vec<HeaderValue>> {
     let mut cookies = vec![start_session(p, user_id).await?];
-    if cookie(headers, LOCALE_COOKIE).is_none() {
-        let stored: Option<String> = sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
-        if let Some(locale) = stored.as_deref().and_then(Locale::parse) {
-            if enabled_locales(&p.flags).await?.contains(&locale) {
-                cookies.push(locale_cookie(p, locale));
-            }
-        }
-    }
+    cookies.extend(settle_member_locale(p, headers, user_id, None).await?);
     Ok(cookies)
+}
+
+/// `settleMemberLocale`: when the browser has no usable `oc_locale` (none, unknown, or a language whose flag is now
+/// off), the member's language (browser if offered, else account) goes into both the cookie and `User.locale`; the
+/// returned `Set-Cookie`. A valid cookie is the member's choice and is left alone.
+async fn settle_member_locale(p: &AppState, headers: &HeaderMap, user_id: &str, stored: Option<&str>) -> Result<Option<HeaderValue>> {
+    let enabled = enabled_locales(&p.flags).await?;
+    if offered_cookie_locale(headers, &enabled).is_some() {
+        return Ok(None);
+    }
+    let current: Option<String> = match stored {
+        Some(s) => Some(s.to_string()),
+        None => sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?,
+    };
+    let accept = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+    let locale = member_locale(accept, current.as_deref(), &enabled);
+    if current.as_deref() != Some(locale.as_str()) {
+        sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(user_id).bind(locale.as_str()).execute(&p.pool).await?;
+    }
+    Ok(Some(locale_cookie(p, locale)))
 }
 
 /// The one-year `oc_locale` cookie.
@@ -646,22 +659,16 @@ fn invalid_locale_message() -> String {
 async fn me(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     // The language shown is the language of our emails: keep the account in line with the visitor's explicit choice (the
-    // cookie). Without one, the account's language becomes the cookie, so the next pages are in it.
-    let chosen = cookie_locale(&headers);
+    // cookie). Without a usable cookie, the member's language (browser, else account) goes into both.
     let enabled = enabled_locales(&p.flags).await?;
     let mut set = None;
-    match chosen.as_deref().map(Locale::parse) {
-        Some(Some(l)) if enabled.contains(&l) => {
+    match offered_cookie_locale(&headers, &enabled) {
+        Some(l) => {
             if user.locale != l.as_str() {
                 sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(l.as_str()).execute(&p.pool).await?;
             }
         }
-        None => {
-            if let Some(l) = Locale::parse(&user.locale).filter(|l| enabled.contains(l)) {
-                set = Some(locale_cookie(&p, l));
-            }
-        }
-        _ => {}
+        None => set = settle_member_locale(&p, &headers, &user.id, Some(&user.locale)).await?,
     }
     Ok(with_cookies(Json(get_profile(&p, &user.id).await?).into_response(), set))
 }

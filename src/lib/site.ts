@@ -35,7 +35,8 @@ export const homeSeo = (locale: Locale) => ({ title: translate(locale, HOME_TITL
 
 /**
  * A page that sets `openGraph` or `twitter` replaces the parent's object instead of merging with it:
- * spread these so the brand, the card type and the default preview image are kept.
+ * spread these so the brand and the card type are kept. The preview image comes from app/[lang]/opengraph-image.tsx,
+ * in the page's language (file-based metadata wins over these objects).
  */
-export const OPEN_GRAPH = { type: "website", siteName: SITE_NAME, images: ["/opengraph-image"] } satisfies Metadata["openGraph"];
-export const TWITTER = { card: "summary_large_image", images: ["/opengraph-image"] } satisfies Metadata["twitter"];
+export const OPEN_GRAPH = { type: "website", siteName: SITE_NAME } satisfies Metadata["openGraph"];
+export const TWITTER = { card: "summary_large_image" } satisfies Metadata["twitter"];

@@ -63,6 +63,18 @@ export function resolveLocale(cookie: string | null | undefined, acceptLanguage:
   return negotiateLocale(acceptLanguage, enabled) ?? DEFAULT_LOCALE;
 }
 
+/** True when a cookie value is a language on offer (else it is missing, unknown, or behind a flag now off). */
+export const isOfferedLocale = (v: unknown, enabled: readonly Locale[] = STATIC_LOCALES): v is Locale => isLocale(v) && enabled.includes(v);
+
+/**
+ * The language of a signed-in member whose browser has no usable `oc_locale` cookie: the browser's (`Accept-Language`)
+ * when it matches an offered language, else the account's, else English. Signing in (and `/api/me`) stores it in both
+ * the cookie and `User.locale`, so a French browser stays French even if an older version reset the account to English.
+ */
+export function memberLocale(acceptLanguage: string | null | undefined, stored: string | null | undefined, enabled: readonly Locale[] = STATIC_LOCALES): Locale {
+  return negotiateLocale(acceptLanguage, enabled) ?? (isOfferedLocale(stored, enabled) ? stored : DEFAULT_LOCALE);
+}
+
 /** The `oc_locale` value in a `Cookie` header: the first `oc_locale=` at the start or after a `;`. */
 export function cookieLocale(cookieHeader: string | null | undefined): string | null {
   return /(?:^|;\s*)oc_locale=(\w+)/.exec(cookieHeader ?? "")?.[1] ?? null;

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { cookieLocale, localizedPath, LOCALES, negotiateLocale, resolveLocale, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
+import { cookieLocale, localizedPath, LOCALES, memberLocale, negotiateLocale, resolveLocale, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
 import { LOCALE_REGISTRY, SOURCE_LOCALE } from "@/i18n/locales";
 import { localeOfHeaders } from "@/i18n/request";
 import { DICTIONARIES, plural, PLURAL_SEPARATOR, translate, translator } from "@/i18n/translate";
@@ -85,6 +85,12 @@ describe("language detection", () => {
     expect(resolveLocale("fr", null, ["en"])).toBe("en");
     expect(resolveLocale(null, null)).toBe("en");
     expect(cookieLocale("a=1; oc_locale=fr")).toBe("fr");
+  });
+  it("gives a member without a usable cookie their browser's language, else their account's", () => {
+    expect(memberLocale("fr-FR", "en")).toBe("fr");
+    expect(memberLocale("de", "fr")).toBe("fr");
+    expect(memberLocale(null, "xx")).toBe("en");
+    expect(memberLocale("fr", "en", ["en"])).toBe("en");
   });
   it("leaves signed-in members on their cookie, or English without one", () => {
     expect(localeOfHeaders(null, "fr")).toBe("fr");

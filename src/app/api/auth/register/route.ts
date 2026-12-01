@@ -29,7 +29,7 @@ export const POST = handle(async (req) => {
   const referralCode = (await cookies()).get(REFERRAL_COOKIE)?.value ?? null;
   const userId = await register({ ...body.parse(await req.json()), locale: await requestLocale(req), referralCode });
   if (userId) {
-    await startSession(userId);
+    await startSession(userId, req);
     await recordConnection(clientOf(req), { method: "register", success: true, userId });
   }
   return Response.json({ ok: true, signedIn: userId !== null });

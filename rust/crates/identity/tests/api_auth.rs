@@ -134,6 +134,21 @@ async fn login_gives_the_browser_the_accounts_language() {
     assert_eq!(res.set_cookies().len(), 1, "{:?}", res.set_cookies());
 }
 
+/// Without a usable language cookie, the browser's language wins over the account's (an older version reset accounts
+/// to English), and goes into both the cookie and the account; an unknown cookie is replaced.
+#[tokio::test]
+async fn login_prefers_the_browsers_language_and_stores_it() {
+    let ctx = setup().await;
+    let u = ctx.member("ann", Some(PASSWORD)).await;
+    let login = |cookie: &'static str, accept: &'static str| ctx.call(req("POST", "/api/auth/login").json(json!({ "email": "ann@test.local", "password": PASSWORD })).cookie(cookie).header("accept-language", accept));
+    let res = login("a=1", "fr-FR,fr;q=0.9").await;
+    assert!(res.set_cookies()[1].starts_with("oc_locale=fr;"), "{:?}", res.set_cookies());
+    assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
+    let res = login("oc_locale=de", "en").await;
+    assert!(res.set_cookies()[1].starts_with("oc_locale=en;"), "{:?}", res.set_cookies());
+    assert_eq!(ctx.user_by_id(&u.id).await.locale, "en");
+}
+
 /// The session cookie is Secure in production.
 #[tokio::test]
 async fn the_session_cookie_is_secure_in_production() {

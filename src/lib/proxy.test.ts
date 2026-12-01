@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
-import { proxy } from "@/proxy";
+import { config, proxy } from "@/proxy";
 
 /** Where the proxy sends a request: rewritten to an inner path, redirected, or let through as it is. */
 async function route(path: string, headers: Record<string, string> = {}) {
@@ -34,6 +34,17 @@ describe("proxy: every page under its language", () => {
     expect(await route("/fr/demo")).toEqual({ redirect: "/demo", status: 307 });
     expect(await route("/en/aide?q=1")).toEqual({ redirect: "/aide?q=1", status: 308 });
     expect(await route("/en")).toEqual({ redirect: "/", status: 308 });
+  });
+
+  it("serves the preview images of offered languages as they are", async () => {
+    expect(await route("/fr/opengraph-image/card")).toEqual({ next: true });
+    expect(await route("/en/opengraph-image/card")).toEqual({ next: true });
+  });
+
+  it("skips only whole generated-file segments, not pages that start like them", () => {
+    const re = new RegExp(`^${config.matcher[0]}$`);
+    expect(["/icon", "/apple-icon", "/opengraph-image", "/robots.txt", "/api/me", "/_next/x"].map((p) => re.test(p))).toEqual([false, false, false, false, false, false]);
+    expect(["/iconic", "/sitemapping", "/", "/fr/aide"].map((p) => re.test(p))).toEqual([true, true, true, true]);
   });
 
   it("does not take a look-alike for a prefix", async () => {
