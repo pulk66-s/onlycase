@@ -6,7 +6,7 @@ import { CardZoom, type ZoomCard } from "./card-zoom";
 import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import type { FxStep, OpeningFx } from "@/lib/opening-fx";
-import { decraftRecap, duplicateBadge, duplicateTag, duplicateValue, paidOnDecraft } from "@/lib/draw/duplicates";
+import { decraftableFromOpening, decraftRecap, duplicateBadge, duplicateTag, duplicateValue, paidOnDecraft } from "@/lib/draw/duplicates";
 import { createParticles, isLite, playSound, sfx, vibrate, type Particles } from "./fx";
 import { useFlags } from "./flags";
 import { Crate, Emblem, Pack } from "./pack";
@@ -582,8 +582,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const shownCards = isMulti ? multi : single ? [single.vm] : [];
   const canDecraft = flags.decraft && !ctx.preview && phase === "done";
   /** Duplicates of this opening still to decraft, by index. */
-  // A foil copy is never decrafted (the server would take a regular copy instead).
-  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (!vm.isNew && !vm.foil && !decrafted.has(i) ? [i] : [])) : [];
+  // A foil copy is never decrafted (the server takes a regular copy), so a foil is offered only when its shards come on
+  // decraft: drawn under shardsOnDecraftOnly, it turned a regular copy into a spare one (see decraftableFromOpening).
+  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (decraftableFromOpening(vm) && !decrafted.has(i) ? [i] : [])) : [];
   const decraftCards = async (idxs: number[]) => {
     if (decrafting || idxs.length === 0) return;
     setDecrafting(true);

@@ -87,10 +87,12 @@ dernier test recalcule chaque tirage avec le moteur pur, à partir de la graine 
 ## `shards_on_decraft.rs`, un doublon ne paie ses éclats qu'une fois, au décraft (flag `shardsOnDecraftOnly`)
 
 **Fonctionnalité.** Un doublon tiré créditait ses shards au tirage et rejoignait aussi l'inventaire, où le décrafter
-payait une seconde fois. Flag `shardsOnDecraftOnly` allumé (éteint par défaut) : le tirage ne crédite rien pour un
-doublon (aucune ligne `DUPLICATE`, `Opening.shardsGained` = 0), la copie rejoint l'inventaire, la réponse porte sa
-`decraftValue`, et le décraft paie comme avant. Le flag est lu une fois par achat : un ×10 ne mélange jamais les deux
-règles. Éteint, rien ne change, jusqu'aux champs de la réponse.
+payait une seconde fois. Flags `shardsOnDecraftOnly` (éteint par défaut) et `decraft` tous deux allumés : le tirage ne
+crédite rien pour un doublon que le décraft pourra prendre (aucune ligne `DUPLICATE`, `Opening.shardsGained` = 0), la
+copie rejoint l'inventaire, la réponse porte sa `decraftValue`, et le décraft paie comme avant. Un exemplaire que le
+décraft ne prendra jamais (une foil en double quand une foil est déjà possédée, règle `spare_regular`) est crédité au
+tirage, comme tout doublon quand le décraft est coupé. Les flags sont lus une fois par achat : un ×10 ne mélange jamais
+les deux règles. `shardsOnDecraftOnly` éteint, rien ne change, jusqu'aux champs de la réponse.
 
 **Méthode.** Le fan possède d'abord une copie de chaque photo, donc chaque tirage est un doublon ; flag basculé avec
 `Ctx::set_flag`, journal des shards et inventaire relus en SQL. Mêmes cas que le bloc `shardsOnDecraftOnly` de
@@ -99,8 +101,11 @@ règles. Éteint, rien ne change, jusqu'aux champs de la réponse.
 | Test | Comportement attendu |
 |---|---|
 | `off_a_duplicate_credits_its_value_at_draw_time_as_before` | Éteint : chaque doublon d'un ×10 crédite sa valeur (10 lignes `DUPLICATE`, solde = somme), la réponse garde exactement ses 8 champs, un rejeu la renvoie à l'identique |
-| `on_a_duplicate_credits_nothing_and_carries_its_decraft_value` | Allumé : ×10 de doublons à 0 shard (réponse et journal des tirages), solde 0, aucune ligne au journal, `decraftValue` sur chaque tirage, 10 copies en plus ; rejeu identique flag éteint |
-| `on_decrafting_pays_what_the_opening_announced` | Allumé : décrafter les copies non foil tirées paie la somme de leurs `decraftValue`, en lignes `DECRAFT` seulement |
+| `on_a_duplicate_credits_nothing_and_carries_its_decraft_value` | Allumé : ×10 de doublons à 0 shard avec leur `decraftValue` (sauf une 2ᵉ foil de la même photo, créditée), journal = crédits, 10 copies en plus ; rejeu identique flag éteint |
+| `on_decrafting_pays_what_the_opening_announced` | Allumé : décrafter les copies payées au décraft (foils comprises) paie la somme de leurs `decraftValue`, en lignes `DECRAFT` |
+| `on_with_decrafting_off_credits_at_draw_time` | Allumé mais décraft coupé : chaque doublon est crédité au tirage (10 lignes `DUPLICATE`), sans `decraftValue` |
+| `on_a_foil_duplicate_decraft_can_never_take_credits_at_draw_time` | Allumé, une foil déjà possédée de chaque photo : une foil en double est créditée au tirage, une copie normale payée au décraft ; le décraft prend exactement ces copies, pas une de plus |
+| `which_drawn_copy_decraft_can_take` | `adds_spare_copy` : un doublon normal toujours, une foil seulement sans foil possédée, une nouvelle photo jamais |
 | `off_decrafting_pays_as_today` | Éteint : décrafter un doublon tiré paie sa valeur, comme aujourd'hui |
 | `on_a_new_photo_has_no_decraft_value` | Allumé : une nouvelle photo n'a pas de `decraftValue` (absente du JSON) ; un doublon ×1 en a une |
 | `on_the_draws_still_verify` | Allumé puis éteint : après révélation de la graine, les 20 tirages se vérifient (les shards ne font pas partie de la preuve) |

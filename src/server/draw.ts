@@ -3,7 +3,7 @@ import { caseCraftCost, parseDrawConfig, parseShardConfig } from "@/lib/draw/con
 import { parseTiers, tierInfo, type Tier, type TierInfo } from "@/lib/rarity";
 import { nextPity, pickPhoto, rollRarity, type Pity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
-import { FOIL_CHANCE, isFoil } from "@/lib/draw/foil";
+import { FOIL_CHANCE, isFoil, spareRegular } from "@/lib/draw/foil";
 import { completeSeriesIfDone, releasedPhoto } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
@@ -21,11 +21,14 @@ export type DrawResult = {
   isNew: boolean;
   /** Shiny version of the photo. */
   foil: boolean;
-  /** Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for every draw while `shardsOnDecraftOnly` is on). */
+  /**
+   * Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for a duplicate decraft can
+   * take while `shardsOnDecraftOnly` and `decraft` are both on).
+   */
   shardsGained: number;
   /**
    * Only on a duplicate that earned nothing at draw time because of `shardsOnDecraftOnly` (absent otherwise, so the
-   * answer is unchanged while the flag is off): the shards decrafting this copy gives, for the opening screen.
+   * answer is unchanged while the flag is off): the shards decrafting a copy of it gives, for the opening screen.
    */
   decraftValue?: number;
 };
@@ -103,20 +106,21 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   // Normally impossible: the purchase already rejects a seed without a client seed, and rotation is blocked while a purchase is in progress.
   if (!seed.clientSeed) throw new AppError("CLIENT_SEED_REQUIRED");
   const clientSeed = seed.clientSeed;
-  const owned = new Set(
-    (
-      await tx.inventoryItem.findMany({
-        where: { userId, photo: { seriesId } },
-        select: { photoId: true },
-      })
-    ).map((i) => i.photoId),
-  );
+  const items = await tx.inventoryItem.findMany({
+    where: { userId, photo: { seriesId } },
+    select: { photoId: true, quantity: true, foils: true },
+  });
+  const owned = new Set(items.map((i) => i.photoId));
+  // Copies and foils held of each photo, followed draw by draw: tells whether a drawn copy can ever be decrafted.
+  const held = new Map(items.map((i) => [i.photoId, { quantity: i.quantity, foils: i.foils }]));
 
   // Foil roll of these draws; null while the `foils` flag is off: no roll at all, like the openings made before foils.
   const foilChance = (await isEnabled("foils")) ? FOIL_CHANCE : null;
-  // Read once for the whole purchase, so a ×10 never mixes both rules. On: a duplicate credits nothing now, its shards
-  // come only when the member decrafts the copy (which still joins the inventory), so it is never paid twice.
-  const shardsOnDecraftOnly = await isEnabled("shardsOnDecraftOnly");
+  // Read once for the whole purchase, so a ×10 never mixes both rules. With `shardsOnDecraftOnly` and `decraft` both on,
+  // a duplicate that decrafting can take credits nothing now: its shards come when the member decrafts the copy (which
+  // still joins the inventory), so it is never paid twice. Otherwise (either flag off, or a copy decraft can never take)
+  // the duplicate credits its value at once, as before.
+  const shardsOnDecraftOnly = (await isEnabled("shardsOnDecraftOnly")) && (await isEnabled("decraft"));
 
   // 1. Draws (pure computation, nothing written yet)
   let pity: Pity = { sinceLegendary: pityRow.sinceLegendary, sinceRare: pityRow.sinceRare };
@@ -130,16 +134,18 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     const photo = pickPhoto(u2, pool, owned);
     const isNew = !owned.has(photo.id);
     owned.add(photo.id);
+    const foil = foilChance !== null && isFoil(u3, foilChance);
     const duplicateValue = isNew ? 0 : shardCfg.perDuplicate[rarity];
+    const paidOnDecraft = shardsOnDecraftOnly && addsSpareCopy(held, photo.id, foil);
     draws.push({
       index,
       nonce,
       rarity: tiers[rarity].key,
       photo,
       isNew,
-      foil: foilChance !== null && isFoil(u3, foilChance),
-      shardsGained: shardsOnDecraftOnly ? 0 : duplicateValue,
-      decraftValue: shardsOnDecraftOnly && duplicateValue > 0 ? duplicateValue : undefined,
+      foil,
+      shardsGained: paidOnDecraft ? 0 : duplicateValue,
+      decraftValue: paidOnDecraft && duplicateValue > 0 ? duplicateValue : undefined,
       pityBefore: pity,
     });
     pity = nextPity(pity, rarity, drawCfg);
@@ -228,6 +234,18 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     shardBalance: balance.balance,
     seriesCompleted,
   };
+}
+
+/**
+ * Adds a drawn copy to `held` and tells whether it gives one more copy that decraft can take (spareRegular, the very
+ * rule of decraft.ts: the member keeps one copy and every foil). A regular duplicate always does; a foil duplicate only
+ * while no foil was held (the foil becomes the copy kept, a regular one turns spare); a new photo never does.
+ */
+export function addsSpareCopy(held: Map<string, { quantity: number; foils: number }>, photoId: string, foil: boolean): boolean {
+  const before = held.get(photoId) ?? { quantity: 0, foils: 0 };
+  const after = { quantity: before.quantity + 1, foils: before.foils + (foil ? 1 : 0) };
+  held.set(photoId, after);
+  return spareRegular(after.quantity, after.foils) > spareRegular(before.quantity, before.foils);
 }
 
 export async function lockShardBalance(tx: Tx, userId: string, seriesId: string): Promise<number> {

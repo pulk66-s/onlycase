@@ -96,7 +96,7 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | draw-engine | `lib/draw/*`, `lib/rarity.ts` (tirage), `lib/opening-fx.ts` | — | 40 |
 | platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
-| economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/revenue-share`, `lib/legal/company` | 23 | 225 |
+| economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/revenue-share`, `lib/legal/company` | 23 | 228 |
 | catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 166 |
 | moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, admin des flags | 17 | 97 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
@@ -105,7 +105,7 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media`, `demo-exif` | — | 42 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
 
-Total : **1069 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 152 points d'entrée sont
+Total : **1072 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 152 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage

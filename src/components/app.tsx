@@ -32,7 +32,7 @@ import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscr
 import { ThemeMenu } from "./theme-picker";
 import { CaseTip, CollectionTip, DuplicateTip, ExploreTip, TipsProvider, useTips, useTipsState, WelcomeTip } from "./tips";
 import { TIP_HELP, tipToShow, type TipId, type TipsAction, type TipSurface } from "@/lib/tips";
-import { duplicateValue, paidOnDecraft } from "@/lib/draw/duplicates";
+import { duplicateTip } from "@/lib/draw/duplicates";
 import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
@@ -132,8 +132,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => { readMe(true); }, [readMe]);
   /** An opening gave duplicates: their tip shows once the opening screen is closed (never during the reveal). */
   const noteOpening = useCallback((r: OpenResult) => {
-    const dupes = r.openings.filter((o) => !o.isNew);
-    if (dupes.length) setDupShards((s) => s ?? { shards: dupes.reduce((a, o) => a + duplicateValue(o), 0), onDecraft: dupes.some(paidOnDecraft) });
+    const tip = duplicateTip(r.openings);
+    if (tip) setDupShards((s) => s ?? tip);
   }, []);
   /** A purchase from the collection is starting (its case is being read): no second one meanwhile, from any row. */
   const buyingRef = useRef(false);

@@ -1,10 +1,10 @@
 //! Dealing the draws of a paid purchase (`src/server/draw.ts`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 use draw_engine::fairness::draw_floats;
-use draw_engine::foil::{is_foil, FOIL_CHANCE};
+use draw_engine::foil::{is_foil, spare_regular, FOIL_CHANCE};
 use draw_engine::rarity::{parse_tiers, tier_info, Tier, TierInfo};
 use draw_engine::{case_craft_cost, next_pity, pick_photo, roll_rarity, DrawConfig, Pity, ShardConfig};
 use serde::Serialize;
@@ -54,11 +54,11 @@ pub struct DrawResult {
     pub is_new: bool,
     /// Shiny version of the photo.
     pub foil: bool,
-    /// Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for every draw while
-    /// `shardsOnDecraftOnly` is on).
+    /// Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for a duplicate decraft can
+    /// take while `shardsOnDecraftOnly` and `decraft` are both on).
     pub shards_gained: i32,
     /// Only on a duplicate that earned nothing at draw time because of `shardsOnDecraftOnly` (absent otherwise, so the
-    /// answer is unchanged while the flag is off): the shards decrafting this copy gives, for the opening screen.
+    /// answer is unchanged while the flag is off): the shards decrafting a copy of it gives, for the opening screen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decraft_value: Option<i32>,
 }
@@ -205,21 +205,24 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
     // Normally impossible: the purchase already rejects a seed without a client seed, and rotation is blocked while a
     // purchase is in progress.
     let client_seed = seed.client_seed.clone().ok_or(Error::app(ErrorCode::CLIENT_SEED_REQUIRED))?;
-    let mut owned: HashSet<String> = sqlx::query_scalar(
-        r#"SELECT i."photoId" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
+    let items: Vec<(String, i32, i32)> = sqlx::query_as(
+        r#"SELECT i."photoId", i."quantity", i."foils" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
     )
     .bind(user_id)
     .bind(series_id)
     .fetch_all(&mut *conn)
-    .await?
-    .into_iter()
-    .collect();
+    .await?;
+    let mut owned: HashSet<String> = items.iter().map(|(id, _, _)| id.clone()).collect();
+    // Copies and foils held of each photo, followed draw by draw: tells whether a drawn copy can ever be decrafted.
+    let mut held: HashMap<String, (i32, i32)> = items.into_iter().map(|(id, quantity, foils)| (id, (quantity, foils))).collect();
 
     // Foil roll of these draws; None while the `foils` flag is off: no roll at all, like the openings made before foils.
     let foil_chance = if p.flags.is_enabled(Flag::Foils).await? { Some(FOIL_CHANCE) } else { None };
-    // Read once for the whole purchase, so a ×10 never mixes both rules. On: a duplicate credits nothing now, its shards
-    // come only when the member decrafts the copy (which still joins the inventory), so it is never paid twice.
-    let shards_on_decraft_only = p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await?;
+    // Read once for the whole purchase, so a ×10 never mixes both rules. With `shardsOnDecraftOnly` and `decraft` both on,
+    // a duplicate that decrafting can take credits nothing now: its shards come when the member decrafts the copy (which
+    // still joins the inventory), so it is never paid twice. Otherwise (either flag off, or a copy decraft can never take)
+    // the duplicate credits its value at once, as before.
+    let shards_on_decraft_only = p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await? && p.flags.is_enabled(Flag::Decraft).await?;
 
     // 1. Draws (pure computation, nothing written yet)
     let mut pity = Pity { since_legendary, since_rare };
@@ -232,15 +235,17 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let pool: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
         let photo = (*pick_photo(u2, &pool, |p| owned.contains(&p.id)).ok_or_else(|| Error::Internal(format!("Series {series_id} has no {} photo", tier.key)))?).clone();
         let is_new = owned.insert(photo.id.clone());
+        let foil = foil_chance.is_some_and(|chance| is_foil(u3, chance));
         let duplicate_value = if is_new { 0 } else { shard_cfg.shards(rarity) };
+        let paid_on_decraft = shards_on_decraft_only && adds_spare_copy(&mut held, &photo.id, foil);
         draws.push(Draw {
             index,
             nonce,
             rarity: tier.key.clone(),
             is_new,
-            foil: foil_chance.is_some_and(|chance| is_foil(u3, chance)),
-            shards_gained: if shards_on_decraft_only { 0 } else { duplicate_value },
-            decraft_value: (shards_on_decraft_only && duplicate_value > 0).then_some(duplicate_value),
+            foil,
+            shards_gained: if paid_on_decraft { 0 } else { duplicate_value },
+            decraft_value: (paid_on_decraft && duplicate_value > 0).then_some(duplicate_value),
             pity_before: pity,
             photo,
         });
@@ -412,6 +417,16 @@ struct FulfilledOpening {
     shards_gained: i32,
     #[sqlx(flatten)]
     photo: PhotoRow,
+}
+
+/// Adds a drawn copy to `held` (copies, foils) and tells whether it gives one more copy that decraft can take
+/// (`addsSpareCopy`, the very rule of decraft: the member keeps one copy and every foil). A regular duplicate always
+/// does; a foil duplicate only while no foil was held; a new photo never does.
+pub fn adds_spare_copy(held: &mut HashMap<String, (i32, i32)>, photo_id: &str, foil: bool) -> bool {
+    let (quantity, foils) = held.get(photo_id).copied().unwrap_or((0, 0));
+    let after = (quantity + 1, foils + i32::from(foil));
+    held.insert(photo_id.to_string(), after);
+    spare_regular(after.0, after.1) > spare_regular(quantity, foils)
 }
 
 /// `decraftValue` of a replayed draw (`replayedDecraftValue`). A duplicate that credited nothing although its rarity is
