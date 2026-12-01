@@ -66,9 +66,9 @@ async fn a_photo_is_taken_down_at_once_with_its_evidence_held() {
     assert!(sent);
     assert!(ctx.is_hidden(&ctx.photo).await);
     let holds: Vec<(String, String)> =
-        sqlx::query_as(r#"SELECT "entityType"::text, "entityId" FROM "LegalHold" WHERE "takedownId" = $1 ORDER BY "entityType""#).bind(&id).fetch_all(ctx.pool()).await.unwrap();
+        sqlx::query_as(r#"SELECT "entityType"::text, "entityId" FROM "LegalHold" WHERE "takedownId" = $1 ORDER BY 1"#).bind(&id).fetch_all(ctx.pool()).await.unwrap();
     let creator = ctx.demo.creator_user_id.clone();
-    assert_eq!(holds, vec![("USER".into(), creator.clone()), ("PHOTO".into(), ctx.photo.clone()), ("CONNECTION_LOGS".into(), creator.clone())]);
+    assert_eq!(holds, vec![("CONNECTION_LOGS".into(), creator.clone()), ("PHOTO".into(), ctx.photo.clone()), ("USER".into(), creator.clone())]);
     assert!(is_photo_held(&mut *conn(&ctx).await, &ctx.photo).await.unwrap());
     assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "ModerationLog" WHERE "action" = 'EMERGENCY_TAKEDOWN'"#).await, 1);
     assert_eq!(statements(&ctx).len(), 1);

@@ -306,6 +306,8 @@ async fn the_purge_deletes_nothing_held_rule_by_rule_until_the_holds_end() {
     let pool = ctx.pool();
     set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'hu' || "id", 'USER', "id", 'u', 'test' FROM "User""#).await;
     set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'he' || "id", 'EMAIL', lower("email"), 'e', 'test' FROM "AccessRequest""#).await;
+    // The e-mail log of this fixture is addressed to no account here: its address is held as such.
+    set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT DISTINCT 'hm' || lower("to"), 'EMAIL', lower("to"), 'm', 'test' FROM "EmailLog""#).await;
     set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'hp' || "id", 'PHOTO', "id", 'p', 'test' FROM "Photo""#).await;
     let before = snapshot(&ctx).await;
     let dry = purge_expired_data(&ctx.p, true, BATCH).await.unwrap();
