@@ -9,8 +9,8 @@ use platform::time::iso;
 use platform::{Platform, Result};
 use serde::Serialize;
 
-/// How long a sent email stays in the log.
-pub const EMAIL_LOG_DAYS: i64 = 180;
+/// How long a sent email stays in the log (also purged by the daily retention job).
+pub const EMAIL_LOG_DAYS: i64 = platform::retention::Period::EmailLog.days();
 const PAGE: usize = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

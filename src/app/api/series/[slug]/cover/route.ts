@@ -3,6 +3,7 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { isStoredKey, readImage } from "@/server/storage";
+import { mayModerate } from "@/server/super-admin";
 
 const hue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
 
@@ -14,7 +15,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/series/[slug]/cov
   if (!series || (series.status === "DRAFT" && series.creator.userId !== user.id)) throw new AppError("NOT_FOUND");
 
   // A suspended collection keeps its placeholder cover for everyone except its creator and moderators.
-  const coverVisible = series.status !== "SUSPENDED" || series.creator.userId === user.id || user.role === "ADMIN";
+  const coverVisible = series.status !== "SUSPENDED" || series.creator.userId === user.id || mayModerate(user);
   if (coverVisible && series.coverKey && isStoredKey(series.coverKey)) {
     return new Response(new Uint8Array(await readImage(series.coverKey)), {
       headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" },

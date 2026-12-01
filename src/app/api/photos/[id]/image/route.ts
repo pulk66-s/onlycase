@@ -3,22 +3,29 @@ import { requireUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
+import { checkMediaSignature } from "@/server/media-url";
 import { contentTypeOf, isStoredKey, readImage, readImageRange, storedSize } from "@/server/storage";
+import { mayModerate } from "@/server/super-admin";
 
 /** Most bytes sent for an open-ended range request. */
 const RANGE_CHUNK = 1024 * 1024;
 
 /**
  * Serves a photo only to its owner. A photo that hasn't been obtained is never sent.
- * TODO: replace with a redirect to a short-lived signed URL from private storage (photo.storageKey).
+ * Checks, in order: session (401); while the `privateMedia` flag is on, the URL's signature (403: expired, tampered, made for
+ * another account, or missing after the grace period — see src/server/media-url.ts); then the right to see the photo (404, the
+ * same answer as "doesn't exist"). The signature is checked before the database is read, so a 403 says nothing about the photo.
  */
 export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image">) => {
   const { id } = await ctx.params;
   const user = await requireUser();
+  const url = new URL(req.url);
+  const size = url.searchParams.get("size") === "thumb" ? "thumb" : "full";
+  const cacheControl = await checkMediaSignature(url, id, size, user.id);
   // Photo owner, or creator of the collection (preview in their studio).
   // Moderators can see any photo (including hidden ones); a photo taken down by moderation is served to nobody else.
   const photo = await prisma.photo.findFirst({
-    where: user.role === "ADMIN"
+    where: mayModerate(user)
       ? { id }
       : { id, hiddenAt: null, OR: [{ inventory: { some: { userId: user.id } } }, { series: { creator: { userId: user.id } } }] },
   });
@@ -26,10 +33,9 @@ export const GET = handle(async (req, ctx: RouteContext<"/api/photos/[id]/image"
   if (!photo) throw new AppError("NOT_FOUND");
 
   if (isStoredKey(photo.storageKey)) {
-    const size = new URL(req.url).searchParams.get("size") === "thumb" ? "thumb" : "full";
-    // L'image d'une photo ne change jamais : cache navigateur privé (jamais partagé), il évite de tout retélécharger à chaque visite.
+    // Private browser cache only (never shared): a day while URLs are plain, at most what is left of a signed URL's validity.
     const headers: Record<string, string> = {
-      "Content-Type": contentTypeOf(photo.storageKey), "Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff", Vary: "Cookie", "Accept-Ranges": "bytes",
+      "Content-Type": contentTypeOf(photo.storageKey), "Cache-Control": cacheControl, "X-Content-Type-Options": "nosniff", Vary: "Cookie", "Accept-Ranges": "bytes",
     };
     // Videos need byte ranges (seeking, Safari playback).
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");

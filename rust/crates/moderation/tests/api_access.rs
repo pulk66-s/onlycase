@@ -94,6 +94,6 @@ async fn the_public_flags_need_nothing_and_are_not_cached() {
     let (status, body, headers) = send(&ctx.p, "GET", "/api/flags", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers.get("cache-control").unwrap(), "no-store");
-    assert_eq!(body.as_object().unwrap().len(), 19);
+    assert_eq!(body.as_object().unwrap().len(), 22);
     assert_eq!(body["purchases"], true);
 }

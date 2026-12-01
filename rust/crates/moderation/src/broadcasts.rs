@@ -1,7 +1,8 @@
 //! Emails written by the super admin to the members (`src/server/broadcasts.ts`): everyone, the creators, or a
 //! hand-picked list. Only reachable addresses are mailed: verified, not banned, not deleted, and never the seeded demo
-//! accounts (`@onlycase.local`). The broadcast is recorded first, then the messages leave one by one after the
-//! response ([`deliver_broadcast`]).
+//! accounts (`@onlycase.local`). The broadcast and its recipients are recorded first, then the messages leave one by one
+//! after the response ([`deliver_broadcast`]); a delivery cut by a restart is finished by [`resume_broadcasts`], without
+//! sending any copy twice.
 
 use chrono::NaiveDateTime;
 use mail::mails::{BroadcastMessage, BroadcastRecipient};
@@ -17,8 +18,15 @@ use serde_json::Value;
 pub const MAX_SUBJECT: usize = 200;
 pub const MAX_BODY: usize = 20_000;
 pub const MAX_SELECTED: usize = 1_000;
-/// A broadcast still "sending" after this long was cut short (server restart): it no longer blocks a new one.
+/// A SENDING broadcast with no recipient row left (recorded before they existed) stops blocking a new one after this
+/// long. One with rows left blocks, however old (a large or resumed one can take hours).
 const STALE_MS: i64 = 3_600_000;
+/// A copy claimed this long ago and still SENDING was cut by a crash mid-send: counted as failed, never resent.
+const CLAIM_STALE_MS: i64 = 5 * 60_000;
+/// A SENDING broadcast that took no copy for this long has no delivery running: [`resume_broadcasts`] picks it up.
+const RESUME_IDLE_MS: i64 = 60_000;
+/// While a copy is being mailed its claim is refreshed this often, so a slow SMTP server never looks like an idle delivery.
+pub const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// `reachable`: verified, not banned, not deleted, not a seeded demo account.
 const REACHABLE: &str = r#"u."deletedAt" IS NULL AND u."bannedAt" IS NULL AND u."emailVerifiedAt" IS NOT NULL AND NOT (u."email" LIKE '%' || '@onlycase.local')"#;
@@ -150,10 +158,23 @@ fn audience_where(audience: Audience) -> String {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct RecipientRow {
+    id: String,
+    email: String,
+    username: String,
+    locale: String,
+}
+
+async fn recipient_rows(p: &Platform, audience: Audience, user_ids: &[String]) -> Result<Vec<RecipientRow>> {
+    let sql = format!(r#"SELECT u."id", u."email", u."username", u."locale" FROM "User" u WHERE {} AND ($1::text[] IS NOT NULL) ORDER BY u."createdAt" ASC"#, audience_where(audience));
+    Ok(sqlx::query_as(&sql).bind(user_ids).fetch_all(&p.pool).await?)
+}
+
 /// `recipientsOf`: who an audience reaches right now, oldest accounts first.
 pub async fn recipients_of(p: &Platform, audience: Audience, user_ids: &[String]) -> Result<Vec<Recipient>> {
-    let sql = format!(r#"SELECT u."email", u."username", u."locale" FROM "User" u WHERE {} AND ($1::text[] IS NOT NULL) ORDER BY u."createdAt" ASC"#, audience_where(audience));
-    Ok(sqlx::query_as(&sql).bind(user_ids).fetch_all(&p.pool).await?)
+    let rows = recipient_rows(p, audience, user_ids).await?;
+    Ok(rows.into_iter().map(|r| Recipient { email: r.email, username: r.username, locale: r.locale }).collect())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -232,15 +253,18 @@ const BROADCAST_COLUMNS: &str = r#""id", "adminId", "subject", "body", "html", "
 pub async fn create_broadcast(p: &Platform, admin_id: &str, input: &BroadcastInput) -> Result<(Broadcast, Vec<Recipient>)> {
     let msg = clean(input)?;
     let now = p.now();
-    let busy: Option<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Broadcast" WHERE "status" = 'SENDING' AND "createdAt" > $1 LIMIT 1"#)
+    let busy: Option<String> = sqlx::query_scalar(
+        r#"SELECT b."id" FROM "Broadcast" b WHERE b."status" = 'SENDING'
+             AND (EXISTS (SELECT 1 FROM "BroadcastRecipient" r WHERE r."broadcastId" = b."id") OR b."createdAt" > $1) LIMIT 1"#,
+    )
         .bind(now - chrono::Duration::milliseconds(STALE_MS))
         .fetch_optional(&p.pool)
         .await?;
     if busy.is_some() {
         return Err(Error::msg(ErrorCode::BROADCAST_IN_PROGRESS, "Another email is still being sent. Wait until it's done."));
     }
-    let recipients = recipients_of(p, msg.audience, &msg.user_ids).await?;
-    if recipients.is_empty() {
+    let rows = recipient_rows(p, msg.audience, &msg.user_ids).await?;
+    if rows.is_empty() {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "No member can receive this email."));
     }
     let mut tx = p.pool.begin().await?;
@@ -254,10 +278,20 @@ pub async fn create_broadcast(p: &Platform, admin_id: &str, input: &BroadcastInp
     .bind(&msg.body)
     .bind(msg.html)
     .bind(msg.audience.as_str())
-    .bind(recipients.len() as i32)
+    .bind(rows.len() as i32)
     .bind(now)
     .fetch_one(&mut *tx)
     .await?;
+    let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+    sqlx::query(
+        r#"INSERT INTO "BroadcastRecipient" ("broadcastId", "userId", "position")
+           SELECT $1, u.id, (u.n - 1)::int FROM unnest($2::text[]) WITH ORDINALITY AS u(id, n)"#,
+    )
+    .bind(&broadcast.id)
+    .bind(&ids)
+    .execute(&mut *tx)
+    .await?;
+    let recipients: Vec<Recipient> = rows.into_iter().map(|r| Recipient { email: r.email, username: r.username, locale: r.locale }).collect();
     let summary = format!("{}{} · {}", msg.audience.as_str().to_lowercase(), if msg.html { " · html" } else { "" }, recipients.len());
     log(&mut tx, Some(admin_id), "SEND_BROADCAST", "broadcast", &broadcast.id, &msg.subject, Some(&summary), now).await?;
     tx.commit().await?;
@@ -268,38 +302,197 @@ pub async fn create_broadcast(p: &Platform, admin_id: &str, input: &BroadcastInp
 pub struct Delivery {
     pub sent: i32,
     pub failed: i32,
+    /// Every copy is done and the broadcast is SENT (false: stopped by the shutdown, to be resumed).
+    pub finished: bool,
 }
 
-/// `deliverBroadcast`: one message per recipient, one at a time (gentle on the SMTP server); a failure is counted and
-/// does not stop the others. The counters are saved every 10 recipients, and at the end with status SENT.
-pub async fn deliver_broadcast(p: &Platform, broadcast_id: &str, msg: &BroadcastMessage, recipients: &[Recipient]) -> Result<Delivery> {
-    let (mut sent, mut failed) = (0, 0);
-    for (i, r) in recipients.iter().enumerate() {
-        let to = BroadcastRecipient { email: r.email.clone(), username: r.username.clone() };
-        match mail::send_mail(p, mail::mails::broadcast(p, &to, msg, as_locale(Some(&r.locale)))).await {
-            Ok(()) => sent += 1,
-            Err(e) => {
-                failed += 1;
-                eprintln!("[broadcast {broadcast_id}] {}: {}", r.email, e.message());
-            }
-        }
-        if (i + 1) % 10 == 0 {
-            sqlx::query(r#"UPDATE "Broadcast" SET "sentCount" = $2, "failedCount" = $3 WHERE "id" = $1"#)
-                .bind(broadcast_id)
-                .bind(sent)
-                .bind(failed)
-                .execute(&p.pool)
-                .await?;
-        }
-    }
-    sqlx::query(r#"UPDATE "Broadcast" SET "sentCount" = $2, "failedCount" = $3, "status" = 'SENT', "finishedAt" = $4 WHERE "id" = $1"#)
+/// Sent, failed and still to do (PENDING or SENDING) copies of a broadcast.
+async fn progress(p: &Platform, broadcast_id: &str) -> Result<(i32, i32, i64)> {
+    let (sent, failed, left): (i64, i64, i64) = sqlx::query_as(
+        r#"SELECT count(*) FILTER (WHERE "status" = 'SENT'), count(*) FILTER (WHERE "status" = 'FAILED'),
+                  count(*) FILTER (WHERE "status" IN ('PENDING', 'SENDING'))
+           FROM "BroadcastRecipient" WHERE "broadcastId" = $1"#,
+    )
+    .bind(broadcast_id)
+    .fetch_one(&p.pool)
+    .await?;
+    Ok((sent as i32, failed as i32, left))
+}
+
+/// Saves the counters, only while still SENDING (a delivery that finished first may have dropped the rows).
+async fn flush(p: &Platform, broadcast_id: &str) -> Result<()> {
+    let (sent, failed, _) = progress(p, broadcast_id).await?;
+    sqlx::query(r#"UPDATE "Broadcast" SET "sentCount" = $2, "failedCount" = $3 WHERE "id" = $1 AND "status" = 'SENDING'"#)
         .bind(broadcast_id)
         .bind(sent)
         .bind(failed)
+        .execute(&p.pool)
+        .await?;
+    Ok(())
+}
+
+/// `deliverBroadcast`: sends the copies still pending, one at a time (gentle on the SMTP server); a failure is counted
+/// and does not stop the others; the counters are saved every 10 copies. Each copy is claimed (PENDING → SENDING) before
+/// it is mailed, so two deliveries never send one twice. Stops before the next copy once `stopping()` (the server is
+/// shutting down); [`resume_broadcasts`] finishes it later. A member no longer reachable when their turn comes is counted
+/// as failed and not mailed. The last delivery to finish marks the broadcast SENT and drops its recipient rows.
+///
+/// At most once, by design: a copy cut mid-send by a crash, or one that left but whose email-log write then failed, is
+/// counted as FAILED and never resent. So `sent_count` can come out slightly low, never a member mailed twice.
+pub async fn deliver_broadcast(p: &Platform, broadcast_id: &str, stopping: &(dyn Fn() -> bool + Send + Sync)) -> Result<Delivery> {
+    deliver_broadcast_with(p, broadcast_id, stopping, HEARTBEAT).await
+}
+
+/// [`deliver_broadcast`] with the claim refreshed every `heartbeat` while a copy is being mailed (tests use a short one).
+pub async fn deliver_broadcast_with(
+    p: &Platform,
+    broadcast_id: &str,
+    stopping: &(dyn Fn() -> bool + Send + Sync),
+    heartbeat: std::time::Duration,
+) -> Result<Delivery> {
+    let b: Option<Broadcast> = sqlx::query_as(&format!(r#"SELECT {BROADCAST_COLUMNS} FROM "Broadcast" WHERE "id" = $1"#))
+        .bind(broadcast_id)
+        .fetch_optional(&p.pool)
+        .await?;
+    let b = b.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let msg = message_of_broadcast(&b);
+    sqlx::query(r#"UPDATE "BroadcastRecipient" SET "status" = 'FAILED' WHERE "broadcastId" = $1 AND "status" = 'SENDING' AND "claimedAt" < $2"#)
+        .bind(broadcast_id)
+        .bind(p.now() - chrono::Duration::milliseconds(CLAIM_STALE_MS))
+        .execute(&p.pool)
+        .await?;
+    let mut done = 0;
+    while !stopping() {
+        let next: Option<String> = sqlx::query_scalar(
+            r#"SELECT "userId" FROM "BroadcastRecipient" WHERE "broadcastId" = $1 AND "status" = 'PENDING' ORDER BY "position" ASC LIMIT 1"#,
+        )
+        .bind(broadcast_id)
+        .fetch_optional(&p.pool)
+        .await?;
+        let Some(user_id) = next else { break };
+        let claimed = sqlx::query(
+            r#"UPDATE "BroadcastRecipient" SET "status" = 'SENDING', "claimedAt" = $3 WHERE "broadcastId" = $1 AND "userId" = $2 AND "status" = 'PENDING'"#,
+        )
+        .bind(broadcast_id)
+        .bind(&user_id)
         .bind(p.now())
         .execute(&p.pool)
         .await?;
-    Ok(Delivery { sent, failed })
+        if claimed.rows_affected() == 0 {
+            continue; // another delivery took it
+        }
+        let r: Option<Recipient> = sqlx::query_as(&format!(r#"SELECT u."email", u."username", u."locale" FROM "User" u WHERE {REACHABLE} AND u."id" = $1"#))
+            .bind(&user_id)
+            .fetch_optional(&p.pool)
+            .await?;
+        let mut status = "FAILED";
+        if let Some(r) = r {
+            let to = BroadcastRecipient { email: r.email.clone(), username: r.username.clone() };
+            let send = mail::send_mail(p, mail::mails::broadcast(p, &to, &msg, as_locale(Some(&r.locale))));
+            tokio::pin!(send);
+            let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
+            let sent = loop {
+                tokio::select! {
+                    res = &mut send => break res,
+                    _ = beat.tick() => {
+                        let _ = sqlx::query(r#"UPDATE "BroadcastRecipient" SET "claimedAt" = $3 WHERE "broadcastId" = $1 AND "userId" = $2 AND "status" = 'SENDING'"#)
+                            .bind(broadcast_id)
+                            .bind(&user_id)
+                            .bind(p.now())
+                            .execute(&p.pool)
+                            .await;
+                    }
+                }
+            };
+            match sent {
+                Ok(()) => status = "SENT",
+                Err(e) => eprintln!("[broadcast {broadcast_id}] {}: {}", r.email, e.message()),
+            }
+        }
+        sqlx::query(r#"UPDATE "BroadcastRecipient" SET "status" = $3::"BroadcastRecipientStatus" WHERE "broadcastId" = $1 AND "userId" = $2"#)
+            .bind(broadcast_id)
+            .bind(&user_id)
+            .bind(status)
+            .execute(&p.pool)
+            .await?;
+        done += 1;
+        if done % 10 == 0 {
+            flush(p, broadcast_id).await?;
+        }
+    }
+    let (sent, failed, left) = progress(p, broadcast_id).await?;
+    if left > 0 {
+        flush(p, broadcast_id).await?;
+        return Ok(Delivery { sent, failed, finished: false });
+    }
+    let mut tx = p.pool.begin().await?;
+    let finished = sqlx::query(
+        r#"UPDATE "Broadcast" SET "sentCount" = $2, "failedCount" = $3, "status" = 'SENT', "finishedAt" = $4 WHERE "id" = $1 AND "status" = 'SENDING'"#,
+    )
+    .bind(broadcast_id)
+    .bind(sent)
+    .bind(failed)
+    .bind(p.now())
+    .execute(&mut *tx)
+    .await?;
+    if finished.rows_affected() == 1 {
+        sqlx::query(r#"DELETE FROM "BroadcastRecipient" WHERE "broadcastId" = $1"#).bind(broadcast_id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(Delivery { sent, failed, finished: true })
+}
+
+/// `closeStuckBroadcasts`: a broadcast SENDING with no recipient row at all (recorded before the rows existed, or every
+/// recipient's account removed since) has nothing left to deliver: it is closed as SENT, its counters read from the
+/// email log (copies of kind BROADCAST between its creation and the next broadcast), never lowered. Returns how many.
+async fn close_stuck_broadcasts(p: &Platform) -> Result<usize> {
+    let stuck: Vec<String> = sqlx::query_scalar(
+        r#"SELECT b."id" FROM "Broadcast" b WHERE b."status" = 'SENDING'
+             AND NOT EXISTS (SELECT 1 FROM "BroadcastRecipient" r WHERE r."broadcastId" = b."id") ORDER BY b."createdAt" ASC"#,
+    )
+    .fetch_all(&p.pool)
+    .await?;
+    for id in &stuck {
+        sqlx::query(
+            r#"WITH b AS (SELECT "createdAt" AS since,
+                                 (SELECT min(n."createdAt") FROM "Broadcast" n WHERE n."createdAt" > o."createdAt") AS until
+                          FROM "Broadcast" o WHERE o."id" = $1),
+                    log AS (SELECT count(*) FILTER (WHERE l."status" = 'SENT')::int AS sent, count(*) FILTER (WHERE l."status" = 'FAILED')::int AS failed
+                            FROM "EmailLog" l, b WHERE l."kind" = 'BROADCAST' AND l."createdAt" >= b.since AND (b.until IS NULL OR l."createdAt" < b.until))
+               UPDATE "Broadcast" SET "status" = 'SENT', "finishedAt" = $2,
+                      "sentCount" = GREATEST("sentCount", (SELECT sent FROM log)), "failedCount" = GREATEST("failedCount", (SELECT failed FROM log))
+               WHERE "id" = $1 AND "status" = 'SENDING'"#,
+        )
+        .bind(id)
+        .bind(p.now())
+        .execute(&p.pool)
+        .await?;
+        println!("[broadcast {id}] nothing left to deliver: closed");
+    }
+    Ok(stuck.len())
+}
+
+/// `resumeBroadcasts` (background job, every minute): finishes the broadcasts a restart cut short, those still SENDING
+/// with recipient rows left that no delivery has touched for a minute (never racing the one the send request started; a
+/// copy being mailed keeps its claim fresh). First closes the SENDING ones with no row left. Returns how many it resumed.
+pub async fn resume_broadcasts(p: &Platform, stopping: &(dyn Fn() -> bool + Send + Sync)) -> Result<usize> {
+    close_stuck_broadcasts(p).await?;
+    let idle = p.now() - chrono::Duration::milliseconds(RESUME_IDLE_MS);
+    let cut: Vec<String> = sqlx::query_scalar(
+        r#"SELECT b."id" FROM "Broadcast" b
+           WHERE b."status" = 'SENDING' AND b."createdAt" < $1
+             AND EXISTS (SELECT 1 FROM "BroadcastRecipient" r WHERE r."broadcastId" = b."id")
+             AND NOT EXISTS (SELECT 1 FROM "BroadcastRecipient" r WHERE r."broadcastId" = b."id" AND r."claimedAt" >= $1)
+           ORDER BY b."createdAt" ASC"#,
+    )
+    .bind(idle)
+    .fetch_all(&p.pool)
+    .await?;
+    for id in &cut {
+        println!("[broadcast {id}] resuming the delivery");
+        deliver_broadcast(p, id, stopping).await?;
+    }
+    Ok(cut.len())
 }
 
 /// The message of a recorded broadcast (`deliverBroadcast(b.id, b, …)`).

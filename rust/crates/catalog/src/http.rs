@@ -14,9 +14,9 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
-use platform::auth::require_user;
+use platform::auth::{may_moderate, require_user};
 use platform::http::json_body;
-use platform::list_query::query_of;
+use platform::media_url::{check_media_signature, MediaSize, MediaUrls};
 use platform::ratelimit::rate_limit;
 use platform::{AppState, Error, ErrorCode, Flag};
 use serde_json::{json, Map, Value};
@@ -50,6 +50,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/cases/recommended", get(recommended))
         .route("/api/photos/{id}/image", get(photo_image))
         .route("/api/photos/{id}/preview", get(photo_preview))
+        .route("/api/photos/{id}/url", get(photo_url))
         .route("/api/series/{slug}/cover", get(series_cover))
         .route("/api/me/collections", get(my_collections))
         .route("/api/search", get(search))
@@ -515,10 +516,17 @@ fn parse_range(h: &str) -> Option<(String, String)> {
 }
 
 /// Serves a photo to its owner or to the creator of its collection (moderators: any photo, hidden ones included).
-/// Same answer as "doesn't exist" otherwise. Videos are served by byte ranges.
+/// Checks, in order: session (401); while `privateMedia` is on, the URL's signature (403: expired, tampered, made for another
+/// account, or missing after the grace period, see [`platform::media_url`]); then the right to see the photo (404, the same
+/// answer as "doesn't exist"). Videos are served by byte ranges.
 async fn photo_image(State(p): State<AppState>, Path(id): Path<String>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
-    let photo: Option<ServedPhoto> = if user.role == "ADMIN" {
+    // `searchParams.get`: the first occurrence, an empty value included.
+    let param = |key: &str| url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes()).find(|(k, _)| k == key).map(|(_, v)| v.into_owned());
+    let thumb = param("size").as_deref() == Some("thumb");
+    let size = if thumb { MediaSize::Thumb } else { MediaSize::Full };
+    let cache_control = check_media_signature(&p, param("exp").as_deref(), param("sig").as_deref(), &id, size, &user.id).await?;
+    let photo: Option<ServedPhoto> = if may_moderate(&p, &user) {
         sqlx::query_as(r#"SELECT "number", "rarity", "isBonus", "storageKey" FROM "Photo" WHERE "id" = $1"#).bind(&id).fetch_optional(&p.pool).await?
     } else {
         sqlx::query_as(
@@ -539,10 +547,9 @@ async fn photo_image(State(p): State<AppState>, Path(id): Path<String>, RawQuery
         let svg = placeholder_svg(i64::from(photo.number), photo.rarity == "LEGENDARY" || photo.is_bonus);
         return Ok(with_headers(StatusCode::OK, svg, &[("content-type", "image/svg+xml".into()), ("cache-control", "no-store".into()), ("vary", "Cookie".into())]));
     }
-    let thumb = query_of(query.as_deref()).get("size").map(String::as_str) == Some("thumb");
     let mut base: Vec<(&'static str, String)> = vec![
         ("content-type", storage::content_type_of(&photo.storage_key).into()),
-        ("cache-control", "private, max-age=86400, immutable".into()),
+        ("cache-control", cache_control),
         ("x-content-type-options", "nosniff".into()),
         ("vary", "Cookie".into()),
         ("accept-ranges", "bytes".into()),
@@ -572,6 +579,18 @@ async fn photo_image(State(p): State<AppState>, Path(id): Path<String>, RawQuery
     Ok(with_headers(StatusCode::OK, body, &base))
 }
 
+/// `{ url }`: a fresh URL of the photo (`?size=thumb`: the thumbnail) for the signed-in member, signed while `privateMedia`
+/// is on; what a page shows again when a signed URL expired. Reads nothing else: the image route still checks the rights.
+async fn photo_url(State(p): State<AppState>, Path(id): Path<String>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let thumb = url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes()).find(|(k, _)| k == "size").is_some_and(|(_, v)| v == "thumb");
+    let urls = MediaUrls::for_user(&p, &user.id).await?;
+    let url = urls.photo_sized(&id, if thumb { MediaSize::Thumb } else { MediaSize::Full });
+    let mut res = Json(json!({ "url": url })).into_response();
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
+}
+
 /// Teaser of a photo the creator marked as a preview: open to any signed-in member while the collection is on sale
 /// (and to its creator); the full photo is still only served to its owners.
 async fn photo_preview(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
@@ -583,7 +602,7 @@ async fn photo_preview(State(p): State<AppState>, Path(id): Path<String>, header
     )
     .bind(&id)
     .bind(&user.id)
-    .bind(user.role == "ADMIN")
+    .bind(may_moderate(&p, &user))
     .fetch_optional(&p.pool)
     .await?;
     let photo = photo.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
@@ -614,7 +633,7 @@ async fn series_cover(State(p): State<AppState>, Path(slug): Path<String>, heade
         Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) => s,
         _ => return Err(Error::app(ErrorCode::NOT_FOUND)),
     };
-    let cover_visible = status != "SUSPENDED" || creator_user == user.id || user.role == "ADMIN";
+    let cover_visible = status != "SUSPENDED" || creator_user == user.id || may_moderate(&p, &user);
     if let Some(key) = cover_key.filter(|k| cover_visible && storage::is_stored_key(k)) {
         let body = storage::read_image(&p, &key, Size::Full).await?;
         return Ok(with_headers(

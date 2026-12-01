@@ -59,6 +59,25 @@ export function useDesktop() {
   );
 }
 
+/**
+ * Photo URLs can be signed and short-lived (flag `privateMedia`: valid 1 to 2 hours). A page left open refetches the collection
+ * every half hour, and when the member comes back to the tab after that long, so its images never point to an expired link.
+ * Within the hour the URLs are the same, so the refresh downloads no image again.
+ */
+const MEDIA_REFRESH_MS = 30 * 60_000;
+function useMediaRefresh() {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let last = Date.now();
+    const bump = () => { last = Date.now(); setTick((n) => n + 1); };
+    const timer = setInterval(bump, MEDIA_REFRESH_MS);
+    const onShow = () => { if (document.visibilityState === "visible" && Date.now() - last >= MEDIA_REFRESH_MS) bump(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onShow); };
+  }, []);
+  return tick;
+}
+
 const isComplete = (c: MyCollection) => c.completedAt !== null || (c.total > 0 && c.owned >= c.total);
 /** Lower case, without accents: what the series search compares. */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -93,6 +112,7 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
   const t = useT();
   const desktop = useDesktop();
   const rootRef = useRef<HTMLDivElement>(null);
+  const refresh = useMediaRefresh();
   // Data already seen: shown immediately, then refreshed in the background.
   const [list, setList] = useState<MyCollection[] | null>(() => cachedListing()?.collections ?? null);
   /** The collection the member picked (null: the first of the list). */
@@ -111,7 +131,7 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
       if (first) setDetails((d) => ({ ...d, [first.series.slug]: first }));
     }).catch(() => alive && setList((cur) => cur ?? []));
     return () => { alive = false; };
-  }, [version]);
+  }, [version, refresh]);
 
   const inProgress = list?.filter((c) => !isComplete(c)) ?? [];
   const done = list?.filter(isComplete) ?? [];
@@ -125,7 +145,7 @@ export function CollectionsTab({ version, onCraft, onBuy, onOpenCase, onExplore,
     let alive = true;
     loadDetail(shown).then((c) => alive && setDetails((d) => ({ ...d, [shown]: c }))).catch(() => {});
     return () => { alive = false; };
-  }, [shown, version]);
+  }, [shown, version, refresh]);
 
   const go = (slug: string) => {
     const c = cachedDetail(slug);

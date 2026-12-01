@@ -10,6 +10,7 @@ use draw_engine::{DrawConfig, PityConfig};
 use economy::draw::FREE_PROVIDERS;
 use platform::db::new_id;
 use platform::i18n::{interpolate, Locale};
+use platform::media_url::MediaUrls;
 use platform::text::{js_len, js_slice, js_trim};
 use platform::{vars, AppState, Error, ErrorCode, Flag, Platform, Result, Vars};
 use serde::Serialize;
@@ -1181,7 +1182,7 @@ struct CaseRow {
 }
 
 fn cover_url(slug: &str, cover_key: &Option<String>) -> Option<String> {
-    cover_key.as_ref().map(|_| format!("/api/series/{slug}/cover"))
+    cover_key.as_ref().map(|_| platform::media_url::series_cover_url(slug))
 }
 
 /// `getStudio`: everything the creator studio shows (profile, collections with photos and drops, sales).
@@ -1225,6 +1226,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
             .into_iter()
             .collect();
 
+    let urls = MediaUrls::for_user(p, user_id).await?;
     let mut out = Vec::new();
     for s in series {
         let tiers = parse_tiers(&s.rarities)?;
@@ -1273,7 +1275,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
                     is_preview: ph.is_preview,
                     hidden: ph.hidden_at.is_some(),
                     pending: ph.pending_at.is_some(),
-                    image_url: format!("/api/photos/{}/image", ph.id),
+                    image_url: urls.photo(&ph.id),
                     kind: media_kind_of(&ph.storage_key),
                 })
                 .collect(),
@@ -1528,11 +1530,12 @@ pub async fn list_my_collections(p: &Platform, user_id: &str) -> Result<Vec<MyCo
     .bind(&ids)
     .fetch_all(&p.pool)
     .await?;
+    let urls = MediaUrls::for_user(p, user_id).await?;
     let mut thumbs: HashMap<String, Vec<String>> = HashMap::new();
     for (series_id, photo_id, key) in recent {
         let list = thumbs.entry(series_id).or_default();
         if list.len() < 4 && media_kind_of(&key) == "image" {
-            list.push(format!("{}?size=thumb", economy::collection::photo_image_url(&photo_id)));
+            list.push(urls.thumb(&photo_id));
         }
     }
     let mut out = Vec::with_capacity(owned.len());

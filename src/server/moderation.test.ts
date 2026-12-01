@@ -133,7 +133,7 @@ describe("moderation queue and decisions", () => {
     await reportPhoto(fans[0], photoId, { reason: "COPYRIGHT" });
     await own(fans[1], otherPhotoId);
     await reportPhoto(fans[1], otherPhotoId, { reason: "NON_CONSENSUAL", details: "no consent" });
-    const queue = await listReportQueue("open");
+    const queue = await listReportQueue("open", adminId);
     expect(queue.map((q) => [q.photo.id, q.urgent])).toEqual([[otherPhotoId, true], [photoId, false]]);
     expect(queue[0].reports[0]).toMatchObject({ reason: "NON_CONSENSUAL", reporter: "fan1", details: "no consent" });
     expect(await moderationCounts()).toMatchObject({ openPhotos: 2, hiddenPhotos: 1 });
@@ -145,8 +145,8 @@ describe("moderation queue and decisions", () => {
     await decideOnPhoto(adminId, photoId, "dismiss", "false alarm");
     expect(await isHidden()).toBe(false);
     expect((await prisma.report.findFirstOrThrow()).status).toBe("DISMISSED");
-    expect(await listReportQueue("open")).toEqual([]);
-    expect((await listReportQueue("done"))[0].photo.id).toBe(photoId);
+    expect(await listReportQueue("open", adminId)).toEqual([]);
+    expect((await listReportQueue("done", adminId))[0].photo.id).toBe(photoId);
     await expect(decideOnPhoto(adminId, photoId, "dismiss")).rejects.toMatchObject({ code: "NOT_FOUND" }); // already handled
   });
 

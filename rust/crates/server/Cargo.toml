@@ -16,11 +16,12 @@ engagement.workspace = true
 identity.workspace = true
 demo.workspace = true
 axum.workspace = true
-tokio.workspace = true
+# "signal": SIGTERM / SIGINT for the graceful stop (src/shutdown.rs).
+tokio = { workspace = true, features = ["signal", "net"] }
+sqlx.workspace = true
 
 [dev-dependencies]
 test-support.workspace = true
-sqlx.workspace = true
 chrono.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3"

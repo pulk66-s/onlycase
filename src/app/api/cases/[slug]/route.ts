@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
+import { photoPreviewUrl, seriesCoverUrl } from "@/server/media-url";
 import { getUserCaseState, rarityRates } from "@/server/stats";
 import { streakCreditsFor } from "@/server/streaks";
 import { listPublicPlans, subscriptionCreditsFor } from "@/server/subscriptions";
@@ -62,7 +63,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     },
     series: {
       slug: kase.series.slug, title: kase.series.title, description: kase.series.description, photoCount: drawable.length,
-      coverUrl: kase.series.coverKey ? `/api/series/${kase.series.slug}/cover` : null,
+      coverUrl: kase.series.coverKey ? seriesCoverUrl(kase.series.slug) : null,
       /** The viewer may report the collection: on public view and not theirs (see reportSeries). */
       canReport: !!user && kase.series.creator.userId !== user.id && (kase.series.status === "LIVE" || kase.series.status === "ARCHIVED"),
     },
@@ -73,7 +74,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     })),
     // Only ids and blurred URLs: the sharp image stays behind /api/photos/[id]/image.
     previews: kase.series.photos.filter((p) => p.isPreview && !p.hiddenAt).map((p) => ({
-      id: p.id, title: p.title, rarity: tierRef(tiers, p.rarity), previewUrl: `/api/photos/${p.id}/preview`,
+      id: p.id, title: p.title, rarity: tierRef(tiers, p.rarity), previewUrl: photoPreviewUrl(p.id),
     })),
     pity: { ...cfg.pity, rareFrom: rareFromOf(cfg) },
     topTier: { label: tiers[tiers.length - 1].label, color: tiers[tiers.length - 1].color },

@@ -5,6 +5,7 @@
 //! another machine is only a matter of `SERVICES=messaging,moderation` there and routing those paths to it.
 
 pub mod jobs;
+pub mod shutdown;
 
 use axum::Router;
 use platform::AppState;
