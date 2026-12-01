@@ -30,6 +30,12 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>Contenu réservé aux adultes</h2>
       <p>Ce site propose du contenu pour adultes. L’accès en est strictement interdit aux mineurs.</p>
+      <h2>Point de contact (règlement sur les services numériques)</h2>
+      <p>
+        Point de contact unique pour les autorités et pour les utilisateurs (art. 11 et 12 du règlement (UE) 2022/2065) :{" "}
+        <V>{C.abuseEmail}</V>. Langues acceptées : français et anglais. Pour signaler un contenu illicite, avec ou sans compte :{" "}
+        <a href="/dsa">onlycase.fr/dsa</a>.
+      </p>
     </>
   ),
 

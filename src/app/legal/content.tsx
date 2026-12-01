@@ -35,6 +35,12 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>Adults-only content</h2>
       <p>This site offers adult content. Access is strictly forbidden to minors.</p>
+      <h2>Point of contact (Digital Services Act)</h2>
+      <p>
+        Single point of contact for the authorities and for users (art. 11 and 12 of Regulation (EU) 2022/2065):{" "}
+        <V>{C.abuseEmail}</V>. Languages accepted: French and English. To report illegal content, with or without an account:{" "}
+        <a href="/dsa">onlycase.fr/dsa</a>.
+      </p>
     </>
   ),
 

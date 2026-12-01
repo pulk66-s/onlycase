@@ -124,6 +124,22 @@ async function seedRows() {
     });
   }
 
+  // DSA: a decided notice past its period goes, an open one stays; a statement past its period goes unless a complaint about it
+  // is open; a decided complaint past its period goes.
+  const notice = (data: object) => prisma.notice.create({ data: { targetType: "PHOTO", targetId: p1.id, targetLabel: "p", location: "x", reason: "PRIVACY", explanation: "e", ...data } });
+  await notice({ status: "DECIDED", decision: "NO_ACTION", resolvedAt: old("resolvedReport") });
+  await notice({ status: "DECIDED", decision: "NO_ACTION", resolvedAt: fresh("resolvedReport") });
+  await notice({ createdAt: old("resolvedReport") });
+  const statement = (createdAt: Date) => prisma.statement.create({
+    data: { userId, decision: "REMOVED", targetType: "photo", targetId: p1.id, targetLabel: "p", ground: "TERMS", clause: "c", facts: "f", appealTokenHash: tok(), createdAt },
+  });
+  await statement(old("resolvedReport"));
+  await statement(fresh("resolvedReport"));
+  const contested = await statement(old("resolvedReport"));
+  await prisma.complaint.create({ data: { statementId: contested.id, body: "b", createdAt: old("resolvedReport") } });
+  await prisma.complaint.create({ data: { statementId: contested.id, body: "b", status: "UPHELD", resolvedAt: old("resolvedReport") } });
+  await prisma.complaint.create({ data: { statementId: contested.id, body: "b", status: "UPHELD", resolvedAt: fresh("resolvedReport") } });
+
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", status: "APPROVED", reviewedAt: old("decidedBudgetRequest") } });
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", createdAt: old("decidedBudgetRequest") } }); // pending
   return files;
@@ -132,7 +148,7 @@ async function seedRows() {
 /** What one pass over the rows of seedRows() deletes, per table. */
 const EXPECTED = {
   Session: 1, ApiToken: 1, EmailToken: 2, RateLimitHit: 1, EmailLog: 1, ConnectionLog: 1, ServerSeed: 1, KycSession: 1, AccessRequest: 1,
-  Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
+  Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Complaint: 1, Statement: 1, Notice: 1, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
   BudgetRequest: 1, ModerationLog: 1,
 };
 const TOTAL = Object.values(EXPECTED).reduce((a, b) => a + b, 0);

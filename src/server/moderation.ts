@@ -5,6 +5,7 @@ import { AppError } from "./errors";
 import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
+import { CONTENT_CLAUSE, reportStatementTx, sendStatements } from "./dsa";
 import { deleteImage } from "./storage";
 import { closeOpenTrades } from "./trades";
 
@@ -20,7 +21,7 @@ const note = (raw?: string | null) => {
   return n || null;
 };
 
-export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access" | "broadcast", targetId: string, targetLabel: string, n?: string | null) {
+export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access" | "broadcast" | "notice" | "complaint", targetId: string, targetLabel: string, n?: string | null) {
   await tx.moderationLog.create({ data: { adminId, action, targetType, targetId, targetLabel, note: note(n) } });
 }
 
@@ -210,7 +211,8 @@ export async function decideOnPhoto(adminId: string, photoId: string, decision: 
   const label = `#${photo.number} ${photo.title} (${photo.series.title})`;
   const now = new Date();
 
-  await prisma.$transaction(async (tx) => {
+  const statement = await prisma.$transaction(async (tx) => {
+    const reasons = (await tx.report.findMany({ where: { photoId, status: "OPEN" }, select: { reason: true } })).map((r) => PHOTO_REASON_LABEL[r.reason]);
     const settled = await tx.report.updateMany({
       where: { photoId, status: "OPEN" },
       data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: now },
@@ -223,14 +225,20 @@ export async function decideOnPhoto(adminId: string, photoId: string, decision: 
         await log(tx, adminId, "RESTORE_PHOTO", "photo", photoId, label, rawNote);
       }
       await log(tx, adminId, "DISMISS_REPORTS", "photo", photoId, label, rawNote);
-      return;
+      return null;
     }
     if (!photo.hiddenAt) await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: now } });
     await log(tx, adminId, "HIDE_PHOTO", "photo", photoId, label, rawNote);
-    if (decision === "remove") return;
+    const userId = photo.series.creator.userId;
+    const base = { userId, reasons, clause: CONTENT_CLAUSE, note: rawNote };
+    if (decision === "remove") return reportStatementTx(tx, adminId, { ...base, decision: "REMOVED", targetType: "photo", targetId: photoId, targetLabel: label });
     await suspendSeriesTx(tx, adminId, photo.series.id, rawNote);
-    if (decision === "ban_creator") await banUserTx(tx, adminId, photo.series.creator.userId, rawNote);
+    if (decision === "suspend_series") return reportStatementTx(tx, adminId, { ...base, decision: "RESTRICTED", targetType: "series", targetId: photo.series.id, targetLabel: photo.series.title });
+    await banUserTx(tx, adminId, userId, rawNote);
+    return reportStatementTx(tx, adminId, { ...base, decision: "ACCOUNT_SUSPENDED", targetType: "user", targetId: userId, targetLabel: label });
   });
+  // Art. 17 DSA: the creator gets the statement of reasons of a decision against their content or account.
+  await sendStatements([statement]);
 }
 
 export type SeriesDecision = "dismiss" | "suspend_series" | "ban_creator";
@@ -245,7 +253,8 @@ export async function decideOnSeries(adminId: string, seriesId: string, decision
   const series = await prisma.series.findUnique({ where: { id: seriesId }, select: { id: true, title: true, creator: { select: { userId: true } } } });
   if (!series) throw new AppError("NOT_FOUND");
 
-  await prisma.$transaction(async (tx) => {
+  const statement = await prisma.$transaction(async (tx) => {
+    const reasons = (await tx.seriesReport.findMany({ where: { seriesId, status: "OPEN" }, select: { reason: true } })).map((r) => PHOTO_REASON_LABEL[r.reason]);
     const settled = await tx.seriesReport.updateMany({
       where: { seriesId, status: "OPEN" },
       data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: new Date() },
@@ -254,16 +263,20 @@ export async function decideOnSeries(adminId: string, seriesId: string, decision
 
     if (decision === "dismiss") {
       await log(tx, adminId, "DISMISS_REPORTS", "series", seriesId, series.title, rawNote);
-      return;
+      return null;
     }
     await suspendSeriesTx(tx, adminId, seriesId, rawNote);
-    if (decision === "ban_creator") await banUserTx(tx, adminId, series.creator.userId, rawNote);
+    const base = { userId: series.creator.userId, reasons, clause: CONTENT_CLAUSE, note: rawNote };
+    if (decision === "suspend_series") return reportStatementTx(tx, adminId, { ...base, decision: "RESTRICTED", targetType: "series", targetId: seriesId, targetLabel: series.title });
+    await banUserTx(tx, adminId, series.creator.userId, rawNote);
+    return reportStatementTx(tx, adminId, { ...base, decision: "ACCOUNT_SUSPENDED", targetType: "user", targetId: series.creator.userId, targetLabel: series.title });
   });
+  await sendStatements([statement]);
 }
 
 /* ---------- Direct actions ---------- */
 
-async function suspendSeriesTx(tx: Tx, adminId: string, seriesId: string, rawNote?: string | null) {
+export async function suspendSeriesTx(tx: Tx, adminId: string, seriesId: string, rawNote?: string | null) {
   const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true } });
   if (!s) throw new AppError("NOT_FOUND");
   if (s.status === "DRAFT") throw new AppError("INVALID_INPUT", "A draft is not public: there is nothing to suspend.");

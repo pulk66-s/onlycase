@@ -11,6 +11,7 @@ import { setFlagsLocally } from "./flags";
 import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
+import { ComplaintQueue, NoticeQueue } from "./dsa-admin";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -45,7 +46,7 @@ type PendingPhotos = {
   photos: { id: string; number: number; title: string; rarity: string; addedAt: string; imageUrl: string; fullUrl: string }[];
 };
 type Overview = {
-  counts: { openPhotos: number; openSeries: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
+  counts: { openPhotos: number; openSeries: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; openNotices: number; openComplaints: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
   pendingSeries: PendingSeries[];
   pendingPhotos: PendingPhotos[];
   /** The viewer is the super admin and TEST_BUDGET is on: they decide the budget requests. */
@@ -67,7 +68,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-const SECTIONS = ["overview", "review", "reports", "collections", "messages", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
+const SECTIONS = ["overview", "review", "reports", "collections", "messages", "notices", "complaints", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
 type Section = (typeof SECTIONS)[number];
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
@@ -77,6 +78,7 @@ const ACTION_LABEL: Record<string, string> = {
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", APPROVE_PHOTO: "Added photo approved", REJECT_PHOTO: "Added photo refused", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
   SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge",
+  RECEIVE_NOTICE: "Notice received (DSA)", DECIDE_NOTICE: "Notice decided (DSA)", SEND_STATEMENT: "Statement of reasons sent", RECEIVE_COMPLAINT: "Complaint received (DSA)", DECIDE_COMPLAINT: "Complaint decided (DSA)",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -97,7 +99,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["notices", t("Notices (DSA)"), c?.openNotices], ["complaints", t("Complaints (DSA)"), c?.openComplaints], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback], ["leaderboard", t("Leaderboard"), undefined],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
     ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
@@ -121,6 +123,8 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
       {section === "collections" && <SeriesReports key={version} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
+      {section === "notices" && <NoticeQueue key={version} run={run} />}
+      {section === "complaints" && <ComplaintQueue key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}

@@ -27,7 +27,11 @@ export const RETENTION_DAYS = {
   accessRequest: 365,
   /** Private conversations without any message for this long and without any report on them (messages go first). */
   conversation: 3 * 365,
-  /** Handled reports (photo, collection, message but those about a minor or a threat), counted from the decision. Open ones stay. */
+  /**
+   * Handled reports (photo, collection, message but those about a minor or a threat), counted from the decision. Open ones stay.
+   * Also the DSA records: decided notices and complaints (from the decision), statements of reasons (from when they were sent),
+   * never while a complaint about them is open.
+   */
   resolvedReport: 365,
   /**
    * Handled message reports about a minor or a threat (with the message copy and the conversation they keep): evidence of

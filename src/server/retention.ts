@@ -44,6 +44,7 @@ type Rule = {
 
 const handled = `t."status" <> 'OPEN' AND COALESCE(t."resolvedAt", t."createdAt") < $1`;
 const noMessageReport = (alias: string) => `NOT EXISTS (SELECT 1 FROM "MessageReport" r WHERE r."conversationId" = ${alias}."id")`;
+const noOpenComplaint = (column: "statementId" | "noticeId") => `NOT EXISTS (SELECT 1 FROM "Complaint" k WHERE k."${column}" = t."id" AND k."status" = 'OPEN')`;
 const serious = `t."reason" IN (${SERIOUS_MESSAGE_REASONS.map((r) => `'${r}'`).join(", ")})`;
 
 /** In order: messages go before their conversation. */
@@ -69,6 +70,10 @@ export const RULES: Rule[] = [
   { table: "SeriesReport", period: "resolvedReport", where: handled },
   { table: "MessageReport", period: "resolvedReport", where: `NOT ${serious} AND ${handled}` },
   { table: "MessageReport", period: "seriousMessageReport", where: `${serious} AND ${handled}` },
+  // DSA (src/server/dsa.ts): complaints first, then the statements and notices they point to, none while a complaint is open.
+  { table: "Complaint", period: "resolvedReport", where: handled },
+  { table: "Statement", period: "resolvedReport", where: `t."createdAt" < $1 AND ${noOpenComplaint("statementId")}` },
+  { table: "Notice", period: "resolvedReport", where: `${handled} AND ${noOpenComplaint("noticeId")}` },
   {
     table: "Feedback", period: "resolvedFeedback",
     where: `t."status" = 'RESOLVED' AND t."resolvedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "BetaPoint" b WHERE b."reason" = 'FEEDBACK' AND b."sourceId" = t."id")`,

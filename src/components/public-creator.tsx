@@ -5,6 +5,9 @@ import { translator } from "@/i18n/translate";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import type { PublicCreator, listPublicCreators } from "@/server/public-creators";
 
+/** The public notice form (DSA art. 16), prefilled for this content (same address as `noticeHref` in report.tsx). */
+const notice = (type: "creator" | "series", id: string) => `/dsa?type=${type}&id=${encodeURIComponent(id)}#notice`;
+
 /** Same hue as the placeholder covers (api/series/[slug]/cover): a page keeps the colours a member sees in the app. */
 const hue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
 /** Generated art standing in for images, which stay behind sign-in. */
@@ -122,6 +125,7 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
                 <h3>{s.title}</h3>
                 <p className="note">{t(s.photoCount === 1 ? "{n} photo" : "{n} photos", { n: s.photoCount })}{s.hasBonus && ` · ${t("+ a bonus photo for completing the series")}`}</p>
                 {s.description && <p>{s.description}</p>}
+                <p className="note"><a href={notice("series", s.slug)}>{t("⚖ Report illegal content (DSA)")}</a></p>
                 <ul className="pub-tiers" aria-label={t("Rarities")}>
                   {s.tiers.filter((x) => x.count > 0).map((x) => <li key={x.label}><span className="landing-dot" style={{ background: x.color }} />{x.label} <small>×{x.count}</small></li>)}
                 </ul>
@@ -137,6 +141,7 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
       </section>
 
       <p className="note pub-note">{t("Photos are only shown to members: sign in to see the previews and open the cases. Adults only (18+).")} <Link href="/legal/jeu-responsable">{t("Odds and responsible play")}</Link></p>
+      <p className="note pub-note"><a href={notice("creator", c.handle)}>{t("⚖ Report illegal content (DSA)")}</a></p>
     </main>
   );
 }
