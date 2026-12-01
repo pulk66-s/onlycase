@@ -93,7 +93,9 @@ assets_ok() {
 healthy() {
   for _ in $(seq 30); do
     code=$(curl -s -o /dev/null -w '%{http_code}' "$URL" || true)
-    [[ $code =~ ^[23] ]] && { assets_ok && assets_ok -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr'; return; }
+    # Plain, as nginx sends it (https + public host), and in French (the Accept-Language rewrite to /fr).
+    [[ $code =~ ^[23] ]] && { assets_ok && assets_ok -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr' \
+      && assets_ok -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr' -H 'Accept-Language: fr-FR,fr;q=0.9'; return; }
     sleep 2
   done
   return 1
