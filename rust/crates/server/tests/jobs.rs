@@ -3,11 +3,12 @@
 //! What the Node server did in `src/instrumentation.ts`: at start-up, with `SUPER_ADMIN_EMAIL` set, every other
 //! moderator is demoted (back to CREATOR with an active creator profile, else USER) and the count is logged; every 5
 //! minutes (and once at start) the subscriptions whose period is over are renewed or ended; every hour (and once at
-//! start) the demo fans check in. A failing run is logged and never stops its loop. `JOBS=0` turns the periodic jobs
+//! start) the demo fans check in; every 10 minutes « Top créateurs » is computed again once 6 h (Paris) has passed; every day (and once at start) the retention purge runs, a dry run while its flag is
+//! off. A failing run is logged and never stops its loop. `JOBS=0` turns the periodic jobs
 //! off on an HTTP-only instance.
 //!
 //! ## What is tested
-//! `server::jobs::{on_startup, renewals_once, demo_fans_once, every, start, enabled}` (src/jobs.rs).
+//! `server::jobs::{on_startup, renewals_once, demo_fans_once, retention_once, top_creators_once, every, start, enabled}` (src/jobs.rs).
 //!
 //! ## How
 //! A test database per test, rows written in SQL, the clock frozen with `p.clock.set`; the loop is exercised with a
@@ -155,4 +156,39 @@ fn jobs_can_be_turned_off() {
     assert!(jobs::enabled(&s));
     assert!(!jobs::enabled(&s.clone().with("JOBS", "0")));
     assert!(jobs::enabled(&s.with("JOBS", "1")));
+}
+
+/// The daily retention pass: a dry run while `retentionPurge` is off (the expired session stays), a real one once it is on;
+/// a broken database is logged, not fatal.
+#[tokio::test]
+async fn the_retention_job_deletes_only_with_its_flag_on() {
+    let ctx = setup().await;
+    let pool = &ctx.db.pool;
+    let fan = create_fan(pool, "fan@test.local", "fan").await;
+    sqlx::query(r#"INSERT INTO "Session" ("id", "tokenHash", "userId", "expiresAt") VALUES ('old', 'h-old', $1, now() - interval '30 days')"#).bind(&fan).execute(pool).await.unwrap();
+    let sessions = || async { sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM "Session" WHERE "id" = 'old'"#).fetch_one(pool).await.unwrap() };
+    assert!(jobs::retention_once(&ctx.p).await);
+    assert_eq!(sessions().await, 1);
+    sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('retentionPurge', true, now())"#).execute(pool).await.unwrap();
+    ctx.p.flags.reset();
+    assert!(jobs::retention_once(&ctx.p).await);
+    assert_eq!(sessions().await, 0);
+
+    sqlx::query(r#"DROP TABLE "Session" CASCADE"#).execute(pool).await.unwrap();
+    assert!(!jobs::retention_once(&ctx.p).await);
+}
+
+/// « Top créateurs »: nothing right after start-up (the first request computes it), then computed again once 6 h (Paris)
+/// has passed, once a day.
+#[tokio::test]
+async fn the_top_creators_job_computes_after_6_am() {
+    let ctx = setup().await;
+    let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().naive_utc();
+    ctx.p.clock.set(at("2026-11-27T10:00:00Z"));
+    catalog::top_creators::reset_top_creators_cache(&ctx.p).await;
+    assert!(!jobs::top_creators_once(&ctx.p).await);
+    ctx.p.clock.set(at("2026-11-28T05:05:00Z"));
+    assert!(jobs::top_creators_once(&ctx.p).await);
+    assert!(!jobs::top_creators_once(&ctx.p).await);
+    assert_eq!(catalog::top_creators::top_snapshot(&ctx.p).await.unwrap().computed_at, at("2026-11-28T05:05:00Z"));
 }

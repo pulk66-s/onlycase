@@ -32,7 +32,8 @@ impl MailTransport {
     pub fn from_settings(settings: &Settings) -> Self {
         match settings.var("SMTP_URL").filter(|u| !u.is_empty()) {
             Some(url) => match AsyncSmtpTransport::<Tokio1Executor>::from_url(url) {
-                Ok(builder) => Self::Smtp(builder.build()),
+                // 20 s instead of lettre's 60: a stuck SMTP server fails the copy instead of holding a broadcast.
+                Ok(builder) => Self::Smtp(builder.timeout(Some(std::time::Duration::from_secs(20))).build()),
                 Err(e) => Self::Failing(format!("invalid SMTP_URL: {e}")),
             },
             None => Self::Unconfigured,

@@ -1,6 +1,7 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
+`src/server/retention.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
 `/api/flags`, `/api/photos/{id}/report` et `/api/series/{slug}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
@@ -8,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (81 tests)
+cargo test -p moderation                    # tout (91 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -163,6 +164,15 @@ journaliers.
 joignables reçoivent l'e-mail : e-mail vérifié, ni banni ni supprimé, jamais un compte démo `@onlycase.local`. L'envoi est
 enregistré et journalisé avant le départ du premier message, puis un e-mail personnalisé par destinataire, dans sa
 langue. Un échec est compté sans arrêter les autres. Un envoi « en cours » depuis moins d'une heure bloque le suivant.
+Chaque copie est réservée avant de partir : un envoi arrêté par un redémarrage reprend une minute plus tard
+(`resume_broadcasts`), sans que personne ne reçoive l'e-mail deux fois. Pendant qu'une copie part, sa réservation est
+rafraîchie (toutes les 20 s) : un serveur SMTP lent ne fait jamais démarrer un second envoi. Un envoi qui a encore des
+copies à envoyer bloque le suivant quel que soit son âge ; un envoi bloqué « en cours » sans aucune ligne de
+destinataire est clos par la reprise, avec les compteurs du journal des e-mails.
+
+Compromis assumé, « au plus une fois » : une copie coupée en plein envoi par un plantage, ou partie mais dont
+l'écriture au journal a échoué, est comptée en échec et jamais renvoyée. `sentCount` peut donc être un peu sous-estimé,
+mais personne ne reçoit l'e-mail deux fois.
 
 | Test | Comportement attendu |
 |---|---|
@@ -172,7 +182,13 @@ langue. Un échec est compté sans arrêter les autres. Un envoi « en cours » 
 | `sends_to_the_creators_or_to_the_hand_picked_members_only` | CREATORS : la créatrice active ; SELECTED : les membres choisis, dédoublonnés, les injoignables écartés ; notes « creators · 1 », « selected · 1 » |
 | `counts_the_failures_without_stopping` | Un destinataire refusé par le serveur SMTP : 2 envoyés, 1 échec, l'échec dans le journal des e-mails |
 | `delivers_beyond_the_intermediate_saves` | 12 destinataires : tous servis, compteurs finaux exacts |
-| `refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending` | « Write a subject. », « Write a message. », « Select at least one member. », « No member can receive this email. », « This message is too long. », « Too many members selected. » ; `BROADCAST_IN_PROGRESS` pendant un envoi ; un envoi de plus d'une heure ne bloque plus |
+| `stops_between_two_copies_and_resumes_without_mailing_anyone_twice` | Arrêt (extinction du serveur) après 2 copies : SENDING 2/0 ; juste après le redémarrage, pas de reprise ; une minute plus tard, reprise : chacun a reçu une seule copie, SENT 4/0, lignes de destinataires supprimées |
+| `never_mails_a_copy_twice_when_two_deliveries_run_at_once` | Deux envois simultanés du même message : chaque copie ne part qu'une fois, SENT 4/0 |
+| `a_slow_copy_keeps_its_claim_fresh_so_no_second_delivery_starts` | Copie retenue par un serveur SMTP lent, lignes datées de 2 min : la réservation est rafraîchie, la reprise ne démarre pas de second envoi ; une seule copie chacun, SENT 3/0 |
+| `a_broadcast_with_copies_left_blocks_a_new_one_however_old` | Envoi vieux de 2 h avec des copies restantes : `BROADCAST_IN_PROGRESS` ; sans ligne restante : un nouvel envoi passe |
+| `closes_a_broadcast_stuck_sending_with_no_recipient_row` | Envoi « en cours » sans ligne de destinataire : bloque le suivant jusqu'à la reprise, qui le clôt SENT avec 2/1 lus dans le journal (les autres types d'e-mails ne comptent pas) |
+| `counts_as_failed_without_resending_a_copy_cut_by_a_crash_and_a_member_banned_meanwhile` | Copie restée SENDING depuis 10 min (plantage) : comptée en échec, pas renvoyée ; membre banni avant son tour : échec, pas d'e-mail ; envoi inconnu : NOT_FOUND |
+| `refuses_an_empty_message_an_empty_selection_and_a_second_broadcast_while_one_is_sending` | « Write a subject. », « Write a message. », « Select at least one member. », « No member can receive this email. », « This message is too long. », « Too many members selected. » ; `BROADCAST_IN_PROGRESS` pendant un envoi, même après une heure tant qu'il reste des copies ; sans ligne de destinataire, un envoi de plus d'une heure ne bloque plus |
 | `sends_an_html_email_as_written_with_the_username_escaped_and_a_plain_text_part` | HTML envoyé tel quel, pseudo échappé, partie texte tirée du HTML, journal « all · html · 4 » |
 | `sends_a_test_to_the_admin_only_without_recording_anything` | Seul l'admin reçoit le test (type BROADCAST_TEST), rien n'est enregistré ; le message est quand même vérifié |
 | `the_history_lists_the_broadcasts_newest_first` | Historique du plus récent au plus ancien, tous les champs, `by` null si le compte admin a disparu |
@@ -233,6 +249,27 @@ lui-même.
 | `refusals_over_http` | Audience inconnue : 400 `INVALID_BODY` ; sujet vide : 400 « Write a subject. » ; envoi en cours : 409 |
 | `recipients_and_test_send` | Recherche de destinataires, envoi test `{ to }` personnalisé, corps incomplet : 400 |
 | `lists_the_recipients_of_a_sent_broadcast` | `GET /api/admin/broadcasts/{id}/recipients` : super admin seulement (404 pour un autre modérateur), `{ recipients }` lus dans le journal, 404 pour un envoi inconnu |
+
+## `retention.rs`, la purge des données expirées
+
+**Fonctionnalité.** Chaque jour, les lignes gardées au-delà de leur durée de conservation (`platform::retention::Period`,
+docs/RETENTION.md) sont supprimées table par table, par lots courts. Ce qui sert encore est épargné (graine derrière une
+ouverture, conversation signalée, retour récompensé de points bêta, signalement ouvert, demande d'accès en attente ou devenue
+compte, invitation encore valable) ; les signalements de message pour mineur ou menace restent 5 ans. Chaque lot est pris
+`FOR UPDATE … SKIP LOCKED` et le DELETE répète la règle. Une vérification d'identité n'est supprimée qu'après son effacement
+chez le fournisseur ; factures, achats, ouvertures, éclats et comptes ne sont jamais touchés. Une vraie passe qui a
+supprimé quelque chose écrit une entrée RETENTION_PURGE dans le journal. Flag `retentionPurge` coupé : la passe du jour ne
+fait que compter.
+
+| Test | Comportement attendu |
+|---|---|
+| `never_has_a_rule_on_protected_tables` | Aucune règle sur `Invoice`, `InvoiceCounter`, `Purchase`, `Opening`, `ShardTransaction`, `User` ; 17 durées, 365 jours pour les connexions, 5 ans pour les signalements graves ; résumé (échecs compris) ou « nothing » ; forme du DELETE par lot |
+| `a_dry_run_counts_and_deletes_nothing` | Deux lignes par règle (un jour après / un jour avant l'échéance) : les comptes par table sont exacts, aucune ligne ni aucun fichier ne disparaît, aucune entrée de journal |
+| `a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent` | Lots d'une ligne : seules les lignes échues partent, le fichier joint purgé est effacé, le journal reçoit les comptes ; une deuxième passe ne trouve rien |
+| `the_daily_job_needs_the_flag_to_delete` | Flag coupé : comptes sans suppression ; flag activé : suppression |
+| `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
+| `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
+| `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
 
 ## Écarts connus
 

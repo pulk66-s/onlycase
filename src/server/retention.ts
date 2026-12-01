@@ -1,0 +1,167 @@
+import { RETENTION_DAYS, type RetentionKey } from "@/lib/retention";
+import { prisma } from "./db";
+import { isEnabled } from "./flags";
+import { eraseKycSession } from "./kyc";
+import { deleteAttachment } from "./storage";
+
+/**
+ * Retention purge (docs/RETENTION.md): deletes, table by table, the rows kept longer than RETENTION_DAYS. Runs every day
+ * (src/instrumentation.ts) but only deletes with the `retentionPurge` flag on; while it is off, the daily run is a dry run that
+ * logs what it would delete. By hand: `npm run retention:purge -- --dry-run` (or `--force` to delete with the flag off).
+ *
+ * - Batched: each statement deletes at most BATCH rows picked by primary key, so no lock is held for long; it loops until a
+ *   batch comes back short. Idempotent: a second run finds nothing more.
+ * - Safe against concurrent writes: the batch is picked `FOR UPDATE … SKIP LOCKED` (a row another transaction is changing is
+ *   left for the next run, and a locked row is re-checked against the rule) and the DELETE repeats the rule. Messages also lock
+ *   their conversation, so a conversation getting a message or a report right now keeps its messages.
+ * - Never touches invoices, purchases, openings (append-only trigger), the shard ledger or accounts; a row still in use (a seed
+ *   behind an opening, a conversation with a report, a feedback that earned beta points…) is excluded by its rule.
+ * - Identity checks: the row goes only once the provider confirmed the erasure; a failure keeps it for the next run.
+ * - A real run that deleted something (or failed to) writes one RETENTION_PURGE entry in the moderation journal, with the counts.
+ *
+ * Mirrored in Rust (rust/crates/moderation/src/retention.rs): same rules, same SQL.
+ */
+export const BATCH = 1000;
+
+/** Tables no rule may ever touch (checked by the tests). */
+export const PROTECTED_TABLES = ["Invoice", "InvoiceCounter", "Purchase", "Opening", "ShardTransaction", "User"] as const;
+
+/** Message reports kept as evidence for the longer `seriousMessageReport` period. */
+export const SERIOUS_MESSAGE_REASONS = ["MINOR", "THREAT"] as const;
+
+type Rule = {
+  table: string;
+  period: RetentionKey;
+  /** Condition on the row `t`; `$1` is the cutoff (now minus the period). */
+  where: string;
+  /** A conversation `c` joined and locked along with the row (messages). */
+  lockConversation?: boolean;
+  /** The row's stored file, deleted along with it. */
+  file?: "storageKey";
+  /** Erased at the identity provider before the row is deleted. */
+  kyc?: boolean;
+};
+
+const handled = `t."status" <> 'OPEN' AND COALESCE(t."resolvedAt", t."createdAt") < $1`;
+const noMessageReport = (alias: string) => `NOT EXISTS (SELECT 1 FROM "MessageReport" r WHERE r."conversationId" = ${alias}."id")`;
+const serious = `t."reason" IN (${SERIOUS_MESSAGE_REASONS.map((r) => `'${r}'`).join(", ")})`;
+
+/** In order: messages go before their conversation. */
+export const RULES: Rule[] = [
+  { table: "Session", period: "session", where: `t."expiresAt" < $1` },
+  { table: "ApiToken", period: "apiToken", where: `t."expiresAt" < $1` },
+  { table: "EmailToken", period: "emailToken", where: `(t."expiresAt" < $1 OR t."usedAt" < $1)` },
+  { table: "RateLimitHit", period: "rateLimitHit", where: `t."at" < $1` },
+  { table: "EmailLog", period: "emailLog", where: `t."createdAt" < $1` },
+  { table: "ConnectionLog", period: "connectionLog", where: `t."createdAt" < $1` },
+  { table: "ServerSeed", period: "unusedRevealedSeed", where: `t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")` },
+  { table: "KycSession", period: "kycSession", where: `t."status" <> 'APPROVED' AND t."updatedAt" < $1`, kyc: true },
+  {
+    table: "AccessRequest", period: "accessRequest",
+    where: `t."status" <> 'PENDING' AND t."userId" IS NULL AND COALESCE(t."reviewedAt", t."createdAt") < $1 AND (t."inviteExpiresAt" IS NULL OR t."inviteExpiresAt" < $1)`,
+  },
+  {
+    table: "Message", period: "conversation", lockConversation: true,
+    where: `EXISTS (SELECT 1 FROM "Conversation" c WHERE c."id" = t."conversationId" AND c."lastMessageAt" < $1 AND ${noMessageReport("c")})`,
+  },
+  { table: "Conversation", period: "conversation", where: `t."lastMessageAt" < $1 AND ${noMessageReport("t")}` },
+  { table: "Report", period: "resolvedReport", where: handled },
+  { table: "SeriesReport", period: "resolvedReport", where: handled },
+  { table: "MessageReport", period: "resolvedReport", where: `NOT ${serious} AND ${handled}` },
+  { table: "MessageReport", period: "seriousMessageReport", where: `${serious} AND ${handled}` },
+  {
+    table: "Feedback", period: "resolvedFeedback",
+    where: `t."status" = 'RESOLVED' AND t."resolvedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "BetaPoint" b WHERE b."reason" = 'FEEDBACK' AND b."sourceId" = t."id")`,
+  },
+  {
+    table: "FeatureRequestAttachment", period: "closedFeatureAttachment", file: "storageKey",
+    where: `EXISTS (SELECT 1 FROM "FeatureRequest" f WHERE f."id" = t."requestId" AND f."status" IN ('SHIPPED', 'REJECTED') AND f."statusChangedAt" < $1)`,
+  },
+  { table: "SpendAlert", period: "spendAlert", where: `t."createdAt" < $1` },
+  { table: "BudgetRequest", period: "decidedBudgetRequest", where: `t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1` },
+  { table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1` },
+];
+
+export type PurgeResult = { dryRun: boolean; counts: Record<string, number>; total: number; failed: Record<string, number> };
+
+const cutoffOf = (now: Date, period: RetentionKey) => new Date(now.getTime() - RETENTION_DAYS[period] * 86_400_000).toISOString();
+
+/** The DELETE of one batch: picked and locked by the subquery (skipping rows locked elsewhere), the rule checked again. */
+export function batchDelete(rule: Pick<Rule, "table" | "where" | "lockConversation">, batch: number) {
+  const join = rule.lockConversation ? ` JOIN "Conversation" c ON c."id" = t."conversationId"` : "";
+  const pick = `SELECT t."id" FROM "${rule.table}" t${join} WHERE ${rule.where} LIMIT ${batch} FOR UPDATE OF t${join ? ", c" : ""} SKIP LOCKED`;
+  return `DELETE FROM "${rule.table}" t WHERE ${rule.where} AND t."id" IN (${pick})`;
+}
+
+/** Identity checks: erased at the provider one by one, the row deleted only after a confirmed erasure. */
+async function purgeKyc(rule: Rule, cutoff: string, batch: number) {
+  let deleted = 0, failed = 0, after = "";
+  for (;;) {
+    const rows = await prisma.$queryRawUnsafe<{ id: string; provider: string; externalId: string }[]>(
+      `SELECT t."id", t."provider", t."externalId" FROM "${rule.table}" t WHERE ${rule.where} AND t."id" > $2 ORDER BY t."id" LIMIT ${batch}`, cutoff, after,
+    );
+    for (const r of rows) {
+      if (await eraseKycSession(r)) deleted += await prisma.$executeRawUnsafe(`DELETE FROM "${rule.table}" t WHERE ${rule.where} AND t."id" = $2`, cutoff, r.id);
+      else failed++;
+    }
+    if (rows.length < batch) return { deleted, failed };
+    after = rows[rows.length - 1].id;
+  }
+}
+
+async function purgeRule(rule: Rule, cutoff: string, dryRun: boolean, batch: number) {
+  if (dryRun) {
+    const [{ n }] = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${rule.table}" t WHERE ${rule.where}`, cutoff);
+    return { deleted: n, failed: 0 };
+  }
+  if (rule.kyc) return purgeKyc(rule, cutoff, batch);
+  const del = batchDelete(rule, batch);
+  let deleted = 0;
+  for (;;) {
+    let n: number;
+    if (rule.file) {
+      const rows = await prisma.$queryRawUnsafe<Record<string, string>[]>(`${del} RETURNING t."${rule.file}" AS "file"`, cutoff);
+      await Promise.all(rows.map((r) => deleteAttachment(r.file)));
+      n = rows.length;
+    } else {
+      n = await prisma.$executeRawUnsafe(del, cutoff);
+    }
+    deleted += n;
+    if (n < batch) return { deleted, failed: 0 };
+  }
+}
+
+/** "Session 3 · EmailLog 12" (tables with something to delete only), then the failures, or "nothing". */
+export const summarize = (counts: Record<string, number>, failed: Record<string, number> = {}) =>
+  [
+    ...Object.entries(counts).filter(([, n]) => n > 0).map(([t, n]) => `${t} ${n}`),
+    ...Object.entries(failed).filter(([, n]) => n > 0).map(([t, n]) => `${t} erasure failed ${n}`),
+  ].join(" · ") || "nothing";
+
+/** One pass over every rule. `dryRun` counts without deleting (and without calling any provider). */
+export async function purgeExpiredData(opts: { dryRun: boolean; now?: Date; batch?: number }): Promise<PurgeResult> {
+  const now = opts.now ?? new Date();
+  const counts: Record<string, number> = {};
+  const failed: Record<string, number> = {};
+  for (const rule of RULES) {
+    // Timestamps are stored in UTC without a zone: `$1::timestamp` ignores the trailing Z of the ISO string.
+    const r = { ...rule, where: rule.where.replaceAll("$1", "$1::timestamp") };
+    const out = await purgeRule(r, cutoffOf(now, rule.period), opts.dryRun, opts.batch ?? BATCH);
+    counts[rule.table] = (counts[rule.table] ?? 0) + out.deleted;
+    if (out.failed) failed[rule.table] = (failed[rule.table] ?? 0) + out.failed;
+  }
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const summary = summarize(counts, failed);
+  console.log(`[retention] ${opts.dryRun ? "dry run, would delete" : "deleted"}: ${summary}`);
+  if (!opts.dryRun && (total > 0 || Object.keys(failed).length > 0)) {
+    await prisma.moderationLog.create({
+      data: { adminId: null, action: "RETENTION_PURGE", targetType: "retention", targetId: now.toISOString().slice(0, 10), targetLabel: "Retention purge", note: `${total} rows: ${summary}`.slice(0, 300) },
+    });
+  }
+  return { dryRun: opts.dryRun, counts, total, failed };
+}
+
+/** The daily job: deletes with the `retentionPurge` flag on, otherwise only logs what it would delete. */
+export async function runDailyRetention(now?: Date) {
+  return purgeExpiredData({ dryRun: !(await isEnabled("retentionPurge")), now });
+}

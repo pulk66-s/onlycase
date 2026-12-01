@@ -40,7 +40,9 @@ export async function sendMail(mail: Mail) {
       if (process.env.NODE_ENV === "production") throw new AppError("MAIL_UNAVAILABLE", "No SMTP configured");
       console.log(`\n📧 [dev mail] to ${mail.to} — ${mail.subject}\n${mail.text}\n`);
     } else {
-      transport ??= nodemailer.createTransport(url);
+      // Explicit timeouts (nodemailer waits up to 2 min to connect, 10 min on an idle socket): a stuck SMTP server fails
+      // the copy in seconds instead of holding a broadcast delivery (and a shutdown drain) for minutes.
+      transport ??= nodemailer.createTransport({ url, connectionTimeout: 20_000, greetingTimeout: 20_000, socketTimeout: 20_000 });
       await transport.sendMail({ from: process.env.MAIL_FROM ?? "OnlyCase <no-reply@onlycase.local>", ...message });
     }
   } catch (e) {

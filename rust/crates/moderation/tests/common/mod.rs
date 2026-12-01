@@ -156,6 +156,15 @@ pub fn with_smtp(pool: PgPool, settings: Settings, port: u16) -> Arc<Platform> {
 /// A minimal SMTP server: refuses `RCPT TO` for the addresses in `refuse` (550), accepts everything else and records
 /// each accepted recipient.
 pub async fn fake_smtp(refuse: &'static [&'static str]) -> (u16, Arc<Mutex<Vec<String>>>) {
+    fake_smtp_gated(refuse, None).await
+}
+
+/// A copy to `.0` is held at the end of its DATA (an SMTP server taking minutes) until a permit is added to `.1`;
+/// `.2` turns true once it is held.
+pub type Gate = (&'static str, Arc<tokio::sync::Semaphore>, Arc<std::sync::atomic::AtomicBool>);
+
+/// [`fake_smtp`], with one recipient held by a [`Gate`].
+pub async fn fake_smtp_gated(refuse: &'static [&'static str], gate: Option<Gate>) -> (u16, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let delivered = Arc::new(Mutex::new(Vec::new()));
@@ -164,6 +173,7 @@ pub async fn fake_smtp(refuse: &'static [&'static str]) -> (u16, Arc<Mutex<Vec<S
         loop {
             let Ok((socket, _)) = listener.accept().await else { return };
             let store = Arc::clone(&store);
+            let gate = gate.clone();
             tokio::spawn(async move {
                 let (read, mut write) = socket.into_split();
                 let mut lines = BufReader::new(read).lines();
@@ -185,6 +195,12 @@ pub async fn fake_smtp(refuse: &'static [&'static str]) -> (u16, Arc<Mutex<Vec<S
                         while let Ok(Some(l)) = lines.next_line().await {
                             if l == "." {
                                 break;
+                            }
+                        }
+                        if let Some((held, permits, started)) = &gate {
+                            if rcpt == *held {
+                                started.store(true, std::sync::atomic::Ordering::SeqCst);
+                                permits.acquire().await.unwrap().forget();
                             }
                         }
                         store.lock().unwrap().push(rcpt.clone());
