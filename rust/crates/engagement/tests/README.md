@@ -18,7 +18,7 @@ Ils couvrent aussi chaque branche du TypeScript que ces fichiers n'atteignaient 
 
 ```bash
 npm run db:start                                  # le Postgres de dev
-cargo test -p engagement                          # tout (184 tests)
+cargo test -p engagement                          # tout (186 tests)
 cargo test -p engagement --test subscriptions     # un seul fichier
 npx tsx rust/tools/engagement-golden.ts           # régénérer golden.json (depuis la racine du dépôt)
 npx tsx rust/tools/combat-golden.ts               # régénérer combat_golden.json
@@ -334,13 +334,13 @@ calculées par le moteur TypeScript (`combat_golden.json`).
 | Test | Comportement attendu |
 |---|---|
 | `stats_seeds_and_ties_match_typescript` | 35 stats de cartes, 3 graines et leur hachage, 5 départages : valeurs du TS |
-| `whole_games_match_typescript` | 36 parties entières (3 decks × 3 entraîneurs × 2 graines × 2 façons de jouer) : mêmes coups, événements, PV et issue ; chacune se rejoue |
+| `whole_games_match_typescript` | 52 parties entières : 36 contre les entraîneurs (3 decks × 3 entraîneurs × 2 graines × 2 façons de jouer) et 16 décidées à la limite des 12 tours (victoire, défaite, égalité) : mêmes coups, événements, PV et issue ; chacune se rejoue. Le JSON est vérifié à jour par `src/lib/combat/golden.test.ts` |
 | `rewards_match_typescript` | 13 parties de suite : même progression, mêmes badges gagnés, mêmes niveaux débloqués |
 | `ten_points_per_card_whatever_the_rarity` | 10 points par carte, les 5 profils existent ; entraîneurs à 45, 50, 55 points ; ni rareté ni brillance dans le calcul |
 | `illegal_moves_are_refused` | Mauvais camp, carte hors jeu, carte inexistante, deck de 4 : refusés |
 | `a_tampered_log_is_refused` | Coup modifié, ajouté, retiré, inversé, decks changés : le rejeu échoue |
 | `combat_seeds_are_not_draw_seeds` | La graine de combat diffère de la graine de tirage de la même entrée ; le moteur n'utilise rien du tirage |
-| `the_combat_module_never_touches_money_or_draws` | Fil-piège : ni achat, ni ouverture, ni éclats, ni abonnement, ni facture, ni montant dans le code du combat ; il n'écrit que `CombatGame` et `CombatProgress` |
+| `the_combat_module_never_touches_money_or_draws` | Fil-piège : ni achat, ni ouverture, ni éclats, ni abonnement, ni facture, ni montant, ni série (streak), collection complétée, pity, échange, parrainage ou point bêta dans le code du combat ; il n'écrit que `CombatGame` et `CombatProgress` |
 | `rewards_are_badges_and_levels_only` | Une victoire donne badges et entraîneur suivant ; défaite, égalité, abandon ne comptent que la partie ; niveau 3 au plus |
 
 ## `api_combat.rs`, le combat de cartes (flag `combat`)
@@ -356,9 +356,11 @@ d'entraînement complètent tout deck. Le serveur rejoue chaque partie. Une vict
 | `creator_consent` | Sans consentement : aucune carte jouable, `INVALID_INPUT` au départ ; autorisée : jouable ; retirée : hors des nouveaux decks, rien n'est perdu ; photo masquée, en attente, non possédée ou collection suspendue : refusée |
 | `foil_and_rarity_give_the_same_stats` | Copie brillante et rareté ne changent pas les stats ; la brillance reste un indicateur visuel |
 | `games_are_replayed_and_validated` | Hachage de la graine publié ; tour rejoué `IDEMPOTENCY_CONFLICT` ; coup illégal `INVALID_INPUT` ; partie d'un autre `NOT_FOUND` ; journal modifié en base refusé |
+| `a_game_in_progress_rechecks_its_photos` | Partie en cours : photo masquée, en relecture, collection non autorisée ou suspendue → ni photo, ni titre, ni numéro (« ? ») ; les stats figées restent et la partie continue |
+| `a_new_game_racing_the_last_move` | Nouvelle partie lancée pendant le coup qui termine la précédente (6 fois) : la partie gagnée reste `WON` (ou le coup est refusé et elle est `FORFEIT`) ; parties jouées et victoires comptées une fois chacune |
 | `one_game_at_a_time_and_trainers_in_order` | Niveau 2 verrouillé (`FORBIDDEN`) ; 5 cartes différentes ; une nouvelle partie abandonne la précédente |
 | `a_finished_game_reveals_its_seed` | Graine révélée à la fin ; le journal stocké se rejoue vers le même résultat |
-| `wins_only_grant_badges_and_levels` | Une victoire donne « first-win », « trainer-1 » et le niveau 2 ; achats, ouvertures, éclats, abonnements, factures, points bêta, copies, graines de tirage et argent de test inchangés ; l'abandon ne prend rien |
+| `wins_only_grant_badges_and_levels` | Une victoire donne « first-win », « trainer-1 » et le niveau 2 ; achats, ouvertures, éclats, abonnements, factures, points bêta, séries et leurs récompenses, collections complétées, pity, échanges, parrainages, copies, graines de tirage et argent de test inchangés ; l'abandon ne prend rien |
 | `self_exclusion_pauses_combat` | Auto-exclusion : écran calme sans cartes ni partie, `SELF_EXCLUDED` avec le message du combat |
 | `needs_a_verified_age` | Âge non vérifié (vérification active) : `ageRequired`, `AGE_NOT_VERIFIED` |
 

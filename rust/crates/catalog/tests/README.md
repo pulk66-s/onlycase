@@ -77,7 +77,7 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `submission_needs_kyc_unless_the_flag_is_off` | Sans KYC : `KYC_REQUIRED`, sauf flag `kycVerification` coupé |
 | `rejects_files_that_are_not_images` | Fichier non image ou vide : `INVALID_IMAGE`, aucune photo créée |
 | `a_creator_only_touches_their_own_items` | Photos, drops et collections d'un autre créateur : `NOT_FOUND` ; non-créateur : `CREATOR_REQUIRED` |
-| `only_the_creator_allows_card_combat` | Consentement au combat de cartes (`combatAllowed`) : coupé par défaut ; un membre : `CREATOR_REQUIRED`, un autre créateur : `NOT_FOUND` ; la date reste tant que rien ne change, effacée quand on coupe ; le studio l'affiche |
+| `only_the_creator_allows_card_combat` | Consentement au combat de cartes (`combatAllowed`) : coupé par défaut ; un membre : `CREATOR_REQUIRED`, un autre créateur : `NOT_FOUND` ; la date reste tant que rien ne change, effacée quand on coupe ; le studio l'affiche ; chaque vraie bascule est enregistrée dans `CombatConsent` (collection, créateur, membre, activé ou coupé, date), un essai refusé ou une valeur inchangée n'ajoute rien |
 | `collection_titles_and_descriptions` | Titre de 2 à 60 caractères, description coupée à 500, `null` l'efface, slug sans accents ou « serie » |
 | `deleting_a_collection` | Un brouillon sans achat est supprimé avec photos, drops et fichiers ; avec un achat : `SERIES_LOCKED` |
 | `setting_a_cover_replaces_the_old_file` | La nouvelle couverture remplace l'ancien fichier ; un fichier invalide est refusé |
