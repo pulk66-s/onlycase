@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, interpolate, LOCALE_FORMAT_TAGS, type Locale, type Vars } from "./config";
+import { es } from "./es";
 import { fr } from "./fr";
 
 /**
@@ -7,7 +8,7 @@ import { fr } from "./fr";
  * Dynamic values go through `{placeholders}`: `t("{n} photos", { n: 3 })`; the French entry keeps the same placeholders.
  * One dictionary per language of the registry (locales.ts); English has none.
  */
-export const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, fr };
+export const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, fr, es };
 
 export function translate(locale: Locale, key: string, vars?: Vars) {
   return interpolate(DICTIONARIES[locale ?? DEFAULT_LOCALE]?.[key] ?? key, vars);

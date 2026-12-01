@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { DEFAULT_LOCALE, HAS_GATED_LOCALES, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
+import { cookieLocale, DEFAULT_LOCALE, HAS_GATED_LOCALES, localizedPath, negotiateLocale, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
 import { isPublicPath } from "@/lib/public-paths";
 
 /** The languages on offer: no database read unless some language waits on a feature flag. */
@@ -19,24 +19,57 @@ const notFound = () => new NextResponse("Not Found", { status: 404, headers: { "
 const redirectTo = (req: NextRequest, pathname: string, status: 307 | 308) => {
   const url = req.nextUrl.clone();
   url.pathname = pathname;
-  return NextResponse.redirect(url, status);
+  const res = NextResponse.redirect(url, status);
+  // Depends on the visitor's cookie or browser (bare paths): never stored by a shared cache.
+  if (status === 307) res.headers.set("Cache-Control", "private, no-store");
+  return res;
 };
 
+/** The session cookie (`SESSION_COOKIE` of src/server/auth.ts). */
+const SESSION_COOKIE = "oc_session";
+
 /**
- * Language prefixes only (see `config.matcher`): bare paths never come here, next.config.ts rewrites them to the
- * visitor's language (src/i18n/rewrites.ts). This only answers, never rewrites:
+ * A bare path (`/`, `/aide`) for a visitor whose language waits on a flag (Spanish behind `lang_es`): next.config.ts has
+ * no rewrite for such a language (flags are unknown at build time), so its public pages are reached by a redirect to
+ * their prefix (`/aide` → `/es/aide`), never a rewrite. The language is the `oc_locale` cookie, else, for a visitor who
+ * is not signed in and has no cookie for an always-on language, the best language of `Accept-Language`. Null (the
+ * request goes on to the rewrites) for an app page, a language that is always on (the rewrites serve it) or one whose
+ * flag is off.
+ *
+ * Gap: an app page other than the home page (`/demo`) has no prefixed address, so a Spanish visitor gets it in the
+ * language the rewrites pick (browser, else English). The member app itself lives on the home page, so `/es` serves it
+ * in Spanish.
+ */
+async function gatedLanguageRedirect(req: NextRequest, path: string) {
+  if (!isPublicPath(path)) return null;
+  const cookie = cookieLocale(req.headers.get("cookie"));
+  const gatedCookie = cookie !== null && !(STATIC_LOCALES as readonly string[]).includes(cookie);
+  if (cookie !== null && !gatedCookie) return null;
+  const offered = await enabled();
+  let lang: Locale | null = null;
+  if (gatedCookie && (offered as readonly string[]).includes(cookie)) lang = cookie as Locale;
+  else if (!req.cookies.has(SESSION_COOKIE)) lang = negotiateLocale(req.headers.get("accept-language"), offered);
+  if (!lang || STATIC_LOCALES.includes(lang)) return null;
+  return redirectTo(req, localizedPath(lang, path), 307);
+}
+
+/**
+ * Language prefixes (see `config.matcher`), plus the bare paths of visitors who may want a language behind a flag.
+ * Bare paths are otherwise never seen here: next.config.ts rewrites them to the visitor's language
+ * (src/i18n/rewrites.ts). This only answers, never rewrites:
  * - `/en/…` → redirect to the bare path, which is the English address (x-default);
  * - a prefix whose language is not on offer yet (flag off) → 404;
  * - a prefix on an app page (`/fr/demo`) → redirect to the bare path: the app behind sign-in has a single address;
  * - a prefixed public page (`/fr/aide`) and the preview images (`/fr/opengraph-image/card`) → served as they are, by
- *   `app/[lang]`.
+ *   `app/[lang]`;
+ * - a bare public page for a gated language that is on → redirect to its prefix (`gatedLanguageRedirect`).
  * A first segment that is not a known language (`/de/aide`) goes on to the rewrites, then to the not-found page.
  */
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const { locale, path } = splitLocalePrefix(pathname);
   const first = pathname.split("/")[1];
-  if (!locale && first !== DEFAULT_LOCALE) return NextResponse.next();
+  if (!locale && first !== DEFAULT_LOCALE) return (HAS_GATED_LOCALES && (await gatedLanguageRedirect(req, pathname))) || NextResponse.next();
   const offered = await enabled();
   // Link preview images of each language (app/[lang]/opengraph-image.tsx), English included: served as they are, except
   // for a language that is not on offer.
@@ -48,7 +81,20 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Two-letter first segments only (`/fr`, `/en/aide`, `/de/x`): the only addresses the proxy has a say on. Literal, as
-  // Next reads it at build time; the proxy itself checks the segment against the locale registry.
-  matcher: ["/([a-z]{2})", "/([a-z]{2})/:path*"],
+  // Literal, as Next reads it at build time.
+  matcher: [
+    // Two-letter first segments (`/fr`, `/en/aide`, `/de/x`): the proxy checks the segment against the locale registry.
+    "/([a-z]{2})",
+    "/([a-z]{2})/:path*",
+    // Bare public pages, only for a visitor who may want a language behind a flag (Spanish, `lang_es`): its cookie, or a
+    // browser that lists it while no cookie of an always-on language is set. Everyone else never runs the proxy there.
+    // The source is the bare public pages (`/`, `/aide…`, `/creators…`, `/legal…`: `PUBLIC_PATH_PREFIXES`). One entry
+    // per gated language of the registry (a test checks it); `has` values are matched whole.
+    { source: "/((?:aide|creators|legal)(?:/.*)?)?", has: [{ type: "cookie", key: "oc_locale", value: "es" }] },
+    {
+      source: "/((?:aide|creators|legal)(?:/.*)?)?",
+      has: [{ type: "header", key: "accept-language", value: "(?:.*[,\\s;])?[eE][sS](?![a-zA-Z]).*" }],
+      missing: [{ type: "cookie", key: "oc_locale", value: "(?:en|fr)" }, { type: "cookie", key: "oc_session" }],
+    },
+  ],
 };

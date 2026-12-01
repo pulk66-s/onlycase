@@ -6,7 +6,7 @@ import { LOCALE_FORMAT_TAGS } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
 import { localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
 import { AppError } from "@/server/errors";
-import { enabledLocales } from "@/server/locales";
+import { offeredLocales } from "@/server/locales";
 import { getPublicCreator } from "@/server/public-creators";
 
 /** The creator, or null when they have no public page (unknown handle, page switched off, nothing on sale…). */
@@ -22,7 +22,7 @@ async function load(handle: string) {
 export async function generateMetadata({ params }: PageProps<"/[lang]/creators/[handle]">): Promise<Metadata> {
   const c = await load((await params).handle);
   if (!c) return { robots: { index: false } };
-  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), enabledLocales()]);
+  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), offeredLocales()]);
   const title = `${c.displayName} (@${c.handle})`;
   const from = c.fromCents === null ? "" : (c.fromCents / 100).toLocaleString(LOCALE_FORMAT_TAGS[locale], { style: "currency", currency: "EUR" });
   const summary = t("{name} on OnlyCase: {collections}, {photos} to collect. Open their cases from {price}.", {

@@ -12,7 +12,7 @@ import { AppearanceSection } from "./theme-picker";
 import { ReferralSection } from "./referrals";
 import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
-import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
+import { api, eur, LEVEL_COLORS, LEVEL_NAMES, wholeEur, type Profile } from "./types";
 
 export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback, onCombat }: {
   toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
@@ -142,7 +142,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
           <button className="btn btn-outline btn-sm" disabled={limit === ""} onClick={() => saveLimit(Number(limit))}>{t("Set")}</button>
         </div>
         <div className="filters">
-          {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>€{v}</button>)}
+          {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>{wholeEur(v)}</button>)}
           <button className="fchip" onClick={() => saveLimit(0)}>{t("Pause (€0)")}</button>
         </div>
         <p className="note">{t("Need help?")} <Link href="/legal/jeu-responsable">{t("Responsible gaming")}</Link> · Joueurs Info Service 09 74 75 13 13.</p>

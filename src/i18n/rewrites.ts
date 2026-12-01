@@ -17,7 +17,9 @@ import { LOCALE_REGISTRY, SOURCE_LOCALE, type LocaleDef } from "./locales";
  *
  * Only languages offered whatever the flags (`enabled: true`) get rewrites: the config is read at build time, when
  * feature flags are not known. A language behind a flag is reachable only through its prefix, which the proxy 404s
- * while its flag is off; sending bare paths to it needs a build-time setting (or a request-time step) once it exists.
+ * while its flag is off. While it is on, the proxy redirects (never rewrites) the bare public pages of a visitor who chose
+ * it (cookie) or whose browser asks for it to their prefix (`/aide` → `/es/aide`); its other app pages have no address
+ * in that language and fall through to these rules (src/proxy.ts).
  *
  * Kept free of `@/` imports: next.config.ts loads it.
  */

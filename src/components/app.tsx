@@ -40,6 +40,9 @@ import {
 } from "./types";
 
 type Tab = "explore" | "collection" | "combat" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "beta" | "help";
+/** Separator of a tab's shorter label in the mobile tab bar (`"Trades|tab"`), for a language whose word does not fit there. */
+const TAB_SUFFIX = "|tab";
+
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
@@ -78,6 +81,11 @@ type ConfirmTen = { run: () => void; priceCents: number; title: string };
 
 export function App({ onLogout }: { onLogout: () => void }) {
   const t = useT();
+  /** A tab's label in the mobile tab bar: its `<label>|tab` entry when the language has one, else its usual label. */
+  const tabLabel = (label: string) => {
+    const short = t(label + TAB_SUFFIX);
+    return short === label + TAB_SUFFIX ? t(label) : short;
+  };
   const [tab, setTab] = useState<Tab>("explore");
   const [caseSlug, setCaseSlug] = useState<string | null>(null);
   const [creatorHandle, setCreatorHandle] = useState<string | null>(null);
@@ -583,7 +591,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         <nav className="tabbar">
           {navItems.map((n) => (
             <button key={n.key} className={`tabbtn${tab === n.key ? " active" : ""}`} aria-current={tab === n.key ? "page" : undefined} onClick={() => goTab(n.key)}>
-              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{t(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
+              <svg className="i" viewBox="0 0 24 24"><path d={n.icon} /></svg><span>{tabLabel(n.label)}</span>{n.key === "messages" && unread > 0 && <span className="badge">{unread}</span>}{n.key === "trades" && tradeOffers > 0 && <span className="badge">{tradeOffers}</span>}{n.key === "beta" && claimable > 0 && <span className="badge">{claimable}</span>}
             </button>
           ))}
         </nav>

@@ -3,11 +3,11 @@ import { Suspense } from "react";
 import { CreatorDirectory } from "@/components/public-creator";
 import { getLocale, getT } from "@/i18n/server";
 import { localeAlternates, ogImage, ogLocales, OPEN_GRAPH, TWITTER } from "@/lib/site";
-import { enabledLocales } from "@/server/locales";
+import { offeredLocales } from "@/server/locales";
 import { listPublicCreators } from "@/server/public-creators";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), enabledLocales()]);
+  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), offeredLocales()]);
   const alternates = localeAlternates(locale, "/creators", enabled);
   const title = t("OnlyCase creators");
   const description = t("Discover the creators publishing photo collections on OnlyCase: their series, rarities and case prices.");
