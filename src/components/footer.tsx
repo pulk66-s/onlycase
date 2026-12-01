@@ -16,7 +16,7 @@ const PRODUCT: { tab: FooterTab; label: string }[] = [
   { tab: "profile", label: "My profile & spending limit" },
   { tab: "help", label: "Help guide" },
 ];
-const LEGAL_SLUGS = ["mentions-legales", "cgu", "cgv", "confidentialite", "cookies", "conditions-createurs"];
+const LEGAL_SLUGS = ["mentions-legales", "cgu", "cgv", "confidentialite", "cookies", "conditions-createurs", "fonctionnement"];
 const SAFETY_SLUGS = ["jeu-responsable", "signalement"];
 const legal = (slugs: string[]) => LEGAL_PAGES.filter((p) => slugs.includes(p.slug));
 

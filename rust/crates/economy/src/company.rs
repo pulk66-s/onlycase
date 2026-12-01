@@ -40,14 +40,14 @@ pub const COMPANY: Company = Company {
     mediator: "[Name and contact details of the consumer mediator]",
     payment_provider: "[Payment provider]",
     age_provider: "[Age verification provider]",
-    updated_at: "October 10, 2026",
+    updated_at: "December 1, 2026",
 };
 
 /// Bump together with `updated_at` whenever the terms change: every user is then asked to accept them again.
-pub const TERMS_VERSION: &str = "2026-10-10";
+pub const TERMS_VERSION: &str = "2026-12-01";
 
 /// (slug, title) of the legal pages.
-pub const LEGAL_PAGES: [(&str, &str); 8] = [
+pub const LEGAL_PAGES: [(&str, &str); 9] = [
     ("mentions-legales", "Legal notice"),
     ("cgu", "Terms of Use"),
     ("cgv", "Terms of Sale"),
@@ -55,5 +55,6 @@ pub const LEGAL_PAGES: [(&str, &str); 8] = [
     ("cookies", "Cookies and local storage"),
     ("jeu-responsable", "Responsible play and odds"),
     ("conditions-createurs", "Creator terms"),
+    ("fonctionnement", "How OnlyCase works"),
     ("signalement", "Report content"),
 ];

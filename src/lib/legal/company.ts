@@ -18,11 +18,11 @@ export const COMPANY = {
   mediator: "[Name and contact details of the consumer mediator]",
   paymentProvider: "[Payment provider]",
   ageProvider: "[Age verification provider]",
-  updatedAt: "October 10, 2026",
+  updatedAt: "December 1, 2026",
 } as const;
 
 /** Bump together with `updatedAt` whenever the terms change: every user is then asked to accept them again. */
-export const TERMS_VERSION = "2026-10-10";
+export const TERMS_VERSION = "2026-12-01";
 
 export const LEGAL_PAGES = [
   { slug: "mentions-legales", title: "Legal notice" },
@@ -32,6 +32,7 @@ export const LEGAL_PAGES = [
   { slug: "cookies", title: "Cookies and local storage" },
   { slug: "jeu-responsable", title: "Responsible play and odds" },
   { slug: "conditions-createurs", title: "Creator terms" },
+  { slug: "fonctionnement", title: "How OnlyCase works" },
   { slug: "signalement", title: "Report content" },
 ] as const;
 export type LegalSlug = (typeof LEGAL_PAGES)[number]["slug"];

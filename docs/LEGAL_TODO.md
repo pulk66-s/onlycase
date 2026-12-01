@@ -48,13 +48,16 @@
 - [x] Traduire toutes les pages en français (loi Toubon)
 - [ ] Nommer un médiateur de la consommation (L.612-1) et l'indiquer dans les CGV
 - [ ] Relecture avocat : CGU, CGV, confidentialité, conditions créateurs
+  - Brouillons du 1er décembre 2026 (CGU art. 9 et 10, CGV art. 8 et 9, confidentialité « Échanges entre membres », page « Comment fonctionne OnlyCase ») : à valider par l'avocat, marqueurs [À DÉCIDER] à lever avant publication définitive. `TERMS_VERSION` passé à `2026-12-01` : chaque membre doit accepter de nouveau les conditions.
 
 ## Phase 2 – Obligations consommateur
 - [x] Vraie case à cocher de renonciation à la rétractation avant la première ouverture (L.221-28 13°) – à vérifier dans `src/components/app.tsx` (~l.319)
 - [x] Email de confirmation sur support durable (L.221-13) + reçu / facture
 - [ ] TVA et guichet OSS pour les ventes UE
 - [ ] Informations marketplace (L.111-7) : qui est le vendeur, rôle de la plateforme, classement des créateurs
+  - [ ] Nouvelle page légale « Comment fonctionne OnlyCase » (`/legal/fonctionnement`, lien dans le pied de page et le menu des pages légales) + renvois CGU art. 10 et CGV art. 9 « Qui vend les caisses » (1er décembre 2026) : brouillon, à valider par l'avocat. Points [À DÉCIDER] : qualification de la vente (revente en nom propre ou intermédiation), statut des créateurs (professionnels ou particuliers).
 - [ ] Décrire shards et crafts dans les CGV
+  - [ ] CGV art. 8 « Éclats ✦ et fabrication » (1er décembre 2026) : brouillon, à valider par l'avocat. Points [À DÉCIDER] : double gain d'éclats (doublon puis transformation), éclats d'une série retirée définitivement, éclats d'un compte banni, préavis en cas de changement des règles.
 - [ ] Politique de remboursement détaillée
 - [x] Générer le tableau des taux de la page jeu-responsable depuis les données réelles (codé en dur pour une seule série)
 - [x] Pouvoir relever la limite de dépense (avec délai de réflexion)  (relèvement différé de 48 h ; reste : auto-exclusion et alertes)
@@ -71,7 +74,7 @@
 - [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
 - [x] Enregistrer la version des CGU acceptées + re-consentement
 - [x] Métadonnées des vidéos (27 novembre 2026). Elles sont retirées à l'envoi, sans réencodage (`src/server/video-metadata.ts`, miroir Rust `video_metadata.rs`) : GPS (©xyz, clés QuickTime de localisation, XMP), marque et modèle de l'appareil, dates de création (mvhd/tkhd/mdhd, DateUTC), encodeur et muxer, titres et commentaires, pistes autres que vidéo et audio (sous-titres, métadonnées temporisées, chapitres). Une vidéo illisible est refusée et jamais stockée telle quelle. Les images étaient déjà réencodées en WebP sans EXIF.
-  - [ ] Lancer la reprise des vidéos déjà stockées en production. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »).
+  - [x] Lancer la reprise des vidéos déjà stockées en production. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »). Fait le 1er décembre 2026 en production : 2 vidéos nettoyées, 0 échec.
   - Ce qui reste, comme avec `ffmpeg -c copy` : les métadonnées écrites dans le flux vidéo lui-même, par exemple les SEI « user data » H.264/HEVC (réglages x264, GPS des drones DJI). Le contenu de l'image n'est pas analysé (visages, lieux reconnaissables). Les vidéos WebM avec couche alpha perdent leur transparence (les BlockAdditions sont retirées). Les étiquettes et pochettes FLAC sont retirées (seul STREAMINFO reste). Les vidéos chiffrées (DRM) sont refusées.
   - Revue de sécurité (27 novembre 2026) : une vidéo piégée ne peut ni bloquer ni faire tomber le serveur. Les compteurs sont bornés par les octets réels, le nombre de boîtes est plafonné, et l'analyse tourne dans un worker séparé (mémoire limitée, 10 s au plus).
 
@@ -79,7 +82,7 @@
 - [ ] Point de contact DSA, notice-and-action, exposé des motifs des décisions de modération
 - [ ] Vérifier avec l'avocat si la taille de l'entreprise exempte de certaines obligations (art. 29)
 - [x] CSP et headers de sécurité (`next.config.ts`)
-- [ ] Stockage objet privé avec URLs signées (URLs signées faites le 27 novembre 2026, derrière le flag `privateMedia` ; reste le stockage, voir « Médias privés » plus bas)
+- [ ] Stockage objet privé avec URLs signées (URLs signées faites le 27 novembre 2026, PR #33, derrière le flag `privateMedia`, coupé jusqu'au déploiement progressif ; reste le stockage, voir « Médias privés » plus bas)
 - [x] Rate limiting persistant (aujourd'hui en mémoire)
 - [ ] Réévaluer la page cookies si Google OAuth, PSP ou vérif. d'âge ajoutent des traceurs
 
@@ -87,8 +90,10 @@
 Rendre les photos tirées transférables entre joueurs les rapproche d'objets ayant une valeur : c'est le critère qui fait basculer une loot box vers le jeu d'argent (L.320-1 CSI) ou le régime JONUM (loi SREN 2024, jeux à objets numériques monétisables). Garde-fous déjà codés : doubles uniquement, photos contre photos (ni argent ni éclats, pas de don), opt-in, majeurs vérifiés, 5 photos max par côté, offres limitées et journalisées.
 - [ ] Faire valider par l'avocat **avant l'ouverture au public** (sinon couper le flag) : les échanges sans argent suffisent-ils à écarter la qualification, sachant qu'une revente hors plateforme reste possible ?
 - [ ] Ajouter une clause CGU : échanges sans contrepartie financière, interdiction de vendre ou d'acheter des photos hors plateforme, sanction (bannissement)
+  - [ ] CGU art. 9 « Échanges entre membres » (1er décembre 2026) : brouillon, à valider par l'avocat. L'art. 4 ne dit plus que les photos « ne peuvent être échangées ». Points [À DÉCIDER] : accord des créateurs (ligne suivante) ; seul le bannissement existe dans l'outil de modération (avertissement et retrait des seuls échanges à outiller) ; sort des photos obtenues par une vente hors plateforme.
 - [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération)
 - [ ] Mentionner les échanges (pseudo et doubles visibles des autres échangeurs) dans la politique de confidentialité
+  - [ ] Politique de confidentialité : ligne « Échanges » du tableau et section « Échanges entre membres » (ce que voient les autres échangeurs, d'après `findPartners` et `listTrades`) (1er décembre 2026) : brouillon, à valider par l'avocat. Point [À DÉCIDER] : durée de conservation de l'historique des échanges (aucune purge aujourd'hui).
 
 ## Bêta privée (flags `beta` et `feedback`, activés)
 Inscription sur demande (prénom, nom, e-mail) validée à la main, et retours des testeurs (message, onglet de l'app, navigateur). Déjà codé : demande et retours supprimés avec le compte, inclus dans l'export RGPD, mêmes réponses que la personne soit membre ou non.
@@ -119,7 +124,7 @@ Reste à faire :
 - [x] Emplacement des médias en production (vérifié le 27 novembre 2026) : `/srv/onlycase/.env`, chargé par le service (`EnvironmentFile`), définit `STORAGE_DIR="/srv/onlycase/storage"`, un dossier permanent hors de la release (environ 2 900 fichiers, 256 Mo) : un déploiement ne touche pas aux médias.
 - [ ] Sauvegarde quotidienne de la base et des médias vers un hôte hors serveur : en cours de mise en place côté infrastructure, hors de ce dépôt (`onlycase-deploy.sh` ne fait qu'un dump de la base avant chaque déploiement).
 - [ ] Chiffrement au repos des médias (aujourd'hui en clair sur le disque, protégés seulement par les droits 0600 et le compte `onlycase`)
-- [ ] Supprimer les métadonnées des vidéos (MP4/WebM stockées telles qu'envoyées : date, appareil, parfois position GPS), comme c'est déjà fait pour les images
+- [x] Supprimer les métadonnées des vidéos (MP4/WebM stockées telles qu'envoyées : date, appareil, parfois position GPS), comme c'est déjà fait pour les images (fait le 27 novembre 2026, reprise en production le 1er décembre 2026, voir Phase 3)
 - [ ] Plus tard, en option : un adaptateur de stockage (disque local ou S3 compatible avec URLs présignées), sans changer les routes ni le format des URLs signées
 - [ ] Activer le flag `privateMedia` en production après un essai (avec PRIVATE_MEDIA_GRACE_UNTIL)
 

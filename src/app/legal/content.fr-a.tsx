@@ -54,7 +54,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       <ul>
         <li>Chaque ouverture tire une photo selon des probabilités publiées pour chaque rareté (voir « Jeu responsable et probabilités »).</li>
         <li>Les doublons sont convertis en éclats ✦, que vous pouvez dépenser pour fabriquer une caisse de la même collection : une ouverture gratuite, tirée au hasard comme les autres.</li>
-        <li>Les photos, éclats et autres objets n’ont <b>aucune valeur monétaire</b> : ils ne peuvent être échangés, revendus ni remboursés en argent.</li>
+        <li>Les photos, éclats et autres objets n’ont <b>aucune valeur monétaire</b> : ils ne peuvent être ni vendus, ni revendus, ni remboursés en argent. Seuls les doubles de photos peuvent être échangés entre membres, dans les conditions de l’article 9 ; les éclats ne passent jamais d’un compte à un autre (voir les conditions générales de vente, article 8).</li>
         <li>Chaque tirage est vérifiable grâce à un système de graines cryptographiques ; vous pouvez le contrôler à tout moment.</li>
       </ul>
       <h2>5. Contenus et créateurs</h2>
@@ -75,6 +75,53 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>8. Modification des conditions</h2>
       <p>Nous pouvons mettre à jour les présentes conditions ; les modifications importantes vous seront notifiées à l’avance. Le droit français s’applique, sans préjudice des règles de protection des consommateurs de votre pays de résidence.</p>
+      <h2>9. Échanges entre membres</h2>
+      <ul>
+        <li>
+          <b>Facultatifs.</b> Les échanges sont désactivés tant que vous ne les activez pas dans l’espace « Échanges », et vous pouvez
+          les désactiver à tout moment : vos offres en cours, envoyées et reçues, sont alors retirées. Vous ne pouvez échanger qu’avec
+          des membres qui les ont activés eux aussi, dont l’âge est vérifié, dont le compte n’est pas suspendu et avec qui aucun
+          blocage n’existe, dans un sens ou dans l’autre.
+        </li>
+        <li>
+          <b>Ce qui peut être échangé.</b> Uniquement des doubles : vous gardez toujours au moins un exemplaire de chaque photo. Un
+          exemplaire foil peut être proposé comme tel et reste foil pour son nouveau détenteur. Les photos bonus, les photos retirées
+          par la modération et les photos d’une collection qui n’est pas publique ne peuvent jamais être échangées.
+        </li>
+        <li>
+          <b>Photos contre photos.</b> Chaque côté donne au moins une photo et au plus 5. Un échange ne comporte ni argent, ni éclats,
+          ni aucune autre contrepartie ; les dons sans contrepartie ne sont pas possibles.
+        </li>
+        <li>
+          <b>Offres.</b> Une offre est valable 7 jours. Vous pouvez avoir au plus 10 offres en attente de réponse, et le nombre
+          d’offres et d’acceptations est limité dans le temps. Le destinataire accepte ou refuse ; l’expéditeur peut la retirer
+          jusque-là. Tout est vérifié de nouveau à l’acceptation : soit tous les exemplaires changent de main, soit aucun.
+        </li>
+        <li>
+          <b>Ce que transfère un échange.</b> L’exemplaire reçu confère le même droit privé d’accès et de consultation qu’un
+          exemplaire obtenu en ouvrant une caisse (voir les mentions légales), et rien de plus : aucun droit de copier, de diffuser
+          ni de revendre la photo.{" "}
+          <V>[À DÉCIDER : accord des créateurs pour qu’une photo change de détenteur sans nouvelle vente (droits d’image, rémunération), voir LEGAL_TODO]</V>
+        </li>
+        <li>
+          <b>Aucune vente, sur {C.brand} ou ailleurs.</b> Il est interdit de vendre ou d’acheter des photos, des exemplaires, des
+          échanges ou des comptes, ou de demander ou proposer un paiement ou un avantage ayant une valeur monétaire (argent, cartes
+          cadeaux, crypto-actifs, services, etc.) en contrepartie d’un échange, que ce soit sur {C.brand} ou ailleurs (autres sites,
+          réseaux sociaux, messageries).
+        </li>
+        <li>
+          <b>Sanctions.</b> En cas de manquement, et selon sa gravité, nous pouvons vous adresser un avertissement, vous retirer
+          l’accès aux échanges, suspendre temporairement votre compte ou le fermer. Toute suspension ou fermeture retire vos offres
+          en cours.{" "}
+          <V>[À DÉCIDER : aujourd’hui l’outil de modération ne permet que le bannissement (suspension du compte) ; l’avertissement et le retrait des seuls échanges sont à outiller, et le sort des photos obtenues par une vente hors plateforme à trancher]</V>
+        </li>
+        <li>Nous pouvons suspendre les échanges pour tous les membres à tout moment (maintenance, abus, obligation légale) ; les exemplaires déjà reçus restent acquis.</li>
+      </ul>
+      <h2>10. Comment fonctionne {C.brand}</h2>
+      <p>
+        Qui vend les caisses, le rôle de {C.brand}, et la manière dont les créateurs et les caisses sont référencés et classés sont
+        expliqués sur la page « Comment fonctionne {C.brand} » (article L.111-7 du Code de la consommation).
+      </p>
     </>
   ),
 
@@ -114,6 +161,75 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>7. Service client et litiges</h2>
       <p>Réclamations : <V>{C.email}</V>. Médiation : voir les mentions légales.</p>
+      <h2>8. Éclats ✦ et fabrication</h2>
+      <p><b>Comment gagner des éclats.</b></p>
+      <ul>
+        <li>
+          Chaque fois qu’une ouverture vous donne une photo que vous possédez déjà (un doublon), vous recevez des éclats de la
+          collection de cette photo. Leur nombre dépend de la rareté : le créateur le fixe avant la publication de la collection, il
+          figure dans le tableau des probabilités de la page « Jeu responsable et probabilités » (« Éclats par doublon ») et sur la
+          page de la collection, et il ne peut plus changer une fois la collection publiée.
+        </li>
+        <li>
+          Le doublon lui-même reste dans votre collection. Vous pouvez le garder, l’échanger (conditions générales d’utilisation,
+          article 9) ou le transformer en éclats : chaque exemplaire en trop rapporte alors les éclats d’un doublon de sa rareté.
+          Vous gardez toujours un exemplaire de chaque photo, et les exemplaires foil ne sont jamais transformés en éclats.{" "}
+          <V>[À DÉCIDER : un doublon rapporte donc des éclats deux fois (au tirage, puis s’il est transformé) ; confirmer que c’est voulu avant publication]</V>
+        </li>
+      </ul>
+      <p><b>Ce que valent les éclats.</b></p>
+      <ul>
+        <li>
+          Les éclats sont une unité de jeu propre à chaque collection : ceux d’une collection ne servent que dans cette collection.
+          Ils n’ont <b>aucune valeur monétaire</b> : ils ne peuvent être ni achetés, ni vendus, ni convertis en argent, ni remboursés,
+          ni utilisés comme moyen de paiement.
+        </li>
+        <li>Ils sont strictement personnels : ils ne peuvent pas être transférés à un autre compte et ne font jamais partie d’un échange.</li>
+      </ul>
+      <p><b>Fabriquer une caisse.</b></p>
+      <ul>
+        <li>
+          Vous pouvez dépenser les éclats d’une collection pour ouvrir gratuitement l’une de ses caisses (« fabrication »), tant que
+          la caisse est en vente et qu’elle n’est pas l’une des vôtres. Le coût est affiché avant votre confirmation : dix fois le
+          nombre moyen d’éclats que rapporte un doublon de cette caisse, arrondi à l’unité supérieure. Il ne change plus dès que la
+          caisse a été ouverte au moins une fois, ses probabilités étant alors figées.
+        </li>
+        <li>
+          Une ouverture fabriquée suit les mêmes probabilités, la même pitié et le même tirage vérifiable qu’une ouverture achetée,
+          et peut elle-même donner des doublons et des éclats. Elle ne comporte ni paiement ni facture et ne compte pas dans votre
+          plafond de dépenses. Comme un achat, elle exige un âge vérifié et est impossible pendant une auto-exclusion.
+        </li>
+      </ul>
+      <p><b>Quand une collection n’est plus en vente.</b></p>
+      <p>
+        Si une collection ou ses caisses sont retirées de la vente (par le créateur, par la modération, ou parce que le créateur a
+        fermé son compte), ses éclats restent sur votre compte mais ne peuvent servir à aucune fabrication tant qu’aucune caisse de
+        cette collection n’est de nouveau en vente. Les doubles d’une telle collection peuvent toujours être transformés en éclats.{" "}
+        <V>[À DÉCIDER : sort des éclats d’une collection retirée définitivement (conservés sans limite, perdus après un délai, autre compensation)]</V>
+      </p>
+      <p><b>Fermeture et suspension du compte.</b></p>
+      <p>
+        Les éclats ne sont ni remboursés ni transférés à la fermeture de votre compte : le compte est anonymisé et le journal des
+        éclats est conservé comme preuve des tirages, mais plus personne ne peut s’en servir. Pendant une suspension, vous n’avez plus
+        accès à votre compte, éclats compris ; si la suspension est levée, votre solde est inchangé.{" "}
+        <V>[À DÉCIDER : sort des éclats d’un compte banni définitivement, et information du membre, avant la fermeture, que ses éclats seront perdus]</V>
+      </p>
+      <p><b>Modifications.</b></p>
+      <p>
+        La fabrication et la transformation en éclats peuvent être suspendues temporairement (maintenance, abus) ; votre solde est
+        conservé. Nous pouvons modifier pour l’avenir les règles d’obtention et d’utilisation des éclats (par exemple le coût de
+        fabrication) ; ces modifications sont annoncées à l’avance et ne touchent pas aux éclats déjà gagnés.{" "}
+        <V>[À DÉCIDER : délai de préavis, et nécessité ou non de l’acceptation des membres pour une baisse de valeur ou une hausse du coût de fabrication]</V>
+      </p>
+      <h2>9. Qui vend les caisses</h2>
+      <p>
+        Les caisses, les lots de 10 et les abonnements sont vendus par <V>{C.legalName}</V>, qui encaisse le paiement (par{" "}
+        <V>{C.paymentProvider}</V>), émet la facture en son nom et répond envers vous de la fourniture du contenu, de la garantie
+        légale de conformité et des remboursements. Le créateur de la collection fournit les photos et perçoit une part du prix
+        payé, fixée par les conditions créateurs.{" "}
+        <V>[À DÉCIDER : qualification juridique de la vente (revente par OnlyCase en son nom propre, ou intermédiation pour le compte du créateur) et statut des créateurs (professionnels ou particuliers)]</V>{" "}
+        La manière dont les créateurs et les caisses sont référencés et classés est expliquée sur la page « Comment fonctionne {C.brand} ».
+      </p>
     </>
   ),
 
@@ -135,6 +251,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
           <tr><td>Vérification d’identité des créateurs (résultat uniquement, les documents restent chez le prestataire)</td><td>Vérifier qui publie des photos</td><td>Obligation légale, intérêt légitime</td><td>Vérification réussie : durée de vie du compte ; non aboutie : 90 jours après sa dernière mise à jour</td></tr>
           <tr><td>Achats et montants, factures</td><td>Facturation, plafonds de dépenses, litiges</td><td>Contrat, obligation légale</td><td>10 ans au moins (comptabilité)</td></tr>
           <tr><td>Tirages, collection, éclats et graines qui ont servi à vos tirages</td><td>Faire fonctionner le service et prouver l’équité</td><td>Contrat, intérêt légitime</td><td>Conservés sans limite de durée (journal des tirages en ajout seul), rattachés à un compte anonymisé après la suppression du vôtre ; une graine révélée qui n’a servi à aucun tirage : 30 jours</td></tr>
+          <tr><td>Échanges : date d’activation des échanges, offres envoyées et reçues (l’autre membre, les photos, les dates et l’issue)</td><td>Faire fonctionner les échanges entre membres, conserver l’historique des échanges</td><td>Contrat</td><td>Offres et historique conservés sans limite de durée à ce jour <V>[À DÉCIDER : durée de conservation de l’historique des échanges]</V> ; offres en cours retirées quand vous arrêtez les échanges ou supprimez votre compte</td></tr>
           <tr><td>Messages privés</td><td>Échanger avec les créateurs</td><td>Contrat</td><td>Supprimés avec votre compte ; sinon 3 ans après le dernier message de la conversation, sauf si elle fait l’objet d’un signalement</td></tr>
           <tr><td>Signalements (envoyés par vous ou vous concernant), avec la copie du message signalé</td><td>Modérer la plateforme, traiter les contenus illicites</td><td>Obligation légale, intérêt légitime</td><td>Jusqu’à la décision, puis 1 an ; 5 ans pour un message signalé pour menace ou mise en danger d’un mineur</td></tr>
           <tr><td>Journal des actions de modération</td><td>Prouver les décisions de modération en cas de contestation</td><td>Intérêt légitime</td><td>5 ans</td></tr>
@@ -160,6 +277,26 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         automatiquement au bout d’un an, et restent conservées jusque-là même si vous supprimez votre compte. Seuls nos
         administrateurs y ont accès, pour répondre à une réquisition judiciaire ou administrative ou pour traiter un incident
         de sécurité.
+      </p>
+      <h2>Échanges entre membres</h2>
+      <p>
+        Rien n’est montré aux autres membres tant que vous n’avez pas activé les échanges. Une fois qu’ils sont activés, seuls les
+        membres qui les ont activés eux aussi (majeurs vérifiés, comptes non suspendus, aucun blocage entre vous) peuvent voir :
+      </p>
+      <ul>
+        <li>
+          quand ils cherchent un partenaire dans une collection : votre pseudo, vos doubles dans cette collection (numéro, titre,
+          rareté et collection de la photo, et si l’exemplaire est foil) et, pour chacun de leurs propres doubles, si vous possédez
+          déjà cette photo ;
+        </li>
+        <li>dans une offre entre vous : votre pseudo, les photos de l’offre, ses dates et son issue.</li>
+      </ul>
+      <p>
+        Ils ne voient jamais votre adresse e-mail, le nombre d’exemplaires que vous détenez, vos éclats, vos achats ni vos dépenses.
+        Ils ne voient l’image d’une photo que s’ils la possèdent eux-mêmes ; sinon, seulement son numéro, son titre et sa rareté.
+        Un membre qui saisit votre pseudo dans une offre obtient la même réponse, que vous n’existiez pas, que vous n’échangiez pas
+        ou que vous l’ayez bloqué. Quand vous arrêtez les échanges, vous disparaissez de ces listes et vos offres en cours sont
+        retirées ; après la suppression de votre compte, les autres membres voient un nom anonymisé dans leur historique d’échanges.
       </p>
       <h2>Vos droits</h2>
       <p>

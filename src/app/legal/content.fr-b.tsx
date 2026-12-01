@@ -4,7 +4,7 @@ import { V } from "./content";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { FoilOdds, Odds } from "./odds";
 
-/** French versions of: cookies, jeu-responsable, conditions-createurs, signalement. */
+/** French versions of: cookies, jeu-responsable, conditions-createurs, fonctionnement, signalement. */
 export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
   cookies: (
     <>
@@ -100,6 +100,105 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
       <p>
         Nous pouvons retirer un contenu, suspendre une collection ou clôturer un compte en cas de manquement, de signalement fondé ou de demande d&apos;une autorité.
         Voir « Signaler un contenu ».
+      </p>
+    </>
+  ),
+
+  fonctionnement: (
+    <>
+      <p>
+        Cette page explique qui fait quoi sur {C.brand}, qui vous vend les caisses et comment les créateurs et les caisses sont
+        référencés et classés (article L.111-7 du Code de la consommation). Elle complète les conditions générales d’utilisation et
+        les conditions générales de vente.
+      </p>
+      <h2>1. Qui fait quoi</h2>
+      <ul>
+        <li>
+          <b>{C.brand}</b> (<V>{C.legalName}</V>) exploite la plateforme : hébergement, paiement, tirages, modération et service client.
+        </li>
+        <li>
+          <b>Les créateurs</b> sont des membres majeurs qui publient des collections de photos. Ils choisissent les raretés, les éclats
+          par doublon, les probabilités (dans les limites fixées par la plateforme) et les prix. Une collection n’est mise en vente
+          qu’après sa validation par un modérateur.
+        </li>
+        <li><b>Les membres</b> ouvrent des caisses, collectionnent les photos et peuvent échanger leurs doubles entre eux.</li>
+      </ul>
+      <h2>2. Qui vous vend les caisses</h2>
+      <p>
+        Chaque caisse, lot de 10 et abonnement est vendu par <V>{C.legalName}</V> : elle encaisse votre paiement, émet la facture en
+        son nom et répond envers vous de la fourniture du contenu, de la garantie légale de conformité et des remboursements
+        (conditions générales de vente). Le créateur fournit les photos et perçoit une part du prix payé, fixée par les conditions
+        créateurs.{" "}
+        <V>[À DÉCIDER : qualification juridique de la vente (revente en son nom propre ou intermédiation pour le compte du créateur) et statut des créateurs (professionnels ou particuliers) ; si des créateurs peuvent être des particuliers, l’indiquer ici]</V>
+      </p>
+      <p>
+        Un échange entre membres est un troc de photos, sans paiement : {C.brand} fournit l’outil et ses garde-fous (conditions
+        générales d’utilisation, article 9).
+      </p>
+      <h2>3. Comment un créateur et ses caisses sont référencés</h2>
+      <ul>
+        <li>
+          Un créateur apparaît une fois qu’il est majeur, que son identité a été vérifiée, qu’il a accepté les conditions créateurs et
+          qu’un modérateur a validé l’une de ses collections. Le référencement est gratuit : {C.brand} n’est rémunérée que par sa part
+          du prix de chaque vente.
+        </li>
+        <li>
+          Une caisse est référencée tant qu’elle est en vente, que sa collection est publiée et que son créateur est actif. Elle
+          disparaît quand le créateur la retire de la vente ou désactive le mode créateur, quand la modération suspend la collection
+          ou le compte (contenu illicite, manquement aux conditions, signalement fondé) ou quand le créateur ferme son compte. Les
+          membres conservent les photos qu’ils possèdent déjà.
+        </li>
+      </ul>
+      <h2>4. Comment ils sont classés</h2>
+      <ul>
+        <li>
+          <b>Explorer, ordre par défaut :</b> toutes les caisses en vente, de la plus récemment créée à la plus ancienne. Vous pouvez
+          trier par pertinence, nouveauté, prix (croissant ou décroissant) ou nom. Les filtres (type, prix, nouveautés des 30 derniers
+          jours, votre collection, vos abonnements, caisses fabricables avec vos éclats) ne font que restreindre la liste ; ils ne
+          changent jamais l’ordre.
+        </li>
+        <li>
+          <b>Recherche :</b> la « pertinence » mesure seulement la correspondance avec le texte saisi, sans tenir compte des majuscules
+          ni des accents. Un nom qui commence par votre recherche passe avant un nom qui la contient seulement ; une caisse trouvée par
+          son propre nom passe avant une caisse trouvée par le titre de sa collection, puis par le nom de son créateur. À
+          correspondance égale : la plus récente d’abord (caisses et collections) ou l’ordre alphabétique (créateurs).
+        </li>
+        <li>
+          <b>Favoris :</b> les caisses que vous avez mises en favori, de la plus récemment ajoutée à la plus ancienne.
+        </li>
+        <li>
+          <b>« Recommandé pour vous » :</b> une courte sélection calculée pour vous à partir des collections que vous avez commencées
+          sans les terminer (d’autant plus haut que vous êtes avancé), des créateurs dont vous avez ouvert des caisses, des caisses
+          ouvertes par de nombreux membres différents avec un achat ou un abonnement payant au cours des 30 derniers jours (chaque
+          membre compté une fois, quel que soit le montant dépensé) et des caisses créées au cours des 14 derniers jours. Les
+          collections terminées et vos propres caisses sont exclues, et aucun créateur n’a plus de deux caisses dans la sélection.
+        </li>
+        <li>
+          <b>Top créateurs :</b> trois classements, sur 7 jours, 30 jours ou depuis le début : « Les plus collectionnés » (collections
+          complétées par les fans du créateur), « Coups de cœur » (membres ayant mis au moins une de ses caisses en favori) et
+          « Nouveaux talents » (créateurs inscrits depuis moins de 90 jours, selon le nombre de collectionneurs distincts). Il faut au
+          moins 3 fans distincts pour apparaître ; le compte du créateur lui-même, les comptes de l’équipe {C.brand} et les comptes
+          suspendus ou supprimés ne comptent jamais comme fans ; les égalités sont départagées par ordre alphabétique ; le classement
+          est recalculé chaque jour à 6 h (heure de Paris). Les montants dépensés, le nombre de caisses achetées, les éclats et les
+          abonnements payants ne comptent jamais. Le détail figure sous « Comment c’est calculé ? » dans le Top.
+        </li>
+        <li>
+          <b>Annuaire des créateurs</b> (page publique) : les créateurs dont l’identité est vérifiée d’abord (les plus anciennement
+          vérifiés en premier), puis les autres ; à égalité, par ordre alphabétique. Sur la page d’un créateur, les collections sont
+          présentées de la plus récente à la plus ancienne.
+        </li>
+      </ul>
+      <h2>5. Aucun placement payant</h2>
+      <p>
+        Aucun créateur ne peut payer, ni accorder un quelconque avantage à {C.brand}, pour être référencé, mieux classé ou mis en
+        avant : aucune position n’est sponsorisée et il n’y a pas de publicité. La part du prix que perçoit {C.brand} n’intervient
+        dans aucun classement. Pendant la bêta fermée, les créateurs de démonstration dont le nom commence par « [Bot] » sont gérés
+        par {C.brand} elle-même ; ils sont référencés et classés selon les mêmes règles que les autres.
+      </p>
+      <h2>6. Avis</h2>
+      <p>
+        {C.brand} ne publie aucun avis ni aucune note de consommateurs sur les créateurs ou les caisses. Un favori (★) est un repère
+        personnel ; le Top compte seulement combien de membres ont mis en favori les caisses d’un créateur.
       </p>
     </>
   ),

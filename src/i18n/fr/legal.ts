@@ -6,6 +6,7 @@ const dict: Record<string, string> = {
   "Cookies and local storage": "Cookies et stockage local",
   "Responsible play and odds": "Jeu responsable et probabilités",
   "Creator terms": "Conditions créateurs",
+  "How OnlyCase works": "Comment fonctionne OnlyCase",
   "Report content": "Signaler un contenu",
 
   "Rarity": "Rareté",
@@ -28,6 +29,6 @@ const dict: Record<string, string> = {
 
   "Last updated: {date}": "Dernière mise à jour : {date}",
   "Loading…": "Chargement…",
-  "October 10, 2026": "10 octobre 2026",
+  "December 1, 2026": "1er décembre 2026",
 };
 export default dict;
