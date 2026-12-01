@@ -5,6 +5,8 @@
 //!   Several instances can run it.
 //! - Every minute (and once at start): the broadcasts a restart cut short are finished, without mailing anyone twice.
 //! - Every hour (and once at start): the demo fans check in on the demo creators' pages so their streaks stay live.
+//! - Every 10 minutes: « Top créateurs » computed again (in memory) once 6 h (Paris) has passed; nothing right after
+//!   start-up, the first request computes it.
 //!   Does nothing in a database without demo fans; idempotent within a day.
 //!
 //! A failing run (error or panic) is logged and the loop goes on. `JOBS=0` turns the periodic jobs off on an instance
@@ -22,6 +24,7 @@ pub const DEMO_FANS_EVERY: Duration = Duration::from_secs(60 * 60);
 pub const BROADCAST_RESUME_EVERY: Duration = Duration::from_secs(60);
 /// Retention purge (docs/RETENTION.md): once a day; a dry run while the `retentionPurge` flag is off.
 pub const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+pub const TOP_CREATORS_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// Start-up: demotes the other moderators when a super admin is configured; logs how many, like the Node server.
 pub async fn on_startup(p: &AppState) -> usize {
@@ -45,6 +48,18 @@ pub async fn renewals_once(p: &AppState) -> bool {
         Ok(_) => true,
         Err(e) => {
             eprintln!("subscription renewals failed {e:?}");
+            false
+        }
+    }
+}
+
+/// One « Top créateurs » check: computes the rankings again when 6 h (Paris) has passed; an error is logged ("top creators
+/// refresh failed"). Returns whether it computed.
+pub async fn top_creators_once(p: &AppState) -> bool {
+    match catalog::top_creators::refresh_top_creators_if_due(p).await {
+        Ok(done) => done,
+        Err(e) => {
+            eprintln!("top creators refresh failed {e:?}");
             false
         }
     }
@@ -110,12 +125,13 @@ where
     })
 }
 
-/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour, retention purge every day).
+/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour, retention purge every day, « Top créateurs » every 10 minutes).
 pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
     let renewals = p.clone();
     let resume = p.clone();
     let fans = p.clone();
-    let retention = p;
+    let retention = p.clone();
+    let top = p;
     vec![
         every("subscription renewals", RENEWALS_EVERY, move || {
             let p = renewals.clone();
@@ -132,6 +148,10 @@ pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
         every("retention purge", RETENTION_EVERY, move || {
             let p = retention.clone();
             async move { retention_once(&p).await }
+        }),
+        every("top creators refresh", TOP_CREATORS_EVERY, move || {
+            let p = top.clone();
+            async move { top_creators_once(&p).await }
         }),
     ]
 }

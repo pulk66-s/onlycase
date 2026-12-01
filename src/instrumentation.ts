@@ -32,4 +32,9 @@ export async function register() {
   // `retentionPurge` flag off it is a dry run that only logs the counts. Idempotent; several instances can run it.
   const { runDailyRetention } = await import("./server/retention");
   shutdown.every("retention purge", 24 * 60 * 60_000, () => runDailyRetention());
+
+  // « Top créateurs »: every 10 minutes, compute the rankings again once 6 h (Paris) has passed. Kept in memory; nothing
+  // right after start-up (not due yet: the first request computes them when missing).
+  const { refreshTopCreatorsIfDue } = await import("./server/top-creators");
+  shutdown.every("top creators refresh", 10 * 60_000, () => refreshTopCreatorsIfDue());
 }

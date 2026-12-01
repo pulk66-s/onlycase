@@ -1,5 +1,5 @@
 //! HTTP routes of the catalogue (the `src/app/api/creator/**`, `creators`, `cases`, `photos`, `series/[slug]/cover`,
-//! `search`, `me/favourites` and `me/collections` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
+//! `search`, `top-creators`, `me/favourites` and `me/collections` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
 //!
 //! Not served here: `GET /api/creator` (the studio adds subscription plans and streak goals) and
 //! `GET /api/creators/{handle}` (adds plans and the member's streak): they need the engagement service, which builds
@@ -54,6 +54,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/series/{slug}/cover", get(series_cover))
         .route("/api/me/collections", get(my_collections))
         .route("/api/search", get(search))
+        .route("/api/top-creators", get(top_creators))
         .route("/api/me/favourites", get(list_favourites))
         .route("/api/me/favourites/{slug}", put(add_favourite).delete(remove_favourite))
 }
@@ -456,6 +457,13 @@ async fn search(State(p): State<AppState>, RawQuery(query): RawQuery, headers: H
     rate_limit(&p, &format!("search:{}", user.id), crate::search::SEARCHES_PER_MINUTE, Duration::from_secs(60)).await?;
     let filters = crate::search::parse_search_params(query.as_deref())?;
     Ok(Json(crate::search::search_catalog(&p, &user.id, &filters).await?).into_response())
+}
+
+/// « Top créateurs »: `?tab=collected|liked|new&period=7d|30d|all`, read from the in-memory rankings.
+async fn top_creators(State(p): State<AppState>, RawQuery(query): RawQuery, headers: HeaderMap) -> ApiResult {
+    require_user(&p, &headers).await?;
+    let (tab, period) = crate::top_creators::parse_top_params(query.as_deref())?;
+    Ok(Json(crate::top_creators::get_top_creators(&p, tab, period).await?).into_response())
 }
 
 /// My favourite cases, starred last first (those no longer on sale included).
