@@ -80,6 +80,9 @@ describe("language detection", () => {
     expect(negotiateLocale("de-DE, fr;q=0.5")).toBe("fr");
     expect(negotiateLocale("en;q=0.5, fr;q=0.6")).toBe("fr");
     expect(negotiateLocale("fr;q=0")).toBeNull();
+    // q=0 (any number of zero decimals) means "not acceptable", like the bare-path rewrites read it.
+    for (const h of ["fr;q=0.0", "fr-FR;q=0.000", "FR; Q = 0. "]) expect(negotiateLocale(h), h).toBeNull();
+    expect(negotiateLocale("fr;q=0, en;q=0.1")).toBe("en");
     expect(negotiateLocale("de, *")).toBeNull();
     expect(negotiateLocale("fr, en", ["en"])).toBe("en");
     // Spanish only once its flag is on.

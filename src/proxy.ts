@@ -26,8 +26,8 @@ function firstListedLocale(header: string | null, offered: readonly Locale[]): L
     const [range, ...params] = part.trim().split(";");
     const base = range.trim().split("-")[0].toLowerCase();
     if (!(offered as readonly string[]).includes(base)) continue;
-    const q = params.map((x) => /^\s*q\s*=\s*([0-9.]+)\s*$/i.exec(x)?.[1]).find((x) => x !== undefined);
-    if (q !== undefined && Number(q) === 0) continue;
+    // A zero q-value, as the rewrites' pattern reads it (`REFUSED`: `0`, `0.`, `0.0`…).
+    if (params.some((x) => /^\s*q\s*=\s*0(?:\.0*)?\s*$/i.test(x))) continue;
     return base as Locale;
   }
   return null;
@@ -118,12 +118,12 @@ export const config = {
     // The source is the bare public pages (`/`, `/aide…`, `/creators…`, `/legal…`: `PUBLIC_PATH_PREFIXES`; `/index` for
     // the root's RSC payload). One entry per gated language of the registry (a test checks it); `has` values are matched
     // whole. The browser condition is the bare-path rewrites' rule (`firstOfferedLanguagePattern("es", [en, fr, es])` of
-    // src/i18n/rewrites.ts): Spanish is the first offered language listed, and not refused with `q=0`. Linear: each
-    // skipped entry can only match one way.
+    // src/i18n/rewrites.ts, a test checks it is that very string): Spanish is the first offered language listed that is
+    // not refused with `q=0`. Linear: each skipped entry can only match one way.
     { source: "/((?:index|aide|creators|legal)(?:/.*)?)?", has: [{ type: "cookie", key: "oc_locale", value: "es" }] },
     {
       source: "/((?:index|aide|creators|legal)(?:/.*)?)?",
-      has: [{ type: "header", key: "accept-language", value: "(?:(?!\\s*(?:[eE][nN]|[fF][rR]|[eE][sS])(?![a-zA-Z]))[^,]*,)*\\s*[eE][sS](?![a-zA-Z])(?![^,;]*;\\s*[qQ]\\s*=\\s*0(?:\\.0*)?\\s*(?:,|$)).*" }],
+      has: [{ type: "header", key: "accept-language", value: "(?:(?!\\s*(?:[eE][nN]|[fF][rR]|[eE][sS])(?![a-zA-Z])(?![^,]*;\\s*[qQ]\\s*=\\s*0(?:\\.0*)?\\s*(?:[;,]|$)))[^,]*,)*\\s*[eE][sS](?![a-zA-Z])(?![^,]*;\\s*[qQ]\\s*=\\s*0(?:\\.0*)?\\s*(?:[;,]|$)).*" }],
       missing: [{ type: "cookie", key: "oc_locale", value: "(?:en|fr)" }, { type: "cookie", key: "oc_session" }],
     },
   ],

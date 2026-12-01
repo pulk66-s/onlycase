@@ -13,7 +13,7 @@ use axum::{Json, Router};
 use engagement::referrals::REFERRAL_COOKIE;
 use mail::access_email::{decision_page_html, verify_access_action, AccessAction, DecisionForm, DecisionPage, RequestInfo};
 use mail::{app_url, dev_links_enabled};
-use platform::auth::{cookie, current_user, end_session, require_admin, require_user, start_session};
+use platform::auth::{cookie, current_user, current_user_or_stale, end_session, require_admin, require_user, start_session};
 use platform::i18n::{enabled_locales, member_locale, offered_cookie_locale, request_locale};
 use platform::connection_log::{self, client_of, failure_reason};
 use platform::http::{assert_same_origin, json_body};
@@ -657,7 +657,11 @@ fn invalid_locale_message() -> String {
 /* ---------- me ---------- */
 
 async fn me(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
-    let user = require_user(&p, &headers).await?;
+    // The bootstrap call of the app: the only one that clears a stale session cookie (`current_user_or_stale`).
+    let user = match current_user_or_stale(&p, &headers).await? {
+        (Some(user), _) => user,
+        (None, clear) => return Ok(with_cookies(Error::msg(ErrorCode::UNAUTHENTICATED, "Sign in to continue.").into_response(), clear)),
+    };
     // The language shown is the language of our emails: keep the account in line with the visitor's explicit choice (the
     // cookie). Without a usable cookie, the member's language (browser, else account) goes into both.
     let enabled = enabled_locales(&p.flags).await?;

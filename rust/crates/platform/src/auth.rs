@@ -140,10 +140,21 @@ pub async fn demote_other_admins(p: &Platform) -> Result<usize> {
 
 /// `getCurrentUser`: valid session, verified email, not banned (the super admin promoted on the way), else `None`.
 pub async fn current_user(p: &Platform, headers: &HeaderMap) -> Result<Option<User>> {
-    let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok(None) };
+    Ok(current_user_or_stale(p, headers).await?.0)
+}
+
+/// `getCurrentUser({ clearStaleCookie: true })`, for `GET /api/me` only: [`current_user`], plus, when the cookie names a
+/// session the server no longer knows (expired, revoked, deleted account), the `Set-Cookie` header that clears it
+/// (`Max-Age=0`, as `endSession` writes it). While `oc_session` is set, the bare-path rewrites keep a visitor on English
+/// instead of following their browser. A session that exists but whose member may not sign in (unverified, banned) is
+/// kept. Only that bootstrap call clears it: on any route, a request still in flight with the old token after a
+/// password change or a new sign-in could land after the new cookie and delete it.
+pub async fn current_user_or_stale(p: &Platform, headers: &HeaderMap) -> Result<(Option<User>, Option<HeaderValue>)> {
+    let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok((None, None)) };
     match find_session_user(p, &token).await? {
-        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => Ok(Some(promote_if_super_admin(p, user).await?)),
-        _ => Ok(None),
+        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => Ok((Some(promote_if_super_admin(p, user).await?), None)),
+        Some(_) => Ok((None, None)),
+        None => Ok((None, Some(session_cookie(p, "", None, 0)))),
     }
 }
 

@@ -2,17 +2,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { PUT as putLocale } from "@/app/api/locale/route";
+import { GET as history } from "@/app/api/me/history/route";
 import { GET as getMe } from "@/app/api/me/route";
 import { prisma } from "./db";
 import { resetFlagCache } from "./flags";
 import { hashPassword } from "./password";
-import { createSession } from "./session";
+import { createSession, deleteSession } from "./session";
 import { createUser } from "./users";
 
 /** The cookie jar Next would hold for this request; what the routes set lands here too. */
 const jar = new Map<string, string>();
+/** The options of the last `set` of each cookie (`maxAge: 0` clears it in the browser). */
+const setOptions = new Map<string, { maxAge?: number } | undefined>();
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k) } : undefined), set: (k: string, v: string) => { jar.set(k, v); } }),
+  cookies: async () => ({
+    get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k) } : undefined),
+    set: (k: string, v: string, o?: { maxAge?: number }) => {
+      jar.set(k, v);
+      setOptions.set(k, o);
+    },
+  }),
 }));
 // The routes run outside Next here: no request scope to opt out of prerendering.
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
@@ -28,6 +37,7 @@ let userId: string;
 beforeEach(async () => {
   await resetDb();
   jar.clear();
+  setOptions.clear();
   const u = await createUser({ email: "lea@test.local", username: "lea" });
   userId = (await prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date(), passwordHash: await hashPassword(PASSWORD), locale: "fr" } })).id;
 });
@@ -83,5 +93,55 @@ describe("language of a member", () => {
     resetFlagCache();
     expect((await locale("es")).status).toBe(200);
     expect(jar.get("oc_locale")).toBe("es");
+  });
+});
+
+describe("a stale session cookie", () => {
+  // While `oc_session` is set, the bare-path rewrites skip Accept-Language (src/i18n/rewrites.ts): a signed-out French
+  // visitor would stay on English until the cookie expires.
+  const cleared = () => jar.get("oc_session") === "" && setOptions.get("oc_session")?.maxAge === 0;
+
+  it("is cleared by GET /api/me when the session is unknown, revoked or expired", async () => {
+    jar.set("oc_session", "forged");
+    expect((await me()).status).toBe(401);
+    expect(cleared()).toBe(true);
+
+    const { token } = await createSession(userId);
+    await deleteSession(token);
+    jar.set("oc_session", token);
+    setOptions.clear();
+    expect((await me()).status).toBe(401);
+    expect(cleared()).toBe(true);
+
+    const expired = await createSession(userId);
+    await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+    jar.set("oc_session", expired.token);
+    setOptions.clear();
+    expect((await me()).status).toBe(401);
+    expect(cleared()).toBe(true);
+  });
+
+  it("is left alone by every other route: a request in flight after a password change must not delete the new cookie", async () => {
+    const { token } = await createSession(userId);
+    await deleteSession(token);
+    jar.set("oc_session", token);
+    expect((await history(req("/api/me/history"), undefined)).status).toBe(401);
+    expect((await locale("fr")).status).toBe(200);
+    expect([jar.get("oc_session"), setOptions.has("oc_session")]).toEqual([token, false]);
+  });
+
+  it("is kept when the session is valid, even for a member who may not sign in yet", async () => {
+    jar.set("oc_session", (await createSession(userId)).token);
+    expect((await me()).status).toBe(200);
+    expect(setOptions.has("oc_session")).toBe(false);
+
+    await prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: null } });
+    expect((await me()).status).toBe(401);
+    expect(setOptions.has("oc_session")).toBe(false);
+  });
+
+  it("is left alone when there is none", async () => {
+    expect((await me()).status).toBe(401);
+    expect(setOptions.has("oc_session")).toBe(false);
   });
 });

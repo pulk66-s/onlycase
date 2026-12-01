@@ -9,6 +9,9 @@
 # /_next/static asset of the home page loads, and that no redirect points at localhost. With SMOKE_UNIT=<systemd --user
 # unit> or SMOKE_LOG=<file>, also fails if the server logged « Failed to proxy » (a proxy rewrite that left the process).
 # SMOKE_LANG_ES=off (default, the flag's default) or on: the Spanish checks for that state of the `lang_es` flag.
+# Run the off checks on a server started while the flag was off: the prerendered public pages (language menu,
+# hreflang) only follow a flag switched off on a running server once regenerated in the background (up to a minute,
+# then one more request), so turning the flag off and smoke-testing right away would report a leak that is not one.
 # Exits 1 on any failure.
 set -uo pipefail
 
@@ -42,6 +45,10 @@ CASES=(
   "/de/aide|404"
   "/sitemap.xml|200"
   "/api/flags|200"
+  "/en/opengraph-image/card|200"
+  "/fr/opengraph-image/card|200"
+  "/opengraph-image|308 -> /en/opengraph-image/card | 200"
+  "/fr/opengraph-image|308 -> /fr/opengraph-image/card | 200"
 )
 
 # <html lang> of / for: expected lang, then curl headers.
@@ -51,6 +58,9 @@ LANG_CASES=(
   "fr|-H|Cookie: oc_locale=fr"
   "en|-H|Cookie: oc_session=x|-H|Accept-Language: fr"
   "en|-H|Cookie: oc_locale=en|-H|Accept-Language: fr"
+  "en|-H|Accept-Language: fr;q=0"
+  "en|-H|Accept-Language: fr-FR;q=0.000, en;q=0.5"
+  "fr|-H|Accept-Language: en;q=0, fr;q=0.1"
 )
 
 run() {
@@ -81,6 +91,19 @@ run() {
   html=$(curl -s "${extra[@]}" -H 'Accept-Language: fr' "$BASE/aide" | grep -oE '<html[^>]* lang="[^"]*"' | grep -oE 'lang="[^"]*"' | head -1)
   printf '  %-60s %s\n' "/aide, Accept-Language: fr" "$html"
   [[ $html == 'lang="fr"' ]] || fail "/aide with Accept-Language fr: got ${html:-none}"
+
+  echo "-- stale session cookie: cleared by GET /api/me only (Max-Age=0), so the browser's language applies again"
+  local sc api
+  for api in /api/me /api/me/history; do
+    sc=$(curl -s -o /dev/null -D - "${extra[@]}" -H 'Cookie: oc_session=stale-token' "$BASE$api" | tr -d '\r' | awk 'tolower($1) == "set-cookie:" && $2 ~ /^oc_session=/ { $1 = ""; print substr($0, 2) }')
+    printf '  %-16s with a stale oc_session: Set-Cookie %s\n' "$api" "${sc:-(none)}"
+    if [[ $api == /api/me ]]; then
+      [[ $sc == "oc_session=;"* && $sc == *Max-Age=0* ]] || fail "$api with a stale oc_session: expected Set-Cookie oc_session=; Max-Age=0, got « ${sc:-none} »"
+    else
+      # Any other route leaves it: a request in flight after a password change must not delete the new cookie.
+      [[ -z $sc ]] || fail "$api with a stale oc_session: expected no Set-Cookie, got « $sc »"
+    fi
+  done
 
   echo "-- Spanish (flag lang_es ${SMOKE_LANG_ES:-off}): bare paths only ever redirected to /es, never rewritten"
   local es_cases spec2 p want2 got2
