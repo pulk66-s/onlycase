@@ -1,6 +1,6 @@
 //! # Feature: kill switches (feature flags)
 //!
-//! Admins switch features on and off live. The 24 flags of `src/lib/flags.ts` are on by default (but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat` and `modelReleases`); a row of
+//! Admins switch features on and off live. The 25 flags of `src/lib/flags.ts` are on by default (but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly` and `modelReleases`); a row of
 //! `FeatureFlag` overrides the default; unknown rows are ignored. The state is cached 3 seconds per instance. Switching
 //! a flag is journaled (`TOGGLE_FLAG`, label of the flag, note on/off) only when it really changes, and takes effect at
 //! once on this instance. Buying, crafting… require a verified age unless the `ageVerification` flag is off.
@@ -18,16 +18,16 @@ use common::platform;
 use platform::{ErrorCode, Flag, Settings};
 use test_support::now;
 
-/// The 24 flags of TypeScript, in the same order, all on by default but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat` and `modelReleases`, with their labels; `from_key` knows only them.
+/// The 25 flags of TypeScript, in the same order, all on by default but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly` and `modelReleases`, with their labels; `from_key` knows only them.
 #[test]
 fn the_flags_are_those_of_typescript() {
     let keys: Vec<&str> = Flag::ALL.iter().map(|f| f.key()).collect();
     assert_eq!(keys, vec![
         "signups", "beta", "feedback", "featureRequests", "betaScore", "quests", "purchases", "craft", "decraft", "messaging",
         "studio", "ageVerification", "kycVerification", "trading", "referrals", "streaks", "foils", "ageGate", "mcp",
-        "retentionPurge", "onboardingTips", "privateMedia", "combat", "modelReleases",
+        "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "modelReleases",
     ]);
-    assert!(Flag::ALL.iter().all(|f| f.default_enabled() == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ModelReleases)));
+    assert!(Flag::ALL.iter().all(|f| f.default_enabled() == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ShardsOnDecraftOnly | Flag::ModelReleases)));
     assert_eq!(Flag::Purchases.label(), "Case openings");
     assert!(Flag::Decraft.description().starts_with("Turning spare copies"));
     assert_eq!(Flag::from_key("craft"), Some(Flag::Craft));
@@ -39,13 +39,13 @@ fn the_flags_are_those_of_typescript() {
 #[tokio::test]
 async fn rows_override_the_defaults() {
     let (db, p) = platform(Settings::development()).await;
-    assert!(p.flags.state().await.unwrap().iter().all(|(f, on)| *on == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ModelReleases)));
+    assert!(p.flags.state().await.unwrap().iter().all(|(f, on)| *on == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ShardsOnDecraftOnly | Flag::ModelReleases)));
     sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('craft', false, now()), ('ghost', false, now())"#).execute(&db.pool).await.unwrap();
     p.flags.reset();
     assert!(!p.flags.is_enabled(Flag::Craft).await.unwrap());
     assert!(p.flags.is_enabled(Flag::Decraft).await.unwrap());
     let json = p.flags.state_json().await.unwrap();
-    assert_eq!(json.as_object().unwrap().len(), 24);
+    assert_eq!(json.as_object().unwrap().len(), 25);
     assert_eq!((json["craft"].clone(), json["decraft"].clone()), (serde_json::json!(false), serde_json::json!(true)));
     assert!(json.get("ghost").is_none());
 }
@@ -121,7 +121,7 @@ async fn list_gives_the_admin_listing() {
     let (db, p) = platform(Settings::development()).await;
     sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('streaks', false, now())"#).execute(&db.pool).await.unwrap();
     let list = p.flags.list().await.unwrap();
-    assert_eq!(list.len(), 24);
+    assert_eq!(list.len(), 25);
     let streaks = list.iter().find(|f| f.key == "streaks").unwrap();
     assert_eq!((streaks.label, streaks.enabled, streaks.default), ("Streaks", false, true));
     let json = serde_json::to_value(streaks).unwrap();

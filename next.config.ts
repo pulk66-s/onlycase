@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { localeRewrites } from "./src/i18n/rewrites";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -35,11 +36,19 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/:path*", has: [{ type: "host", value: "www\\.(?<domain>.+)" }], destination: "https://:domain/:path*", permanent: true }];
   },
+  // Every page lives under app/[lang]: a bare path (/aide) is served in the visitor's language (cookie, else browser, else
+  // English) by these router rewrites, generated from the locale registry (src/i18n/rewrites.ts). Not the proxy: its
+  // rewrites leave the process on a server bound to 127.0.0.1, as production's is.
+  async rewrites() {
+    return { beforeFiles: localeRewrites(), afterFiles: [], fallback: [] };
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // The root layout sits under app/[lang]: app/global-not-found.tsx answers the addresses that match no route.
+  experimental: { globalNotFound: true },
   turbopack: {
     rules: {
       "*.css": {

@@ -32,14 +32,14 @@ fn handles() {
 /// Problems come back translated; English is the source text.
 #[test]
 fn price_and_plan_problems_are_translated() {
-    assert_eq!(price_error(300.0, 2700.0, Locale::En), None);
-    let en = price_error(300.0, 3500.0, Locale::En).unwrap();
+    assert_eq!(price_error(300.0, 2700.0, Locale::EN), None);
+    let en = price_error(300.0, 3500.0, Locale::EN).unwrap();
     assert_eq!(en, "The bundle of 10 cannot cost more than 10 single openings.");
-    let fr = price_error(300.0, 3500.0, Locale::Fr).unwrap();
+    let fr = price_error(300.0, 3500.0, Locale::FR).unwrap();
     assert_ne!(fr, en);
     let plan = PlanTerms { price_cents: 50.0, interval_days: 30.0, cases_per_interval: 4.0 };
-    assert_eq!(plan_error(plan, Locale::En).unwrap(), "The subscription price must be 0 € (free) or between 0.99 € and 199.99 €.");
-    assert!(plan_error(PlanTerms { price_cents: 0.0, ..plan }, Locale::Fr).is_none()); // free plan
+    assert_eq!(plan_error(plan, Locale::EN).unwrap(), "The subscription price must be 0 € (free) or between 0.99 € and 199.99 €.");
+    assert!(plan_error(PlanTerms { price_cents: 0.0, ..plan }, Locale::FR).is_none()); // free plan
 }
 
 /// Videos are the .mp4 and .webm keys; everything else is an image.

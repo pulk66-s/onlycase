@@ -284,7 +284,7 @@ les requêtes passent par le routeur (réponse lue en octets).
 |---|---|
 | `only_moderators_open_releases` | Sans session 401 ; membre ou créateur 404 (ouverture et liste) ; rien de journalisé |
 | `a_moderator_opens_a_release_with_a_reason` | Motif trop court ou absent : 400 ; sinon le PDF d'origine, `attachment`, `nosniff`, `no-store` ; une ligne `ReleaseAccessLog` et une entrée de journal ; la liste compte l'ouverture et ne montre aucune clé |
-| `unreadable_releases_give_one_error` | Clé absente, mauvaise clé, fichier altéré : la même `RELEASE_UNREADABLE`, chaque tentative journalisée ; autorisation inconnue 404 |
+| `unreadable_releases_give_one_error` | Clé absente, mauvaise clé, fichier altéré, type stocké hors PDF/JPEG/PNG : la même `RELEASE_UNREADABLE`, chaque tentative journalisée ; autorisation inconnue 404 |
 
 ## Écarts connus
 

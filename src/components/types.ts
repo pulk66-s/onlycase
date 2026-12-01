@@ -102,6 +102,8 @@ export type Collection = {
 export type Opening = {
   index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   isNew: boolean; shardsGained: number;
+  /** Only while `shardsOnDecraftOnly` is on: what decrafting this duplicate gives (the draw itself credited nothing). */
+  decraftValue?: number;
   /** The shiny version of the photo (1 draw in 20). */
   foil: boolean;
 };

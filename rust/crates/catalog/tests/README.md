@@ -10,7 +10,7 @@ le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (182 tests)
+cargo test -p catalog                    # tout (184 tests, +1 ignoré)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -347,18 +347,21 @@ directement dans le `STORAGE_DIR` temporaire.
 
 | Test | Comportement attendu |
 |---|---|
-| `keys_are_32_bytes_in_hex_or_base64` | 64 hex, base64 avec ou sans `=`, base64url : 32 octets ; tout le reste refusé |
-| `the_keyring_never_fails_and_never_leaks` | `keyId` = empreinte identique au TS ; clé absente ou mal formée (ou ancienne clé mal formée) : pas de clé courante, raison sans la valeur |
+| `keys_are_32_random_bytes_in_hex_or_base64` | 64 hex, base64 avec ou sans `=`, base64url : 32 octets ; tout le reste refusé ; clé faible (moins de 16 octets distincts) refusée |
+| `the_keyring_never_fails_and_never_leaks` | `keyId` = empreinte identique au TS ; clé absente, mal formée ou faible : pas de clé courante, raison sans la valeur ; une ancienne clé invalide est ignorée (position notée), les autres restent |
 | `releases_round_trip` | Aller-retour ; nouvelle clé de données et nouvel IV à chaque fois ; pas de clair dans le fichier |
 | `decrypts_the_typescript_vector` | Le vecteur produit par `release-crypto.ts` se déchiffre à l'octet près |
+| `print_the_rust_vector` (ignoré) | Affiche le vecteur chiffré par le Rust, que `release-crypto.test.ts` déchiffre (`--ignored --nocapture`) |
 | `tampering_and_wrong_keys_are_detected` | Chiffré, tag, IV, magie, longueur, clé enveloppée, identifiants liés, mauvaise clé, `keyId` inconnu ou ré-étiqueté : toujours la même erreur |
 | `rewrap_moves_the_data_key` | Ré-enveloppement : lisible avec la nouvelle clé seule, plus avec l'ancienne ; clé cible inconnue refusée |
 | `flag_off_keeps_the_checkbox` | Flag coupé : `attestRights` seul suffit, une liste envoyée est ignorée ; dépôt et liste refusés `FEATURE_DISABLED` |
 | `flag_on_requires_the_people_depicted` | Flag actif : liste absente, vide, non majeur, sans accord (`CONSENT_REQUIRED`), pseudo vide ou deux « moi » (`INVALID_INPUT`) ; liste enregistrée avec la version, texte anglais et français conservé |
 | `live_photos_are_attested_again` | Photo ajoutée à une collection en ligne (même soumise avant le flag) : liste exigée puis ré-horodatée ; brouillon : rien par photo |
-| `the_list_keeps_people_with_a_release` | Une personne retirée de la liste est supprimée, sauf si elle a une autorisation ; autre créateur : 404 |
-| `uploads_need_a_valid_key` | Clé absente, vide, trop courte, ancienne clé invalide : 503 `RELEASE_KEY_UNAVAILABLE`, rien d'enregistré |
-| `uploads_are_checked_and_encrypted` | Type détecté, 10 Mo, bonne collection, créateur ; route multipart ; fichier `releases/…bin` en 0600, sans clair |
+| `the_list_keeps_people_with_a_release` | Liste verrouillée pendant la revue (`SERIES_LOCKED`) ; une personne retirée est supprimée, sauf si elle a une autorisation ; autre créateur : 404 |
+| `attestations_are_append_only` | Chaque attestation est une ligne `DepictedAttestation` (qui, quand, version) jamais modifiée ; renommer une personne qui a une autorisation est refusé ; une photo refusée n'enregistre aucune attestation |
+| `uploads_need_a_valid_key` | Clé absente, vide, trop courte ou faible : 503 `RELEASE_KEY_UNAVAILABLE`, rien d'enregistré ; une ancienne clé invalide seule n'empêche pas le dépôt |
+| `the_keyring_report_gives_ids_only` | Le rapport donne la position des anciennes clés ignorées et les `keyId` stockés inconnus, jamais une clé ; rien quand la fonctionnalité est inutilisée |
+| `uploads_are_checked_and_encrypted` | Type détecté, 10 Mo, bonne collection, créateur ; route multipart refusée sans `Content-Length`, illisible ou trop grand, avant lecture du corps ; fichier `releases/…bin` en 0600, sans clair |
 | `the_routes_carry_the_list` | `publish` avec `depicted`, `photos` avec `depicted` en JSON, `PUT depicted` remplace la liste |
 | `rotation_rewraps_data_keys_only` | Essai à blanc sans écriture ; vraie rotation (fichiers intacts) ; relance sans effet ; même clé ou clé inconnue refusées ; enregistrement illisible signalé et laissé |
 | `deleting_a_draft_removes_its_releases` | Supprimer un brouillon supprime ses autorisations et leurs fichiers |

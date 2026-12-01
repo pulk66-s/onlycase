@@ -20,7 +20,12 @@ export type HelpSection = {
   table?: { head: string[]; rows: { color: string; cells: string[] }[] };
   /** Shown only while these features are on. */
   flags?: FlagKey[];
+  /** Hidden while any of these features is on (the other version of the section says how it works then). */
+  unlessFlags?: FlagKey[];
 };
+/** A section shows when its `flags` are all on and none of its `unlessFlags` is. */
+export const sectionShown = (s: HelpSection, flags: Partial<Record<FlagKey, boolean>>) =>
+  (!s.flags || s.flags.every((f) => flags[f])) && !s.unlessFlags?.some((f) => flags[f]);
 export type HelpText = { title: string; keywords: string; card: string; lede: string; where: string; sections: HelpSection[]; note?: string };
 export type HelpMeta = {
   id: string; group: HelpGroup; color: string; target?: HelpTarget;
@@ -169,9 +174,13 @@ const FR: Record<string, HelpText> = {
     lede: "Les doublons ne sont jamais perdus : ils deviennent des éclats ✦, qui servent à ouvrir des cases gratuitement.",
     where: "Onglet **Collection**, ou juste après une ouverture",
     sections: [
-      { h: "Gagner des éclats", facts: [
+      { h: "Gagner des éclats", unlessFlags: ["shardsOnDecraftOnly"], facts: [
         "Chaque doublon tiré vous rapporte des éclats selon sa rareté : 1, 3, 10, 30 ou 100 ✦.",
         "Vous pouvez aussi décrafter vos copies en trop, à tout moment.",
+      ] },
+      { h: "Gagner des éclats", flags: ["shardsOnDecraftOnly"], facts: [
+        "Un doublon tiré rejoint ta collection. Transforme-le en éclats quand tu veux : il rapporte selon sa rareté 1, 3, 10, 30 ou 100 ✦.",
+        "Chaque doublon ne rapporte ses éclats qu'une fois, au moment où tu le transformes.",
       ] },
       { h: "Décrafter ses doublons", steps: [
         ["Juste après une ouverture, touchez [[Transformer les doublons en éclats (+n ✦)]].", "Ou plus tard, depuis l'onglet Collection."],
@@ -627,9 +636,13 @@ const EN: Record<string, HelpText> = {
     lede: "Duplicates are never lost: they become shards ✦, which open cases for free.",
     where: "**Collection** tab, or right after an opening",
     sections: [
-      { h: "Earning shards", facts: [
+      { h: "Earning shards", unlessFlags: ["shardsOnDecraftOnly"], facts: [
         "Every duplicate you pull gives you shards according to its rarity: 1, 3, 10, 30 or 100 ✦.",
         "You can also decraft your spare copies at any time.",
+      ] },
+      { h: "Earning shards", flags: ["shardsOnDecraftOnly"], facts: [
+        "A duplicate you pull joins your collection. Turn it into shards whenever you like: it gives 1, 3, 10, 30 or 100 ✦ according to its rarity.",
+        "Each duplicate gives its shards once, when you turn it into shards.",
       ] },
       { h: "Decrafting duplicates", steps: [
         ["Right after an opening, tap [[Turn duplicates into shards (+n ✦)]].", "Or later, from the Collection tab."],

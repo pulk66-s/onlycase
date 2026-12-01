@@ -7,6 +7,7 @@ import { api, PITY_DISABLED, type CaseData, type Collection, type CraftCase, typ
 import { Collages } from "./collage";
 import { Copier, type Job } from "./copier";
 import { artist, caseLine, Circle, eur, folioOf, Halftone, hash, hrefOf, issueOrder, no, Page, parseRoute, pct, Ransom, rnd, Scissors, spotOf, Tape, Underline, type Route } from "./shared";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 const NAV: { route: Route; label: string; key: Route["v"][] }[] = [
   { route: { v: "cover" }, label: "couv'", key: ["cover"] },
@@ -472,7 +473,7 @@ function Courrier({ me, folio }: { me: Profile; folio: number }) {
                 <span className="z-sl-day">{day.format(new Date(r.at))}</span>
                 <span className="z-sl-title">{no(r.photo.number)} {r.photo.title}</span>
                 <span className="z-sl-tier">{r.rarity.label}</span>
-                <span className="z-sl-what">{r.isNew ? <em>new !</em> : `+${r.shardsGained} éclats`}</span>
+                <span className="z-sl-what">{r.isNew ? <em>new !</em> : creditedOr(r, (n) => `+${n} éclats`, "double")}</span>
                 <span className="z-sl-case">{caseLine(r.caseName)}{r.bundle > 1 ? " ×10" : ""}</span>
               </li>
             ))}

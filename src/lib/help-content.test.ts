@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HELP_PAGES, HELP_TEXT } from "@/components/help-content";
+import { HELP_PAGES, HELP_TEXT, sectionShown } from "@/components/help-content";
 
 describe("help guide", () => {
   it("has every page written in every language", () => {
@@ -10,5 +10,12 @@ describe("help guide", () => {
     const shape = (id: string, locale: keyof typeof HELP_TEXT) =>
       HELP_TEXT[locale][id].sections.map((s) => [s.steps?.length ?? 0, s.facts?.length ?? 0, !!s.table, !!s.after]);
     for (const { id } of HELP_PAGES) expect({ id, shape: shape(id, "fr") }).toEqual({ id, shape: shape(id, "en") });
+  });
+  it("shows one version of « earning shards », depending on shardsOnDecraftOnly", () => {
+    const earning = (on: boolean) => HELP_TEXT.fr.shards.sections.filter((s) => sectionShown(s, { shardsOnDecraftOnly: on }) && s.h === "Gagner des éclats");
+    expect(earning(false)).toHaveLength(1);
+    expect(earning(false)[0].facts![0]).toContain("Chaque doublon tiré vous rapporte");
+    expect(earning(true)).toHaveLength(1);
+    expect(earning(true)[0].facts![0]).toContain("Transforme-le en éclats");
   });
 });

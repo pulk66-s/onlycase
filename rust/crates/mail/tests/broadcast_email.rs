@@ -28,7 +28,7 @@ fn to(username: &str) -> BroadcastRecipient {
 async fn a_text_broadcast_is_personalized_and_framed() {
     let p = offline(Settings::development());
     let msg = BroadcastMessage { subject: "Hi {username}".into(), body: "Hello {username}, see https://onlycase.fr/news.".into(), html: None };
-    let m = broadcast(&p, &to("alice"), &msg, Locale::Fr);
+    let m = broadcast(&p, &to("alice"), &msg, Locale::FR);
     assert_eq!((m.kind.as_str(), m.subject.as_str()), ("BROADCAST", "Hi alice"));
     assert!(m.text.contains("Hello alice, see https://onlycase.fr/news."));
     assert!(m.text.contains("Vous recevez cet e-mail"));
@@ -41,7 +41,7 @@ async fn a_text_broadcast_is_personalized_and_framed() {
 async fn an_html_broadcast_is_sent_as_written_with_a_derived_text_part() {
     let p = offline(Settings::development());
     let body = r#"<html><head><style>p{color:red}</style></head><body><div style="display:none">preheader</div><p>Bonjour {username} &amp; merci</p><a href="https://onlycase.fr/aide">Le guide</a></body></html>"#;
-    let m = broadcast(&p, &to("a<li>ce"), &BroadcastMessage { subject: "News".into(), body: body.into(), html: Some(true) }, Locale::Fr);
+    let m = broadcast(&p, &to("a<li>ce"), &BroadcastMessage { subject: "News".into(), body: body.into(), html: Some(true) }, Locale::FR);
     let html = m.html.unwrap();
     assert!(html.contains("<p>Bonjour a&lt;li&gt;ce &amp; merci</p>"));
     assert!(!html.contains("Vous recevez"), "no frame of ours around it");

@@ -22,7 +22,7 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, headers
 const toCents = (v: string) => Math.round(parseFloat(v.replace(",", ".")) * 100);
 const fromCents = (c: number) => (c / 100).toFixed(2);
 const statusLabel = (t: TFunction, status: string) => (status === "LIVE" ? t("Live") : status === "SUSPENDED" ? t("Suspended") : status === "IN_REVIEW" ? t("In review") : t("Draft"));
-const photosLabel = (t: TFunction, n: number) => t(n === 1 ? "{n} photo" : "{n} photos", { n });
+const photosLabel = (t: TFunction, n: number) => t.plural(n, { one: "{n} photo", other: "{n} photos" });
 
 export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => void; onOpenCreator: (handle: string) => void }) {
   const t = useT();
@@ -62,8 +62,8 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
 
         <section className="section">
           <div className="kpis">
-            <div className="kpi"><b>{studio.series.length}</b><span>{t(studio.series.length === 1 ? "collection" : "collections")}</span></div>
-            <div className="kpi"><b>{sales}</b><span>{t(sales === 1 ? "purchase" : "purchases")}</span></div>
+            <div className="kpi"><b>{studio.series.length}</b><span>{t.plural(studio.series.length, { one: "collection", other: "collections" })}</span></div>
+            <div className="kpi"><b>{sales}</b><span>{t.plural(sales, { one: "purchase", other: "purchases" })}</span></div>
             <div className="kpi"><b>{eur(total)}</b><span>{t("your share ({pct}% excl. VAT)", { pct: c.revenueShareBps / 100 })}</span></div>
           </div>
           <p className="note">{t("Payouts are not connected yet: this amount is indicative.")}</p>
@@ -96,7 +96,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
                 <div className="cover">{s.coverUrl ? <img src={s.coverUrl} alt="" /> : <span>{s.title.slice(0, 1)}</span>}</div>
                 <div>
                   <b>{s.title}</b>
-                  <p className="note">{photosLabel(t, s.photos.filter((p) => !p.isBonus).length)} · {t(s.cases.length === 1 ? "{n} drop" : "{n} drops", { n: s.cases.length })}</p>
+                  <p className="note">{photosLabel(t, s.photos.filter((p) => !p.isBonus).length)} · {t.plural(s.cases.length, { one: "{n} drop", other: "{n} drops" })}</p>
                   <span className={`status ${s.status === "LIVE" ? "ok" : s.status === "SUSPENDED" ? "ko" : "draft"}`}>{statusLabel(t, s.status)}</span>
                 </div>
               </button>
@@ -240,7 +240,7 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
   const bundleCents = Math.round(priceCents * 10 * 0.9); // 10% off the bundle of 10
   const priceErr = priceError(priceCents, bundleCents, t);
   const missing = [
-    drawable < MIN_PHOTOS_TO_PUBLISH && t(MIN_PHOTOS_TO_PUBLISH - drawable === 1 ? "add {n} more photo (at least {min})" : "add {n} more photos (at least {min})", { n: MIN_PHOTOS_TO_PUBLISH - drawable, min: MIN_PHOTOS_TO_PUBLISH }),
+    drawable < MIN_PHOTOS_TO_PUBLISH && t.plural(MIN_PHOTOS_TO_PUBLISH - drawable, { one: "add {n} more photo (at least {min})", other: "add {n} more photos (at least {min})" }, { min: MIN_PHOTOS_TO_PUBLISH }),
     priceErr,
     !kyc && t("verify your identity"),
     !certified && (flags.modelReleases ? t("list the people depicted below") : t("certify your rights below")),
@@ -259,7 +259,7 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
       try { await api(`/api/creator/series/${s.id}/photos`, { method: "POST", body: fd }); done++; } catch (e) { fail++; window.alert(`${f.name}: ${(e as Error).message}`); }
     }
     setUploading(null);
-    await run(async () => {}, fail ? undefined : t(done === 1 ? "{n} file uploaded ✓" : "{n} files uploaded ✓", { n: done }));
+    await run(async () => {}, fail ? undefined : t.plural(done, { one: "{n} file uploaded ✓", other: "{n} files uploaded ✓" }));
   }
 
   /** Creates the drop on first save; afterwards updates the price (and re-syncs the odds with the photos while nothing was sold). */
@@ -396,7 +396,7 @@ function ReleasesPanel({ s, run }: { s: StudioSeries; run: Run }) {
       <ul className="depicted-releases">
         {s.depicted.map((d) => (
           <li key={d.id} className="row between">
-            <span>{d.alias}{d.isCreator && ` (${t("that's you")})`} · {d.releases > 0 ? t(d.releases === 1 ? "{n} release on file" : "{n} releases on file", { n: d.releases }) : t("no release yet")}</span>
+            <span>{d.alias}{d.isCreator && ` (${t("that's you")})`} · {d.releases > 0 ? t.plural(d.releases, { one: "{n} release on file", other: "{n} releases on file" }) : t("no release yet")}</span>
             <label className="btn btn-outline btn-sm">
               {busy === d.id ? t("Sending…") : t("Attach a release")}
               <input type="file" hidden accept="application/pdf,image/jpeg,image/png" disabled={busy !== null} onChange={(e) => { void send(d.id, e.target.files?.[0]); e.target.value = ""; }} />
@@ -466,7 +466,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
       try { await api(`/api/creator/series/${s.id}/${kind}`, { method: "POST", body: fd }); done++; } catch (e) { fail++; window.alert(`${f.name}: ${(e as Error).message}`); }
     }
     setUploading(null);
-    await run(async () => {}, fail ? undefined : live && kind === "photos" ? t(done === 1 ? "{n} photo sent for review ✓" : "{n} photos sent for review ✓", { n: done }) : t(done === 1 ? "{n} file uploaded ✓" : "{n} files uploaded ✓", { n: done }));
+    await run(async () => {}, fail ? undefined : live && kind === "photos" ? t.plural(done, { one: "{n} photo sent for review ✓", other: "{n} photos sent for review ✓" }) : t.plural(done, { one: "{n} file uploaded ✓", other: "{n} files uploaded ✓" }));
   }
 
   return (
@@ -507,7 +507,7 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
             : live ? t("Live collection: you can add photos to the rarities that already have some. A moderator checks each new photo before it enters the draw; the drop odds don't change.")
             : t("Submitted or published collection: photos and rarities are locked (titles can still be edited).")}
         </p>
-        {live && pending > 0 && <p className="note">{t(pending === 1 ? "{n} photo waiting for review." : "{n} photos waiting for review.", { n: pending })}</p>}
+        {live && pending > 0 && <p className="note">{t.plural(pending, { one: "{n} photo waiting for review.", other: "{n} photos waiting for review." })}</p>}
         {reattest && <DepictedEditor rows={people} setRows={setPeople} live />}
         {(draft || live) && (
           <div className="row">
@@ -660,7 +660,7 @@ function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
   const midTiers = tiers.map((tr, i) => ({ tr, i })).filter(({ i }) => i >= 1 && i <= tiers.length - 2);
   const warnings = tiers.flatMap((tr, i) => {
     const n = counts[tr.key] ?? 0, r = nums[i] ?? 0;
-    if (n > 0 && r / 100 < MIN_RATE) return [t(n === 1 ? "\"{label}\" has 1 photo but a rate too low: it would never drop." : "\"{label}\" has {n} photos but a rate too low: they would never drop.", { label: tr.label, n })];
+    if (n > 0 && r / 100 < MIN_RATE) return [t.plural(n, { one: "\"{label}\" has 1 photo but a rate too low: it would never drop.", other: "\"{label}\" has {n} photos but a rate too low: they would never drop." }, { label: tr.label })];
     if (n === 0 && r > 0) return [t("\"{label}\" has a rate but no photos.", { label: tr.label })];
     return [];
   });
@@ -724,7 +724,7 @@ function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
         <div className="ratebox fxs-entry">
           <div className="row between">
             <b>{t("Opening effects")}</b>
-            <span className={`status ${c.openingFx ? "ok" : "draft"}`}>{c.openingFx ? t(customizedSteps(c.openingFx) === 1 ? "{n} custom step" : "{n} custom steps", { n: customizedSteps(c.openingFx) }) : t("Platform effects")}</span>
+            <span className={`status ${c.openingFx ? "ok" : "draft"}`}>{c.openingFx ? t.plural(customizedSteps(c.openingFx), { one: "{n} custom step", other: "{n} custom steps" }) : t("Platform effects")}</span>
           </div>
           <p className="note">{t("Design your own visuals and sounds for each step of the opening: charge, rarity steps, suspense, opening, reveal… Cosmetic only: it can change at any time, even on sale.")}</p>
           <button className="btn btn-outline btn-sm" onClick={() => setFxOpen(true)}>✨ {t("Customize the opening (advanced)")}</button>
@@ -739,7 +739,7 @@ function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
         <button className="btn btn-primary btn-sm" disabled={!valid} onClick={save}>{c ? t("Save") : t("+ Add this drop")}</button>
         {c && c.purchases === 0 && <button className="auth-link danger" onClick={() => run(() => api(`/api/creator/cases/${c.id}`, json("DELETE")))}>{t("Delete")}</button>}
       </div>
-      {c && <p className="note">{t(c.purchases === 1 ? "{n} purchase" : "{n} purchases", { n: c.purchases })} · {t(c.openings === 1 ? "{n} opening" : "{n} openings", { n: c.openings })} · {t("{amount} collected", { amount: eur(c.grossCents) })} · {t("your share {amount}", { amount: eur(c.creatorShareCents) })}</p>}
+      {c && <p className="note">{t.plural(c.purchases, { one: "{n} purchase", other: "{n} purchases" })} · {t.plural(c.openings, { one: "{n} opening", other: "{n} openings" })} · {t("{amount} collected", { amount: eur(c.grossCents) })} · {t("your share {amount}", { amount: eur(c.creatorShareCents) })}</p>}
     </div>
   );
 }
@@ -824,7 +824,7 @@ function CreatorDashboard() {
       <h3>{t("Best sellers")}</h3>
       {d.bestSellers.length === 0 ? <p className="note">{t("No sale in this period yet.")}</p> : (
         <ul className="dash-list">
-          {d.bestSellers.map((b) => <li key={b.name}><span>{b.name}</span><b>{eur(b.revenueCents)} · {t(b.purchases === 1 ? "{n} purchase" : "{n} purchases", { n: b.purchases })}</b></li>)}
+          {d.bestSellers.map((b) => <li key={b.name}><span>{b.name}</span><b>{eur(b.revenueCents)} · {t.plural(b.purchases, { one: "{n} purchase", other: "{n} purchases" })}</b></li>)}
         </ul>
       )}
     </section>
