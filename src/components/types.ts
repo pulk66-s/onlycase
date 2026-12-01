@@ -21,6 +21,8 @@ export const tierOf = tierLookup;
 let uiLocale: Locale = "en";
 export const setUiLocale = (l: Locale) => { uiLocale = l; };
 export const eur = (cents: number) => (cents / 100).toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "currency", currency: "EUR" });
+/** A whole amount of euros, without cents, in the interface's format ("€10", "10 €"). */
+export const wholeEur = (euros: number) => euros.toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 export const pct = (x: number, d = 1) => x.toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "percent", maximumFractionDigits: d });
 
 /** Random client seed, generated in the browser: the server cannot know it before the hash of its seed is published. */

@@ -3,11 +3,11 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { Footer } from "@/components/footer";
 import { getLocale, getT } from "@/i18n/server";
 import { localeHref } from "@/lib/public-paths";
-import { enabledLocales } from "@/server/locales";
+import { offeredLocales } from "@/server/locales";
 import { LEGAL_PAGES } from "@/lib/legal/company";
 
 export default async function LegalLayout({ children }: LayoutProps<"/[lang]/legal">) {
-  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), enabledLocales()]);
+  const [t, locale, enabled] = await Promise.all([getT(), getLocale(), offeredLocales()]);
   return (
     <div className="legal">
       <header className="legal-top">

@@ -124,13 +124,19 @@ fn only_offered_languages_are_picked() {
 /// follow its flag. Adding one is data (locales.json), not code.
 #[test]
 fn registry_is_data() {
-    assert_eq!(locales(), vec![Locale::EN, Locale::FR]);
+    let es = Locale::parse("es").expect("es is in the registry");
+    assert_eq!(locales(), vec![Locale::EN, Locale::FR, es]);
     assert_eq!(static_locales(), vec![Locale::EN, Locale::FR]);
     assert!(Locale::FR.def().enabled == Gate::Always(true) && Locale::FR.def().legal_validated);
-    assert_eq!((Locale::EN.def().prefix.as_str(), Locale::FR.def().prefix.as_str()), ("", "/fr"));
+    assert!(es.def().enabled == Gate::Flag { flag: "lang_es".into() } && !es.def().legal_validated);
+    assert_eq!((es.format_tag(), es.label(), es.def().og_locale.as_str()), ("es-ES", "Español", "es_ES"));
+    assert_eq!((Locale::EN.def().prefix.as_str(), Locale::FR.def().prefix.as_str(), es.def().prefix.as_str()), ("", "/fr", "/es"));
     assert_eq!(locales_enabled_by(|_| false), vec![Locale::EN, Locale::FR]);
+    assert_eq!(locales_enabled_by(|f| f == "lang_es"), vec![Locale::EN, Locale::FR, es]);
+    assert!(platform::Flag::from_key("lang_es").is_some());
     assert_eq!(legal_text_locale(Locale::EN), Locale::EN);
     assert_eq!(legal_text_locale(Locale::FR), Locale::FR);
+    assert_eq!(legal_text_locale(es), Locale::FR);
 }
 
 /// CLDR categories of `Intl.PluralRules` (Node 22): English "one" for 1 only; French "one" for 0 and 1, "many" for whole

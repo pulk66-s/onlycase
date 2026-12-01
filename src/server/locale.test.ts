@@ -4,6 +4,7 @@ import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { PUT as putLocale } from "@/app/api/locale/route";
 import { GET as getMe } from "@/app/api/me/route";
 import { prisma } from "./db";
+import { resetFlagCache } from "./flags";
 import { hashPassword } from "./password";
 import { createSession } from "./session";
 import { createUser } from "./users";
@@ -73,5 +74,14 @@ describe("language of a member", () => {
     expect((await locale("fr")).status).toBe(200);
     expect(jar.get("oc_locale")).toBe("fr");
     expect((await locale("de")).status).toBe(400);
+  });
+
+  it("PUT /api/locale refuses Spanish while its flag `lang_es` is off, and takes it once on", async () => {
+    expect((await locale("es")).status).toBe(503);
+    expect(jar.get("oc_locale")).toBeUndefined();
+    await prisma.featureFlag.create({ data: { key: "lang_es", enabled: true } });
+    resetFlagCache();
+    expect((await locale("es")).status).toBe(200);
+    expect(jar.get("oc_locale")).toBe("es");
   });
 });

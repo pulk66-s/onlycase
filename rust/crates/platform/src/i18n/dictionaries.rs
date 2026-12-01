@@ -6,4 +6,5 @@ pub(super) const LOCALES_JSON: &str = include_str!("locales.json");
 /// The dictionary of every language but the source one (English text → translation).
 pub(super) const DICTIONARIES: &[(&str, &str)] = &[
     ("fr", include_str!("fr.json")),
+    ("es", include_str!("es.json")),
 ];

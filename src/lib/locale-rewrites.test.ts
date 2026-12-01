@@ -40,7 +40,8 @@ describe("locale rewrites (next.config.ts beforeFiles)", () => {
   });
 
   it("are generated from the registry, cookie first, then the browser, then English", () => {
-    const page = "/:path((?!(?:en|fr|api|_next|icon|apple-icon|manifest|sitemap|robots|opengraph-image)(?:/|$))[^.]+)";
+    // Spanish (behind `lang_es`) gets no rewrite of its own, but `/es/…` is never taken for a bare path.
+    const page = "/:path((?!(?:en|fr|es|api|_next|icon|apple-icon|manifest|sitemap|robots|opengraph-image)(?:/|$))[^.]+)";
     const fr = firstOfferedLanguagePattern("fr", ["en", "fr"]);
     const browser = {
       has: [{ type: "header", key: "accept-language", value: fr }],

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { cookieLocale, localizedPath, LOCALES, memberLocale, negotiateLocale, resolveLocale, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
+import { cookieLocale, HAS_GATED_LOCALES, localesEnabledBy, localizedPath, LOCALES, memberLocale, negotiateLocale, resolveLocale, splitLocalePrefix, STATIC_LOCALES, type Locale } from "@/i18n/config";
 import { LOCALE_REGISTRY, SOURCE_LOCALE } from "@/i18n/locales";
 import { localeOfHeaders } from "@/i18n/request";
 import { DICTIONARIES, plural, PLURAL_SEPARATOR, translate, translator } from "@/i18n/translate";
@@ -34,6 +34,7 @@ describe("plurals", () => {
   it("follow each language's rules: French puts 0 in the singular", () => {
     expect([0, 1, 2].map((n) => plural("en", n, photos))).toEqual(["0 photos", "1 photo", "2 photos"]);
     expect([0, 1, 2].map((n) => plural("fr", n, photos))).toEqual(["0 photo", "1 photo", "2 photos"]);
+    expect([0, 1, 2].map((n) => plural("es", n, photos))).toEqual(["0 fotos", "1 foto", "2 fotos"]);
   });
   it("use the category-specific entry when English has a single form", () => {
     expect([1, 3].map((n) => translator("fr").plural(n, "{n} missing"))).toEqual(["1 manquante", "3 manquantes"]);
@@ -50,9 +51,13 @@ describe("plurals", () => {
 });
 
 describe("locale registry", () => {
-  it("keeps English as the source and default, and French as today", () => {
-    expect(LOCALE_REGISTRY.map((l) => [l.code, l.tag, l.prefix])).toEqual([["en", "en-GB", ""], ["fr", "fr-FR", "/fr"]]);
+  it("keeps English as the source and default, French always on, and Spanish behind its flag", () => {
+    expect(LOCALE_REGISTRY.map((l) => [l.code, l.tag, l.prefix])).toEqual([["en", "en-GB", ""], ["fr", "fr-FR", "/fr"], ["es", "es-ES", "/es"]]);
     expect(STATIC_LOCALES).toEqual(["en", "fr"]);
+    expect(HAS_GATED_LOCALES).toBe(true);
+    expect(localesEnabledBy({})).toEqual(["en", "fr"]);
+    expect(localesEnabledBy({ lang_es: true })).toEqual(["en", "fr", "es"]);
+    expect(LOCALE_REGISTRY.find((l) => l.code === "es")).toMatchObject({ enabled: { flag: "lang_es" }, legalValidated: false, ogLocale: "es_ES" });
   });
   it("gives each language a unique code and prefix, the source language none", () => {
     expect(new Set(LOCALE_REGISTRY.map((l) => l.code)).size).toBe(LOCALE_REGISTRY.length);
@@ -77,6 +82,10 @@ describe("language detection", () => {
     expect(negotiateLocale("fr;q=0")).toBeNull();
     expect(negotiateLocale("de, *")).toBeNull();
     expect(negotiateLocale("fr, en", ["en"])).toBe("en");
+    // Spanish only once its flag is on.
+    expect(negotiateLocale("es-ES, es;q=0.9")).toBeNull();
+    expect(negotiateLocale("es-ES, fr;q=0.5")).toBe("fr");
+    expect(negotiateLocale("es-MX, en;q=0.5", ["en", "fr", "es"])).toBe("es");
   });
   it("prefers the cookie, then the browser, then English", () => {
     expect(resolveLocale("en", "fr")).toBe("en");
@@ -84,6 +93,8 @@ describe("language detection", () => {
     expect(resolveLocale("de", "fr")).toBe("fr");
     expect(resolveLocale("fr", null, ["en"])).toBe("en");
     expect(resolveLocale(null, null)).toBe("en");
+    expect(resolveLocale("es", "es")).toBe("en");
+    expect(resolveLocale("es", "fr", ["en", "fr", "es"])).toBe("es");
     expect(cookieLocale("a=1; oc_locale=fr")).toBe("fr");
   });
   it("gives a member without a usable cookie their browser's language, else their account's", () => {
@@ -101,7 +112,8 @@ describe("language detection", () => {
 
 describe("legal texts per language", () => {
   it("are read and accepted in the member's language, the French ones standing in for an unvalidated translation", () => {
-    expect([legalTextLocale("en"), legalTextLocale("fr")]).toEqual(["en", "fr"]);
+    expect([legalTextLocale("en"), legalTextLocale("fr"), legalTextLocale("es")]).toEqual(["en", "fr", "fr"]);
+    expect(termsVersionFor("es")).toBe(TERMS_VERSIONS.fr);
     expect(termsVersionFor("fr")).toBe(TERMS_VERSIONS.fr);
     expect(termsVersionFor("xx")).toBe(TERMS_VERSIONS.en);
   });

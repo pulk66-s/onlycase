@@ -13,6 +13,8 @@ const dict: Record<string, string> = {
   "Studio": "Studio",
   "Fairness": "Équité",
   "Profile": "Profil",
+  // Shorter label of a tab in the mobile tab bar (eight tabs share 390 px), where the usual one does not fit.
+  "Trades|tab": "Échanges",
   "Moderation": "Modération",
   "Beta": "Bêta",
   "Creator": "Créateur",

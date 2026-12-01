@@ -19,6 +19,17 @@
    "ogLocale": "fr_FR",
    "enabled": true,
    "legalValidated": true
+  },
+  {
+   "code": "es",
+   "tag": "es-ES",
+   "name": "Español",
+   "prefix": "/es",
+   "ogLocale": "es_ES",
+   "enabled": {
+    "flag": "lang_es"
+   },
+   "legalValidated": false
   }
  ]
 }
