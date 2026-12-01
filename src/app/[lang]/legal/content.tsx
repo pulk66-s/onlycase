@@ -80,6 +80,8 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>8. Changes to these terms</h2>
       <p>We may update these terms; significant changes will be notified to you in advance. French law applies, without prejudice to the consumer protection rules of your country of residence.</p>
+      <h2>9. Language</h2>
+      <p>These terms are written in French; translations are provided for your convenience. If the versions differ, the French version prevails, without prejudice to the mandatory consumer protection rules that apply to you, in particular those of your country of residence.</p>
     </>
   ),
 
@@ -119,6 +121,8 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>7. Customer service and disputes</h2>
       <p>Complaints: <V>{C.email}</V>. Mediation: see the legal notice.</p>
+      <h2>8. Language</h2>
+      <p>These terms of sale are written in French; translations are provided for your convenience. If the versions differ, the French version prevails, without prejudice to the mandatory consumer protection rules that apply to you, in particular those of your country of residence.</p>
     </>
   ),
 
@@ -173,6 +177,8 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>Security</h2>
       <p>Encrypted connections, append-only draw log, photos served only to their owner.</p>
+      <h2>Language</h2>
+      <p>This policy is written in French; translations are provided for your convenience. If the versions differ, the French version prevails, without prejudice to the mandatory consumer protection rules that apply to you, in particular those of your country of residence.</p>
     </>
   ),
 

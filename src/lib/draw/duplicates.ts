@@ -52,9 +52,7 @@ export function decraftRecap(ops: DrawnCopy[], t: TFunction, decraft: boolean): 
   const dups = ops.filter(paidOnDecraft);
   if (!decraft || dups.length === 0) return null;
   const n = dups.reduce((a, o) => a + duplicateValue(o), 0);
-  return dups.length === 1
-    ? t("1 duplicate · turn it into shards (+{n} ✦)", { n })
-    : t("{count} duplicates · turn them into shards (+{n} ✦)", { count: dups.length, n });
+  return t.plural(dups.length, { one: "{n} duplicate · turn it into shards (+{shards} ✦)", other: "{n} duplicates · turn them into shards (+{shards} ✦)" }, { shards: n });
 }
 
 /**
@@ -74,9 +72,10 @@ export function duplicateTip(ops: DrawnCopy[]): { shards: number; onDecraft: boo
 /** Line of the first-duplicate tip: what the duplicates of that opening gave, or are worth once decrafted. */
 export function duplicateTipLine(shards: number, onDecraft: boolean, t: TFunction): string {
   if (onDecraft) {
-    return shards === 1
-      ? t("Your duplicate is worth {n} shard ✦ once you turn it into shards, right after the opening or from Collection.", { n: shards })
-      : t("Your duplicates are worth {n} shards ✦ once you turn them into shards, right after the opening or from Collection.", { n: shards });
+    return t.plural(shards, {
+      one: "Your duplicate is worth {n} shard ✦ once you turn it into shards, right after the opening or from Collection.",
+      other: "Your duplicates are worth {n} shards ✦ once you turn them into shards, right after the opening or from Collection.",
+    });
   }
-  return shards === 1 ? t("Your duplicate gave you {n} shard ✦.", { n: shards }) : t("Your duplicates gave you {n} shards ✦.", { n: shards });
+  return t.plural(shards, { one: "Your duplicate gave you {n} shard ✦.", other: "Your duplicates gave you {n} shards ✦." });
 }

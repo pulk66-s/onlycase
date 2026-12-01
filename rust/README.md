@@ -93,19 +93,19 @@ purchase` ; un seul test : ajouter son nom à la fin.
 
 | Crate | Modules TS portés | Routes | Tests |
 |---|---|---|---|
-| draw-engine | `lib/draw/*`, `lib/rarity.ts` (tirage), `lib/opening-fx.ts` | — | 40 |
-| platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
-| mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
+| draw-engine | `lib/draw/*`, `lib/rarity.ts` (tirage), `lib/opening-fx.ts` | — | 42 |
+| platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 86 |
+| mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 61 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/revenue-share`, `lib/legal/company` | 23 | 228 |
-| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 166 |
-| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, admin des flags | 17 | 97 |
+| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 167 |
+| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, admin des flags | 17 | 105 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
-| engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 164 |
-| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 128 |
+| engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 186 |
+| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 131 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media`, `demo-exif` | — | 42 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
 
-Total : **1072 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 152 points d'entrée sont
+Total : **1120 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 152 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage
@@ -142,7 +142,7 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | Script | Écrit | Commande |
 |---|---|---|
 | `gen-golden.ts` | `draw-engine/tests/golden.json` | `npx tsx rust/tools/gen-golden.ts` |
-| `export-i18n.ts` | `platform/src/i18n/fr.json` (dictionnaire FR) | `npx tsx rust/tools/export-i18n.ts` |
+| `export-i18n.ts` | `platform/src/i18n/locales.json` (registre des langues), `<langue>.json` (dictionnaires), `dictionaries.rs` | `npx tsx rust/tools/export-i18n.ts` |
 | `platform-golden.ts` | `platform/tests/golden.json` | `npx tsx rust/tools/platform-golden.ts` |
 | `platform-verify-password.ts` | (lancé par les tests : vérifie un hash Rust avec Node) | — |
 | `mail-golden.ts` | `mail/tests/golden.json` | `TZ=Europe/Paris APP_URL=https://onlycase.fr npx tsx rust/tools/mail-golden.ts` |
@@ -154,7 +154,7 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | `demo-golden.ts` | `demo/src/data.json` (specs de démo) et `demo/tests/golden.json` | `npx tsx rust/tools/demo-golden.ts` |
 
 Relance le script concerné quand le TS correspondant change. `export-i18n.ts` en particulier doit tourner à chaque
-modification de `src/i18n/fr`. Ces scripts sont inclus dans le `tsc` et l'`eslint` du projet Node, et les passent.
+modification de `src/i18n` : un test de la suite Node (`src/lib/i18n.test.ts`) échoue tant que ses fichiers sont périmés. Ces scripts sont inclus dans le `tsc` et l'`eslint` du projet Node, et les passent.
 
 ## Écarts connus
 

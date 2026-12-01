@@ -16,7 +16,7 @@ export const POST = handle(async (req) => {
     await recordPasswordFailure(client, email, e);
     throw e;
   });
-  await startSession(user.id);
+  await startSession(user.id, req);
   await recordConnection(client, { method: "password", success: true, userId: user.id });
   return Response.json({ ok: true });
 });
