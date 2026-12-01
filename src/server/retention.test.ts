@@ -126,6 +126,10 @@ async function seedRows() {
 
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", status: "APPROVED", reviewedAt: old("decidedBudgetRequest") } });
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", createdAt: old("decidedBudgetRequest") } }); // pending
+
+  await prisma.combatGame.create({ data: { userId, trainerLevel: 1, rulesVersion: "combat-v1", seedHash: "h", decks: {}, status: "WON", finishedAt: old("finishedCombatGame") } });
+  await prisma.combatGame.create({ data: { userId, trainerLevel: 1, rulesVersion: "combat-v1", seedHash: "h", decks: {}, status: "LOST", finishedAt: fresh("finishedCombatGame") } });
+  await prisma.combatGame.create({ data: { userId, trainerLevel: 1, rulesVersion: "combat-v1", seedHash: "h", decks: {}, createdAt: old("finishedCombatGame") } }); // in progress
   return files;
 }
 
@@ -133,7 +137,7 @@ async function seedRows() {
 const EXPECTED = {
   Session: 1, ApiToken: 1, EmailToken: 2, RateLimitHit: 1, EmailLog: 1, ConnectionLog: 1, ServerSeed: 1, KycSession: 1, AccessRequest: 1,
   Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
-  BudgetRequest: 1, ModerationLog: 1,
+  BudgetRequest: 1, CombatGame: 1, ModerationLog: 1,
 };
 const TOTAL = Object.values(EXPECTED).reduce((a, b) => a + b, 0);
 

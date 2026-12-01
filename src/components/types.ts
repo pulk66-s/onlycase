@@ -244,7 +244,7 @@ export type StudioCase = {
 };
 export type StudioSeries = {
   id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "IN_REVIEW" | "LIVE" | "ARCHIVED" | "SUSPENDED"; reviewNote: string | null;
-  coverUrl: string | null; rightsAttested: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
+  coverUrl: string | null; rightsAttested: boolean; combatAllowed: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
   photos: StudioPhoto[]; cases: StudioCase[];
 };
 export type Studio = {

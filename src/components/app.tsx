@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab, useDesktop, type BuyHow } from "./collection";
+import { CombatView } from "./combat";
 import { ExploreView } from "./explore";
 import { FavButton, FavouriteToast, loadFavourites, StarIcon, useFavourites } from "./favourites";
 import { TrophyIcon } from "./top-creators";
@@ -38,7 +39,7 @@ import {
   type BuyCase, type CaseCollection, type CaseData, type Collection, type CraftCase, type Fairness, type OpenResult, type PlanOffer, type PublicStats,
 } from "./types";
 
-type Tab = "explore" | "collection" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "beta" | "help";
+type Tab = "explore" | "collection" | "combat" | "trades" | "messages" | "studio" | "fairness" | "profile" | "admin" | "beta" | "help";
 const NAV: { key: Tab; label: string; icon: string }[] = [
   { key: "explore", label: "Explore", icon: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" },
   { key: "collection", label: "Collection", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
@@ -441,7 +442,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   useEffect(() => { if (tab === "collection") readMe(false); }, [tab, collVersion, readMe]);
   const navItems = [...NAV, ...(betaOpen ? [BETA_NAV] : []), ...(me?.role === "ADMIN" ? [ADMIN_NAV] : [])].filter((n) => (n.key === "messages" ? flags.messaging : n.key === "studio" ? flags.studio : n.key === "trades" ? flags.trading : true));
   const showBuy = tab === "explore" && !!data && !!caseSlug;
-  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : exploreMode === "top" ? t("Top creators") : t("Explore"), collection: t("My collection"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
+  const pageTitle = { messages: t("Messages"), explore: caseSlug && data ? data.case.name : creatorHandle ? t("Creator") : exploreMode === "top" ? t("Top creators") : t("Explore"), collection: t("My collection"), combat: t("Card combat"), trades: t("Trades"), studio: t("Creator studio"), fairness: t("Fairness & verifiable draws"), profile: t("My profile"), admin: t("Moderation"), beta: t("Beta space"), help: t("Help") }[tab];
   const crumb = tab === "explore" && caseSlug && data ? t("by {name}", { name: data.creator.displayName }) : tab === "explore" && creatorHandle ? `@${creatorHandle}` : null;
 
   /** Computer: the side menu's slot under « Collection » that holds the member's collections. */
@@ -494,6 +495,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
               )}
               {/* The member's collections, listed (and scrolled) right under « Collection » while it is open. */}
               {n.key === "collection" && tab === "collection" && <div className="rail-coll" ref={setRailSlot} />}
+              {n.key === "collection" && flags.combat && (
+                <button className={`nav-item${tab === "combat" ? " active" : ""}`} aria-current={tab === "combat" ? "page" : undefined} onClick={() => goTab("combat")}>
+                  <CombatIcon /><span>{t("Card combat")}</span>
+                </button>
+              )}
             </Fragment>
           ))}
         </nav>
@@ -551,12 +557,14 @@ export function App({ onLogout }: { onLogout: () => void }) {
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying}
             waiverNeeded={!!me && !me.withdrawalWaived} railSlot={railSlot} footer={footer} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
+          {tab === "combat" && (flags.combat ? <CombatView toast={toast} /> : unavailable)}
           {tab === "trades" && (flags.trading ? <TradesView toast={toast} onChanged={() => { refreshTrades(); setCollVersion((v) => v + 1); }} /> : unavailable)}
           {tab === "messages" && (flags.messaging ? <MessagesView openId={chatId} toast={toast} onRead={refreshUnread} /> : unavailable)}
           {tab === "studio" && (flags.studio ? <StudioView toast={toast} onOpenCreator={openCreator} /> : unavailable)}
           {tab === "admin" && me?.role === "ADMIN" && <AdminView toast={toast} initialSection={adminSection} />}
           {tab === "beta" && <BetaHub key={betaSection} section={betaSection} focus={featureFocus} toast={toast} admin={me?.role === "ADMIN"} />}
           {tab === "profile" && <ProfileView toast={toast} onChanged={refreshAfterChange} onLogout={onLogout} onOpenCase={openCase} onOpenCreator={openCreator}
+            onCombat={flags.combat ? () => goTab("combat") : null}
             onHelp={() => openHelp()} onFeedback={flags.feedback ? () => setFeedbackOpen(true) : null} />}
           {tab === "help" && <HelpView key={helpTopic ?? ""} initialId={helpTopic} toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
@@ -917,3 +925,8 @@ function VerifyButton({ id }: { id: string }) {
   return <div className="row"><button className="btn btn-outline btn-sm" onClick={run}>{t("Verify")}</button>{out && <span className="note">{out}</span>}</div>;
 }
 
+
+/** Card combat (side menu): two crossed cards. */
+function CombatIcon() {
+  return <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5 10 4l4 10-6 2.5zM14 4.5l6 2-3.5 11-6-2M7 9l2 4" /></svg>;
+}

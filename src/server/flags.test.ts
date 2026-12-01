@@ -50,11 +50,11 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 22 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips and privateMedia", async () => {
+  it("lists the 23 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia and combat", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(22);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia"]);
-    expect(list.at(-1)).toMatchObject({ key: "privateMedia", label: "Private media links", enabled: false });
+    expect(list).toHaveLength(23);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat"]);
+    expect(list.at(-1)).toMatchObject({ key: "combat", label: "Card combat", enabled: false });
   });
 
   it("journals only real changes", async () => {

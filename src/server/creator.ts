@@ -101,8 +101,12 @@ export async function createSeries(userId: string, input: { title: string; descr
   });
 }
 
-export async function updateSeries(userId: string, seriesId: string, input: { title?: string; description?: string | null }) {
-  await ownedSeries(userId, seriesId);
+/**
+ * `combatAllowed`: the creator's consent to card combat with this collection's photos (off by default). Only the creator of the
+ * collection can switch it (ownedSeries); switching it off takes the photos out of new games, without any loss for members.
+ */
+export async function updateSeries(userId: string, seriesId: string, input: { title?: string; description?: string | null; combatAllowed?: boolean }) {
+  const { series } = await ownedSeries(userId, seriesId);
   const data: Prisma.SeriesUpdateInput = {};
   if (input.title !== undefined) {
     const t = input.title.trim();
@@ -110,6 +114,7 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
     data.title = t;
   }
   if (input.description !== undefined) data.description = input.description?.trim().slice(0, 500) || null;
+  if (input.combatAllowed !== undefined && input.combatAllowed !== (series.combatAllowedAt !== null)) data.combatAllowedAt = input.combatAllowed ? new Date() : null;
   await prisma.series.update({ where: { id: seriesId }, data });
 }
 
@@ -533,7 +538,7 @@ export async function getStudio(userId: string) {
     },
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
-      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null,
+      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null, combatAllowed: s.combatAllowedAt !== null,
       tiers: parseTiers(s.rarities),
       suggested: (() => {
         const counts: Record<string, number> = {};
