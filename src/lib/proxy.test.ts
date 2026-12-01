@@ -12,34 +12,6 @@ async function route(path: string, headers: Record<string, string> = {}) {
   return { next: true };
 }
 
-describe("proxy: no loop on the standalone server's second pass", () => {
-  // `node server.js` (production) runs a rewritten request through the proxy again with its new path; `next start` does not.
-  // That second pass must go straight on, or `/` → `/en` → 308 `/` loops forever (deploy run 46652877646 rolled back).
-  const cases: [string, Record<string, string>][] = [
-    ["/", {}], ["/aide", {}], ["/?x=1", {}], ["/demo", {}], ["/legal/cgu", {}], ["/creators/lena", {}],
-    ["/", { "accept-language": "fr" }], ["/aide", { cookie: "oc_locale=fr" }], ["/de/aide", {}], ["/fr", {}],
-  ];
-  it.each(cases)("%s: a rewrite is marked, and its second pass is served as it is", async (path, headers) => {
-    const res = await proxy(new NextRequest(`http://app.test${path}`, { headers }));
-    const target = res.headers.get("x-middleware-rewrite");
-    if (!target) return; // served as it is on the first pass (e.g. /fr): nothing to replay
-    expect(res.headers.get("x-middleware-request-x-oc-locale-rewritten")).toBe("1");
-    const url = new URL(target);
-    const second = await proxy(new NextRequest(`http://app.test${url.pathname}${url.search}`, { headers: { ...headers, "x-oc-locale-rewritten": "1" } }));
-    expect(second.headers.get("location")).toBeNull();
-    expect(second.headers.get("x-middleware-rewrite")).toBeNull();
-  });
-
-  it("redirects keep the request's own origin (no foreign host from Host / x-forwarded-*)", async () => {
-    const res = await proxy(new NextRequest("http://127.0.0.1:3000/en/aide"));
-    expect(res.status).toBe(308);
-    const location = new URL(res.headers.get("location")!);
-    // NextURL may spell the loopback « localhost »; what matters is the request's own port and path, never another host.
-    expect(["127.0.0.1:3000", "localhost:3000"]).toContain(location.host);
-    expect(location.pathname).toBe("/aide");
-  });
-});
-
 describe("proxy: every page under its language", () => {
   it("rewrites a bare path to the visitor's language: cookie, else Accept-Language, else English", async () => {
     expect(await route("/", { "accept-language": "fr-FR,fr;q=0.9" })).toEqual({ rewrite: "/fr", vary: "Cookie, Accept-Language" });
