@@ -5,8 +5,8 @@ const combat: Record<string, string> = {
   "You chose to take a break until {date}. Card combat is paused until then.": "Tu as choisi de faire une pause jusqu'au {date}. Le combat de cartes est en pause jusque-là.",
   "Your collection stays exactly as it is, and so do your badges.": "Ta collection reste exactement comme elle est, tes badges aussi.",
   "Card combat is open to members whose age is verified. You can verify it from your profile.": "Le combat de cartes est ouvert aux membres dont l'âge est vérifié. Tu peux le vérifier depuis ton profil.",
-  "A game of strategy against a trainer, with no chance and nothing at stake: every card is worth 10 points, whatever its rarity. A card out of play is only out for this game.":
-    "Un jeu de stratégie contre un entraîneur, sans hasard et sans rien à miser : chaque carte vaut 10 points, quelle que soit sa rareté. Une carte hors jeu ne l'est que pour ce combat.",
+  "A game of strategy against a trainer, with no chance and nothing at stake: every card is worth 10 points, whatever its rarity, and only the trainer's exact ties are settled by a seed published at the start. A card out of play is only out for this game.":
+    "Un jeu de stratégie contre un entraîneur, sans hasard et sans rien à miser : chaque carte vaut 10 points, quelle que soit sa rareté, et seules les égalités de l'entraîneur se départagent par une graine publiée au départ. Une carte hors jeu ne l'est que pour ce combat.",
   "{n} wins · {p} games": "{n} victoires · {p} combats",
   "Badges": "Badges",
   "Trainers": "Entraîneurs",

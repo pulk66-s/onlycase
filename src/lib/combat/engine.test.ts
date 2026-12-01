@@ -205,7 +205,7 @@ const namesFrom = (src: string, module: string) => [...src.matchAll(/import\s+(?
 const withoutStrings = (src: string) => src.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, '""');
 
 describe("combat: never any spending, draw or value", () => {
-  const FORBIDDEN = /purchase|opening|shard|subscription|invoice|payment|amount|cents|price|spend|budget|referral|betapoint|streakreward|testbudget/i;
+  const FORBIDDEN = /purchase|opening|shard|subscription|invoice|payment|amount|cents|price|spend|budget|referral|betapoint|streak|testbudget|completion|pity|trade/i;
   const SERVER: Record<string, string[]> = {
     "./engine.ts": ["node:crypto"],
     "../../server/combat.ts": [
@@ -252,5 +252,6 @@ describe("combat: never any spending, draw or value", () => {
     expect("tx.shardBalance.update").toMatch(FORBIDDEN);
     expect("Invoice").toMatch(FORBIDDEN);
     expect('sum("amountCents")').toMatch(FORBIDDEN);
+    for (const t of ["tx.streakReward.create", "prisma.creatorStreak", "seriesCompletion", "pityState", "tradeOffer", "Referral"]) expect(t).toMatch(FORBIDDEN);
   });
 });

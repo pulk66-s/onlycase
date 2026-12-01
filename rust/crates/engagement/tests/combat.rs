@@ -48,12 +48,16 @@ fn stats_seeds_and_ties_match_typescript() {
     }
 }
 
-/// 36 whole games played move by move give the same moves, events, PV left and outcome; each replays to itself.
+/// 52 whole games played move by move (36 against the trainers, 16 decided at the 12-turn cap: won, lost and drawn) give the
+/// same moves, events, PV left and outcome; each replays to itself.
 #[test]
 fn whole_games_match_typescript() {
     for game in golden()["games"].as_array().unwrap() {
         let player = stats(&game["player"]);
-        let trainer = trainer_deck(game["trainer"].as_i64().unwrap());
+        let trainer = stats(&game["trainerDeck"]);
+        if let Some(level) = game["trainer"].as_i64().filter(|l| *l > 0) {
+            assert_eq!(trainer, trainer_deck(level));
+        }
         let seed = game["seed"].as_str().unwrap();
         let mut g = new_game(&player, &trainer).unwrap();
         while g.outcome.is_none() {
@@ -72,6 +76,10 @@ fn whole_games_match_typescript() {
         assert_eq!(json!(g.hp), game["hp"]);
         assert_eq!(json!(g.outcome.unwrap().as_str()), game["outcome"]);
         assert_eq!(replay(&player, &trainer, &g.moves, seed).unwrap(), g);
+    }
+    let games = golden()["games"].as_array().unwrap().clone();
+    for outcome in ["won", "lost", "draw"] {
+        assert!(games.iter().any(|g| g["moves"].as_array().unwrap().len() == 24 && g["outcome"] == outcome), "no capped {outcome}");
     }
 }
 
@@ -177,7 +185,10 @@ fn strip_comments(src: &str) -> String {
 /// amounts, and the only tables they write are CombatGame and CombatProgress.
 #[test]
 fn the_combat_module_never_touches_money_or_draws() {
-    const FORBIDDEN: [&str; 11] = ["purchase", "opening", "shard", "subscription", "invoice", "payment", "amount", "cents", "price", "spend", "budget"];
+    const FORBIDDEN: [&str; 17] = [
+        "purchase", "opening", "shard", "subscription", "invoice", "payment", "amount", "cents", "price", "spend", "budget", "streak", "completion", "pity",
+        "trade", "referral", "betapoint",
+    ];
     for (name, src) in [("engine.rs", include_str!("../src/combat/engine.rs")), ("mod.rs", include_str!("../src/combat/mod.rs"))] {
         let code = strip_comments(src).to_lowercase();
         for w in FORBIDDEN {

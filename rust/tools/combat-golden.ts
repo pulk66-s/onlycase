@@ -1,14 +1,20 @@
 /**
  * Reference vectors for the Rust card-combat engine (rust/crates/engagement/src/combat/engine.rs), computed by the
  * TypeScript engine itself. Run from the repository root: `npx tsx rust/tools/combat-golden.ts`. It rewrites
- * rust/crates/engagement/tests/combat_golden.json.
+ * rust/crates/engagement/tests/combat_golden.json. `src/lib/combat/golden.test.ts` recomputes it in memory and fails when
+ * the committed file is stale.
  */
 import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   cardStats, combatSeed, hashCombatSeed, newGame, playTurn, progressAfter, tieBreak, TRAINERS, NEW_PROGRESS, type Game, type Stats,
 } from "../../src/lib/combat/engine";
 
+export const GOLDEN_PATH = fileURLToPath(new URL("../crates/engagement/tests/combat_golden.json", import.meta.url));
+
+/** The reference vectors, as written to combat_golden.json. */
+export function combatGolden() {
 const out: Record<string, unknown> = {};
 
 out.cardStats = ["golden-hour", "cm4x2k9l00001abcd", "s1", "série-été", ""].flatMap((series) =>
@@ -41,8 +47,18 @@ for (const [di, player] of decks.entries()) {
     for (const seed of ["a".repeat(64), "3".repeat(64)]) {
       for (const [mode, pick] of [["strongest", strongest(player)], ["first", first]] as const) {
         const g = autoplay(player, t.deck.map((c) => ({ ...c })), seed, pick);
-        (out.games as unknown[]).push({ deck: di, player, trainer: t.level, seed, mode, moves: g.moves, events: g.events, hp: g.hp, outcome: g.outcome });
+        (out.games as unknown[]).push({ deck: di, player, trainer: t.level, trainerDeck: t.deck, seed, mode, moves: g.moves, events: g.events, hp: g.hp, outcome: g.outcome });
       }
+    }
+  }
+}
+// Games that reach the 12-turn cap: decided by the PV left (won, lost) or a draw on equal totals.
+const wall = (atk: number, hp = 100): Stats[] => Array.from({ length: 5 }, () => ({ atk, hp }));
+for (const [player, trainer] of [[wall(1), wall(1)], [[{ atk: 2, hp: 100 }, ...wall(1).slice(1)], wall(1)], [wall(1), [{ atk: 2, hp: 100 }, ...wall(1).slice(1)]], [wall(1, 60), wall(1, 60)]] as const) {
+  for (const seed of ["a".repeat(64), "3".repeat(64)]) {
+    for (const [mode, pick] of [["strongest", strongest([...player])], ["first", first]] as const) {
+      const g = autoplay([...player], trainer.map((c) => ({ ...c })), seed, pick);
+      (out.games as unknown[]).push({ deck: -1, player, trainer: 0, trainerDeck: trainer, seed, mode, moves: g.moves, events: g.events, hp: g.hp, outcome: g.outcome });
     }
   }
 }
@@ -55,5 +71,12 @@ for (const [level, outcome, lost] of [[1, "lost", 3], [1, "won", 0], [2, "draw",
   p = r.progress;
 }
 
-writeFileSync(fileURLToPath(new URL("../crates/engagement/tests/combat_golden.json", import.meta.url)), JSON.stringify(out, null, 1) + "\n");
-console.log("combat golden written");
+return out;
+}
+
+export const goldenText = () => JSON.stringify(combatGolden(), null, 1) + "\n";
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  writeFileSync(GOLDEN_PATH, goldenText());
+  console.log("combat golden written");
+}

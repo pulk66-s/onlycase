@@ -46,3 +46,22 @@ ALTER TABLE "CombatGame" ADD CONSTRAINT "CombatGame_userId_fkey" FOREIGN KEY ("u
 -- AddForeignKey
 ALTER TABLE "CombatProgress" ADD CONSTRAINT "CombatProgress_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+
+-- CreateTable
+CREATE TABLE "CombatConsent" (
+    "id" TEXT NOT NULL,
+    "seriesId" TEXT NOT NULL,
+    "creatorId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "allowed" BOOLEAN NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "CombatConsent_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "CombatConsent_seriesId_createdAt_idx" ON "CombatConsent"("seriesId", "createdAt");
+
+-- AddForeignKey
+ALTER TABLE "CombatConsent" ADD CONSTRAINT "CombatConsent_seriesId_fkey" FOREIGN KEY ("seriesId") REFERENCES "Series"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

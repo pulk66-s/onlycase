@@ -289,6 +289,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -618,6 +640,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -947,6 +991,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -1276,6 +1342,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -1605,6 +1693,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -1878,6 +1988,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -2165,6 +2297,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -2438,6 +2592,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -2725,6 +2901,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -2970,6 +3168,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -3215,6 +3435,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -3460,6 +3702,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -3705,6 +3969,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -4034,6 +4320,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -4363,6 +4671,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -4692,6 +5022,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -5021,6 +5373,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -5294,6 +5668,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -5567,6 +5963,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -5840,6 +6258,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -6113,6 +6553,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -6358,6 +6820,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -6603,6 +7087,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -6848,6 +7354,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -7093,6 +7621,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -7380,6 +7930,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -7667,6 +8239,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -7968,6 +8562,28 @@
     }
    ],
    "trainer": 1,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 14
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    },
+    {
+     "atk": 4,
+     "hp": 10
+    },
+    {
+     "atk": 5,
+     "hp": 8
+    },
+    {
+     "atk": 3,
+     "hp": 12
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -8269,6 +8885,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -8570,6 +9208,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -8871,6 +9531,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -9172,6 +9854,28 @@
     }
    ],
    "trainer": 2,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 16
+    },
+    {
+     "atk": 3,
+     "hp": 14
+    },
+    {
+     "atk": 4,
+     "hp": 12
+    },
+    {
+     "atk": 5,
+     "hp": 10
+    },
+    {
+     "atk": 6,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -9473,6 +10177,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "strongest",
    "moves": [
@@ -9746,6 +10472,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "mode": "first",
    "moves": [
@@ -10019,6 +10767,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "strongest",
    "moves": [
@@ -10292,6 +11062,28 @@
     }
    ],
    "trainer": 3,
+   "trainerDeck": [
+    {
+     "atk": 3,
+     "hp": 16
+    },
+    {
+     "atk": 4,
+     "hp": 14
+    },
+    {
+     "atk": 5,
+     "hp": 12
+    },
+    {
+     "atk": 6,
+     "hp": 10
+    },
+    {
+     "atk": 7,
+     "hp": 8
+    }
+   ],
    "seed": "3333333333333333333333333333333333333333333333333333333333333333",
    "mode": "first",
    "moves": [
@@ -10539,6 +11331,6518 @@
     ]
    ],
    "outcome": "lost"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     86,
+     97,
+     96,
+     99,
+     98
+    ],
+    [
+     88,
+     96,
+     97,
+     97,
+     98
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     86,
+     97,
+     96,
+     99,
+     98
+    ],
+    [
+     88,
+     96,
+     97,
+     97,
+     98
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     86,
+     99,
+     96,
+     98,
+     97
+    ],
+    [
+     86,
+     98,
+     98,
+     98,
+     96
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     86,
+     99,
+     96,
+     98,
+     97
+    ],
+    [
+     86,
+     98,
+     98,
+     98,
+     96
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     88,
+     99,
+     96,
+     93,
+     100
+    ],
+    [
+     74,
+     96,
+     98,
+     97,
+     99
+    ]
+   ],
+   "outcome": "won"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     88,
+     99,
+     96,
+     93,
+     100
+    ],
+    [
+     74,
+     96,
+     98,
+     97,
+     99
+    ]
+   ],
+   "outcome": "won"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     88,
+     96,
+     98,
+     96,
+     98
+    ],
+    [
+     74,
+     99,
+     98,
+     96,
+     97
+    ]
+   ],
+   "outcome": "won"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     88,
+     96,
+     98,
+     96,
+     98
+    ],
+    [
+     74,
+     99,
+     98,
+     96,
+     97
+    ]
+   ],
+   "outcome": "won"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     72,
+     94,
+     92,
+     98,
+     96
+    ],
+    [
+     76,
+     100,
+     100,
+     100,
+     100
+    ]
+   ],
+   "outcome": "lost"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     72,
+     94,
+     92,
+     98,
+     96
+    ],
+    [
+     76,
+     100,
+     100,
+     100,
+     100
+    ]
+   ],
+   "outcome": "lost"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     72,
+     98,
+     92,
+     96,
+     94
+    ],
+    [
+     76,
+     100,
+     100,
+     100,
+     100
+    ]
+   ],
+   "outcome": "lost"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 2,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    },
+    {
+     "atk": 1,
+     "hp": 100
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 1,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 2,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 2,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 0,
+     "damage": 2,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     72,
+     98,
+     92,
+     96,
+     94
+    ],
+    [
+     76,
+     100,
+     100,
+     100,
+     100
+    ]
+   ],
+   "outcome": "lost"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     46,
+     57,
+     56,
+     59,
+     58
+    ],
+    [
+     48,
+     56,
+     57,
+     57,
+     58
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "seed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     46,
+     57,
+     56,
+     59,
+     58
+    ],
+    [
+     48,
+     56,
+     57,
+     57,
+     58
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "strongest",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     46,
+     59,
+     56,
+     58,
+     57
+    ],
+    [
+     46,
+     58,
+     58,
+     58,
+     56
+    ]
+   ],
+   "outcome": "draw"
+  },
+  {
+   "deck": -1,
+   "player": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "trainer": 0,
+   "trainerDeck": [
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    },
+    {
+     "atk": 1,
+     "hp": 60
+    }
+   ],
+   "seed": "3333333333333333333333333333333333333333333333333333333333333333",
+   "mode": "first",
+   "moves": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0
+    }
+   ],
+   "events": [
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 0,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 2,
+     "target": 3,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 3,
+     "target": 1,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 4,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 1,
+     "target": 2,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 0,
+     "attacker": 0,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    },
+    {
+     "side": 1,
+     "attacker": 4,
+     "target": 0,
+     "damage": 1,
+     "riposte": 1,
+     "targetOut": false,
+     "attackerOut": false
+    }
+   ],
+   "hp": [
+    [
+     46,
+     59,
+     56,
+     58,
+     57
+    ],
+    [
+     46,
+     58,
+     58,
+     58,
+     56
+    ]
+   ],
+   "outcome": "draw"
   }
  ],
  "progress": [

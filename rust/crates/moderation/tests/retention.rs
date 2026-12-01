@@ -42,7 +42,7 @@ const EXPECTED: &[(&str, i64)] = &[
     ("FeatureRequestAttachment", 1),
     ("SpendAlert", 1),
     ("BudgetRequest", 1),
-    ("CombatGame", 1),
+    ("CombatGame", 2),
     ("ModerationLog", 1),
 ];
 
@@ -207,6 +207,10 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
     for (id, status, finished, created) in [("cg1", "WON", game_old.clone(), "now()".to_string()), ("cg2", "LOST", game_fresh, "now()".to_string()), ("cg3", "ACTIVE", "NULL".to_string(), game_old)] {
         set(pool, &format!(r#"INSERT INTO "CombatGame" ("id", "userId", "trainerLevel", "rulesVersion", "seedHash", "decks", "status", "finishedAt", "createdAt", "updatedAt") VALUES ('{id}', '{user}', 1, 'combat-v1', 'h', '{{}}', '{status}', {finished}, {created}, now())"#)).await;
     }
+    // Left in progress: idle past its period (deleted), and idle a day short of it (kept).
+    for (id, updated) in [("cg4", old(Period::IdleCombatGame)), ("cg5", fresh(Period::IdleCombatGame))] {
+        set(pool, &format!(r#"INSERT INTO "CombatGame" ("id", "userId", "trainerLevel", "rulesVersion", "seedHash", "decks", "updatedAt") VALUES ('{id}', '{user}', 1, 'combat-v1', 'h', '{{}}', {updated})"#)).await;
+    }
     keys
 }
 
@@ -232,7 +236,7 @@ fn never_has_a_rule_on_protected_tables() {
     for t in PROTECTED_TABLES {
         assert!(RULES.iter().all(|r| r.table != *t), "{t}");
     }
-    assert_eq!(Period::ALL.len(), 18);
+    assert_eq!(Period::ALL.len(), 19);
     assert_eq!(Period::SeriousMessageReport.days(), Period::ModerationLog.days());
     assert_eq!(Period::ConnectionLog.days(), 365);
     assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");

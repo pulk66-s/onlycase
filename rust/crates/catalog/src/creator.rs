@@ -241,7 +241,7 @@ pub async fn update_series(
     description: Option<Option<&str>>,
     combat_allowed: Option<bool>,
 ) -> Result<()> {
-    owned_series(p, user_id, series_id).await?;
+    let (creator, _) = owned_series(p, user_id, series_id).await?;
     let title = match title {
         Some(t) => {
             let t = js_trim(t);
@@ -251,6 +251,26 @@ pub async fn update_series(
         None => None,
     };
     let description = description.map(|d| trimmed_or_null(d, 500));
+    let now = p.now();
+    let mut tx = p.pool.begin().await?;
+    // A legal consent: every real switch is recorded in CombatConsent (collection, creator, member who acted, on/off, date).
+    if let Some(allowed) = combat_allowed {
+        let current: Option<NaiveDateTime> = sqlx::query_scalar(r#"SELECT "combatAllowedAt" FROM "Series" WHERE "id" = $1 FOR UPDATE"#)
+            .bind(series_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if allowed != current.is_some() {
+            sqlx::query(r#"INSERT INTO "CombatConsent" ("id", "seriesId", "creatorId", "userId", "allowed", "createdAt") VALUES ($1, $2, $3, $4, $5, $6)"#)
+                .bind(new_id())
+                .bind(series_id)
+                .bind(&creator.id)
+                .bind(user_id)
+                .bind(allowed)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
     sqlx::query(
         r#"UPDATE "Series" SET "title" = COALESCE($2, "title"), "description" = CASE WHEN $3 THEN $4 ELSE "description" END,
            "combatAllowedAt" = CASE WHEN $5::boolean IS NULL THEN "combatAllowedAt" WHEN NOT $5 THEN NULL ELSE COALESCE("combatAllowedAt", $6) END
@@ -261,9 +281,10 @@ pub async fn update_series(
     .bind(description.is_some())
     .bind(description.flatten())
     .bind(combat_allowed)
-    .bind(p.now())
-    .execute(&p.pool)
+    .bind(now)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 

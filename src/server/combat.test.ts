@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/combat/route";
 import { POST as START } from "@/app/api/combat/games/route";
 import { POST as MOVE } from "@/app/api/combat/games/[id]/route";
-import { cardStats, combatSeed, hashCombatSeed, replay, TRAINERS, type Move } from "@/lib/combat/engine";
+import { cardStats, combatSeed, hashCombatSeed, newGame, playTurn, replay, TRAINERS, type Move } from "@/lib/combat/engine";
 import { resetDb } from "../../test/db";
 import { deleteAccount } from "./account-deletion";
 import { getCombat, playMove, startGame } from "./combat";
@@ -116,6 +116,26 @@ describe("combat: creator consent", () => {
     expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).combatAllowedAt).toBeNull();
   });
 
+  it("records every real switch of the consent: collection, creator, who acted, on/off and when (a refused try records nothing)", async () => {
+    const creatorId = (await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).creatorId;
+    await expect(updateSeries(alice, seriesId, { combatAllowed: true })).rejects.toMatchObject({ code: "CREATOR_REQUIRED" });
+    await updateSeries(creatorUserId, seriesId, { combatAllowed: true });
+    await updateSeries(creatorUserId, seriesId, { combatAllowed: true }); // no change: no new line
+    await updateSeries(creatorUserId, seriesId, { title: "Golden Hour" }); // not about consent
+    await updateSeries(creatorUserId, seriesId, { combatAllowed: false });
+    const log = await prisma.combatConsent.findMany({ where: { seriesId }, orderBy: { createdAt: "asc" } });
+    expect(log.map((l) => ({ seriesId: l.seriesId, creatorId: l.creatorId, userId: l.userId, allowed: l.allowed }))).toEqual([
+      { seriesId, creatorId, userId: creatorUserId, allowed: true },
+      { seriesId, creatorId, userId: creatorUserId, allowed: false },
+    ]);
+    const s = await prisma.series.findUniqueOrThrow({ where: { id: seriesId } });
+    expect(s.combatAllowedAt).toBeNull();
+    // The switch-on date is the one recorded.
+    await updateSeries(creatorUserId, seriesId, { combatAllowed: true });
+    const [on] = await prisma.combatConsent.findMany({ where: { seriesId, allowed: true }, orderBy: { createdAt: "desc" }, take: 1 });
+    expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).combatAllowedAt).toEqual(on.createdAt);
+  });
+
   it("photos taken down, awaiting review, not owned or of a suspended collection can't be played", async () => {
     await allow();
     const [a, b, c, d] = photos;
@@ -126,6 +146,35 @@ describe("combat: creator consent", () => {
     for (const p of [a, b, d]) await expect(startGame(alice, { trainer: 1, deck: [`p:${p.id}`, ...TRAINING.slice(0, 4)] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await prisma.series.update({ where: { id: seriesId }, data: { status: "SUSPENDED" } });
     expect((await getCombat(alice)).cards).toEqual([]);
+  });
+});
+
+describe("combat: a game in progress re-checks its photos", () => {
+  it("hides a photo taken down, sent to review, of a collection no longer public or no longer allowed; the stats stay", async () => {
+    await allow();
+    for (const p of photos.slice(0, 4)) await give(alice, p.id);
+    const deck = photos.slice(0, 4).map((p) => `p:${p.id}`);
+    const g = await startGame(alice, { trainer: 1, deck: [...deck, "t:eclair"] });
+    expect(g.player.slice(0, 4).map((f) => f.photo?.number)).toEqual(photos.slice(0, 4).map((p) => p.number));
+    const stats = g.player.map((f) => [f.atk, f.maxHp]);
+
+    await prisma.photo.update({ where: { id: photos[0].id }, data: { hiddenAt: new Date() } });
+    await prisma.photo.update({ where: { id: photos[1].id }, data: { pendingAt: new Date() } });
+    let view = (await getCombat(alice)).active!;
+    expect(view.player.map((f) => f.photo === null)).toEqual([true, true, false, false, true]);
+    expect(view.player.slice(0, 2).map((f) => f.name)).toEqual(["?", "?"]);
+    expect(JSON.stringify(view.player.slice(0, 2))).not.toMatch(/thumb|image|title|golden/i);
+    expect(view.player.map((f) => [f.atk, f.maxHp])).toEqual(stats);
+
+    await allow(false); // consent withdrawn
+    view = (await getCombat(alice)).active!;
+    expect(view.player.every((f) => f.photo === null)).toBe(true);
+    await allow();
+    await prisma.series.update({ where: { id: seriesId }, data: { status: "SUSPENDED" } });
+    const r = await playMove(alice, g.id, { ply: 0, attacker: 4, target: 0 }); // the game goes on, with its frozen stats
+    expect(r.game.player.every((f) => f.photo === null)).toBe(true);
+    expect(r.game.ply).toBe(2);
+    expect(r.game.player.map((f) => [f.atk, f.maxHp])).toEqual(stats);
   });
 });
 
@@ -183,6 +232,34 @@ describe("combat: games", () => {
     expect((await getCombat(alice)).progress).toMatchObject({ played: 1, wins: 0, level: 1 });
   });
 
+  it("a new game racing the move that finishes the previous one never rewrites its result nor loses progress", async () => {
+    const strong = Array.from({ length: 5 }, () => ({ atk: 100, hp: 100 })), weak = Array.from({ length: 5 }, () => ({ atk: 1, hp: 1 }));
+    for (let round = 0; round < 6; round++) {
+      const g = await startGame(alice, { trainer: 1, deck: TRAINING });
+      // One member move from a win: the stored decks and log are rewritten to a game that follows the rules.
+      const seed = combatSeed(masterKey(), g.id);
+      let s = newGame(strong, weak);
+      while (s.hp[1].filter((h) => h > 0).length > 1) s = playTurn(s, { attacker: 0, target: s.hp[1].findIndex((h) => h > 0) }, seed);
+      expect(s.outcome).toBeNull();
+      await prisma.combatGame.update({ where: { id: g.id }, data: { decks: { player: strong.map((c, i) => ({ ...c, ref: `t:x${i}`, kind: "training", key: "x" })), trainer: weak }, moves: s.moves } });
+      const [move, start] = await Promise.allSettled([
+        playMove(alice, g.id, { ply: s.moves.length, attacker: 0, target: s.hp[1].findIndex((h) => h > 0) }),
+        startGame(alice, { trainer: 1, deck: TRAINING }),
+      ]);
+      expect(start.status).toBe("fulfilled");
+      const status = (await prisma.combatGame.findUniqueOrThrow({ where: { id: g.id } })).status;
+      expect(status).toBe(move.status === "fulfilled" ? "WON" : "FORFEIT");
+      // The progress counts every finished game once, and every win.
+      const games = await prisma.combatGame.findMany({ where: { userId: alice } });
+      const p = await prisma.combatProgress.findUniqueOrThrow({ where: { userId: alice } });
+      expect(p.played).toBe(games.filter((x) => x.status !== "ACTIVE").length);
+      expect(p.wins).toBe(games.filter((x) => x.status === "WON").length);
+      // Clean slate for the next round: the game just started is given up through the normal path.
+      const active = games.find((x) => x.status === "ACTIVE")!;
+      await playMove(alice, active.id, { forfeit: true });
+    }
+  });
+
   it("a finished game reveals its seed, and its log replays to the same result", async () => {
     const g = await startGame(alice, { trainer: 1, deck: TRAINING });
     const end = await playOut(alice, g.id);
@@ -203,6 +280,9 @@ describe("combat: rewards are badges and levels only, nothing of value", () => {
     shardBalances: await prisma.shardBalance.findMany({ orderBy: [{ userId: "asc" }, { seriesId: "asc" }] }), subscriptions: await prisma.subscription.count(),
     invoices: await prisma.invoice.count(), seeds: await prisma.serverSeed.findMany({ orderBy: { id: "asc" } }), inventory: await prisma.inventoryItem.findMany({ orderBy: [{ userId: "asc" }, { photoId: "asc" }] }),
     betaPoints: await prisma.betaPoint.count(), user: await prisma.user.findUniqueOrThrow({ where: { id: alice }, select: { testBudgetCents: true, referralCredits: true } }),
+    streakRewards: await prisma.streakReward.count(), creatorStreaks: await prisma.creatorStreak.findMany({ orderBy: { id: "asc" } }),
+    completions: await prisma.seriesCompletion.count(), pity: await prisma.pityState.findMany({ orderBy: [{ userId: "asc" }, { caseId: "asc" }] }),
+    trades: await prisma.tradeOffer.count(), referrals: await prisma.referral.count(),
   });
 
   it("winning grants badges and the next trainer, and nothing else anywhere", async () => {

@@ -17,7 +17,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{code, err_code, setup, Ctx};
-use engagement::combat::engine::{card_stats, combat_seed, hash_combat_seed, replay, trainer_of, Move, Stats};
+use engagement::combat::engine::{card_stats, combat_seed, hash_combat_seed, new_game, play_turn, replay, trainer_of, Move, Stats};
 use engagement::combat::{get_combat, play_move, start_game, PlayInput};
 use platform::ErrorCode;
 use serde_json::{json, Value};
@@ -80,7 +80,10 @@ async fn play_out(ctx: &Ctx, user: &str, game: &str) -> Value {
 /// Everything of value or money: none of it may change because of combat.
 async fn value_tables(ctx: &Ctx, user: &str) -> Vec<i64> {
     let mut out = Vec::new();
-    for t in ["Purchase", "Opening", "ShardTransaction", "ShardBalance", "Subscription", "Invoice", "BetaPoint"] {
+    for t in [
+        "Purchase", "Opening", "ShardTransaction", "ShardBalance", "Subscription", "Invoice", "BetaPoint", "StreakReward", "CreatorStreak", "SeriesCompletion",
+        "PityState", "TradeOffer", "Referral",
+    ] {
         out.push(ctx.count(t, "").await);
     }
     out.push(ctx.scalar(r#"SELECT COALESCE(sum("quantity" * 100 + "foils"), 0)::bigint FROM "InventoryItem""#).await);
@@ -163,6 +166,82 @@ async fn creator_consent() {
     }
     ctx.exec(&format!(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "id" = '{}'"#, ctx.demo.series_id)).await;
     assert_eq!(get_combat(&ctx.p, &ctx.fan).await.unwrap()["cards"], json!([]));
+}
+
+/// A game in progress re-checks its photos: one taken down, sent to review, of a collection no longer allowed or no longer
+/// public is shown without its photo, title or number; the frozen stats stay and the game goes on.
+#[tokio::test]
+async fn a_game_in_progress_rechecks_its_photos() {
+    let ctx = combat_ctx().await;
+    let ph = photos(&ctx).await;
+    for (id, _) in &ph[..4] {
+        give(&ctx, &ctx.fan, id, 1, 0).await;
+    }
+    allow(&ctx, true).await;
+    let mut cards: Vec<String> = ph[..4].iter().map(|(id, _)| format!("p:{id}")).collect();
+    cards.push("t:eclair".into());
+    let g = start_game(&ctx.p, &ctx.fan, 1, &cards).await.unwrap();
+    let id = g["id"].as_str().unwrap().to_string();
+    let stats = |v: &Value| v.as_array().unwrap().iter().map(|f| (f["atk"].clone(), f["maxHp"].clone())).collect::<Vec<_>>();
+    let shown = |v: &Value| v.as_array().unwrap().iter().map(|f| !f["photo"].is_null()).collect::<Vec<_>>();
+    let frozen = stats(&g["player"]);
+    assert_eq!(shown(&g["player"]), vec![true, true, true, true, false]);
+    ctx.exec(&format!(r#"UPDATE "Photo" SET "hiddenAt" = now() WHERE "id" = '{}'"#, ph[0].0)).await;
+    ctx.exec(&format!(r#"UPDATE "Photo" SET "pendingAt" = now() WHERE "id" = '{}'"#, ph[1].0)).await;
+    let v = get_combat(&ctx.p, &ctx.fan).await.unwrap()["active"].clone();
+    assert_eq!(shown(&v["player"]), vec![false, false, true, true, false]);
+    assert_eq!((v["player"][0]["name"].clone(), v["player"][1]["name"].clone()), (json!("?"), json!("?")));
+    assert_eq!(stats(&v["player"]), frozen);
+    allow(&ctx, false).await;
+    assert_eq!(shown(&get_combat(&ctx.p, &ctx.fan).await.unwrap()["active"]["player"]), vec![false; 5]);
+    allow(&ctx, true).await;
+    ctx.exec(&format!(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "id" = '{}'"#, ctx.demo.series_id)).await;
+    let r = play_move(&ctx.p, &ctx.fan, &id, PlayInput::Move { ply: 0, attacker: 4, target: 0 }).await.unwrap();
+    assert_eq!(shown(&r["game"]["player"]), vec![false; 5]);
+    assert_eq!((r["game"]["ply"].clone(), stats(&r["game"]["player"])), (json!(2), frozen));
+}
+
+/// A new game racing the move that finishes the previous one never rewrites its result nor loses progress: the finished
+/// game keeps WON (or the move is refused and the game is FORFEIT), and played / wins count every finished game once.
+#[tokio::test]
+async fn a_new_game_racing_the_last_move() {
+    let ctx = combat_ctx().await;
+    let strong = vec![Stats { atk: 100, hp: 100 }; 5];
+    let weak = vec![Stats { atk: 1, hp: 1 }; 5];
+    for _ in 0..6 {
+        let g = start_game(&ctx.p, &ctx.fan, 1, &deck(&TRAINING)).await.unwrap();
+        let id = g["id"].as_str().unwrap().to_string();
+        let seed = combat_seed(&ctx.p.settings.seed_master_key().unwrap(), &id);
+        let mut s = new_game(&strong, &weak).unwrap();
+        while s.hp[1].iter().filter(|h| **h > 0).count() > 1 {
+            let t = s.hp[1].iter().position(|h| *h > 0).unwrap() as i64;
+            s = play_turn(&s, 0, t, &seed).unwrap();
+        }
+        let player: Vec<Value> = (0..5).map(|i| json!({ "ref": format!("t:x{i}"), "kind": "training", "key": "x", "atk": 100, "hp": 100 })).collect();
+        let decks = json!({ "player": player, "trainer": vec![json!({ "atk": 1, "hp": 1 }); 5] });
+        sqlx::query(r#"UPDATE "CombatGame" SET "decks" = $2, "moves" = $3 WHERE "id" = $1"#)
+            .bind(&id)
+            .bind(&decks)
+            .bind(serde_json::to_value(&s.moves).unwrap())
+            .execute(ctx.pool())
+            .await
+            .unwrap();
+        let target = s.hp[1].iter().position(|h| *h > 0).unwrap() as i64;
+        let deck_cards = deck(&TRAINING);
+        let (moved, started) = tokio::join!(
+            play_move(&ctx.p, &ctx.fan, &id, PlayInput::Move { ply: s.moves.len() as i64, attacker: 0, target }),
+            start_game(&ctx.p, &ctx.fan, 1, &deck_cards),
+        );
+        assert!(started.is_ok());
+        let status: String = ctx.scalar(&format!(r#"SELECT "status"::text FROM "CombatGame" WHERE "id" = '{id}'"#)).await;
+        assert_eq!(status, if moved.is_ok() { "WON" } else { "FORFEIT" });
+        let finished = ctx.count("CombatGame", &format!(r#""userId" = '{}' AND "status" <> 'ACTIVE'"#, ctx.fan)).await;
+        let won = ctx.count("CombatGame", &format!(r#""userId" = '{}' AND "status" = 'WON'"#, ctx.fan)).await;
+        let (played, wins): (i32, i32) = sqlx::query_as(r#"SELECT "played", "wins" FROM "CombatProgress" WHERE "userId" = $1"#).bind(&ctx.fan).fetch_one(ctx.pool()).await.unwrap();
+        assert_eq!((i64::from(played), i64::from(wins)), (finished, won));
+        let active: String = ctx.scalar(&format!(r#"SELECT "id" FROM "CombatGame" WHERE "userId" = '{}' AND "status" = 'ACTIVE'"#, ctx.fan)).await;
+        play_move(&ctx.p, &ctx.fan, &active, PlayInput::Forfeit).await.unwrap();
+    }
 }
 
 /// A foil copy and the rarity change nothing: the stats are those of the public hash; foil stays a visual flag.

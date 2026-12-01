@@ -126,7 +126,8 @@ async function gameView(row: GameRow, game: Game, urls: MediaUrls) {
   const trainer = trainerOf(row.trainerLevel)!;
   const photoIds = decks.player.flatMap((c) => (c.kind === "photo" ? [c.photoId] : []));
   const [photos, held] = await Promise.all([
-    prisma.photo.findMany({ where: { id: { in: photoIds } }, select: photoSelect }),
+    // Still showable: not taken down, not in review, collection still public and still allowed in combat.
+    prisma.photo.findMany({ where: { id: { in: photoIds }, ...playablePhoto }, select: photoSelect }),
     prisma.inventoryItem.findMany({ where: { userId: row.userId, photoId: { in: photoIds } }, select: { photoId: true, quantity: true, foils: true } }),
   ]);
   const byId = new Map(photos.map((p) => [p.id, p]));
@@ -143,9 +144,11 @@ async function gameView(row: GameRow, game: Game, urls: MediaUrls) {
       if (c.kind === "training") return { ...base, kind: "training" as const, key: c.key, name: training.get(c.key)?.name ?? c.key, photo: null };
       const p = byId.get(c.photoId);
       const h = holding.get(c.photoId);
-      // The thumbnail only while the member still owns the photo (it may have been traded since the game started).
+      // The photo (thumbnail, title, collection, number) only while the member still owns it and it can still be played: it
+      // may have been traded, taken down, sent to review, or its creator may have withdrawn consent since the game started.
+      // The card keeps its frozen stats either way, so the game can finish.
       const photo = p && h && h.quantity > 0 ? photoCard(urls, p, h.foils > 0) : null;
-      return { ...base, kind: "photo" as const, key: null, name: p ? `n°${p.number}` : "?", photo };
+      return { ...base, kind: "photo" as const, key: null, name: photo ? `n°${photo.number}` : "?", photo };
     }),
     opponent: decks.trainer.map((c, i) => ({ atk: c.atk, maxHp: c.hp, hp: game.hp[1][i] })),
     log: game.events,
@@ -211,10 +214,11 @@ export async function startGame(userId: string, input: { trainer: number; deck: 
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`combat:${userId}`}))`;
     const progress = await progressOf(tx, userId);
     if (trainer.level > progress.level) throw new AppError("FORBIDDEN", "Beat the previous trainer first.");
-    const stale = await tx.combatGame.findMany({ where: { userId, status: "ACTIVE" }, select: { id: true } });
-    if (stale.length) {
-      await tx.combatGame.updateMany({ where: { id: { in: stale.map((g) => g.id) } }, data: { status: "FORFEIT", finishedAt: new Date() } });
-      await saveProgress(tx, userId, { ...progress, played: progress.played + stale.length });
+    // Only games still in progress: a game playMove has just finished keeps its result (and its progress).
+    const { count } = await tx.combatGame.updateMany({ where: { userId, status: "ACTIVE" }, data: { status: "FORFEIT", finishedAt: new Date() } });
+    if (count) {
+      const now = await progressOf(tx, userId);
+      await saveProgress(tx, userId, { ...now, played: now.played + count });
     }
     const id = randomUUID();
     return tx.combatGame.create({ data: { id, userId, trainerLevel: trainer.level, rulesVersion: RULES_VERSION, seedHash: hashCombatSeed(seedOf(id)), decks: decks as unknown as Prisma.InputJsonValue } });
@@ -237,6 +241,8 @@ export async function playMove(userId: string, gameId: string, input: { ply: num
   await assertMayPlay(userId);
   await rateLimit(`combat-move:${userId}`, MOVES_PER_MINUTE, 60_000);
   const out = await prisma.$transaction(async (tx) => {
+    // The member's combat lock first (as startGame): a game and the progress it writes never interleave with a new start.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`combat:${userId}`}))`;
     const [locked] = await tx.$queryRaw<GameRow[]>`
       SELECT "id", "userId", "trainerLevel", "seedHash", "decks", "moves", "status"::text AS "status", "createdAt", "finishedAt"
       FROM "CombatGame" WHERE "id" = ${gameId} AND "userId" = ${userId} FOR UPDATE`;

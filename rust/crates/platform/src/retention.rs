@@ -35,5 +35,6 @@ periods! {
     (SpendAlert, "spendAlert", 365, "Spending alerts already emailed."),
     (DecidedBudgetRequest, "decidedBudgetRequest", 365, "Play-money requests decided (closed beta)."),
     (FinishedCombatGame, "finishedCombatGame", 365, "Finished card-combat games (move logs), counted from their end. The game in progress and the badges stay."),
+    (IdleCombatGame, "idleCombatGame", 30, "Card-combat games left in progress with no move for this long (deleted: nothing is lost, no progress counted)."),
     (ModerationLog, "moderationLog", 5 * 365, "Moderation journal (5-year civil limitation period)."),
 }

@@ -296,7 +296,7 @@ export function CombatView({ toast }: { toast: (m: string) => void }) {
       <div className="cb-side">
         <section className="cb-intro">
           <h2>{t("Card combat")}</h2>
-          <p className="note">{t("A game of strategy against a trainer, with no chance and nothing at stake: every card is worth 10 points, whatever its rarity. A card out of play is only out for this game.")}</p>
+          <p className="note">{t("A game of strategy against a trainer, with no chance and nothing at stake: every card is worth 10 points, whatever its rarity, and only the trainer's exact ties are settled by a seed published at the start. A card out of play is only out for this game.")}</p>
           <div className="cb-progress">
             <span className="cb-lvl">{t("Level {n}", { n: data.progress.level })}</span>
             <span>{t("{n} wins · {p} games", { n: data.progress.wins, p: data.progress.played })}</span>

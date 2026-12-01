@@ -44,6 +44,8 @@ export const RETENTION_DAYS = {
   decidedBudgetRequest: 365,
   /** Finished card-combat games (move logs), counted from their end. The game in progress and the badges stay. */
   finishedCombatGame: 365,
+  /** Card-combat games left in progress with no move for this long (deleted: nothing is lost, no progress counted). */
+  idleCombatGame: 30,
   /** Moderation journal (evidence for disputes: 5-year civil limitation period, art. 2224 Code civil). */
   moderationLog: 5 * 365,
 } as const;

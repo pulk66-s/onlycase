@@ -304,6 +304,15 @@ async fn only_the_creator_allows_card_combat() {
     assert_eq!(studio["series"][0]["combatAllowed"], true);
     update_series(&ctx.p, &ctx.creator, &s, None, None, Some(false)).await.unwrap();
     assert_eq!(at().await, None);
+    // Every real switch is recorded (a refused try or an unchanged value records nothing): collection, creator, who, on/off.
+    let creator_id: String = sqlx::query_scalar(r#"SELECT "creatorId" FROM "Series" WHERE "id" = $1"#).bind(&s).fetch_one(&ctx.p.pool).await.unwrap();
+    let log: Vec<(String, String, String, bool, chrono::NaiveDateTime)> =
+        sqlx::query_as(r#"SELECT "seriesId", "creatorId", "userId", "allowed", "createdAt" FROM "CombatConsent" ORDER BY "createdAt", "allowed" DESC"#).fetch_all(&ctx.p.pool).await.unwrap();
+    assert_eq!(
+        log.iter().map(|(a, b, c, d, _)| (a.clone(), b.clone(), c.clone(), *d)).collect::<Vec<_>>(),
+        vec![(s.clone(), creator_id.clone(), ctx.creator.clone(), true), (s.clone(), creator_id, ctx.creator.clone(), false)]
+    );
+    assert_eq!(Some(log[0].4), first);
 }
 
 /// A draft without purchases is deleted with its photos, drops and files; not once submitted or once it has sold.

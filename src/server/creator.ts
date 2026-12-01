@@ -114,8 +114,20 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
     data.title = t;
   }
   if (input.description !== undefined) data.description = input.description?.trim().slice(0, 500) || null;
-  if (input.combatAllowed !== undefined && input.combatAllowed !== (series.combatAllowedAt !== null)) data.combatAllowedAt = input.combatAllowed ? new Date() : null;
-  await prisma.series.update({ where: { id: seriesId }, data });
+  if (input.combatAllowed === undefined) {
+    await prisma.series.update({ where: { id: seriesId }, data });
+    return;
+  }
+  // A legal consent: every real switch is recorded (CombatConsent: collection, creator, member who acted, on/off, date).
+  await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ combatAllowedAt: Date | null }[]>`SELECT "combatAllowedAt" FROM "Series" WHERE "id" = ${seriesId} FOR UPDATE`;
+    if (input.combatAllowed !== (row.combatAllowedAt !== null)) {
+      const at = new Date();
+      data.combatAllowedAt = input.combatAllowed ? at : null;
+      await tx.combatConsent.create({ data: { seriesId, creatorId: series.creatorId, userId, allowed: input.combatAllowed!, createdAt: at } });
+    }
+    await tx.series.update({ where: { id: seriesId }, data });
+  });
 }
 
 export async function deleteSeries(userId: string, seriesId: string) {

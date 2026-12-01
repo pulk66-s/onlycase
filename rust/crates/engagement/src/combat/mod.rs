@@ -244,7 +244,12 @@ async fn game_view(p: &Platform, row: &GameRow, game: &Game, urls: &MediaUrls) -
     let (player, _, _) = decks_of(row);
     let trainer = trainer_of(row.trainer_level.into()).ok_or_else(altered)?;
     let photo_ids: Vec<String> = player.iter().filter(|c| c["kind"] == "photo").filter_map(|c| c["photoId"].as_str().map(str::to_string)).collect();
-    let photos: Vec<PhotoRow> = sqlx::query_as(&format!(r#"SELECT {PHOTO_COLUMNS} FROM "Photo" ph JOIN "Series" s ON s."id" = ph."seriesId" WHERE ph."id" = ANY($1)"#))
+    // Still showable: not taken down, not in review, collection still public and still allowed in combat.
+    let photos: Vec<PhotoRow> = sqlx::query_as(&format!(
+        r#"SELECT {PHOTO_COLUMNS} FROM "Photo" ph JOIN "Series" s ON s."id" = ph."seriesId"
+           WHERE ph."id" = ANY($1) AND ph."hiddenAt" IS NULL AND ph."pendingAt" IS NULL
+             AND s."status"::text IN ('LIVE', 'ARCHIVED') AND s."combatAllowedAt" IS NOT NULL"#
+    ))
         .bind(&photo_ids)
         .fetch_all(&p.pool)
         .await?;
@@ -267,12 +272,14 @@ async fn game_view(p: &Platform, row: &GameRow, game: &Game, urls: &MediaUrls) -
         }
         let pid = c["photoId"].as_str().unwrap_or("");
         let ph = by_id.get(pid);
-        // The thumbnail only while the member still owns the photo (it may have been traded since the game started).
-        let photo = match (ph, holding.get(pid)) {
-            (Some(ph), Some((q, f))) if *q > 0 => serde_json::to_value(photo_card(urls, ph, *f > 0)?).map_err(|e| Error::internal(e.to_string()))?,
-            _ => Value::Null,
+        // The photo (thumbnail, title, collection, number) only while the member still owns it and it can still be played; the
+        // card keeps its frozen stats either way, so the game can finish.
+        let (photo, name) = match (ph, holding.get(pid)) {
+            (Some(ph), Some((q, f))) if *q > 0 => {
+                (serde_json::to_value(photo_card(urls, ph, *f > 0)?).map_err(|e| Error::internal(e.to_string()))?, format!("n°{}", ph.number))
+            }
+            _ => (Value::Null, "?".to_string()),
         };
-        let name = ph.map(|ph| format!("n°{}", ph.number)).unwrap_or_else(|| "?".into());
         fighters.push(json!({ "ref": c["ref"], "atk": atk, "maxHp": max_hp, "hp": hp, "kind": "photo", "key": null, "name": name, "photo": photo }));
     }
     let outcome = if row.status == "FORFEIT" { json!("forfeit") } else { game.outcome.map(|o| json!(o.as_str())).unwrap_or(Value::Null) };
@@ -386,7 +393,8 @@ pub async fn start_game(p: &Platform, user_id: &str, trainer_level: i64, deck: &
         .await?
         .rows_affected();
     if stale > 0 {
-        save_progress(&mut tx, user_id, &Progress { played: progress.played + stale as i64, ..progress.clone() }, now).await?;
+        let current = progress_of(&mut *tx, user_id).await?;
+        save_progress(&mut tx, user_id, &Progress { played: current.played + stale as i64, ..current }, now).await?;
     }
     let id = uuid::Uuid::new_v4().to_string();
     let seed_hash = hash_combat_seed(&seed_of(p, &id)?);
@@ -429,6 +437,8 @@ pub async fn play_move(p: &Platform, user_id: &str, game_id: &str, input: PlayIn
     rate_limit(p, &format!("combat-move:{user_id}"), MOVES_PER_MINUTE, Duration::from_secs(60)).await?;
     let now = p.now();
     let mut tx = p.pool.begin().await?;
+    // The member's combat lock first (as start_game): a game and the progress it writes never interleave with a new start.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(format!("combat:{user_id}")).execute(&mut *tx).await?;
     let locked: GameRow = sqlx::query_as(&format!(r#"SELECT {GAME_COLUMNS} FROM "CombatGame" WHERE "id" = $1 AND "userId" = $2 FOR UPDATE"#))
         .bind(game_id)
         .bind(user_id)
