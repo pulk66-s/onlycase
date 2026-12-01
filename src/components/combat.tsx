@@ -198,7 +198,14 @@ export function CombatView({ toast }: { toast: (m: string) => void }) {
     try {
       const r = await api<MoveAnswer>(`/api/combat/games/${game.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       setGame(r.game); setAttacker(null);
-      if (r.game.status !== "ACTIVE") { setResult(r); setData((d) => d && { ...d, progress: r.progress, active: null }); }
+      if (r.game.status !== "ACTIVE") {
+        setResult(r);
+        // The next trainer may just have been unlocked (and this one beaten): the deck screen shows it at once.
+        setData((d) => d && {
+          ...d, progress: r.progress, active: null,
+          trainers: d.trainers.map((x) => ({ ...x, unlocked: x.level <= r.progress.level, beaten: r.progress.badges.some((b) => b.earned && b.key === `trainer-${x.level}`) })),
+        });
+      }
     } catch (e) { toast((e as Error).message); await load(); }
     setBusy(false);
   }
@@ -216,7 +223,7 @@ export function CombatView({ toast }: { toast: (m: string) => void }) {
           <div className="cb-row">{game.player.map((f, i) => <MiniFighter key={i} f={f} />)}</div>
           {result.reward && (result.reward.badges.length > 0 || result.reward.levelUp) && (
             <ul className="cb-rewards">
-              {result.reward.badges.map((b) => <li key={b.key}><BadgeIcon k={b.key} on /><span><b>{t("Badge « {name} »", { name: t(b.name) })}</b><small>{t("New")}</small></span></li>)}
+              {result.reward.badges.map((b) => <li key={b.key}><BadgeIcon k={b.key} on /><span><b>{t(b.name)}</b><small>{t("New badge")}</small></span></li>)}
               {result.reward.levelUp && <li><TrainerArt k={data.trainers.find((x) => x.level === result.reward!.levelUp!.level)?.key ?? ""} size={36} /><span><b>{t("Level {n} unlocked", { n: result.reward.levelUp.level })}</b><small>{t("Coach {name}", { name: result.reward.levelUp.trainer })}</small></span></li>}
             </ul>
           )}
@@ -225,7 +232,7 @@ export function CombatView({ toast }: { toast: (m: string) => void }) {
             <button className="btn btn-primary" disabled={busy || deck.length !== DECK} onClick={() => void start()}>{t("Play again")}</button>
             <button className="btn btn-outline" onClick={() => { setGame(null); setResult(null); }}>{t("Change the deck")}</button>
           </div>
-          {game.seed && <p className="cb-seed">{t("Game seed (for the trainer's ties only): {seed}", { seed: game.seed.slice(0, 16) + "…" })}</p>}
+          {game.seed && <p className="cb-seed" title={t("Only used to break exact ties between equally good moves of the trainer.")}>{t("Game seed: {seed}", { seed: game.seed.slice(0, 16) + "…" })}</p>}
         </section>
       </div>
     );
@@ -286,42 +293,44 @@ export function CombatView({ toast }: { toast: (m: string) => void }) {
   const chosen = data.trainers.find((x) => x.level === trainer)!;
   return (
     <div className="cb-wrap cb-deckpage">
-      <section className="cb-intro">
-        <h2>{t("Card combat")}</h2>
-        <p className="note">{t("A game of strategy against a trainer, with no chance and nothing at stake: every card is worth 10 points, whatever its rarity. A card out of play is only out for this game.")}</p>
-        <div className="cb-progress">
-          <span className="cb-lvl">{t("Level {n}", { n: data.progress.level })}</span>
-          <span>{t("{n} wins · {p} games", { n: data.progress.wins, p: data.progress.played })}</span>
-        </div>
-        <ul className="cb-badges" aria-label={t("Badges")}>
-          {data.progress.badges.map((b) => <li key={b.key} className={b.earned ? "on" : ""} title={t(b.name)}><BadgeIcon k={b.key} on={b.earned} /><small>{t(b.name)}</small></li>)}
-        </ul>
-      </section>
-
-      <section className="cb-trainers" aria-label={t("Trainers")}>
-        {data.trainers.map((x) => (
-          <button key={x.level} type="button" className={`cb-trainer${trainer === x.level ? " on" : ""}`} disabled={!x.unlocked} onClick={() => setTrainer(x.level)} aria-pressed={trainer === x.level}>
-            <TrainerArt k={x.key} size={44} />
-            <span><b>{x.name}</b><small>{x.unlocked ? t("Level {n} · {p} points", { n: x.level, p: x.points }) : t("Beat level {n} first", { n: x.level - 1 })}</small></span>
-            {x.beaten && <span className="cb-done" title={t("Beaten")}>✓</span>}
-          </button>
-        ))}
-      </section>
-
-      <section className="cb-deck">
-        <div className="cb-deckhead">
-          <h3>{t("Your deck")}</h3>
-          <small>{t("{n}/5 different cards", { n: deck.length })}</small>
-        </div>
-        <div className="cb-slots">
-          {Array.from({ length: DECK }, (_, i) => {
-            const c = deck[i] ? byRef.get(deck[i]) : undefined;
-            return c ? <PickCard key={c.ref} c={c} picked={i} onPick={() => toggle(c.ref)} /> : <span key={i} className="cb-slot">+</span>;
-          })}
-        </div>
-        <p className="note">{t("ATK in red, PV in green. Tap a card to take it out of the deck.")}</p>
-        <button className="btn btn-primary cb-go" disabled={busy || deck.length !== DECK} onClick={() => void start()}>{t("Face {name}", { name: chosen.name })}</button>
-      </section>
+      <div className="cb-side">
+        <section className="cb-intro">
+          <h2>{t("Card combat")}</h2>
+          <p className="note">{t("A game of strategy against a trainer, with no chance and nothing at stake: every card is worth 10 points, whatever its rarity. A card out of play is only out for this game.")}</p>
+          <div className="cb-progress">
+            <span className="cb-lvl">{t("Level {n}", { n: data.progress.level })}</span>
+            <span>{t("{n} wins · {p} games", { n: data.progress.wins, p: data.progress.played })}</span>
+          </div>
+          <ul className="cb-badges" aria-label={t("Badges")}>
+            {data.progress.badges.map((b) => <li key={b.key} className={b.earned ? "on" : ""} title={t(b.name)}><BadgeIcon k={b.key} on={b.earned} /><small>{t(b.name)}</small></li>)}
+          </ul>
+        </section>
+  
+        <section className="cb-trainers" aria-label={t("Trainers")}>
+          {data.trainers.map((x) => (
+            <button key={x.level} type="button" className={`cb-trainer${trainer === x.level ? " on" : ""}`} disabled={!x.unlocked} onClick={() => setTrainer(x.level)} aria-pressed={trainer === x.level}>
+              <TrainerArt k={x.key} size={44} />
+              <span><b>{x.name}</b><small>{x.unlocked ? t("Level {n} · {p} points", { n: x.level, p: x.points }) : t("Beat level {n} first", { n: x.level - 1 })}</small></span>
+              {x.beaten && <span className="cb-done" title={t("Beaten")}>✓</span>}
+            </button>
+          ))}
+        </section>
+  
+        <section className="cb-deck">
+          <div className="cb-deckhead">
+            <h3>{t("Your deck")}</h3>
+            <small>{t("{n}/5 different cards", { n: deck.length })}</small>
+          </div>
+          <div className="cb-slots">
+            {Array.from({ length: DECK }, (_, i) => {
+              const c = deck[i] ? byRef.get(deck[i]) : undefined;
+              return c ? <PickCard key={c.ref} c={c} picked={i} onPick={() => toggle(c.ref)} /> : <span key={i} className="cb-slot">+</span>;
+            })}
+          </div>
+          <p className="note">{t("ATK in red, PV in green. Tap a card to take it out of the deck.")}</p>
+          <button className="btn btn-primary cb-go" disabled={busy || deck.length !== DECK} onClick={() => void start()}>{t("Face {name}", { name: chosen.name })}</button>
+        </section>
+      </div>
 
       <section className="cb-pool">
         <div className="cb-filters">

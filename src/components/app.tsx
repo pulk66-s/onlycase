@@ -569,8 +569,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "help" && <HelpView key={helpTopic ?? ""} initialId={helpTopic} toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
-        {/* The Collection tab places the footer itself (under its cards, beside its sticky panel). */}
-        {tab !== "collection" && footer}
+        {/* The Collection tab places the footer itself (under its cards, beside its sticky panel). Card combat has none: no link
+            to the cases from its screens. */}
+        {tab !== "collection" && tab !== "combat" && footer}
         </div>
 
         {showBuy && flags.purchases && data && (

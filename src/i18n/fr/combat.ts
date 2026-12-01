@@ -47,13 +47,14 @@ const combat: Record<string, string> = {
   "Draw": "Égalité",
   "Game given up": "Combat abandonné",
   "against coach {name} · level {level} · {n} turns": "contre {name} · niv. {level} · {n} tours",
-  "Badge « {name} »": "Badge « {name} »",
+  "New badge": "Nouveau badge",
   "Level {n} unlocked": "Niveau {n} débloqué",
   "No éclats and no cards at stake: you only win or lose badges. Your photos stay in your collection.":
     "Ni éclats ni cartes en jeu : tu ne gagnes que des badges. Tes photos restent dans ta collection.",
   "Play again": "Rejouer",
   "Change the deck": "Modifier le deck",
-  "Game seed (for the trainer's ties only): {seed}": "Graine du combat (pour les égalités de l'entraîneur uniquement) : {seed}",
+  "Game seed: {seed}": "Graine du combat : {seed}",
+  "Only used to break exact ties between equally good moves of the trainer.": "Sert uniquement à départager deux coups de l'entraîneur exactement aussi bons.",
   "Play your photos against three trainers. Nothing at stake: wins only earn badges.": "Joue tes photos contre trois entraîneurs. Rien à miser : les victoires ne rapportent que des badges.",
   "Open card combat": "Ouvrir le combat de cartes",
 
