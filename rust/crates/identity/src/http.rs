@@ -14,6 +14,7 @@ use engagement::referrals::REFERRAL_COOKIE;
 use mail::access_email::{decision_page_html, verify_access_action, AccessAction, DecisionForm, DecisionPage, RequestInfo};
 use mail::{app_url, dev_links_enabled};
 use platform::auth::{cookie, current_user, end_session, require_admin, require_user, start_session};
+use platform::i18n::{enabled_locales, member_locale, offered_cookie_locale, request_locale};
 use platform::connection_log::{self, client_of, failure_reason};
 use platform::http::{assert_same_origin, json_body};
 use platform::i18n::{locale_of, t, translate, Locale, LOCALE_COOKIE};
@@ -87,6 +88,39 @@ fn with_cookies(mut res: Response, cookies: impl IntoIterator<Item = HeaderValue
     res
 }
 
+/// `startSession`: the session cookie, then, when this browser has no language cookie yet, the account's language, so a
+/// member signing in on a new device finds the interface in their language.
+async fn session_cookies(p: &AppState, headers: &HeaderMap, user_id: &str) -> Result<Vec<HeaderValue>> {
+    let mut cookies = vec![start_session(p, user_id).await?];
+    cookies.extend(settle_member_locale(p, headers, user_id, None).await?);
+    Ok(cookies)
+}
+
+/// `settleMemberLocale`: when the browser has no usable `oc_locale` (none, unknown, or a language whose flag is now
+/// off), the member's language (browser if offered, else account) goes into both the cookie and `User.locale`; the
+/// returned `Set-Cookie`. A valid cookie is the member's choice and is left alone.
+async fn settle_member_locale(p: &AppState, headers: &HeaderMap, user_id: &str, stored: Option<&str>) -> Result<Option<HeaderValue>> {
+    let enabled = enabled_locales(&p.flags).await?;
+    if offered_cookie_locale(headers, &enabled).is_some() {
+        return Ok(None);
+    }
+    let current: Option<String> = match stored {
+        Some(s) => Some(s.to_string()),
+        None => sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?,
+    };
+    let accept = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+    let locale = member_locale(accept, current.as_deref(), &enabled);
+    if current.as_deref() != Some(locale.as_str()) {
+        sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(user_id).bind(locale.as_str()).execute(&p.pool).await?;
+    }
+    Ok(Some(locale_cookie(p, locale)))
+}
+
+/// The one-year `oc_locale` cookie.
+fn locale_cookie(p: &AppState, locale: Locale) -> HeaderValue {
+    next_cookie(LOCALE_COOKIE, locale.as_str(), &CookieOptions { path: Some("/"), max_age: Some(365 * 86_400), same_site: Some("lax"), ..Default::default() }, p.now())
+}
+
 fn ok() -> Response {
     Json(json!({ "ok": true })).into_response()
 }
@@ -141,7 +175,7 @@ struct DecideRow {
 /// Accept / decline buttons of the "new access request" email. GET only shows a confirmation page (mail scanners
 /// open links by themselves); the POST of its button decides.
 async fn decide_respond(p: &AppState, method: &Method, headers: &HeaderMap, token: Option<String>, confirm: bool) -> Response {
-    let locale = locale_of(headers);
+    let locale = request_locale(&p.flags, headers).await.unwrap_or_else(|_| locale_of(headers));
     let home = app_url(p);
     let outcome = async {
         if confirm {
@@ -260,13 +294,13 @@ async fn auth_config(State(p): State<AppState>) -> ApiResult {
 }
 
 /// Development only (MAIL_DEV_LINKS=1): an already-verified test account, signed in at once.
-async fn dev_bypass(State(p): State<AppState>) -> ApiResult {
+async fn dev_bypass(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     if !dev_links_enabled(&p) {
         return Ok(not_found_empty());
     }
     let user = create_dev_account(&p).await?;
-    let session = start_session(&p, &user.id).await?;
-    Ok(with_cookies(Json(json!({ "ok": true, "email": user.email })).into_response(), [session]))
+    let session = session_cookies(&p, &headers, &user.id).await?;
+    Ok(with_cookies(Json(json!({ "ok": true, "email": user.email })).into_response(), session))
 }
 
 async fn forgot_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
@@ -360,13 +394,13 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
         rate_limit(&p, &format!("google-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
         let g = profile.insert(fetch_google_profile(&p, &code, &js_string(saved.get("verifier"))).await?);
         let user = login_with_google(&p, g, truthy(saved.get("consent")), referral_code(&headers).as_deref()).await?;
-        Ok::<_, Error>((start_session(&p, &user.id).await?, user.id))
+        Ok::<_, Error>((session_cookies(&p, &headers, &user.id).await?, user.id))
     }
     .await;
     Ok(match outcome {
         Ok((session, user_id)) => {
             connection_log::record(&p, &client, "google", true, Some(&user_id), None).await;
-            with_cookies(back(None), [clear.clone(), session])
+            with_cookies(back(None), std::iter::once(clear.clone()).chain(session))
         }
         Err(e) => {
             // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.
@@ -419,9 +453,9 @@ async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
             return Err(e);
         }
     };
-    let session = start_session(&p, &user.id).await?;
+    let session = session_cookies(&p, &headers, &user.id).await?;
     connection_log::record(&p, &client, "password", true, Some(&user.id), None).await;
-    Ok(with_cookies(ok(), [session]))
+    Ok(with_cookies(ok(), session))
 }
 
 async fn logout(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
@@ -465,7 +499,7 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
             password,
             accept_terms,
             adult,
-            locale: Some(locale_of(&headers)),
+            locale: Some(request_locale(&p.flags, &headers).await?),
             invite_token,
             referral_code: referral.as_deref(),
         },
@@ -474,9 +508,9 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
     let body = Json(json!({ "ok": true, "signedIn": user_id.is_some() })).into_response();
     Ok(match user_id {
         Some(id) => {
-            let session = start_session(&p, &id).await?;
+            let session = session_cookies(&p, &headers, &id).await?;
             connection_log::record(&p, &client_of(&headers), "register", true, Some(&id), None).await;
-            with_cookies(body, [session])
+            with_cookies(body, session)
         }
         None => body,
     })
@@ -505,7 +539,7 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
     let referral = referral_code(&headers);
     request_access(
         &p,
-        AccessInput { email: address, first_name: &first_name, last_name: &last_name, username: &username, creator, message, locale: Some(locale_of(&headers)), referral_code: referral.as_deref() },
+        AccessInput { email: address, first_name: &first_name, last_name: &last_name, username: &username, creator, message, locale: Some(request_locale(&p.flags, &headers).await?), referral_code: referral.as_deref() },
     )
     .await?;
     Ok(ok())
@@ -593,8 +627,8 @@ async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: Bytes) 
     let id = found.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     end_session(&p, &headers).await?;
     // Next keeps one Set-Cookie per name: the new session's.
-    let session = start_session(&p, &id).await?;
-    Ok(with_cookies(ok(), [session]))
+    let session = session_cookies(&p, &headers, &id).await?;
+    Ok(with_cookies(ok(), session))
 }
 
 /* ---------- language ---------- */
@@ -602,24 +636,41 @@ async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: Bytes) 
 /// Chooses the interface language: a cookie for everyone, plus the account (used for emails) when signed in.
 async fn set_locale(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
     let b = parse_object(&body)?;
-    let locale = b.get("locale").and_then(Value::as_str).and_then(Locale::parse).ok_or_else(|| Error::invalid(&["locale"], "Invalid option: expected one of \"en\"|\"fr\""))?;
-    let cookie = next_cookie(LOCALE_COOKIE, locale.as_str(), &CookieOptions { path: Some("/"), max_age: Some(365 * 86_400), same_site: Some("lax"), ..Default::default() }, p.now());
+    let locale = b.get("locale").and_then(Value::as_str).and_then(Locale::parse).ok_or_else(|| Error::invalid(&["locale"], &invalid_locale_message()))?;
+    // A language still behind its flag cannot be chosen yet.
+    if !enabled_locales(&p.flags).await?.contains(&locale) {
+        return Err(Error::msg(ErrorCode::FEATURE_DISABLED, "This feature is temporarily unavailable."));
+    }
+    let cookie = locale_cookie(&p, locale);
     if let Some(user) = current_user(&p, &headers).await? {
         sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(locale.as_str()).execute(&p.pool).await?;
     }
     Ok(with_cookies(Json(json!({ "locale": locale.as_str() })).into_response(), [cookie]))
 }
 
+/// zod's message for `z.enum(LOCALES)`: `Invalid option: expected one of "en"|"fr"`.
+fn invalid_locale_message() -> String {
+    let codes: Vec<String> = platform::i18n::locales().iter().map(|l| format!("\"{l}\"")).collect();
+    format!("Invalid option: expected one of {}", codes.join("|"))
+}
+
 /* ---------- me ---------- */
 
 async fn me(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
-    // The language shown is the language of our emails: keep the account in line with the visitor's cookie.
-    let locale = locale_of(&headers);
-    if user.locale != locale.as_str() {
-        sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(locale.as_str()).execute(&p.pool).await?;
+    // The language shown is the language of our emails: keep the account in line with the visitor's explicit choice (the
+    // cookie). Without a usable cookie, the member's language (browser, else account) goes into both.
+    let enabled = enabled_locales(&p.flags).await?;
+    let mut set = None;
+    match offered_cookie_locale(&headers, &enabled) {
+        Some(l) => {
+            if user.locale != l.as_str() {
+                sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(l.as_str()).execute(&p.pool).await?;
+            }
+        }
+        None => set = settle_member_locale(&p, &headers, &user.id, Some(&user.locale)).await?,
     }
-    Ok(Json(get_profile(&p, &user.id).await?).into_response())
+    Ok(with_cookies(Json(get_profile(&p, &user.id).await?).into_response(), set))
 }
 
 /// Erases the signed-in account (POST, so the confirmation password travels in a body).
@@ -693,8 +744,8 @@ async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     len_between("password", password, 1, 200)?;
     change_password(&p, &user.id, current, password).await?;
     // Every session was revoked: keep this device signed in.
-    let session = start_session(&p, &user.id).await?;
-    Ok(with_cookies(ok(), [session]))
+    let session = session_cookies(&p, &headers, &user.id).await?;
+    Ok(with_cookies(ok(), session))
 }
 
 async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {

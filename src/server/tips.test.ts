@@ -10,7 +10,7 @@ import { createSession } from "./session";
 import { createUser } from "./users";
 
 let sessionToken: string | undefined;
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (sessionToken ? { value: sessionToken } : undefined) }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (sessionToken ? { value: sessionToken } : undefined), set: () => {} }) }));
 // The routes run outside Next here: no request scope to opt out of prerendering.
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
 

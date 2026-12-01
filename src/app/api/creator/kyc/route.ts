@@ -1,4 +1,4 @@
-import { localeOfRequest } from "@/i18n/server";
+import { requestLocale } from "@/server/locales";
 import { requireUser } from "@/server/auth";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
@@ -8,5 +8,5 @@ import { startKyc } from "@/server/kyc";
 export const POST = handle(async (req) => {
   await requireFlag("studio");
   const user = await requireUser();
-  return Response.json(await startKyc(user.id, localeOfRequest(req)));
+  return Response.json(await startKyc(user.id, await requestLocale(req)));
 });
