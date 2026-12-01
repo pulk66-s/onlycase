@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { localeRewrites } from "./src/i18n/rewrites";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -34,6 +35,12 @@ const nextConfig: NextConfig = {
   // One address per page for search engines: www.<domain> answers with a permanent redirect to the bare domain.
   async redirects() {
     return [{ source: "/:path*", has: [{ type: "host", value: "www\\.(?<domain>.+)" }], destination: "https://:domain/:path*", permanent: true }];
+  },
+  // Every page lives under app/[lang]: a bare path (/aide) is served in the visitor's language (cookie, else browser, else
+  // English) by these router rewrites, generated from the locale registry (src/i18n/rewrites.ts). Not the proxy: its
+  // rewrites leave the process on a server bound to 127.0.0.1, as production's is.
+  async rewrites() {
+    return { beforeFiles: localeRewrites(), afterFiles: [], fallback: [] };
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

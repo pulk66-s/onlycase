@@ -18,7 +18,7 @@ export function Home() {
   );
 }
 
-/** In the page's language: `/fr` is always French, `/` is the visitor's language (see src/proxy.ts). */
+/** In the page's language: `/fr` is always French, `/` is the visitor's language (see src/i18n/rewrites.ts). */
 async function Entry() {
   const signedOut = !(await cookies()).has(SESSION_COOKIE);
   const [locale, enabled] = await Promise.all([getLocale(), enabledLocales()]);

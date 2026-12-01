@@ -27,7 +27,7 @@ const geistMono = Geist_Mono({
 
 const verification = process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined;
 
-/** Every known language is prerendered; the proxy only lets through the ones on offer (src/proxy.ts). */
+/** Every known language is prerendered; the proxy 404s the prefix of one not on offer (src/proxy.ts). */
 export function generateStaticParams() {
   return LOCALES.map((l) => ({ lang: l }));
 }
@@ -53,8 +53,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = { themeColor: "#00aff0" };
 
 /**
- * Root layout of every page. `[lang]` is the page's language: the proxy rewrites a bare path to it (`/aide` → `/fr/aide`
- * for a French visitor), so `<html lang>` is right from the first byte while each language stays prerendered.
+ * Root layout of every page. `[lang]` is the page's language: next.config.ts rewrites a bare path to it (`/aide` →
+ * `/fr/aide` for a French visitor, src/i18n/rewrites.ts), so `<html lang>` is right from the first byte while each language stays prerendered.
  */
 export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   const code = await lang();

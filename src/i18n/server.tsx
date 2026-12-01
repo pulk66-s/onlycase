@@ -7,8 +7,9 @@ import { translator } from "./translate";
 export { localeOfRequest } from "./request";
 
 /**
- * Locale of the page being rendered (Server Components): the `[lang]` segment of the root layout. The proxy
- * (src/proxy.ts) puts it there, from the URL prefix (`/fr/aide`) or, on a bare path, from the visitor's cookie or browser.
+ * Locale of the page being rendered (Server Components): the `[lang]` segment of the root layout: the URL
+ * prefix (`/fr/aide`) or, on a bare path, the visitor's cookie or browser, put there by the next.config.ts rewrites
+ * (src/i18n/rewrites.ts).
  */
 export async function getLocale(): Promise<Locale> {
   return asLocale(await lang());
