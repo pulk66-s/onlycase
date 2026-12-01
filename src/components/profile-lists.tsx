@@ -183,7 +183,7 @@ export function HistorySection({ toast }: { toast: (m: string) => void }) {
                 <small>{h.rarity.label}{h.bundle === 10 ? " · ×10" : ""} · {h.caseName}</small>
               </div>
               <div className="lt-side">
-                <span className={`pill ${h.isNew ? "new" : "dup"}`}>{h.isNew ? t("NEW") : `+${h.shardsGained} ✦`}</span>
+                <span className={`pill ${h.isNew ? "new" : "dup"}`}>{h.isNew ? t("NEW") : h.shardsGained > 0 ? `+${h.shardsGained} ✦` : t("Duplicate photo") /* drawn under shardsOnDecraftOnly: nothing credited */}</span>
                 {h.foil && <span className="foil-tag">{t("Foil")}</span>}
                 <time>{dateFmt.format(new Date(h.at))}</time>
               </div>

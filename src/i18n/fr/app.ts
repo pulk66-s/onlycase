@@ -117,6 +117,11 @@ const dict: Record<string, string> = {
   "NEW!": "NOUVEAU !",
   "NEW": "NOUVEAU",
   "Duplicate · +{n} ✦": "Doublon · +{n} ✦",
+  // Duplicates while `shardsOnDecraftOnly` is on (src/lib/draw/duplicates.ts): the draw credits nothing, decrafting pays.
+  "Duplicate · turn it into shards (+{n} ✦)": "Doublon · transforme-le en éclats (+{n} ✦)",
+  "DUPLICATE": "DOUBLON",
+  "1 duplicate · turn it into shards (+{n} ✦)": "1 doublon · transforme-le en éclats (+{n} ✦)",
+  "{count} duplicates · turn them into shards (+{n} ✦)": "{count} doublons · transforme-les en éclats (+{n} ✦)",
   "Opening ×10": "Ouverture ×10",
   "Best pull: {label}": "Meilleur tirage : {label}",
   "Tap a card to flip it": "Touchez une carte pour la retourner",

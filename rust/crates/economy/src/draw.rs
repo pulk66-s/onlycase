@@ -54,7 +54,13 @@ pub struct DrawResult {
     pub is_new: bool,
     /// Shiny version of the photo.
     pub foil: bool,
+    /// Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for every draw while
+    /// `shardsOnDecraftOnly` is on).
     pub shards_gained: i32,
+    /// Only on a duplicate that earned nothing at draw time because of `shardsOnDecraftOnly` (absent otherwise, so the
+    /// answer is unchanged while the flag is off): the shards decrafting this copy gives, for the opening screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decraft_value: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -137,6 +143,7 @@ struct Draw {
     is_new: bool,
     foil: bool,
     shards_gained: i32,
+    decraft_value: Option<i32>,
     pity_before: Pity,
 }
 
@@ -210,6 +217,9 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
 
     // Foil roll of these draws; None while the `foils` flag is off: no roll at all, like the openings made before foils.
     let foil_chance = if p.flags.is_enabled(Flag::Foils).await? { Some(FOIL_CHANCE) } else { None };
+    // Read once for the whole purchase, so a ×10 never mixes both rules. On: a duplicate credits nothing now, its shards
+    // come only when the member decrafts the copy (which still joins the inventory), so it is never paid twice.
+    let shards_on_decraft_only = p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await?;
 
     // 1. Draws (pure computation, nothing written yet)
     let mut pity = Pity { since_legendary, since_rare };
@@ -222,13 +232,15 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let pool: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
         let photo = (*pick_photo(u2, &pool, |p| owned.contains(&p.id)).ok_or_else(|| Error::Internal(format!("Series {series_id} has no {} photo", tier.key)))?).clone();
         let is_new = owned.insert(photo.id.clone());
+        let duplicate_value = if is_new { 0 } else { shard_cfg.shards(rarity) };
         draws.push(Draw {
             index,
             nonce,
             rarity: tier.key.clone(),
             is_new,
             foil: foil_chance.is_some_and(|chance| is_foil(u3, chance)),
-            shards_gained: if is_new { 0 } else { shard_cfg.shards(rarity) },
+            shards_gained: if shards_on_decraft_only { 0 } else { duplicate_value },
+            decraft_value: (shards_on_decraft_only && duplicate_value > 0).then_some(duplicate_value),
             pity_before: pity,
             photo,
         });
@@ -345,6 +357,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
                 is_new: d.is_new,
                 foil: d.foil,
                 shards_gained: d.shards_gained,
+                decraft_value: d.decraft_value,
             })
             .collect(),
         pity,
@@ -384,6 +397,7 @@ struct FulfilledPurchase {
     fulfilled_at: Option<NaiveDateTime>,
     series_id: String,
     rarities: Value,
+    shard_config: Value,
 }
 
 #[derive(sqlx::FromRow)]
@@ -400,10 +414,17 @@ struct FulfilledOpening {
     photo: PhotoRow,
 }
 
+/// `decraftValue` of a replayed draw (`replayedDecraftValue`). A duplicate that credited nothing although its rarity is
+/// worth shards was drawn under `shardsOnDecraftOnly` (with the flag off, a duplicate always credits its value), so it
+/// gets the same field as when it was dealt; any other draw gets none, as before the flag existed.
+pub fn replayed_decraft_value(is_new: bool, shards_gained: i32, value: i32) -> Option<i32> {
+    (!is_new && shards_gained == 0 && value > 0).then_some(value)
+}
+
 /// Response for an already-dealt purchase (replayed webhook or request).
 async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls: &MediaUrls) -> Result<FulfillResult> {
     let p: FulfilledPurchase = sqlx::query_as(
-        r#"SELECT p."fulfilledAt", c."seriesId", s."rarities" FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" JOIN "Series" s ON s."id" = c."seriesId"
+        r#"SELECT p."fulfilledAt", c."seriesId", s."rarities", s."shardConfig" FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" JOIN "Series" s ON s."id" = c."seriesId"
            WHERE p."id" = $1"#,
     )
     .bind(&purchase.id)
@@ -417,6 +438,7 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls
     .fetch_all(&mut *conn)
     .await?;
     let tiers: Vec<Tier> = parse_tiers(&p.rarities)?;
+    let shard_cfg = ShardConfig::parse(&p.shard_config)?;
     let (since_legendary, since_rare): (i32, i32) =
         sqlx::query_as(r#"SELECT "sinceLegendary", "sinceRare" FROM "PityState" WHERE "userId" = $1 AND "caseId" = $2"#)
             .bind(&purchase.user_id)
@@ -447,6 +469,11 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls
                 is_new: o.is_new,
                 foil: o.foil,
                 shards_gained: o.shards_gained,
+                decraft_value: replayed_decraft_value(
+                    o.is_new,
+                    o.shards_gained,
+                    tiers.iter().position(|t| t.key == o.rarity).map_or(0, |i| shard_cfg.shards(i)),
+                ),
             })
             .collect(),
         pity: Pity { since_legendary, since_rare },

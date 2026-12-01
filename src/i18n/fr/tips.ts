@@ -36,6 +36,8 @@ const dict: Record<string, string> = {
   "Crafted case": "Case fabriquée",
   "Your duplicate gave you {n} shard ✦.": "Ton doublon t'a rapporté {n} éclat ✦.",
   "Your duplicates gave you {n} shards ✦.": "Tes doublons t'ont rapporté {n} éclats ✦.",
+  "Your duplicate is worth {n} shard ✦ once you turn it into shards, right after the opening or from Collection.": "Ton doublon vaut {n} éclat ✦ une fois transformé en éclats, juste après l'ouverture ou depuis Collection.",
+  "Your duplicates are worth {n} shards ✦ once you turn them into shards, right after the opening or from Collection.": "Tes doublons valent {n} éclats ✦ une fois transformés en éclats, juste après l'ouverture ou depuis Collection.",
   "With enough shards, you craft a case without paying, from Collection.": "Avec assez d'éclats, tu fabriques une case sans payer, depuis Collection.",
   // Profile
   "You stay in control of your spending": "Tu gardes le contrôle",

@@ -32,6 +32,7 @@ import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscr
 import { ThemeMenu } from "./theme-picker";
 import { CaseTip, CollectionTip, DuplicateTip, ExploreTip, TipsProvider, useTips, useTipsState, WelcomeTip } from "./tips";
 import { TIP_HELP, tipToShow, type TipId, type TipsAction, type TipSurface } from "@/lib/tips";
+import { duplicateValue, paidOnDecraft } from "@/lib/draw/duplicates";
 import { TradesView } from "./trades";
 import { useLocale, useT } from "@/i18n/provider";
 import {
@@ -118,7 +119,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   /** Onboarding tips of the account (read with the profile), and the shards of a first duplicate waiting for its tip. */
   const tipsStore = useTipsState();
   const loadTips = tipsStore.load;
-  const [dupShards, setDupShards] = useState<number | null>(null);
+  const [dupShards, setDupShards] = useState<{ shards: number; onDecraft: boolean } | null>(null);
   /** Help page to open on the help tab (« Learn more → » of a tip). */
   const [helpTopic, setHelpTopic] = useState<string | null>(null);
   const readMe = useCallback((withProfile: boolean) => {
@@ -132,7 +133,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   /** An opening gave duplicates: their tip shows once the opening screen is closed (never during the reveal). */
   const noteOpening = useCallback((r: OpenResult) => {
     const dupes = r.openings.filter((o) => !o.isNew);
-    if (dupes.length) setDupShards((s) => s ?? dupes.reduce((a, o) => a + o.shardsGained, 0));
+    if (dupes.length) setDupShards((s) => s ?? { shards: dupes.reduce((a, o) => a + duplicateValue(o), 0), onDecraft: dupes.some(paidOnDecraft) });
   }, []);
   /** A purchase from the collection is starting (its case is being read): no second one meanwhile, from any row. */
   const buyingRef = useRef(false);
@@ -647,7 +648,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       {tip === "welcome" && me && <WelcomeTip name={me.username} />}
       {tip === "explore" && <ExploreTip />}
       {tip === "collection" && <CollectionTip />}
-      {tip === "duplicate" && <DuplicateTip shards={dupShards ?? 0} />}
+      {tip === "duplicate" && <DuplicateTip shards={dupShards?.shards ?? 0} onDecraft={dupShards?.onDecraft ?? false} />}
     </div>
     </TipsProvider>
   );

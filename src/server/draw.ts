@@ -21,7 +21,13 @@ export type DrawResult = {
   isNew: boolean;
   /** Shiny version of the photo. */
   foil: boolean;
+  /** Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for every draw while `shardsOnDecraftOnly` is on). */
   shardsGained: number;
+  /**
+   * Only on a duplicate that earned nothing at draw time because of `shardsOnDecraftOnly` (absent otherwise, so the
+   * answer is unchanged while the flag is off): the shards decrafting this copy gives, for the opening screen.
+   */
+  decraftValue?: number;
 };
 
 export type FulfillResult = {
@@ -108,6 +114,9 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
 
   // Foil roll of these draws; null while the `foils` flag is off: no roll at all, like the openings made before foils.
   const foilChance = (await isEnabled("foils")) ? FOIL_CHANCE : null;
+  // Read once for the whole purchase, so a ×10 never mixes both rules. On: a duplicate credits nothing now, its shards
+  // come only when the member decrafts the copy (which still joins the inventory), so it is never paid twice.
+  const shardsOnDecraftOnly = await isEnabled("shardsOnDecraftOnly");
 
   // 1. Draws (pure computation, nothing written yet)
   let pity: Pity = { sinceLegendary: pityRow.sinceLegendary, sinceRare: pityRow.sinceRare };
@@ -121,6 +130,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     const photo = pickPhoto(u2, pool, owned);
     const isNew = !owned.has(photo.id);
     owned.add(photo.id);
+    const duplicateValue = isNew ? 0 : shardCfg.perDuplicate[rarity];
     draws.push({
       index,
       nonce,
@@ -128,7 +138,8 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       photo,
       isNew,
       foil: foilChance !== null && isFoil(u3, foilChance),
-      shardsGained: isNew ? 0 : shardCfg.perDuplicate[rarity],
+      shardsGained: shardsOnDecraftOnly ? 0 : duplicateValue,
+      decraftValue: shardsOnDecraftOnly && duplicateValue > 0 ? duplicateValue : undefined,
       pityBefore: pity,
     });
     pity = nextPity(pity, rarity, drawCfg);
@@ -211,6 +222,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       isNew: d.isNew,
       foil: d.foil,
       shardsGained: d.shardsGained,
+      ...(d.decraftValue !== undefined && { decraftValue: d.decraftValue }),
     })),
     pity,
     shardBalance: balance.balance,
@@ -233,10 +245,11 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
     where: { id: purchase.id },
     include: {
       openings: { orderBy: { index: "asc" }, include: { photo: true } },
-      case: { select: { seriesId: true, series: { select: { rarities: true } } } },
+      case: { select: { seriesId: true, series: { select: { rarities: true, shardConfig: true } } } },
     },
   });
   const tiers: Tier[] = parseTiers(p.case.series.rarities);
+  const perDuplicate = parseShardConfig(p.case.series.shardConfig).perDuplicate;
   const key = { userId: p.userId, seriesId: p.case.seriesId };
   const pity = await tx.pityState.findUniqueOrThrow({ where: { userId_caseId: { userId: p.userId, caseId: p.caseId } } });
   const balance = await tx.shardBalance.findUnique({ where: { userId_seriesId: key } });
@@ -253,9 +266,19 @@ async function loadFulfilled(tx: Tx, purchase: LockedPurchase): Promise<FulfillR
       isNew: o.isNew,
       foil: o.foil,
       shardsGained: o.shardsGained,
+      ...replayedDecraftValue(o, perDuplicate[tiers.findIndex((t) => t.key === o.rarity)] ?? 0),
     })),
     pity: { sinceLegendary: pity.sinceLegendary, sinceRare: pity.sinceRare },
     shardBalance: balance?.balance ?? 0,
     seriesCompleted: completion !== null && completion.completedAt.getTime() === p.fulfilledAt?.getTime(),
   };
+}
+
+/**
+ * `decraftValue` of a replayed draw. A duplicate that credited nothing although its rarity is worth shards was drawn
+ * under `shardsOnDecraftOnly` (with the flag off, a duplicate always credits its value), so it gets the same field as
+ * when it was dealt; any other draw gets none, as before the flag existed.
+ */
+export function replayedDecraftValue(o: { isNew: boolean; shardsGained: number }, value: number): { decraftValue?: number } {
+  return !o.isNew && o.shardsGained === 0 && value > 0 ? { decraftValue: value } : {};
 }

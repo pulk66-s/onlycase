@@ -84,6 +84,27 @@ dernier test recalcule chaque tirage avec le moteur pur, à partir de la graine 
 | `a_subscription_period_is_never_drawn` | Une période d'abonnement est créditée, jamais tirée : `NOT_FOUND`, aucune ouverture |
 | `the_draws_written_are_those_of_the_pure_engine` | Le recalcul avec le moteur pur donne la même rareté, la même photo, le même « nouvelle » et la même pity finale |
 
+## `shards_on_decraft.rs`, un doublon ne paie ses éclats qu'une fois, au décraft (flag `shardsOnDecraftOnly`)
+
+**Fonctionnalité.** Un doublon tiré créditait ses shards au tirage et rejoignait aussi l'inventaire, où le décrafter
+payait une seconde fois. Flag `shardsOnDecraftOnly` allumé (éteint par défaut) : le tirage ne crédite rien pour un
+doublon (aucune ligne `DUPLICATE`, `Opening.shardsGained` = 0), la copie rejoint l'inventaire, la réponse porte sa
+`decraftValue`, et le décraft paie comme avant. Le flag est lu une fois par achat : un ×10 ne mélange jamais les deux
+règles. Éteint, rien ne change, jusqu'aux champs de la réponse.
+
+**Méthode.** Le fan possède d'abord une copie de chaque photo, donc chaque tirage est un doublon ; flag basculé avec
+`Ctx::set_flag`, journal des shards et inventaire relus en SQL. Mêmes cas que le bloc `shardsOnDecraftOnly` de
+`src/server/draw.test.ts`.
+
+| Test | Comportement attendu |
+|---|---|
+| `off_a_duplicate_credits_its_value_at_draw_time_as_before` | Éteint : chaque doublon d'un ×10 crédite sa valeur (10 lignes `DUPLICATE`, solde = somme), la réponse garde exactement ses 8 champs, un rejeu la renvoie à l'identique |
+| `on_a_duplicate_credits_nothing_and_carries_its_decraft_value` | Allumé : ×10 de doublons à 0 shard (réponse et journal des tirages), solde 0, aucune ligne au journal, `decraftValue` sur chaque tirage, 10 copies en plus ; rejeu identique flag éteint |
+| `on_decrafting_pays_what_the_opening_announced` | Allumé : décrafter les copies non foil tirées paie la somme de leurs `decraftValue`, en lignes `DECRAFT` seulement |
+| `off_decrafting_pays_as_today` | Éteint : décrafter un doublon tiré paie sa valeur, comme aujourd'hui |
+| `on_a_new_photo_has_no_decraft_value` | Allumé : une nouvelle photo n'a pas de `decraftValue` (absente du JSON) ; un doublon ×1 en a une |
+| `on_the_draws_still_verify` | Allumé puis éteint : après révélation de la graine, les 20 tirages se vérifient (les shards ne font pas partie de la preuve) |
+
 ## `craft.rs`, ouvrir une caisse avec des shards
 
 **Fonctionnalité.** Les doublons rapportent des shards de leur collection. Les shards permettent d'ouvrir gratuitement

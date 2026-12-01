@@ -5,6 +5,7 @@ import { caseCraftCost, DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/
 import { getCollection } from "./collection";
 import { craftCase } from "./craft";
 import { prisma } from "./db";
+import { decraft } from "./decraft";
 import { createDemoSeries } from "./demo";
 import { fulfillPurchase } from "./draw";
 import { resetFlagCache } from "./flags";
@@ -428,5 +429,119 @@ describe("foil cards", () => {
     }
     const report = await rotateSeed(userId);
     expect(report.foilMismatches).toEqual([{ openingId: a.id, nonce: a.nonce, expected: a.foil, actual: !a.foil }]);
+  });
+});
+
+describe("shardsOnDecraftOnly: a duplicate pays its shards once, on decraft", () => {
+  const PER_DUPLICATE = DEFAULT_SHARD_CONFIG.perDuplicate;
+  /** The member owns a copy of every photo: every draw is a duplicate. Returns the copies owned. */
+  const ownEverything = async () => {
+    const photos = await prisma.photo.findMany({ where: { seriesId, isBonus: false } });
+    await prisma.inventoryItem.createMany({ data: photos.map((p) => ({ userId, photoId: p.id, quantity: 1, source: "DRAW" as const })), skipDuplicates: true });
+    return copies();
+  };
+  async function withShardsOnDecraftOnly<T>(fn: () => Promise<T>): Promise<T> {
+    await prisma.featureFlag.create({ data: { key: "shardsOnDecraftOnly", enabled: true } });
+    resetFlagCache();
+    try {
+      return await fn();
+    } finally {
+      await prisma.featureFlag.deleteMany({ where: { key: "shardsOnDecraftOnly" } });
+      resetFlagCache();
+    }
+  }
+  const ledger = (reason?: "DUPLICATE" | "DECRAFT") => prisma.shardTransaction.findMany({ where: { userId, ...(reason && { reason }) } });
+  /** Copies of drawable photos (the bonus photo, granted once the series is complete, is left out). */
+  const copies = async () => (await prisma.inventoryItem.aggregate({ where: { userId, photo: { isBonus: false } }, _sum: { quantity: true } }))._sum.quantity ?? 0;
+
+  it("off (the default): a duplicate credits its value at draw time, and the answer keeps exactly its former fields", async () => {
+    const owned = await ownEverything();
+    const res = await buyAndOpen(10);
+    expect(res.openings.every((o) => !o.isNew)).toBe(true);
+    for (const o of res.openings) {
+      // The same answer as before the flag existed: no extra field, the value of the rarity credited.
+      expect(Object.keys(o).sort()).toEqual(["foil", "index", "isNew", "nonce", "photo", "rarity", "shardsGained", "tier"]);
+      expect(o.shardsGained).toBe(PER_DUPLICATE[o.tier.index]);
+    }
+    const total = res.openings.reduce((a, o) => a + o.shardsGained, 0);
+    expect(res.shardBalance).toBe(total);
+    const dups = await ledger("DUPLICATE");
+    expect(dups).toHaveLength(10);
+    expect(dups.reduce((a, t) => a + t.delta, 0)).toBe(total);
+    const rows = await prisma.opening.findMany({ where: { userId }, orderBy: { index: "asc" } });
+    expect(rows.map((r) => r.shardsGained)).toEqual(res.openings.map((o) => o.shardsGained));
+    expect(await copies()).toBe(owned + 10);
+    // A replay returns the very same answer.
+    expect((await fulfillPurchase(res.purchaseId)).openings).toEqual(res.openings);
+  });
+
+  it("on: a ×10 of duplicates credits nothing, writes no DUPLICATE line, adds the copies and gives their decraft value", async () => {
+    const owned = await ownEverything();
+    const res = await withShardsOnDecraftOnly(() => buyAndOpen(10));
+    expect(res.openings.every((o) => !o.isNew)).toBe(true);
+    // One rule for every draw of the ×10 (the flag is read once per purchase).
+    for (const o of res.openings) {
+      expect(o.shardsGained).toBe(0);
+      expect(o.decraftValue).toBe(PER_DUPLICATE[o.tier.index]);
+    }
+    expect(res.shardBalance).toBe(0);
+    expect(await ledger()).toEqual([]);
+    expect((await prisma.opening.findMany({ where: { userId } })).every((o) => o.shardsGained === 0)).toBe(true);
+    expect(await copies()).toBe(owned + 10);
+    // A replay (the flag since switched off) gives back the same answer, decraft values included.
+    expect((await fulfillPurchase(res.purchaseId)).openings).toEqual(res.openings);
+  });
+
+  it("on: decrafting the copies pays what the opening announced, once", async () => {
+    await ownEverything();
+    const gained = await withShardsOnDecraftOnly(async () => {
+      const r = await buyAndOpen(10);
+      const regular = r.openings.filter((o) => !o.foil);
+      const out = await decraft(userId, regular.map((o) => ({ photoId: o.photo.id, count: 1 })));
+      expect(out.gained).toBe(regular.reduce((a, o) => a + o.decraftValue!, 0));
+      return out.gained;
+    });
+    expect((await prisma.shardBalance.findUniqueOrThrow({ where: { userId_seriesId: { userId, seriesId } } })).balance).toBe(gained);
+    expect((await ledger("DECRAFT")).reduce((a, t) => a + t.delta, 0)).toBe(gained);
+    expect(await ledger("DUPLICATE")).toEqual([]);
+  });
+
+  it("off: decrafting pays as today", async () => {
+    await ownEverything();
+    const [o] = (await buyAndOpen(1)).openings;
+    const value = PER_DUPLICATE[o.tier.index];
+    expect(o.shardsGained).toBe(value);
+    expect((await decraft(userId, [{ photoId: o.photo.id, count: 1 }])).gained).toBe(value);
+  });
+
+  it("on: a new photo has no decraft value; a ×1 duplicate has one", async () => {
+    const first = await withShardsOnDecraftOnly(() => buyAndOpen(1));
+    expect(first.openings[0]).toMatchObject({ isNew: true, shardsGained: 0 });
+    expect(first.openings[0]).not.toHaveProperty("decraftValue");
+    await ownEverything();
+    const [dup] = (await withShardsOnDecraftOnly(() => buyAndOpen(1))).openings;
+    expect(dup).toMatchObject({ isNew: false, shardsGained: 0, decraftValue: PER_DUPLICATE[dup.tier.index] });
+  });
+
+  it("on: a case crafted with shards debits its cost and credits nothing for its duplicate", async () => {
+    await ownEverything();
+    await prisma.shardBalance.create({ data: { userId, seriesId, balance: 500 } });
+    const cost = caseCraftCost(DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG);
+    const res = await withShardsOnDecraftOnly(() => craftCase(userId, CASE, key()));
+    expect(res.openings[0].shardsGained).toBe(0);
+    expect(res.shardBalance).toBe(500 - cost);
+    expect((await ledger()).map((t) => [t.reason, t.delta])).toEqual([["CRAFT", -cost]]);
+  });
+
+  it("on: the draws still verify once the seed is revealed (shards are not part of the proof)", async () => {
+    // Only drawn copies here: the proof replays the "owned" set from the draws themselves.
+    const on = await withShardsOnDecraftOnly(() => buyAndOpen(10));
+    const off = await buyAndOpen(10);
+    expect([...on.openings, ...off.openings].some((o) => !o.isNew)).toBe(true);
+    const report = await rotateSeed(userId);
+    expect(report.checked).toBe(20);
+    expect(report.mismatches).toEqual([]);
+    expect(report.photoMismatches).toEqual([]);
+    expect(report.foilMismatches).toEqual([]);
   });
 });
