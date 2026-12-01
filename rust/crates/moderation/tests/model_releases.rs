@@ -25,7 +25,10 @@ use platform::{ErrorCode, Platform, Settings};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-const KEY_A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+/// Bytes 0..=31 in hex.
+const KEY_A: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+/// Bytes 32..=63 in hex.
+const KEY_B: &str = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
 const PDF: &[u8] = b"%PDF-1.7\nsigned release of Alice, a test document\n%%EOF";
 
 struct Env {
@@ -116,26 +119,31 @@ async fn a_moderator_opens_a_release_with_a_reason() {
     assert!(!String::from_utf8_lossy(&body).contains("wrappedKey"));
 }
 
-/// Missing key, wrong key, tampered file: one constant error, and each attempt is still journaled.
+/// Missing key, wrong key, tampered file, a stored type outside the allow-list: one constant error, and each attempt is still journaled.
 #[tokio::test]
 async fn unreadable_releases_give_one_error() {
     let env = with_release(|s| s).await;
     let ctx = &env.ctx;
     let storage_key: String = scalar(ctx.pool(), r#"SELECT "storageKey" FROM "ModelRelease""#).await;
     let mut errors = Vec::new();
-    for settings in [Settings::development().with("STORAGE_DIR", env.storage.path().to_str().unwrap()), Settings::development().with("STORAGE_DIR", env.storage.path().to_str().unwrap()).with("MODEL_RELEASE_KEY", &"b2".repeat(32))] {
+    for settings in [Settings::development().with("STORAGE_DIR", env.storage.path().to_str().unwrap()), Settings::development().with("STORAGE_DIR", env.storage.path().to_str().unwrap()).with("MODEL_RELEASE_KEY", KEY_B)] {
         let other = Arc::new(Platform::for_tests(ctx.db.pool.clone(), settings));
         errors.push(mr::open_release(&other, &ctx.admin, &env.release, "Checking the release").await.unwrap_err());
     }
     let path = env.storage.path().join(&storage_key);
-    let mut blob = std::fs::read(&path).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let mut blob = original.clone();
     let last = blob.len() - 1;
     blob[last] ^= 1;
     std::fs::write(&path, blob).unwrap();
     errors.push(mr::open_release(&ctx.p, &ctx.admin, &env.release, "Checking the release").await.unwrap_err());
+    // A stored type outside PDF / JPEG / PNG is never served.
+    std::fs::write(&path, &original).unwrap();
+    set(ctx.pool(), r#"UPDATE "ModelRelease" SET "mimeType" = 'text/html'"#).await;
+    errors.push(mr::open_release(&ctx.p, &ctx.admin, &env.release, "Checking the release").await.unwrap_err());
     for e in &errors {
         assert_eq!((e.code(), e.message()), (Some(ErrorCode::RELEASE_UNREADABLE), "This release can't be read.".to_string()));
     }
-    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "ReleaseAccessLog""#).await, 3);
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "ReleaseAccessLog""#).await, 4);
     assert_eq!(mr::open_release(&ctx.p, &ctx.admin, "nope", "Checking the release").await.unwrap_err().code(), Some(ErrorCode::NOT_FOUND));
 }

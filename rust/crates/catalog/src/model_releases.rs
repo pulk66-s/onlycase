@@ -32,6 +32,8 @@ pub const ATTESTATION_TEXT: &str = "I certify that I hold all rights to these ph
 pub const MAX_DEPICTED: usize = 20;
 pub const MAX_ALIAS: usize = 60;
 pub const MAX_RELEASE_BYTES: usize = 10 * 1024 * 1024;
+/// `MAX_RELEASE_REQUEST_BYTES`: the file plus room for the multipart envelope (checked before the body is read).
+pub const MAX_RELEASE_REQUEST_BYTES: usize = MAX_RELEASE_BYTES + 512 * 1024;
 const MIN_REASON: usize = 5;
 const MAX_REASON: usize = 300;
 
@@ -67,15 +69,47 @@ fn extension(mime: &str) -> &'static str {
     }
 }
 
-static WARNED: AtomicBool = AtomicBool::new(false);
+static REPORTED: AtomicBool = AtomicBool::new(false);
 
-/// The server's keyring; a misconfiguration is logged once, without any key material.
-fn keyring(p: &Platform) -> Keyring {
-    let k = load_keyring(&p.settings);
-    if let Some(problem) = &k.problem {
-        if !WARNED.swap(true, Ordering::Relaxed) {
-            eprintln!("[model-releases] {problem}: release uploads are refused.");
+/// `unknownStoredKeyIds`: stored key ids no configured key matches (those releases can't be read until it is back).
+pub async fn unknown_stored_key_ids(p: &Platform, keys: &Keyring) -> Result<Vec<String>> {
+    let ids: Vec<String> = sqlx::query_scalar(r#"SELECT DISTINCT "keyId" FROM "ModelRelease" ORDER BY "keyId""#).fetch_all(&p.pool).await?;
+    Ok(ids.into_iter().filter(|id| keys.get(id).is_none()).collect())
+}
+
+/// `reportKeyring`: what is wrong with the keyring, ids and positions only (never key material): a missing or bad
+/// current key, skipped previous keys, stored releases wrapped by a key that is not configured. Start-up and first load.
+pub async fn report_keyring(p: &Platform, keys: &Keyring) -> Result<Vec<String>> {
+    let mut lines = Vec::new();
+    let unknown = unknown_stored_key_ids(p, keys).await?;
+    // No key at all is the normal state while the feature is unused: only worth a line once it is on or releases exist.
+    let unused = keys.current.is_none() && keys.keys.is_empty() && unknown.is_empty() && !p.flags.is_enabled(Flag::ModelReleases).await?;
+    if let Some(problem) = &keys.problem {
+        if !(unused && problem == "MODEL_RELEASE_KEY is not set") {
+            lines.push(format!("{problem}: release uploads are refused."));
         }
+    }
+    if !keys.skipped.is_empty() {
+        let list: Vec<String> = keys.skipped.iter().map(|i| i.to_string()).collect();
+        lines.push(format!("MODEL_RELEASE_KEYS_PREVIOUS entry {} ignored (malformed or weak key).", list.join(", ")));
+    }
+    if !unknown.is_empty() {
+        lines.push(format!(
+            "Releases wrapped by key id(s) {} can't be read: that key is in neither MODEL_RELEASE_KEY nor MODEL_RELEASE_KEYS_PREVIOUS.",
+            unknown.join(", ")
+        ));
+    }
+    for l in &lines {
+        eprintln!("[model-releases] {l}");
+    }
+    Ok(lines)
+}
+
+/// The server's keyring; checked (and any problem logged) on the first load.
+async fn keyring(p: &Platform) -> Keyring {
+    let k = load_keyring(&p.settings);
+    if !REPORTED.swap(true, Ordering::Relaxed) {
+        let _ = report_keyring(p, &k).await;
     }
     k
 }
@@ -115,9 +149,10 @@ pub async fn releases_deletable(p: &Platform, series_id: &str) -> Result<bool> {
     Ok(status.is_none_or(|s| s == "DRAFT"))
 }
 
-/// `saveDepicted`: the listed people are updated (matched by id) or created, all stamped `now` with the current text
-/// version; people left out are removed, except those with a release on file.
-pub async fn save_depicted(conn: &mut PgConnection, series_id: &str, list: &[DepictedInput], now: NaiveDateTime) -> Result<()> {
+/// `saveDepicted`: every listed person gets a new, never-modified `DepictedAttestation` row (who, when, which text
+/// version, what was certified); `DepictedPerson` mirrors the latest one. Matched by id; the name of a person with a
+/// release on file is frozen (a rename is refused). People left out are removed, except those with a release on file.
+pub async fn save_depicted(conn: &mut PgConnection, series_id: &str, list: &[DepictedInput], attested_by: &str, now: NaiveDateTime) -> Result<()> {
     sqlx::query(
         r#"INSERT INTO "ReleaseAttestationText" ("version", "textEn", "textFr", "createdAt") VALUES ($1, $2, $3, $4) ON CONFLICT ("version") DO NOTHING"#,
     )
@@ -127,10 +162,21 @@ pub async fn save_depicted(conn: &mut PgConnection, series_id: &str, list: &[Dep
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    let existing: Vec<String> = sqlx::query_scalar(r#"SELECT "id" FROM "DepictedPerson" WHERE "seriesId" = $1"#).bind(series_id).fetch_all(&mut *conn).await?;
+    let existing: Vec<(String, String, i64)> = sqlx::query_as(
+        r#"SELECT d."id", d."alias", (SELECT count(*) FROM "ModelRelease" r WHERE r."depictedPersonId" = d."id") FROM "DepictedPerson" d WHERE d."seriesId" = $1"#,
+    )
+    .bind(series_id)
+    .fetch_all(&mut *conn)
+    .await?;
     let mut kept: Vec<String> = Vec::new();
     for p in list {
-        match p.id.as_ref().filter(|id| existing.contains(id) && !kept.contains(id)) {
+        let before = p.id.as_ref().filter(|id| !kept.contains(id)).and_then(|id| existing.iter().find(|e| &e.0 == id));
+        if let Some((_, alias, releases)) = before {
+            if *releases > 0 && alias != &p.alias {
+                return Err(Error::msg(ErrorCode::INVALID_INPUT, "A person whose release is on file keeps their name: list them under it, or add a new person."));
+            }
+        }
+        match before.map(|e| &e.0) {
             Some(id) => {
                 sqlx::query(
                     r#"UPDATE "DepictedPerson" SET "alias" = $2, "isCreator" = $3, "adultAttested" = $4, "consentAttested" = $5, "attestedAt" = $6, "attestationVersion" = $7
@@ -167,6 +213,22 @@ pub async fn save_depicted(conn: &mut PgConnection, series_id: &str, list: &[Dep
                 kept.push(id);
             }
         }
+        sqlx::query(
+            r#"INSERT INTO "DepictedAttestation" ("id", "seriesId", "personId", "alias", "isCreator", "adultAttested", "consentAttested", "attestationVersion", "attestedAt", "attestedById")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"#,
+        )
+        .bind(new_id())
+        .bind(series_id)
+        .bind(kept.last())
+        .bind(&p.alias)
+        .bind(p.is_creator)
+        .bind(p.adult)
+        .bind(p.consent)
+        .bind(ATTESTATION_VERSION)
+        .bind(now)
+        .bind(attested_by)
+        .execute(&mut *conn)
+        .await?;
     }
     sqlx::query(
         r#"DELETE FROM "DepictedPerson" d WHERE d."seriesId" = $1 AND NOT (d."id" = ANY($2))
@@ -186,9 +248,13 @@ pub async fn attest_depicted(p: &Platform, user_id: &str, series_id: &str, input
     if series.status == "SUSPENDED" {
         return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This collection is suspended."));
     }
+    // What the moderator reviews must not change under them.
+    if series.status == "IN_REVIEW" {
+        return Err(Error::msg(ErrorCode::SERIES_LOCKED, "This collection is being reviewed: withdraw it from review to change it."));
+    }
     let list = check_depicted(input)?;
     let mut tx = p.pool.begin().await?;
-    save_depicted(&mut tx, series_id, &list, p.now()).await?;
+    save_depicted(&mut tx, series_id, &list, user_id, p.now()).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -227,7 +293,7 @@ pub async fn depicted_for_studio(p: &Platform, series_ids: &[String]) -> Result<
 /// Sniffed (PDF, JPEG, PNG, 10 MB), encrypted in memory; only the ciphertext reaches the disk. Returns the release id.
 pub async fn upload_release(p: &Platform, user_id: &str, series_id: &str, person_id: &str, file: Vec<u8>) -> Result<String> {
     p.flags.require(Flag::ModelReleases).await?;
-    let keys = keyring(p);
+    let keys = keyring(p).await;
     if keys.current.is_none() {
         return Err(Error::msg(ErrorCode::RELEASE_KEY_UNAVAILABLE, "Releases can't be stored right now (no encryption key is configured). Try again later."));
     }
@@ -388,9 +454,13 @@ pub async fn open_release(p: &Platform, admin_id: &str, release_id: &str, raw_re
     log(&mut tx, Some(admin_id), "VIEW_MODEL_RELEASE", "release", release_id, &format!("{} — {}", r.title, r.alias), Some(reason), now).await?;
     tx.commit().await?;
     let unreadable = || Error::msg(ErrorCode::RELEASE_UNREADABLE, "This release can't be read.");
+    // Only the sniffed types are ever served (a tampered mimeType must not turn the download into something else).
+    if extension(&r.mime_type) == "bin" {
+        return Err(unreadable());
+    }
     let blob = read_release_blob(p, &r.storage_key).await.map_err(|_| unreadable())?;
     let binding = Binding { release_id: release_id.to_string(), series_id: r.series_id, person_id: r.depicted_person_id };
-    let body = decrypt_release(&blob, &r.key_id, &r.wrapped_key, &binding, &keyring(p)).map_err(|_| unreadable())?;
+    let body = decrypt_release(&blob, &r.key_id, &r.wrapped_key, &binding, &keyring(p).await).map_err(|_| unreadable())?;
     Ok(OpenedRelease { body, filename: format!("release-{release_id}.{}", extension(&r.mime_type)), mime_type: r.mime_type })
 }
 

@@ -9,12 +9,12 @@ import { POST as openReleaseRoute } from "@/app/api/admin/releases/[id]/route";
 import { GET as depictedRoute } from "@/app/api/admin/series/[id]/depicted/route";
 import { POST as uploadRoute } from "@/app/api/creator/series/[id]/depicted/[personId]/release/route";
 import { POST as publishRoute } from "@/app/api/creator/series/[id]/publish/route";
-import { ATTESTATION_TEXT, ATTESTATION_VERSION } from "@/lib/model-releases";
+import { ATTESTATION_TEXT, ATTESTATION_VERSION, MAX_RELEASE_REQUEST_BYTES } from "@/lib/model-releases";
 import { keyIdOf, loadKeyring } from "@/lib/release-crypto";
 import { addPhoto, createCase, createSeries, deleteSeries, enableCreator, getStudio, publishSeries } from "./creator";
 import { prisma } from "./db";
 import { setFlag } from "./flags";
-import { attestDepicted, listDepictedForModeration, openRelease, rotateReleaseKeys, uploadRelease } from "./model-releases";
+import { attestDepicted, listDepictedForModeration, openRelease, reportKeyring, rotateReleaseKeys, unknownStoredKeyIds, uploadRelease } from "./model-releases";
 import { approveSeries } from "./moderation";
 import { createSession } from "./session";
 import { createUser } from "./users";
@@ -23,8 +23,9 @@ let sessionToken: string | undefined;
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (sessionToken ? { value: sessionToken } : undefined) }) }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
 
-const KEY_A = "a1".repeat(32);
-const KEY_B = Buffer.alloc(32, 0xb2).toString("base64");
+const KEY_A = Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString("hex");
+const KEY_B = Buffer.from(Array.from({ length: 32 }, (_, i) => 32 + i)).toString("base64");
+const KEY_B_ID = keyIdOf(Buffer.from(KEY_B, "base64"));
 const ENV = ["MODEL_RELEASE_KEY", "MODEL_RELEASE_KEYS_PREVIOUS", "SUPER_ADMIN_EMAIL"] as const;
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 let storageDir: string;
@@ -155,9 +156,11 @@ describe("studio, flag modelReleases on", () => {
     await addPhoto(creatorId, live, await png(2), { rarity: "COMMON", depicted: [me] });
   });
 
-  it("updating the list keeps a person who has a release on file, removes the others", async () => {
+  it("updating the list keeps a person who has a release on file, removes the others; locked during review", async () => {
     const { seriesId, aliceId, leaId } = await submitted();
     await uploadRelease(creatorId, seriesId, aliceId, pdf);
+    await expect(attestDepicted(creatorId, seriesId, [{ id: leaId, ...me }])).rejects.toMatchObject({ code: "SERIES_LOCKED" });
+    await approveSeries(adminId, seriesId);
     await attestDepicted(creatorId, seriesId, [{ id: leaId, ...me }]);
     expect((await prisma.depictedPerson.findMany({ where: { seriesId } })).map((p) => p.id).sort()).toEqual([aliceId, leaId].sort());
     await attestDepicted(creatorId, seriesId, [{ alias: "Carol", isCreator: false, adult: true, consent: true }]);
@@ -166,17 +169,61 @@ describe("studio, flag modelReleases on", () => {
   });
 });
 
+describe("attestation history", () => {
+  it("keeps every attestation as its own row; a person with a release keeps their name", async () => {
+    const { seriesId, aliceId, leaId } = await submitted();
+    await approveSeries(adminId, seriesId);
+    await uploadRelease(creatorId, seriesId, aliceId, pdf);
+    await expect(attestDepicted(creatorId, seriesId, [{ id: aliceId, ...alice, alias: "Alicia" }, { id: leaId, ...me }])).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await attestDepicted(creatorId, seriesId, [{ id: aliceId, ...alice }, { id: leaId, ...me, alias: "Lea M." }]);
+    const rows = await prisma.depictedAttestation.findMany({ where: { seriesId }, orderBy: [{ attestedAt: "asc" }, { alias: "asc" }] });
+    expect(rows.map((r) => [r.personId, r.alias, r.attestationVersion, r.attestedById])).toEqual([
+      [aliceId, "Alice", ATTESTATION_VERSION, creatorId], [leaId, "Lea", ATTESTATION_VERSION, creatorId],
+      [aliceId, "Alice", ATTESTATION_VERSION, creatorId], [leaId, "Lea M.", ATTESTATION_VERSION, creatorId],
+    ]);
+    expect((await prisma.depictedPerson.findUniqueOrThrow({ where: { id: leaId } })).alias).toBe("Lea M.");
+    // A refused photo records no attestation.
+    const before = await prisma.depictedAttestation.count();
+    await expect(addPhoto(creatorId, seriesId, Buffer.from("not an image"), { rarity: "COMMON", depicted: [{ id: aliceId, ...alice }] })).rejects.toMatchObject({ code: "INVALID_IMAGE" });
+    expect(await prisma.depictedAttestation.count()).toBe(before);
+  });
+});
+
+describe("keyring report", () => {
+  it("names skipped previous keys by position and stored key ids nobody configured, never key material", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await reportKeyring(loadKeyring({}))).toEqual([]);
+      const { seriesId, aliceId } = await submitted();
+      await uploadRelease(creatorId, seriesId, aliceId, pdf);
+      const stored = keyIdOf(Buffer.from(KEY_A, "hex"));
+      const ring = loadKeyring({ MODEL_RELEASE_KEY: KEY_B, MODEL_RELEASE_KEYS_PREVIOUS: "oops" });
+      expect(await unknownStoredKeyIds(ring)).toEqual([stored]);
+      const lines = await reportKeyring(ring);
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toContain("entry 1 ignored");
+      expect(lines[1]).toContain(stored);
+      for (const l of spy.mock.calls.flat().map(String)) for (const secret of [KEY_A, KEY_B, "oops"]) expect(l).not.toContain(secret);
+      expect(await reportKeyring(loadKeyring({ MODEL_RELEASE_KEY: KEY_A }))).toEqual([]);
+      expect(await reportKeyring(loadKeyring({}))).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 describe("release uploads", () => {
   it("are refused cleanly when MODEL_RELEASE_KEY is missing or malformed (503), never stored", async () => {
     const { seriesId, aliceId } = await submitted();
-    for (const value of [undefined, "", "too-short", "a1".repeat(31)]) {
+    for (const value of [undefined, "", "too-short", "a1".repeat(31), "a1".repeat(32)]) {
       if (value === undefined) delete process.env.MODEL_RELEASE_KEY; else process.env.MODEL_RELEASE_KEY = value;
       await expect(uploadRelease(creatorId, seriesId, aliceId, pdf)).rejects.toMatchObject({ code: "RELEASE_KEY_UNAVAILABLE", status: 503 });
     }
+    expect(await prisma.modelRelease.count()).toBe(0);
+    // A malformed previous key alone does not disable the current one.
     process.env.MODEL_RELEASE_KEY = KEY_A;
     process.env.MODEL_RELEASE_KEYS_PREVIOUS = "nope";
-    await expect(uploadRelease(creatorId, seriesId, aliceId, pdf)).rejects.toMatchObject({ code: "RELEASE_KEY_UNAVAILABLE" });
-    expect(await prisma.modelRelease.count()).toBe(0);
+    await uploadRelease(creatorId, seriesId, aliceId, pdf);
   });
 
   it("are sniffed (PDF, JPEG, PNG, 10 MB) and checked against the creator and the collection", async () => {
@@ -199,7 +246,17 @@ describe("release uploads", () => {
     await as(creatorId);
     const fd = new FormData();
     fd.append("file", new File([pdf], "release.pdf"));
-    const res = await uploadRoute(new Request("http://app.test/x", { method: "POST", body: fd }), { params: Promise.resolve({ id: seriesId, personId: aliceId }) } as never);
+    const encoded = new Response(fd);
+    const body = Buffer.from(await encoded.arrayBuffer());
+    const contentType = encoded.headers.get("content-type")!;
+    const upload = (length: string | null) => uploadRoute(
+      new Request("http://app.test/x", { method: "POST", body, headers: { "content-type": contentType, ...(length === null ? {} : { "content-length": length }) } }),
+      { params: Promise.resolve({ id: seriesId, personId: aliceId }) } as never,
+    );
+    // The declared size is checked before the body is read: missing, not a number, or over the limit.
+    for (const length of [null, "abc", String(MAX_RELEASE_REQUEST_BYTES + 1)]) expect((await upload(length)).status).toBe(400);
+    expect(await prisma.modelRelease.count()).toBe(0);
+    const res = await upload(String(body.length));
     expect(res.status).toBe(200);
     const { id } = (await res.json()) as { id: string };
     const r = await prisma.modelRelease.findUniqueOrThrow({ where: { id } });
@@ -279,9 +336,14 @@ describe("moderator access to releases", () => {
     blob[blob.length - 1] ^= 1;
     await writeFile(file, blob);
     await attempt();
-    expect(errors).toHaveLength(3);
+    // A stored type outside PDF / JPEG / PNG is never served.
+    blob[blob.length - 1] ^= 1;
+    await writeFile(file, blob);
+    await prisma.modelRelease.update({ where: { id: releaseId }, data: { mimeType: "text/html" } });
+    await attempt();
+    expect(errors).toHaveLength(4);
     for (const e of errors) expect(e).toMatchObject({ code: "RELEASE_UNREADABLE", message: "This release can't be read." });
-    expect(await prisma.releaseAccessLog.count()).toBe(3);
+    expect(await prisma.releaseAccessLog.count()).toBe(4);
     await expect(openRelease(adminId, "nope", "Checking the release")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -298,7 +360,7 @@ describe("key rotation", () => {
     const a = await uploadRelease(creatorId, seriesId, aliceId, pdf);
     await uploadRelease(creatorId, seriesId, leaId, await png(4));
     const from = keyIdOf(Buffer.from(KEY_A, "hex"));
-    const to = keyIdOf(Buffer.alloc(32, 0xb2));
+    const to = KEY_B_ID;
     const files = async () => Promise.all((await prisma.modelRelease.findMany({ orderBy: { id: "asc" } })).map((r) => readFile(path.join(storageDir, r.storageKey))));
     const filesBefore = await files();
     const rowsBefore = await prisma.modelRelease.findMany({ orderBy: { id: "asc" } });

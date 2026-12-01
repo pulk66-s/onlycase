@@ -1,18 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { decryptRelease, encryptRelease, keyIdOf, loadKeyring, parseReleaseKey, ReleaseCryptoError, rewrapDataKey, WRAPPED_KEY_BYTES } from "./release-crypto";
+import { decodeReleaseKey, decryptRelease, encryptRelease, keyIdOf, loadKeyring, parseReleaseKey, ReleaseCryptoError, rewrapDataKey, WRAPPED_KEY_BYTES } from "./release-crypto";
 
-const KEY_A = "11".repeat(32);
-const KEY_B = Buffer.alloc(32, 0x22).toString("base64");
+/** 32 consecutive byte values from `from`: a well-formed, non-weak test key. */
+const range = (from: number) => Buffer.from(Array.from({ length: 32 }, (_, i) => from + i));
+const KEY_A = range(0).toString("hex");
+const KEY_B = range(32).toString("base64");
 const binding = { releaseId: "rel-1", seriesId: "series-1", personId: "person-1" };
 const pdf = Buffer.from("%PDF-1.7 a signed release, not a real one");
 
-/** Made once by this implementation; the Rust twin (rust/crates/catalog/tests/model_releases.rs) decrypts the same bytes. */
+/** Key of the vectors shared with the Rust twin (rust/crates/catalog/tests/model_releases.rs). */
+const KEY_FIXTURE = range(64).toString("hex");
+const FIXTURE_BINDING = { releaseId: "rel-fixture", seriesId: "series-fixture", personId: "person-fixture" };
+/** Made once by this implementation; the Rust twin decrypts the same bytes. */
 const FIXTURE = {
-  keyId: "6e7e8c31ad713f9f",
-  wrappedKey: "bc776c821ceb0dadaf9da1cabd3b27486b15542583ef30e4720684cc7fd9e439c6688dfe390a101caf2a87112ae201eda2be9ca1a6f854931e9794a4",
-  blob: "4f43523145b7940472ebeafe63c12533495b18df7ddc7131ffe99e329c6d6a2575bae6bf68472d5b35165ab76229dcfb94fc92966c3b9397",
-  binding: { releaseId: "rel-fixture", seriesId: "series-fixture", personId: "person-fixture" },
+  keyId: "35bb240c9f6c20c0",
+  wrappedKey: "37deb4d9bd1308ffdd7699ac055bf3fc49a92e0e91663ba813ef39548f22a0b635b124f64ca7e1ae72010159a084b2ec309c743ab5379be3416eec2a",
+  blob: "4f435231e75a22d3bd8730c4e1b9ad4c2d98578fd2f22c38ebdbe3afc58ed6321aecc10b8c92d0267e018f95c65922ee99920674c7a2fca0",
   plain: "%PDF-1.4 fixture release",
+};
+/** Made by the Rust twin (`print_the_rust_vector`); decrypted here. */
+const RUST_VECTOR = {
+  keyId: "35bb240c9f6c20c0",
+  wrappedKey: "c95e0898f920894776f0d154a2d74de4bd0bdab027ac71e62621390af7fe74adc4be42463d9f8da5648b6df3275991d8d31ef1d490d1c9b7704f01f9",
+  blob: "4f435231b02cf3a494fff608135b410b018ccc804bc37ef866ddc01d4603989d72137cef74b66b171a1ba335725840ab113a3e6301425f9fc02d4e16d06b",
+  plain: "%PDF-1.4 made by the Rust twin",
 };
 
 function sealed(keys = loadKeyring({ MODEL_RELEASE_KEY: KEY_A })) {
@@ -23,21 +34,32 @@ const flip = (b: Buffer, i: number) => { const c = Buffer.from(b); c[i] ^= 0x01;
 
 describe("model release keys", () => {
   it("accept 32 bytes as hex or base64 (padded, unpadded, url-safe), nothing else", () => {
-    expect(parseReleaseKey(KEY_A)?.equals(Buffer.alloc(32, 0x11))).toBe(true);
-    expect(parseReleaseKey(KEY_B)?.equals(Buffer.alloc(32, 0x22))).toBe(true);
+    expect(parseReleaseKey(KEY_A)?.equals(range(0))).toBe(true);
+    expect(parseReleaseKey(KEY_B)?.equals(range(32))).toBe(true);
     expect(parseReleaseKey(KEY_B.replace(/=$/, ""))?.length).toBe(32);
-    const urlSafe = Buffer.alloc(32, 0xfb).toString("base64url");
-    expect(parseReleaseKey(urlSafe)?.equals(Buffer.alloc(32, 0xfb))).toBe(true);
+    const urlSafe = range(224).toString("base64url");
+    expect(urlSafe).toMatch(/[-_]/);
+    expect(parseReleaseKey(urlSafe)?.equals(range(224))).toBe(true);
     for (const bad of ["", "11".repeat(31), "11".repeat(33), "zz".repeat(32), Buffer.alloc(31).toString("base64"), Buffer.alloc(33).toString("base64"), "not a key"]) {
       expect(parseReleaseKey(bad)).toBeNull();
     }
   });
 
+  it("refuse weak keys: well formed but too few distinct bytes", () => {
+    const few = Buffer.from(Array.from({ length: 32 }, (_, i) => i % 15));
+    for (const weak of ["11".repeat(32), "00".repeat(32), few.toString("hex")]) {
+      expect(decodeReleaseKey(weak)).not.toBeNull();
+      expect(parseReleaseKey(weak)).toBeNull();
+    }
+    expect(parseReleaseKey(Buffer.from(Array.from({ length: 32 }, (_, i) => i % 16)).toString("hex"))).not.toBeNull();
+    expect(loadKeyring({ MODEL_RELEASE_KEY: "a1".repeat(32) })).toMatchObject({ current: null, problem: expect.stringContaining("MODEL_RELEASE_KEY is too weak") });
+  });
+
   it("are named by a fingerprint, never by the key itself", () => {
-    const keys = loadKeyring({ MODEL_RELEASE_KEY: KEY_A });
-    expect(keys.current?.id).toBe(keyIdOf(Buffer.alloc(32, 0x11)));
+    const keys = loadKeyring({ MODEL_RELEASE_KEY: KEY_FIXTURE });
+    expect(keys.current?.id).toBe(keyIdOf(range(64)));
     expect(keys.current?.id).toMatch(/^[0-9a-f]{16}$/);
-    expect(KEY_A).not.toContain(keys.current!.id);
+    expect(KEY_FIXTURE).not.toContain(keys.current!.id);
     expect(keys.current?.id).toBe(FIXTURE.keyId);
   });
 
@@ -48,11 +70,13 @@ describe("model release keys", () => {
     expect(bad.current).toBeNull();
     expect(bad.problem).toContain("MODEL_RELEASE_KEY must be 32 bytes");
     expect(bad.problem).not.toContain("secret-but-too-short");
-    const badPrev = loadKeyring({ MODEL_RELEASE_KEY: KEY_A, MODEL_RELEASE_KEYS_PREVIOUS: `${KEY_B}, oops` });
-    expect(badPrev).toMatchObject({ current: null, problem: expect.stringContaining("entry 2") });
-    expect(badPrev.problem).not.toContain("oops");
+    // One bad previous entry is skipped (its position kept): the current key and the other previous keys still work.
+    const badPrev = loadKeyring({ MODEL_RELEASE_KEY: KEY_A, MODEL_RELEASE_KEYS_PREVIOUS: `${KEY_B}, oops, ${"00".repeat(32)}` });
+    expect(badPrev).toMatchObject({ problem: null, skipped: [2, 3] });
+    expect(badPrev.current?.id).toBe(keyIdOf(range(0)));
+    expect([...badPrev.keys.keys()].sort()).toEqual([keyIdOf(range(0)), keyIdOf(range(32))].sort());
     const both = loadKeyring({ MODEL_RELEASE_KEY: KEY_A, MODEL_RELEASE_KEYS_PREVIOUS: KEY_B });
-    expect([...both.keys.keys()].sort()).toEqual([keyIdOf(Buffer.alloc(32, 0x11)), keyIdOf(Buffer.alloc(32, 0x22))].sort());
+    expect([...both.keys.keys()].sort()).toEqual([keyIdOf(range(0)), keyIdOf(range(32))].sort());
     expect(() => encryptRelease(pdf, binding, loadKeyring({}))).toThrow();
   });
 });
@@ -69,10 +93,12 @@ describe("model release encryption", () => {
     expect(again.wrappedKey.equals(out.wrappedKey)).toBe(false);
   });
 
-  it("decrypts the fixed vector (the same bytes as the Rust twin)", () => {
-    const keys = loadKeyring({ MODEL_RELEASE_KEY: KEY_A });
-    const record = { ...FIXTURE.binding, keyId: FIXTURE.keyId, wrappedKey: Buffer.from(FIXTURE.wrappedKey, "hex") };
-    expect(decryptRelease(Buffer.from(FIXTURE.blob, "hex"), record, keys).toString()).toBe(FIXTURE.plain);
+  it("decrypts the fixed vectors, its own and the one the Rust twin encrypted", () => {
+    const keys = loadKeyring({ MODEL_RELEASE_KEY: KEY_FIXTURE });
+    for (const v of [FIXTURE, RUST_VECTOR]) {
+      const record = { ...FIXTURE_BINDING, keyId: v.keyId, wrappedKey: Buffer.from(v.wrappedKey, "hex") };
+      expect(decryptRelease(Buffer.from(v.blob, "hex"), record, keys).toString()).toBe(v.plain);
+    }
   });
 
   it("detects tampering with the file: ciphertext, tag, IV, magic, truncation", () => {

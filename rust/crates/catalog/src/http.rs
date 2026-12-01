@@ -386,9 +386,17 @@ async fn attest_depicted(State(p): State<AppState>, Path(id): Path<String>, head
 }
 
 /// Attaches a signed model release (multipart `file`: PDF, JPEG or PNG) to one person depicted. Stored encrypted.
-async fn upload_release(State(p): State<AppState>, Path((id, person_id)): Path<(String, String)>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// The declared size is checked before the body is read: no Content-Length, or more than the limit, is refused at once.
+async fn upload_release(State(p): State<AppState>, Path((id, person_id)): Path<(String, String)>, headers: HeaderMap, body: Body) -> ApiResult {
     let user = require_user(&p, &headers).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Upload the signed release as a PDF, JPEG or PNG file (10 MB maximum).");
+    let declared = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()));
+    match declared.and_then(|v| v.parse::<usize>().ok()) {
+        Some(n) if n <= model_releases::MAX_RELEASE_REQUEST_BYTES => {}
+        _ => return Err(too_big()),
+    }
     rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let body = axum::body::to_bytes(body, model_releases::MAX_RELEASE_REQUEST_BYTES).await.map_err(|_| too_big())?;
     let fields = form_data(&headers, body).await?;
     let file = form_file(&fields)?;
     let release = model_releases::upload_release(&p, &user.id, &id, &person_id, file).await?;

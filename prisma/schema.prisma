@@ -344,6 +344,7 @@ model Series {
   cases             Case[]
   combatConsents    CombatConsent[]
   depicted          DepictedPerson[]
+  attestations      DepictedAttestation[]
   shardBalances     ShardBalance[]
   shardTransactions ShardTransaction[]
   completions       SeriesCompletion[]
@@ -1359,6 +1360,26 @@ model DepictedPerson {
   releases           ModelRelease[]
 
   @@index([seriesId])
+}
+
+/// One attestation of one person depicted, append-only (never updated): what the creator certified about them, when, under
+/// which text version and from which account. `personId` has no foreign key so the history outlives a person removed from
+/// the list; the rows go only with the collection (a deleted draft).
+model DepictedAttestation {
+  id                 String   @id @default(cuid())
+  seriesId           String
+  series             Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  personId           String
+  alias              String
+  isCreator          Boolean
+  adultAttested      Boolean
+  consentAttested    Boolean
+  attestationVersion String
+  attestedAt         DateTime
+  attestedById       String
+
+  @@index([personId, attestedAt])
+  @@index([seriesId, attestedAt])
 }
 
 /// Every version of the attestation text creators accept for the people depicted, kept word for word (proof of what was certified).

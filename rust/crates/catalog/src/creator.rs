@@ -396,12 +396,21 @@ pub async fn add_photo_attested(p: &AppState, user_id: &str, series_id: &str, im
         assert_addable_rarity(p, series_id, meta.rarity.as_deref().unwrap_or(&tiers[0].key)).await?;
     }
     let already_pending = after_publication && count_photos(p, series_id, r#"AND "pendingAt" IS NOT NULL"#).await? > 0;
-    if let Some(list) = &depicted {
-        let mut tx = p.pool.begin().await?;
-        save_depicted(&mut tx, series_id, list, p.now()).await?;
-        tx.commit().await?;
-    }
+    // The image is checked (and stored) first: a refused file never records an attestation.
     let key = save_image(p, image, Kind::Photo).await?;
+    if let Some(list) = &depicted {
+        let saved = async {
+            let mut tx = p.pool.begin().await?;
+            save_depicted(&mut tx, series_id, list, user_id, p.now()).await?;
+            tx.commit().await?;
+            Ok::<(), Error>(())
+        }
+        .await;
+        if let Err(e) = saved {
+            delete_image(p, Some(&key)).await;
+            return Err(e);
+        }
+    }
     let title = js_slice(js_trim(meta.title.as_deref().unwrap_or("")), 60).to_string();
     let title = if title.is_empty() { format!("Photo {}", count + 1) } else { title };
     let rarity = if is_bonus { tiers[tiers.len() - 1].key.clone() } else { meta.rarity.clone().unwrap_or_else(|| tiers[0].key.clone()) };
@@ -1069,7 +1078,7 @@ pub async fn publish_series_with(p: &AppState, user_id: &str, series_id: &str, a
     let now = p.now();
     let mut tx = p.pool.begin().await?;
     if let Some(list) = &depicted {
-        save_depicted(&mut tx, series_id, list, now).await?;
+        save_depicted(&mut tx, series_id, list, user_id, now).await?;
     }
     sqlx::query(r#"UPDATE "Series" SET "status" = 'IN_REVIEW', "rightsAttestedAt" = $2, "reviewNote" = NULL WHERE "id" = $1"#)
         .bind(series_id)

@@ -24,8 +24,14 @@ Chaque attestation enregistre la date et la **version du texte** accepté (`ATTE
 ## Données
 
 - `DepictedPerson` : collection, pseudo/nom, `isCreator`, `adultAttested`, `consentAttested`, `attestedAt`,
-  `attestationVersion`. Une mise à jour de la liste supprime les personnes retirées, **sauf** celles qui ont une
-  autorisation déposée (conservée comme preuve).
+  `attestationVersion` : le reflet de la **dernière** attestation. Une mise à jour de la liste supprime les personnes
+  retirées, **sauf** celles qui ont une autorisation déposée (conservée comme preuve). Le nom d'une personne qui a une
+  autorisation déposée est figé (un renommage est refusé : ajouter une nouvelle personne).
+- `DepictedAttestation` : **l'historique, en ajout seul** (jamais modifié) : une ligne par personne et par attestation
+  (ce qui a été certifié, nom au moment de l'attestation, version du texte, date, compte qui a attesté). Sans clé
+  étrangère vers la personne, il survit à son retrait de la liste ; il ne part qu'avec la collection (brouillon supprimé).
+- La liste est **verrouillée pendant la revue** (`IN_REVIEW`) : ce que le modérateur relit ne change pas sous ses yeux ;
+  retirer la collection de la revue pour la modifier.
 - `ReleaseAttestationText` : version → texte anglais et français.
 - `ModelRelease` : personne, collection, `storageKey` (`releases/<32 hex>.bin`), type détecté, taille, `keyId`,
   `wrappedKey` (60 octets), déposant. Jamais de contenu en clair, ni en base ni sur disque.
@@ -63,16 +69,23 @@ pour cette fonctionnalité).
 openssl rand -base64 32     # ou : openssl rand -hex 32
 ```
 
-32 octets exactement, en 64 caractères hexadécimaux ou en base64 (base64url accepté). À mettre dans
+32 octets exactement, en 64 caractères hexadécimaux ou en base64 (base64url accepté), et **aléatoires** : une clé avec
+moins de 16 valeurs d'octet distinctes (« 0000… », « a1a1… ») est refusée comme trop faible. À mettre dans
 `/srv/onlycase/.env` :
 
 ```
 MODEL_RELEASE_KEY="…"
 ```
 
-Format vérifié à chaque dépôt : une clé absente ou mal formée **ne fait pas tomber le serveur** ; les
+Format vérifié à chaque dépôt : une clé absente, mal formée ou faible **ne fait pas tomber le serveur** ; les
 dépôts d'autorisations sont refusés proprement (503 `RELEASE_KEY_UNAVAILABLE`, « Les autorisations signées ne peuvent
-pas être enregistrées pour l'instant… ») et le problème est écrit une fois dans le journal du service (sans la valeur).
+pas être enregistrées pour l'instant… »).
+
+Au démarrage (et au premier chargement des clés), le journal du service signale, **sans jamais la valeur d'une clé** :
+une clé courante absente (seulement si le flag est actif ou si des autorisations existent), mal formée ou faible ; la
+position de chaque entrée de `MODEL_RELEASE_KEYS_PREVIOUS` ignorée (mal formée ou faible : **les autres clés, dont la
+courante, restent utilisables**) ; et les `keyId` stockés qu'aucune clé configurée ne connaît (ces autorisations sont
+illisibles tant que la clé n'est pas remise).
 
 ### Sauvegarde hors ligne (obligatoire avant d'activer le flag)
 
@@ -116,7 +129,12 @@ Le script n'a pas été lancé ailleurs que sur les données de test.
   `ReleaseAccessLog` **et** le journal de modération **avant** la lecture du fichier (une tentative qui échoue est donc
   journalisée aussi), puis le fichier déchiffré est renvoyé en téléchargement. POST pour que le motif ne finisse jamais
   dans une URL ou un journal d'accès HTTP.
+- Seuls les types détectés au dépôt (PDF, JPEG, PNG) sont servis : un `mimeType` stocké hors de cette liste donne la
+  même erreur constante.
 - Réservé aux modérateurs (`requireAdmin` / `mayModerate`) : un membre ou le créateur reçoit 404, un visiteur 401.
+- **Ces deux routes restent disponibles flag coupé, volontairement** : couper le flag arrête les nouvelles listes et les
+  nouveaux dépôts, mais les autorisations déjà déposées doivent rester consultables (signalement, demande d'une
+  autorité). Elles ne renvoient rien tant qu'aucune autorisation n'existe.
 
 ## Points d'entrée
 
@@ -125,7 +143,8 @@ Le script n'a pas été lancé ailleurs que sur les données de test.
 | `POST /api/creator/series/{id}/publish` `{ attestRights, depicted? }` | créateur | `depicted` obligatoire flag actif |
 | `POST /api/creator/series/{id}/photos` (multipart, champ `depicted` en JSON) | créateur | obligatoire flag actif pour une collection en ligne |
 | `PUT /api/creator/series/{id}/depicted` `{ depicted }` | créateur | remplace la liste et ré-atteste (flag actif) |
-| `POST /api/creator/series/{id}/depicted/{personId}/release` (multipart `file`) | créateur | dépose une autorisation (flag actif + clé valide) |
+| `PUT` ci-dessus | | refusé pendant la revue (`SERIES_LOCKED`) |
+| `POST /api/creator/series/{id}/depicted/{personId}/release` (multipart `file`) | créateur | dépose une autorisation (flag actif + clé valide) ; `Content-Length` obligatoire et ≤ 10,5 Mo, vérifié avant de lire le corps |
 | `GET /api/admin/series/{id}/depicted` | modérateur | liste |
 | `POST /api/admin/releases/{id}` `{ reason }` | modérateur | ouvre une autorisation |
 

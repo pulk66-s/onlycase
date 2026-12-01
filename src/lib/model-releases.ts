@@ -12,6 +12,8 @@ export const ATTESTATION_TEXT =
 export const MAX_DEPICTED = 20;
 export const MAX_ALIAS = 60;
 export const MAX_RELEASE_BYTES = 10 * 1024 * 1024;
+/** Largest upload request accepted for a release: the file plus room for the multipart envelope (checked before parsing). */
+export const MAX_RELEASE_REQUEST_BYTES = MAX_RELEASE_BYTES + 512 * 1024;
 
 /** Request shape of a list of people depicted (the server checks the rest: aliases, one "me", all adults who consented). */
 export const depictedSchema = z.array(z.object({

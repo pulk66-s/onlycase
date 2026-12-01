@@ -53,13 +53,18 @@ impl std::fmt::Debug for ReleaseKey {
     }
 }
 
-/// `current` wraps new releases; `keys` (current and previous) unwrap; `problem` says why `current` is missing.
+/// `current` wraps new releases; `keys` (current and previous) unwrap; `problem` says why `current` is missing;
+/// `skipped`: 1-based positions of `MODEL_RELEASE_KEYS_PREVIOUS` entries ignored as malformed or weak.
 #[derive(Debug, Clone, Default)]
 pub struct Keyring {
     pub current: Option<ReleaseKey>,
     pub keys: Vec<ReleaseKey>,
     pub problem: Option<String>,
+    pub skipped: Vec<usize>,
 }
+
+/// `MIN_DISTINCT_BYTES`: a real random key has ~30 distinct byte values; fewer is a typo or a placeholder.
+pub const MIN_DISTINCT_BYTES: usize = 16;
 
 impl Keyring {
     pub fn get(&self, id: &str) -> Option<&ReleaseKey> {
@@ -87,8 +92,18 @@ pub fn key_id_of(key: &[u8]) -> String {
 const B64: GeneralPurpose =
     GeneralPurpose::new(&alphabet::STANDARD, GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true).with_decode_padding_mode(DecodePaddingMode::Indifferent));
 
-/// `parseReleaseKey`: 64 hex characters, or base64 / base64url (padded or not) of exactly 32 bytes.
+/// `isWeakKey`: too few distinct byte values to be a random key.
+pub fn is_weak_key(key: &[u8]) -> bool {
+    key.iter().collect::<std::collections::HashSet<_>>().len() < MIN_DISTINCT_BYTES
+}
+
+/// `parseReleaseKey`: a usable key, well formed and not weak.
 pub fn parse_release_key(raw: &str) -> Option<[u8; KEY_BYTES]> {
+    decode_release_key(raw).filter(|k| !is_weak_key(k))
+}
+
+/// `decodeReleaseKey`: 64 hex characters, or base64 / base64url (padded or not) of exactly 32 bytes.
+pub fn decode_release_key(raw: &str) -> Option<[u8; KEY_BYTES]> {
     let s = js_trim(raw);
     if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return hex::decode(s).ok()?.try_into().ok();
@@ -102,33 +117,44 @@ pub fn parse_release_key(raw: &str) -> Option<[u8; KEY_BYTES]> {
 }
 
 const KEY_FORMAT: &str = "must be 32 bytes, written as 64 hexadecimal characters or base64";
+const KEY_WEAK: &str = "is too weak (too few distinct bytes): generate it with `openssl rand -base64 32`";
 
 fn release_key(key: [u8; KEY_BYTES]) -> ReleaseKey {
     ReleaseKey { id: key_id_of(&key), key }
 }
 
-/// `loadKeyring`: reads `MODEL_RELEASE_KEY` and `MODEL_RELEASE_KEYS_PREVIOUS`. Never fails: a bad configuration leaves
-/// `current` empty, with the reason.
+/// `loadKeyring`: reads `MODEL_RELEASE_KEY` and `MODEL_RELEASE_KEYS_PREVIOUS`. Never fails: a bad current key leaves
+/// `current` empty, with the reason; a bad previous key is skipped (position in `skipped`) without disabling the others.
 pub fn load_keyring(settings: &Settings) -> Keyring {
-    let Some(raw) = settings.var("MODEL_RELEASE_KEY").map(js_trim).filter(|s| !s.is_empty()) else {
-        return Keyring { problem: Some("MODEL_RELEASE_KEY is not set".into()), ..Keyring::default() };
-    };
-    let Some(key) = parse_release_key(raw) else {
-        return Keyring { problem: Some(format!("MODEL_RELEASE_KEY {KEY_FORMAT}")), ..Keyring::default() };
-    };
-    let current = release_key(key);
-    let mut keys = vec![current.clone()];
+    let mut keys: Vec<ReleaseKey> = Vec::new();
+    let mut skipped = Vec::new();
     let previous = settings.var("MODEL_RELEASE_KEYS_PREVIOUS").unwrap_or("");
     for (i, p) in previous.split(',').map(js_trim).filter(|p| !p.is_empty()).enumerate() {
-        let Some(k) = parse_release_key(p) else {
-            return Keyring { problem: Some(format!("MODEL_RELEASE_KEYS_PREVIOUS entry {} {KEY_FORMAT}", i + 1)), ..Keyring::default() };
-        };
-        let k = release_key(k);
-        if keys.iter().all(|x| x.id != k.id) {
-            keys.push(k);
+        match parse_release_key(p) {
+            Some(k) => {
+                let k = release_key(k);
+                if keys.iter().all(|x| x.id != k.id) {
+                    keys.push(k);
+                }
+            }
+            None => skipped.push(i + 1),
         }
     }
-    Keyring { current: Some(current), keys, problem: None }
+    let problem = |problem: String, keys: Vec<ReleaseKey>, skipped: Vec<usize>| Keyring { current: None, keys, problem: Some(problem), skipped };
+    let Some(raw) = settings.var("MODEL_RELEASE_KEY").map(js_trim).filter(|s| !s.is_empty()) else {
+        return problem("MODEL_RELEASE_KEY is not set".into(), keys, skipped);
+    };
+    let Some(key) = decode_release_key(raw) else {
+        return problem(format!("MODEL_RELEASE_KEY {KEY_FORMAT}"), keys, skipped);
+    };
+    if is_weak_key(&key) {
+        return problem(format!("MODEL_RELEASE_KEY {KEY_WEAK}"), keys, skipped);
+    }
+    let current = release_key(key);
+    if keys.iter().all(|x| x.id != current.id) {
+        keys.insert(0, current.clone());
+    }
+    Keyring { current: Some(current), keys, problem: None, skipped }
 }
 
 fn file_aad(b: &Binding) -> Vec<u8> {

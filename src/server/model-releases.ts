@@ -4,7 +4,7 @@ import { decryptRelease, encryptRelease, loadKeyring, rewrapDataKey, type Keyrin
 import { translate } from "@/i18n/translate";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
-import { requireFlag } from "./flags";
+import { isEnabled, requireFlag } from "./flags";
 import { log } from "./moderation";
 import { deleteReleaseBlob, readReleaseBlob, saveReleaseBlob } from "./storage";
 
@@ -25,13 +25,35 @@ import { deleteReleaseBlob, readReleaseBlob, saveReleaseBlob } from "./storage";
 const MIN_REASON = 5;
 const MAX_REASON = 300;
 
-/** The keyring of the running server; a misconfiguration is logged once, without any key material. */
-let warned = false;
-function keyring(): Keyring {
+/** Stored key ids that no configured key matches: those releases can't be read until the key is configured again. */
+export async function unknownStoredKeyIds(keys: Keyring): Promise<string[]> {
+  const rows = await prisma.modelRelease.groupBy({ by: ["keyId"], orderBy: { keyId: "asc" } });
+  return rows.map((r) => r.keyId).filter((id) => !keys.keys.has(id));
+}
+
+/**
+ * Says what is wrong with the keyring, ids and positions only (never key material): a missing or bad current key, skipped
+ * previous keys, and stored releases wrapped by a key that is not configured. Run at start-up and on the first load.
+ */
+export async function reportKeyring(keys: Keyring = loadKeyring()): Promise<string[]> {
+  const lines: string[] = [];
+  const unknown = await unknownStoredKeyIds(keys);
+  // No key at all is the normal state while the feature is unused: only worth a line once it is on or releases exist.
+  const unused = !keys.current && keys.keys.size === 0 && unknown.length === 0 && !(await isEnabled("modelReleases"));
+  if (keys.problem && !(unused && keys.problem === "MODEL_RELEASE_KEY is not set")) lines.push(`${keys.problem}: release uploads are refused.`);
+  if (keys.skipped.length) lines.push(`MODEL_RELEASE_KEYS_PREVIOUS entry ${keys.skipped.join(", ")} ignored (malformed or weak key).`);
+  if (unknown.length) lines.push(`Releases wrapped by key id(s) ${unknown.join(", ")} can't be read: that key is in neither MODEL_RELEASE_KEY nor MODEL_RELEASE_KEYS_PREVIOUS.`);
+  for (const l of lines) console.error(`[model-releases] ${l}`);
+  return lines;
+}
+
+/** The keyring of the running server; checked (and any problem logged) on the first load. */
+let reported = false;
+async function keyring(): Promise<Keyring> {
   const k = loadKeyring();
-  if (k.problem && !warned) {
-    warned = true;
-    console.error(`[model-releases] ${k.problem}: release uploads are refused.`);
+  if (!reported) {
+    reported = true;
+    await reportKeyring(k).catch(() => {});
   }
   return k;
 }
@@ -61,25 +83,34 @@ export async function releasesDeletable(seriesId: string): Promise<boolean> {
 }
 
 /**
- * Records an attestation: the listed people are updated (matched by id) or created, all stamped now with the current text
- * version; people left out are removed, except those with a release on file (kept as evidence, with their last attestation).
+ * Records an attestation. Every listed person gets a new, never-modified DepictedAttestation row (who attested, when, which
+ * text version, what was certified); DepictedPerson only mirrors the latest one. People are matched by id; the name of a
+ * person with a release on file is frozen (a rename is refused: list a new person instead). People left out are removed,
+ * except those with a release on file (kept as evidence); their attestation history always stays.
  */
-export async function saveDepicted(tx: Tx, seriesId: string, list: DepictedInput[], now = new Date()) {
+export async function saveDepicted(tx: Tx, seriesId: string, list: DepictedInput[], attestedById: string, now = new Date()) {
   await tx.releaseAttestationText.upsert({
     where: { version: ATTESTATION_VERSION },
     create: { version: ATTESTATION_VERSION, textEn: ATTESTATION_TEXT, textFr: translate("fr", ATTESTATION_TEXT) },
     update: {},
   });
-  const existing = new Set((await tx.depictedPerson.findMany({ where: { seriesId }, select: { id: true } })).map((p) => p.id));
+  const existing = new Map((await tx.depictedPerson.findMany({ where: { seriesId }, select: { id: true, alias: true, _count: { select: { releases: true } } } })).map((p) => [p.id, p]));
   const kept: string[] = [];
   for (const p of list) {
     const data = { alias: p.alias, isCreator: p.isCreator, adultAttested: p.adult, consentAttested: p.consent, attestedAt: now, attestationVersion: ATTESTATION_VERSION };
-    if (p.id && existing.has(p.id) && !kept.includes(p.id)) {
-      await tx.depictedPerson.update({ where: { id: p.id }, data });
-      kept.push(p.id);
+    const before = p.id && !kept.includes(p.id) ? existing.get(p.id) : undefined;
+    let personId: string;
+    if (before) {
+      if (before._count.releases > 0 && before.alias !== p.alias) {
+        throw new AppError("INVALID_INPUT", "A person whose release is on file keeps their name: list them under it, or add a new person.");
+      }
+      await tx.depictedPerson.update({ where: { id: before.id }, data });
+      personId = before.id;
     } else {
-      kept.push((await tx.depictedPerson.create({ data: { seriesId, ...data } })).id);
+      personId = (await tx.depictedPerson.create({ data: { seriesId, ...data } })).id;
     }
+    kept.push(personId);
+    await tx.depictedAttestation.create({ data: { seriesId, personId, attestedById, ...data } });
   }
   await tx.depictedPerson.deleteMany({ where: { seriesId, id: { notIn: kept }, releases: { none: {} } } });
 }
@@ -97,8 +128,10 @@ export async function attestDepicted(userId: string, seriesId: string, input: De
   await requireFlag("modelReleases");
   const series = await ownedSeriesOf(userId, seriesId);
   if (series.status === "SUSPENDED") throw new AppError("SERIES_LOCKED", "This collection is suspended.");
+  // What the moderator reviews must not change under them.
+  if (series.status === "IN_REVIEW") throw new AppError("SERIES_LOCKED", "This collection is being reviewed: withdraw it from review to change it.");
   const list = checkDepicted(input);
-  await prisma.$transaction((tx) => saveDepicted(tx, seriesId, list));
+  await prisma.$transaction((tx) => saveDepicted(tx, seriesId, list, userId));
 }
 
 /** The studio's view of a collection's people (no release content, only how many are on file). */
@@ -124,7 +157,7 @@ export async function depictedForStudio(seriesIds: string[]) {
  */
 export async function uploadRelease(userId: string, seriesId: string, personId: string, file: Buffer) {
   await requireFlag("modelReleases");
-  const keys = keyring();
+  const keys = await keyring();
   if (!keys.current) throw new AppError("RELEASE_KEY_UNAVAILABLE", "Releases can't be stored right now (no encryption key is configured). Try again later.");
   await ownedSeriesOf(userId, seriesId);
   const person = await prisma.depictedPerson.findFirst({ where: { id: personId, seriesId } });
@@ -178,13 +211,15 @@ export async function openRelease(adminId: string, releaseId: string, rawReason:
   });
   let body: Buffer;
   try {
+    // Only the sniffed types are ever served (a tampered mimeType must not turn the download into something else).
+    if (!Object.hasOwn(RELEASE_EXT, release.mimeType)) throw new Error("type");
     const blob = await readReleaseBlob(release.storageKey);
-    body = decryptRelease(blob, { releaseId, seriesId: release.seriesId, personId: release.depictedPersonId, keyId: release.keyId, wrappedKey: release.wrappedKey }, keyring());
+    body = decryptRelease(blob, { releaseId, seriesId: release.seriesId, personId: release.depictedPersonId, keyId: release.keyId, wrappedKey: release.wrappedKey }, await keyring());
   } catch {
     throw new AppError("RELEASE_UNREADABLE", "This release can't be read.");
   }
   const mimeType = release.mimeType as ReleaseMime;
-  return { body, mimeType, filename: `release-${releaseId}.${RELEASE_EXT[mimeType] ?? "bin"}` };
+  return { body, mimeType, filename: `release-${releaseId}.${RELEASE_EXT[mimeType]}` };
 }
 
 /** Deletes the release files of a collection being deleted (the rows go with it, by cascade). */

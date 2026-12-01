@@ -190,8 +190,16 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   if (meta.rarity !== undefined && !tiers.some((t) => t.key === meta.rarity)) throw new AppError("INVALID_INPUT", "Unknown rarity for this collection.");
   if (afterPublication) await assertAddableRarity(seriesId, meta.rarity ?? tiers[0].key);
   const alreadyPending = afterPublication && (await prisma.photo.count({ where: { seriesId, pendingAt: { not: null } } })) > 0;
-  if (depicted) await prisma.$transaction((tx) => saveDepicted(tx, seriesId, depicted));
+  // The image is checked (and stored) first: a refused file never records an attestation.
   const key = await saveImage(image, "photo");
+  if (depicted) {
+    try {
+      await prisma.$transaction((tx) => saveDepicted(tx, seriesId, depicted, userId));
+    } catch (e) {
+      await deleteImage(key);
+      throw e;
+    }
+  }
   const title = (meta.title ?? "").trim().slice(0, 60) || `Photo ${count + 1}`;
   // Numbering is unique per collection; on a race, we retry with the next number.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -523,7 +531,7 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
   }
   const now = new Date();
   await prisma.$transaction(async (tx) => {
-    if (depicted) await saveDepicted(tx, seriesId, depicted, now);
+    if (depicted) await saveDepicted(tx, seriesId, depicted, userId, now);
     await tx.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: now, reviewNote: null } });
   });
   void notifyReview({

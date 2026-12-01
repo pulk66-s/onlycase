@@ -26,8 +26,13 @@ export const WRAPPED_KEY_BYTES = IV_BYTES + TAG_BYTES + KEY_BYTES;
 const KEY_ID_LABEL = "onlycase-model-release-key-id-v1";
 
 export type ReleaseKey = { id: string; key: Buffer };
-/** `current` wraps new releases; `keys` (current and previous) unwrap. `problem` says why `current` is missing, never the key. */
-export type Keyring = { current: ReleaseKey | null; keys: Map<string, ReleaseKey>; problem: string | null };
+/**
+ * `current` wraps new releases; `keys` (current and previous) unwrap. `problem` says why `current` is missing, never the key.
+ * `skipped`: 1-based positions of MODEL_RELEASE_KEYS_PREVIOUS entries ignored as malformed or weak (the others still work).
+ */
+export type Keyring = { current: ReleaseKey | null; keys: Map<string, ReleaseKey>; problem: string | null; skipped: number[] };
+/** A real 32-byte random key has ~30 distinct byte values; fewer than this is a typo or a placeholder ("0000…", "aaaa…"). */
+export const MIN_DISTINCT_BYTES = 16;
 /** What the encryption is bound to. Ids never contain a newline (cuid / uuid). */
 export type ReleaseBinding = { releaseId: string; seriesId: string; personId: string };
 export type WrappedRecord = ReleaseBinding & { keyId: string; wrappedKey: Uint8Array };
@@ -44,7 +49,7 @@ export class ReleaseCryptoError extends Error {
 export const keyIdOf = (key: Buffer) => createHash("sha256").update(KEY_ID_LABEL).update(key).digest("hex").slice(0, 16);
 
 /** 64 hex characters, or base64 / base64url (padded or not) of exactly 32 bytes; anything else is refused (null). */
-export function parseReleaseKey(raw: string): Buffer | null {
+export function decodeReleaseKey(raw: string): Buffer | null {
   const s = raw.trim();
   if (/^[0-9a-fA-F]{64}$/.test(s)) return Buffer.from(s, "hex");
   if (!/^[A-Za-z0-9+/_-]{43}={0,1}$/.test(s)) return null;
@@ -52,24 +57,39 @@ export function parseReleaseKey(raw: string): Buffer | null {
   return b.length === KEY_BYTES ? b : null;
 }
 
-const KEY_FORMAT = "must be 32 bytes, written as 64 hexadecimal characters or base64";
+/** Too few distinct byte values to be a random key. */
+export const isWeakKey = (key: Buffer) => new Set(key).size < MIN_DISTINCT_BYTES;
 
-/** Reads MODEL_RELEASE_KEY (current) and MODEL_RELEASE_KEYS_PREVIOUS. Never throws: a bad configuration leaves `current` null. */
+/** A usable key: well formed (`decodeReleaseKey`) and not weak. */
+export function parseReleaseKey(raw: string): Buffer | null {
+  const k = decodeReleaseKey(raw);
+  return k && !isWeakKey(k) ? k : null;
+}
+
+const KEY_FORMAT = "must be 32 bytes, written as 64 hexadecimal characters or base64";
+const KEY_WEAK = "is too weak (too few distinct bytes): generate it with `openssl rand -base64 32`";
+
+/**
+ * Reads MODEL_RELEASE_KEY (current) and MODEL_RELEASE_KEYS_PREVIOUS. Never throws: a bad current key leaves `current` null;
+ * a bad previous key is skipped (its position is in `skipped`) without disabling the others.
+ */
 export function loadKeyring(env: Record<string, string | undefined> = process.env): Keyring {
   const keys = new Map<string, ReleaseKey>();
-  const raw = env.MODEL_RELEASE_KEY?.trim();
-  if (!raw) return { current: null, keys, problem: "MODEL_RELEASE_KEY is not set" };
-  const key = parseReleaseKey(raw);
-  if (!key) return { current: null, keys, problem: `MODEL_RELEASE_KEY ${KEY_FORMAT}` };
-  const current = { id: keyIdOf(key), key };
-  keys.set(current.id, current);
+  const skipped: number[] = [];
   const previous = (env.MODEL_RELEASE_KEYS_PREVIOUS ?? "").split(",").map((k) => k.trim()).filter(Boolean);
   for (const [i, p] of previous.entries()) {
     const k = parseReleaseKey(p);
-    if (!k) return { current: null, keys: new Map(), problem: `MODEL_RELEASE_KEYS_PREVIOUS entry ${i + 1} ${KEY_FORMAT}` };
-    keys.set(keyIdOf(k), { id: keyIdOf(k), key: k });
+    if (k) keys.set(keyIdOf(k), { id: keyIdOf(k), key: k });
+    else skipped.push(i + 1);
   }
-  return { current, keys, problem: null };
+  const raw = env.MODEL_RELEASE_KEY?.trim();
+  if (!raw) return { current: null, keys, problem: "MODEL_RELEASE_KEY is not set", skipped };
+  const decoded = decodeReleaseKey(raw);
+  if (!decoded) return { current: null, keys, problem: `MODEL_RELEASE_KEY ${KEY_FORMAT}`, skipped };
+  if (isWeakKey(decoded)) return { current: null, keys, problem: `MODEL_RELEASE_KEY ${KEY_WEAK}`, skipped };
+  const current = { id: keyIdOf(decoded), key: decoded };
+  keys.set(current.id, current);
+  return { current, keys, problem: null, skipped };
 }
 
 const fileAad = (b: ReleaseBinding) => Buffer.from(["onlycase-release-file-v1", b.releaseId, b.seriesId, b.personId].join("\n"), "utf8");

@@ -20,14 +20,25 @@ mod common;
 
 use catalog::creator::{self, CaseInput};
 use catalog::model_releases::{self as mr, DepictedInput, ATTESTATION_TEXT, ATTESTATION_VERSION};
-use catalog::release_crypto::{decrypt_release, encrypt_release, key_id_of, load_keyring, parse_release_key, rewrap_data_key, Binding, ReleaseCryptoError, WRAPPED_KEY_BYTES};
+use catalog::release_crypto::{
+    decode_release_key, decrypt_release, encrypt_release, key_id_of, load_keyring, parse_release_key, rewrap_data_key, Binding, ReleaseCryptoError, WRAPPED_KEY_BYTES,
+};
 use common::*;
 use platform::{ErrorCode, Settings};
 use serde_json::json;
 
-const KEY_A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
-/// 32 × 0xb2 in base64.
-const KEY_B: &str = "srKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrI=";
+/// Bytes 0..=31 in hex.
+const KEY_A: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+/// Bytes 32..=63 in base64.
+const KEY_B: &str = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=";
+/// Bytes 64..=95: the key of the vectors shared with TypeScript.
+const KEY_FIXTURE: &str = "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f";
+/// Made by `src/lib/release-crypto.ts`.
+const TS_VECTOR: (&str, &str, &str) = (
+    "35bb240c9f6c20c0",
+    "37deb4d9bd1308ffdd7699ac055bf3fc49a92e0e91663ba813ef39548f22a0b635b124f64ca7e1ae72010159a084b2ec309c743ab5379be3416eec2a",
+    "4f435231e75a22d3bd8730c4e1b9ad4c2d98578fd2f22c38ebdbe3afc58ed6321aecc10b8c92d0267e018f95c65922ee99920674c7a2fca0",
+);
 const PDF: &[u8] = b"%PDF-1.7\nsigned release of Alice, a test document\n%%EOF";
 
 fn keys(current: &str, previous: Option<&str>) -> platform::Settings {
@@ -54,34 +65,53 @@ fn flip(b: &[u8], i: usize) -> Vec<u8> {
 
 /* ---------- crypto ---------- */
 
-/// 64 hex characters or base64 (padded, unpadded, url-safe) of 32 bytes, nothing else.
+fn range(from: u8) -> [u8; 32] {
+    std::array::from_fn(|i| from + i as u8)
+}
+
+/// 64 hex characters or base64 (padded, unpadded, url-safe) of 32 bytes, nothing else; a weak key (too few distinct
+/// bytes) is well formed but refused.
 #[test]
-fn keys_are_32_bytes_in_hex_or_base64() {
-    assert_eq!(parse_release_key(&"11".repeat(32)), Some([0x11; 32]));
-    assert_eq!(parse_release_key(KEY_B), Some([0xb2; 32]));
-    assert_eq!(parse_release_key(KEY_B.trim_end_matches('=')), Some([0xb2; 32]));
-    assert_eq!(parse_release_key("-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s"), Some([0xfb; 32]));
+fn keys_are_32_random_bytes_in_hex_or_base64() {
+    assert_eq!(parse_release_key(KEY_A), Some(range(0)));
+    assert_eq!(parse_release_key(KEY_B), Some(range(32)));
+    assert_eq!(parse_release_key(KEY_B.trim_end_matches('=')), Some(range(32)));
+    assert_eq!(parse_release_key("4OHi4-Tl5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8"), Some(range(224)));
     for bad in ["", &"11".repeat(31), &"11".repeat(33), &"zz".repeat(32), "AAAA", "not a key"] {
         assert_eq!(parse_release_key(bad), None, "{bad}");
     }
+    let mut few = [0u8; 32];
+    few.iter_mut().enumerate().for_each(|(i, b)| *b = (i % 15) as u8);
+    for weak in ["11".repeat(32), "00".repeat(32), hex::encode(few)] {
+        assert!(decode_release_key(&weak).is_some());
+        assert_eq!(parse_release_key(&weak), None, "{weak}");
+    }
+    let mut enough = [0u8; 32];
+    enough.iter_mut().enumerate().for_each(|(i, b)| *b = (i % 16) as u8);
+    assert!(parse_release_key(&hex::encode(enough)).is_some());
 }
 
 /// The key id is a fingerprint (same as TypeScript), and a missing or malformed key leaves no current key, with a
 /// reason that never quotes the value.
 #[test]
 fn the_keyring_never_fails_and_never_leaks() {
-    let k = load_keyring(&keys(&"11".repeat(32), None));
-    assert_eq!(k.current.as_ref().unwrap().id, "6e7e8c31ad713f9f");
-    assert_eq!(key_id_of(&[0x11; 32]), "6e7e8c31ad713f9f");
-    assert!(!format!("{k:?}").contains("1111"));
+    let k = load_keyring(&keys(KEY_FIXTURE, None));
+    assert_eq!(k.current.as_ref().unwrap().id, TS_VECTOR.0);
+    assert_eq!(key_id_of(&range(64)), TS_VECTOR.0);
+    assert!(!format!("{k:?}").contains("4041"));
     assert_eq!(load_keyring(&Settings::development()).problem.as_deref(), Some("MODEL_RELEASE_KEY is not set"));
     let bad = load_keyring(&keys("secret-but-too-short", None));
     assert!(bad.current.is_none());
     assert!(bad.problem.as_deref().unwrap().starts_with("MODEL_RELEASE_KEY must be 32 bytes"));
     assert!(!bad.problem.unwrap().contains("secret"));
-    let bad_prev = load_keyring(&keys(KEY_A, Some(&format!("{KEY_B}, oops"))));
-    assert!(bad_prev.current.is_none());
-    assert!(bad_prev.problem.unwrap().contains("entry 2"));
+    let weak = load_keyring(&keys(&"a1".repeat(32), None));
+    assert!(weak.current.is_none());
+    assert!(weak.problem.as_deref().unwrap().starts_with("MODEL_RELEASE_KEY is too weak"));
+    // One bad previous entry is skipped (its position kept), the current key and the other previous keys still work.
+    let bad_prev = load_keyring(&keys(KEY_A, Some(&format!("{KEY_B}, oops, {}", "00".repeat(32)))));
+    assert_eq!(bad_prev.current.as_ref().unwrap().id, key_id_of(&range(0)));
+    assert_eq!((bad_prev.keys.len(), bad_prev.skipped.clone(), bad_prev.problem.clone()), (2, vec![2, 3], None));
+    assert!(bad_prev.get(&key_id_of(&range(32))).is_some());
     assert_eq!(load_keyring(&keys(KEY_A, Some(KEY_B))).keys.len(), 2);
     assert!(encrypt_release(PDF, &binding(), &load_keyring(&Settings::development())).is_none());
 }
@@ -100,14 +130,26 @@ fn releases_round_trip() {
     assert_ne!(again.wrapped_key, s.wrapped_key);
 }
 
-/// The vector made by the TypeScript implementation (src/lib/release-crypto.test.ts) decrypts here.
+fn fixture_binding() -> Binding {
+    Binding { release_id: "rel-fixture".into(), series_id: "series-fixture".into(), person_id: "person-fixture".into() }
+}
+
+/// The vector made by the TypeScript implementation (src/lib/release-crypto.test.ts) decrypts here; the one made here
+/// (`print_the_rust_vector`) is decrypted there.
 #[test]
 fn decrypts_the_typescript_vector() {
-    let k = load_keyring(&keys(&"11".repeat(32), None));
-    let b = Binding { release_id: "rel-fixture".into(), series_id: "series-fixture".into(), person_id: "person-fixture".into() };
-    let wrapped = hex::decode("bc776c821ceb0dadaf9da1cabd3b27486b15542583ef30e4720684cc7fd9e439c6688dfe390a101caf2a87112ae201eda2be9ca1a6f854931e9794a4").unwrap();
-    let blob = hex::decode("4f43523145b7940472ebeafe63c12533495b18df7ddc7131ffe99e329c6d6a2575bae6bf68472d5b35165ab76229dcfb94fc92966c3b9397").unwrap();
-    assert_eq!(decrypt_release(&blob, "6e7e8c31ad713f9f", &wrapped, &b, &k).unwrap(), b"%PDF-1.4 fixture release");
+    let k = load_keyring(&keys(KEY_FIXTURE, None));
+    let (key_id, wrapped, blob) = TS_VECTOR;
+    assert_eq!(decrypt_release(&hex::decode(blob).unwrap(), key_id, &hex::decode(wrapped).unwrap(), &fixture_binding(), &k).unwrap(), b"%PDF-1.4 fixture release");
+}
+
+/// Prints a vector encrypted by this implementation, pasted in src/lib/release-crypto.test.ts (`RUST_VECTOR`).
+/// `cargo test -p catalog --test model_releases print_the_rust_vector -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn print_the_rust_vector() {
+    let s = encrypt_release(b"%PDF-1.4 made by the Rust twin", &fixture_binding(), &load_keyring(&keys(KEY_FIXTURE, None))).unwrap();
+    println!("RUST_VECTOR {} {} {}", s.key_id, hex::encode(&s.wrapped_key), hex::encode(&s.blob));
 }
 
 /// Any change to the file (ciphertext, tag, IV, magic, length) or to the record (wrapped key, its IV, the bound ids,
@@ -251,12 +293,15 @@ async fn live_photos_are_attested_again() {
     creator::add_photo(&ctx.p, &ctx.creator, &draft, png(1), meta("P", "COMMON")).await.unwrap();
 }
 
-/// Updating the list keeps a person with a release on file, removes the others; another creator gets 404.
+/// Updating the list keeps a person with a release on file, removes the others; another creator gets 404; while the
+/// collection is in review the list is locked.
 #[tokio::test]
 async fn the_list_keeps_people_with_a_release() {
     let ctx = setup_with(|s| s.with("MODEL_RELEASE_KEY", KEY_A)).await;
     let (id, alice, lea) = submitted(&ctx).await;
     mr::upload_release(&ctx.p, &ctx.creator, &id, &alice, PDF.to_vec()).await.unwrap();
+    assert_eq!(code(mr::attest_depicted(&ctx.p, &ctx.creator, &id, Some(&[person("Lea", true)])).await), ErrorCode::SERIES_LOCKED);
+    approve(&ctx, &id).await;
     mr::attest_depicted(&ctx.p, &ctx.creator, &id, Some(&[DepictedInput { id: Some(lea.clone()), ..person("Lea", true) }])).await.unwrap();
     assert_eq!(people(&ctx, &id).await.len(), 2);
     mr::attest_depicted(&ctx.p, &ctx.creator, &id, Some(&[person("Carol", false)])).await.unwrap();
@@ -268,14 +313,15 @@ async fn the_list_keeps_people_with_a_release() {
 
 /* ---------- uploads ---------- */
 
-/// Missing or malformed key (or a malformed previous key): 503 RELEASE_KEY_UNAVAILABLE, nothing stored.
+/// Missing, malformed or weak key: 503 RELEASE_KEY_UNAVAILABLE, nothing stored. A malformed previous key alone does
+/// not disable the current one.
 #[tokio::test]
 async fn uploads_need_a_valid_key() {
-    for settings in [None, Some(("MODEL_RELEASE_KEY", "")), Some(("MODEL_RELEASE_KEY", "too-short")), Some(("MODEL_RELEASE_KEYS_PREVIOUS", "nope"))] {
-        let ctx = setup_with(|s| match settings {
+    let weak = "a1".repeat(32);
+    for value in [None, Some(""), Some("too-short"), Some(weak.as_str())] {
+        let ctx = setup_with(|s| match value {
             None => s,
-            Some(("MODEL_RELEASE_KEYS_PREVIOUS", v)) => s.with("MODEL_RELEASE_KEY", KEY_A).with("MODEL_RELEASE_KEYS_PREVIOUS", v),
-            Some((k, v)) => s.with(k, v),
+            Some(v) => s.with("MODEL_RELEASE_KEY", v),
         })
         .await;
         let (id, alice, _) = submitted(&ctx).await;
@@ -283,6 +329,63 @@ async fn uploads_need_a_valid_key() {
         assert_eq!((e.code(), e.code().unwrap().status()), (Some(ErrorCode::RELEASE_KEY_UNAVAILABLE), 503));
         assert_eq!(scalar_i64(&ctx, r#"SELECT count(*) FROM "ModelRelease""#).await, 0);
     }
+    let ctx = setup_with(|s| s.with("MODEL_RELEASE_KEY", KEY_A).with("MODEL_RELEASE_KEYS_PREVIOUS", "nope")).await;
+    let (id, alice, _) = submitted(&ctx).await;
+    mr::upload_release(&ctx.p, &ctx.creator, &id, &alice, PDF.to_vec()).await.unwrap();
+}
+
+/// The keyring report names skipped previous keys by position and stored key ids nobody configured, never key material;
+/// no key at all while the feature is unused says nothing.
+#[tokio::test]
+async fn the_keyring_report_gives_ids_only() {
+    let ctx = setup_with(|s| s.with("MODEL_RELEASE_KEY", KEY_A)).await;
+    assert!(mr::report_keyring(&ctx.p, &load_keyring(&Settings::development())).await.unwrap().is_empty());
+    let (id, alice, _) = submitted(&ctx).await;
+    mr::upload_release(&ctx.p, &ctx.creator, &id, &alice, PDF.to_vec()).await.unwrap();
+    let stored = key_id_of(&range(0));
+    let ring = load_keyring(&keys(KEY_B, Some("oops")));
+    assert_eq!(mr::unknown_stored_key_ids(&ctx.p, &ring).await.unwrap(), vec![stored.clone()]);
+    let lines = mr::report_keyring(&ctx.p, &ring).await.unwrap();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains("entry 1 ignored"));
+    assert!(lines[1].contains(&stored));
+    assert!(lines.iter().all(|l| !l.contains(KEY_A) && !l.contains(KEY_B) && !l.contains("oops")));
+    assert!(mr::report_keyring(&ctx.p, &load_keyring(&keys(KEY_A, None))).await.unwrap().is_empty());
+    let none = mr::report_keyring(&ctx.p, &load_keyring(&Settings::development())).await.unwrap();
+    assert_eq!(none.len(), 2, "{none:?}");
+}
+
+/// Every attestation is kept as its own row (who, when, version); the name of a person with a release is frozen.
+#[tokio::test]
+async fn attestations_are_append_only() {
+    let ctx = setup_with(|s| s.with("MODEL_RELEASE_KEY", KEY_A)).await;
+    let (id, alice, lea) = submitted(&ctx).await;
+    approve(&ctx, &id).await;
+    mr::upload_release(&ctx.p, &ctx.creator, &id, &alice, PDF.to_vec()).await.unwrap();
+    let renamed = [DepictedInput { id: Some(alice.clone()), ..person("Alicia", false) }, DepictedInput { id: Some(lea.clone()), ..person("Lea", true) }];
+    assert_eq!(code(mr::attest_depicted(&ctx.p, &ctx.creator, &id, Some(&renamed)).await), ErrorCode::INVALID_INPUT);
+    let same = [DepictedInput { id: Some(alice.clone()), ..person("Alice", false) }, DepictedInput { id: Some(lea.clone()), ..person("Lea M.", true) }];
+    mr::attest_depicted(&ctx.p, &ctx.creator, &id, Some(&same)).await.unwrap();
+    let history: Vec<(String, String, String, String)> = sqlx::query_as(
+        r#"SELECT "personId", "alias", "attestationVersion", "attestedById" FROM "DepictedAttestation" WHERE "seriesId" = $1 ORDER BY "attestedAt", "alias""#,
+    )
+    .bind(&id)
+    .fetch_all(&ctx.p.pool)
+    .await
+    .unwrap();
+    let v = ATTESTATION_VERSION.to_string();
+    let c = ctx.creator.clone();
+    assert_eq!(history, vec![
+        (alice.clone(), "Alice".into(), v.clone(), c.clone()),
+        (lea.clone(), "Lea".into(), v.clone(), c.clone()),
+        (alice.clone(), "Alice".into(), v.clone(), c.clone()),
+        (lea.clone(), "Lea M.".into(), v.clone(), c.clone()),
+    ]);
+    // A refused photo records nothing.
+    let before = scalar_i64(&ctx, r#"SELECT count(*) FROM "DepictedAttestation""#).await;
+    let r = creator::add_photo_attested(&ctx.p, &ctx.creator, &id, b"not an image".to_vec(), meta("X", "COMMON"), Some(&same)).await;
+    assert_eq!(code(r), ErrorCode::INVALID_IMAGE);
+    assert_eq!(scalar_i64(&ctx, r#"SELECT count(*) FROM "DepictedAttestation""#).await, before);
 }
 
 /// Sniffed (PDF, JPEG, PNG, 10 MB), checked against the creator and the collection; only ciphertext reaches the disk,
@@ -302,8 +405,18 @@ async fn uploads_are_checked_and_encrypted() {
     mr::upload_release(&ctx.p, &ctx.creator, &id, &alice, png(3)).await.unwrap();
 
     let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let uri = format!("/api/creator/series/{id}/depicted/{alice}/release");
+    // The declared size is checked before the body is read: missing, not a number, or over the limit.
     let (ct, body) = multipart(&[("file", Some("release.pdf"), PDF)]);
-    let r = send(&ctx, "POST", &format!("/api/creator/series/{id}/depicted/{alice}/release"), Some(&cookie), Some(&ct), body, &[]).await;
+    let limit = (mr::MAX_RELEASE_REQUEST_BYTES + 1).to_string();
+    for length in [None, Some("abc"), Some(limit.as_str())] {
+        let extra: Vec<(&str, &str)> = length.map(|l| vec![("content-length", l)]).unwrap_or_default();
+        let req = axum::http::Request::builder().method("POST").uri(&uri).header("host", "localhost:4001").header("cookie", &cookie).header("content-type", &ct);
+        let req = extra.iter().fold(req, |r, (k, v)| r.header(*k, *v));
+        let res = tower::ServiceExt::oneshot(app(&ctx), req.body(axum::body::Body::from(body.clone())).unwrap()).await.unwrap();
+        assert_eq!(res.status(), 400, "{length:?}");
+    }
+    let r = send(&ctx, "POST", &uri, Some(&cookie), Some(&ct), body.clone(), &[("content-length", &body.len().to_string())]).await;
     assert_eq!(r.status, 200);
     let rid = r.json()["id"].as_str().unwrap().to_string();
     let (storage_key, mime, size, key_id): (String, String, i32, String) =

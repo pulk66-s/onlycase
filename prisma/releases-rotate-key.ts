@@ -16,6 +16,7 @@ async function main() {
   if (values.help) return console.log(USAGE);
   const keys = loadKeyring();
   if (keys.problem) throw new Error(`${keys.problem}.\n${USAGE}`);
+  if (keys.skipped.length) console.error(`MODEL_RELEASE_KEYS_PREVIOUS entry ${keys.skipped.join(", ")} ignored (malformed or weak key).`);
   if (values.list) {
     const counts = await prisma.modelRelease.groupBy({ by: ["keyId"], _count: { _all: true } });
     for (const k of keys.keys.keys()) console.log(`${k}${k === keys.current?.id ? " (current)" : ""}`);
