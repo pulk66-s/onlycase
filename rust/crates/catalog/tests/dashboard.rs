@@ -1,13 +1,14 @@
 //! # Feature: a creator's sales dashboard
 //!
 //! Over the last N days, against the N days before: revenue (paid purchases only: crafts, subscriptions credits,
-//! streak and referral openings are free), the creator's indicative share (`revenueShareBps`, rounded down), purchases,
+//! streak and referral openings are free), the creator's indicative share (`revenueShareBps` of each purchase excluding VAT and PSP fees, rounded down), purchases,
 //! openings, average basket, the audience (buyers, new buyers in the period, repeat rate, completed collections), a
 //! zero-filled per-day curve (UTC days) and the 5 best sellers. Only for creators.
 //!
 //! ## What is tested
 //! `creator_dashboard::creator_dashboard` (src/creator_dashboard.rs): the test of `src/server/dashboard.test.ts`
-//! (creator part), then the previous period, the trends, free openings and the best-seller order.
+//! (creator part) and its share tests (the invoiced VAT, a configured PSP fee, refunds and chargebacks left out), then the
+//! previous period, the trends, free openings and the best-seller order.
 //!
 //! ## How
 //! The demo collection and real purchases through the economy service; dates moved back in SQL to fill the previous
@@ -32,7 +33,8 @@ async fn sums_paid_sales_with_share_audience_and_a_zero_filled_curve() {
     let d = creator_dashboard(&ctx.p, &demo.creator_user_id, 30).await.unwrap();
     assert_eq!(d.purchases, 3);
     assert_eq!(d.revenue_cents, 299 * 2 + 2690);
-    assert_eq!(d.share_cents, (d.revenue_cents * 8000) / 10_000);
+    // 80 % of the price excluding VAT, per purchase: 2 × 1,99 € + 17,93 € = 21,91 € (on the price incl. VAT it was 26,30 €).
+    assert_eq!(d.share_cents, 2 * 199 + 1793);
     assert_eq!(d.openings, 12);
     assert_eq!((d.audience.buyers, d.audience.new_buyers, d.audience.repeat_rate), (2, 2, 0.5));
     assert_eq!(d.daily_revenue.len(), 30);
@@ -46,6 +48,38 @@ async fn sums_paid_sales_with_share_audience_and_a_zero_filled_curve() {
     let json = serde_json::to_value(&d).unwrap();
     assert_eq!(json["revenueTrend"], serde_json::Value::Null);
     assert_eq!(json["dailyRevenue"][0]["value"], 0);
+}
+
+/// Port of "takes the share on the VAT actually invoiced, and on the PSP fee when one is configured": an invoice issued at
+/// 5,5 % (net 2,83 €) gives 2,26 € although today's rate is 20 %; with a 0,25 € + 1,4 % fee, (2,83 € − 0,29 €) × 80 % = 2,03 €.
+#[tokio::test]
+async fn takes_the_share_on_the_invoiced_vat_and_the_psp_fee() {
+    for (settings, expected) in [(None, 226), (Some(("25", "140")), 203)] {
+        let ctx = setup_with(|s| match settings {
+            Some((fixed, bps)) => s.with("PSP_FEE_FIXED_CENTS", fixed).with("PSP_FEE_BPS", bps),
+            None => s,
+        })
+        .await;
+        let demo = create_demo_series(&ctx.p.pool, "", None).await;
+        let a = new_user(&ctx.p, "ann@test.local", "ann").await;
+        open(&ctx, 1, "golden-hour", &a).await.unwrap();
+        // The invoice as `VAT_RATE_BPS=550` would have issued it.
+        exec(&ctx, r#"UPDATE "Invoice" SET "vatRateBps" = 550, "netCents" = 283, "vatCents" = 16"#).await;
+        assert_eq!(creator_dashboard(&ctx.p, &demo.creator_user_id, 30).await.unwrap().share_cents, expected);
+    }
+}
+
+/// Port of "leaves refunded and charged-back purchases out".
+#[tokio::test]
+async fn leaves_refunds_and_chargebacks_out() {
+    let ctx = setup().await;
+    let demo = create_demo_series(&ctx.p.pool, "", None).await;
+    let a = new_user(&ctx.p, "ann@test.local", "ann").await;
+    open(&ctx, 1, "golden-hour", &a).await.unwrap();
+    open(&ctx, 1, "golden-hour", &a).await.unwrap();
+    exec(&ctx, r#"UPDATE "Purchase" SET "status" = (CASE WHEN "id" = (SELECT min("id") FROM "Purchase") THEN 'REFUNDED' ELSE 'CHARGEBACK' END)::"PurchaseStatus""#).await;
+    let d = creator_dashboard(&ctx.p, &demo.creator_user_id, 30).await.unwrap();
+    assert_eq!((d.purchases, d.revenue_cents, d.share_cents), (0, 0, 0));
 }
 
 /// Port of "is for creators only".

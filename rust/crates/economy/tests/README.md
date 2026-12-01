@@ -4,7 +4,7 @@ Ces tests vérifient les **règles métier sur une vraie base PostgreSQL** : ach
 décraft, collection, tirage vérifiable, interrupteurs (flags), rate limit, échanges entre membres, statistiques des
 caisses, factures, reçus, alertes de dépense, paiement des périodes d'abonnement et budget de test. Ils reprennent les
 tests de `src/server/draw.test.ts`, `decraft.test.ts`, `trades.test.ts`, `test-budget.test.ts`, `receipt.test.ts`,
-`spend-alerts.test.ts`, la partie paiement de `subscriptions.test.ts` et `src/lib/vat.test.ts`, et ajoutent les règles
+`spend-alerts.test.ts`, la partie paiement de `subscriptions.test.ts`, `src/lib/vat.test.ts` et `src/lib/revenue-share.test.ts`, et ajoutent les règles
 que ces fichiers ne couvraient pas encore. Les e-mails envoyés sont lus dans le transport en mémoire
 (`p.mailer.sent()`, l'équivalent de `vi.spyOn(mail, "sendMail")`).
 
@@ -180,7 +180,8 @@ services, et restent exacts en concurrence (verrou consultatif par clé).
 
 **Fonctionnalité.** Une facture est un document légal : le service Rust doit imprimer les mêmes montants, taux de TVA,
 dates et textes que Node (en anglais et en français), découper un prix TTC en HT + TVA de la même façon, lire
-`VAT_RATE_BPS` de la même façon, déclencher les mêmes alertes de dépense et publier les mêmes cotes « consolidées »
+`VAT_RATE_BPS` de la même façon, calculer la même part créateur (hors TVA et hors frais du prestataire de paiement,
+`PSP_FEE_*` lus de la même façon), déclencher les mêmes alertes de dépense et publier les mêmes cotes « consolidées »
 (pity comprise) sur les pages des caisses.
 
 **Méthode.** `tests/golden/economy.json` est produit **par le code TypeScript lui-même**
@@ -192,9 +193,31 @@ nombres à virgule compris.
 | `amounts_rates_and_dates_are_formatted_like_intl` | 68 valeurs : montants (`€2.99` / `2,99 €` avec les espaces insécables français), taux (`5.5` / `5,5`), dates longues (`October 18, 2026` / `18 octobre 2026`), comme `Intl` |
 | `vat_splits_like_node` | 72 découpages HT + TVA identiques à `splitVat` (6 taux × 12 prix) |
 | `the_vat_rate_variable_is_read_like_node` | `VAT_RATE_BPS` lu comme `Number(env)` : entier de 0 à 3000 (espaces, `5.0`, `0x10`, `1e3` compris), sinon 20 % |
+| `the_creator_share_is_computed_like_node` | 480 parts créateur identiques à `creatorShareCents` (4 réglages TVA/frais × 12 montants × avec ou sans HT de facture × 5 parts), frais PSP compris |
+| `the_psp_fee_variables_are_read_like_node` | `PSP_FEE_FIXED_CENTS` (0 à 1000) et `PSP_FEE_BPS` (0 à 2000) lus comme `Number(env)`, sinon 0 |
 | `spending_alert_levels_match` | HIGH_SPEND dès 100 € sans limite, NEAR_LIMIT dès 80 % de la limite, LIMIT_REACHED à la limite, rien si la limite est en pause |
 | `invoice_pages_are_identical` | 8 pages de facture identiques caractère par caractère (en/fr, bandeau brouillon tant que le vendeur contient `[`, échappement HTML, gros montants) |
 | `consolidated_odds_match` | Cotes consolidées (300 000 tirages simulés) identiques : taux, moyenne d'ouvertures par légendaire, histogramme, pity active ou non |
+
+## `revenue_share.rs`, la part du créateur hors TVA et hors frais
+
+**Fonctionnalité.** Les conditions créateurs versent `revenueShareBps` du prix payé « hors taxes et hors frais du
+prestataire de paiement », arrondi vers le bas, achat par achat : part = ⌊(TTC − TVA − frais PSP) × bps / 10 000⌋. La
+TVA est celle de la facture quand il y en a une (`Invoice.netCents`), sinon le découpage au taux courant. Jusqu'en
+décembre 2026, elle était prise sur le prix TTC.
+
+**Méthode.** Fonctions pures, sans base ; les chiffres sont ceux de `src/lib/revenue-share.test.ts`.
+
+| Test | Comportement attendu |
+|---|---|
+| `one_case_at_2_99` | ×1 à 2,99 € et 80 % : 1,99 € (avant : 2,39 €) |
+| `a_bundle_at_26_90` | ×10 à 26,90 € : 17,93 € (avant : 21,52 €) |
+| `a_non_default_share` | 4,99 € à 70 % : 2,91 € (avant : 3,49 €) |
+| `takes_the_invoiced_vat` | Facture à 5,5 % (HT 2,83 €) : 2,26 €, comme sans facture au taux de 5,5 % |
+| `takes_the_psp_fee_off` | Frais de 0,25 € + 1,4 % : 0,29 € sur 2,99 €, part 1,76 € ; 17,43 € sur 26,90 € |
+| `never_negative` | Frais plus grands que le HT : 0 ; rien sur un montant nul |
+| `a_dashboard_total` | 2 × 2,99 € + 26,90 € : 21,91 € (avant : 26,30 €), somme des parts achat par achat |
+| `reads_the_settings` | `VAT_RATE_BPS`, `PSP_FEE_FIXED_CENTS`, `PSP_FEE_BPS` ; aucun frais par défaut |
 
 ## `invoices.rs`, les factures des achats payés
 

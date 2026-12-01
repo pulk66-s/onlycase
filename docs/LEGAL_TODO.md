@@ -36,6 +36,9 @@
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
 - [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)
+  - [x] Assiette de la part créateur alignée sur les conditions créateurs : hors TVA et hors frais du prestataire de paiement, arrondie vers le bas achat par achat (`src/lib/revenue-share.ts`, miroir Rust `economy::revenue_share`, 1er décembre 2026). Rien n'est stocké : tableau de bord, studio et abonnements recalculent la part à l'affichage.
+  - [ ] [À DÉCIDER] TVA OSS : la part prend la TVA de la facture (ou 20 % via `VAT_RATE_BPS` sans facture) ; à revoir avec le taux du pays de l'acheteur
+  - [ ] [À DÉCIDER] Frais du vrai PSP : `PSP_FEE_FIXED_CENTS` + `PSP_FEE_BPS` (0 tant que le paiement est simulé) ; idéalement stocker les frais réels par paiement
 
 ### Paiement
 - [ ] PSP avec split payment (évite le statut d'établissement de paiement) + webhook signé
