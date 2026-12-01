@@ -132,7 +132,7 @@ async fn the_delete_route_erases_the_account_and_signs_out() {
     assert_eq!((res.status, res.code()), (StatusCode::UNAUTHORIZED, json!("INVALID_CREDENTIALS")));
     assert_eq!(ctx.call(req("POST", "/api/me/delete").session(&token).json(json!({ "password": 5 }))).await.status, StatusCode::BAD_REQUEST);
     let res = ctx.call(req("POST", "/api/me/delete").session(&token).json(json!({ "password": PASSWORD }))).await;
-    assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true })));
+    assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true, "erasureDeferred": false })));
     assert!(res.set_cookies()[0].starts_with("oc_session=; Path=/; Max-Age=0"));
     assert!(ctx.user_by_id(&u.id).await.deleted_at.is_some());
 }
