@@ -16,6 +16,7 @@ const modelReleases: Record<string, string> = {
   "Give a reason to open this release ({min} to {max} characters).": "Indique un motif pour ouvrir cette autorisation ({min} à {max} caractères).",
   "This release can't be read.": "Cette autorisation est illisible.",
   "Invalid list of people depicted.": "Liste des personnes représentées invalide.",
+  "A person whose release is on file keeps their name: list them under it, or add a new person.": "Une personne dont l'autorisation est enregistrée garde son nom : liste-la sous ce nom, ou ajoute une nouvelle personne.",
 
   // Studio
   "list the people depicted below": "liste les personnes représentées ci-dessous",

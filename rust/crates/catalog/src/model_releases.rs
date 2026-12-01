@@ -158,7 +158,7 @@ pub async fn save_depicted(conn: &mut PgConnection, series_id: &str, list: &[Dep
     )
     .bind(ATTESTATION_VERSION)
     .bind(ATTESTATION_TEXT)
-    .bind(translate(Locale::Fr, ATTESTATION_TEXT, &Vars::new()))
+    .bind(translate(Locale::FR, ATTESTATION_TEXT, &Vars::new()))
     .bind(now)
     .execute(&mut *conn)
     .await?;
