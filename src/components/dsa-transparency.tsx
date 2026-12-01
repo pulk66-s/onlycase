@@ -84,7 +84,7 @@ export function TransparencyReport() {
           <button className={`fchip${same(p.previousYear) ? " on" : ""}`} onClick={() => pick(p.previousYear)}>{t("Year {year}", { year: p.previousYear.from.slice(0, 4) })}</button>
           <button className={`fchip${same(p.yearToDate) ? " on" : ""}`} onClick={() => pick(p.yearToDate)}>{t("{year} to date", { year: p.yearToDate.from.slice(0, 4) })}</button>
         </div>
-        <div className="actions transparency-period">
+        <div className="transparency-period">
           <label className="inline-label">{t("From")} <input type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></label>
           <label className="inline-label">{t("To")} <input type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></label>
           <button className="btn btn-outline btn-sm" disabled={!draft.from || !draft.to || same(draft)} onClick={() => setPeriod(draft)}>{t("Show")}</button>
@@ -120,7 +120,7 @@ export function TransparencyReport() {
                 <li><span>{label(t, "ON_NOTICES")}</span><b>{r.accountSuspensions.ON_NOTICES}</b></li>
                 <li><span>{label(t, "OWN_INITIATIVE")}</span><b>{r.accountSuspensions.OWN_INITIATIVE}</b></li>
               </ul>
-              <h3>{t("Complaints: handling")}</h3>
+              <h3 style={{ marginTop: 14 }}>{t("Complaints: handling")}</h3>
               <ul className="dash-list">
                 <li><span>{t("Decided")}</span><b>{r.complaints.decided}</b></li>
                 <li><span>{t("Still open")}</span><b>{r.complaints.stillOpen}</b></li>

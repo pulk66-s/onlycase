@@ -1867,5 +1867,5 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 .notice-form > .btn { justify-self: start; }
 .dsa-card .inline-label input, .dsa-card textarea { width: 100%; box-sizing: border-box; }
 .dsa-card fieldset { border: 0; padding: 0; margin: 8px 0; }
-.transparency-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
-.transparency-period input[type="date"] { margin-left: 4px; }
+.transparency-period { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 8px; margin-top: 10px; }
+.transparency-period .inline-label input[type="date"] { width: 160px; }
