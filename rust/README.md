@@ -26,7 +26,7 @@ rust/
 │   │                  journal, tableau de bord admin, flags, annonces (broadcasts)
 │   ├── messaging/     messages privés, blocages, signalements de messages
 │   ├── engagement/    abonnements, séries (streaks), parrainage, quêtes et score bêta, demandes de
-│   │                  fonctionnalités, feedback, page caisse, studio et pages créateurs composés
+│   │                  fonctionnalités, feedback, page caisse, studio et pages créateurs composés, combat de cartes
 │   ├── identity/      inscription, connexion (mot de passe, Google), e-mail, mot de passe oublié, accès bêta,
 │   │                  profil, export, suppression de compte, routes de dev
 │   ├── demo/          données de démo : Golden Hour, créateurs de démo, médias, faux fans
@@ -97,15 +97,15 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/legal/company` | 23 | 206 |
-| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 164 |
+| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 165 |
 | moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, admin des flags | 17 | 97 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
-| engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
+| engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 162 |
 | identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 31 | 128 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
 
-Total : **1024 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 149 points d'entrée sont
+Total : **1044 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 152 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage
@@ -147,6 +147,7 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | `platform-verify-password.ts` | (lancé par les tests : vérifie un hash Rust avec Node) | — |
 | `mail-golden.ts` | `mail/tests/golden.json` | `TZ=Europe/Paris APP_URL=https://onlycase.fr npx tsx rust/tools/mail-golden.ts` |
 | `economy-golden.ts` | `economy/tests/golden/economy.json` | `TZ=UTC npx tsx rust/tools/economy-golden.ts` |
+| `combat-golden.ts` | `engagement/tests/combat_golden.json` | `npx tsx rust/tools/combat-golden.ts` |
 | `catalog-golden.ts` | `catalog/tests/golden.json` (+ table des emojis) | `npx tsx rust/tools/catalog-golden.ts` |
 | `engagement-golden.ts` | `engagement/tests/golden.json` | `npx tsx rust/tools/engagement-golden.ts` |
 | `identity-golden.ts` | `identity/tests/golden.json` | `npx tsx rust/tools/identity-golden.ts` |

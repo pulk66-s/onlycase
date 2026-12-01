@@ -42,6 +42,7 @@ const EXPECTED: &[(&str, i64)] = &[
     ("FeatureRequestAttachment", 1),
     ("SpendAlert", 1),
     ("BudgetRequest", 1),
+    ("CombatGame", 1),
     ("ModerationLog", 1),
 ];
 
@@ -201,6 +202,11 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
     let budget_old = old(Period::DecidedBudgetRequest);
     set(pool, &format!(r#"INSERT INTO "BudgetRequest" ("id", "userId", "amountCents", "justification", "status", "reviewedAt") VALUES ('b1', '{user}', 100, 'j', 'APPROVED', {budget_old})"#)).await;
     set(pool, &format!(r#"INSERT INTO "BudgetRequest" ("id", "userId", "amountCents", "justification", "createdAt") VALUES ('b2', '{user}', 100, 'j', {budget_old})"#)).await;
+
+    let (game_old, game_fresh) = (old(Period::FinishedCombatGame), fresh(Period::FinishedCombatGame));
+    for (id, status, finished, created) in [("cg1", "WON", game_old.clone(), "now()".to_string()), ("cg2", "LOST", game_fresh, "now()".to_string()), ("cg3", "ACTIVE", "NULL".to_string(), game_old)] {
+        set(pool, &format!(r#"INSERT INTO "CombatGame" ("id", "userId", "trainerLevel", "rulesVersion", "seedHash", "decks", "status", "finishedAt", "createdAt", "updatedAt") VALUES ('{id}', '{user}', 1, 'combat-v1', 'h', '{{}}', '{status}', {finished}, {created}, now())"#)).await;
+    }
     keys
 }
 
@@ -226,7 +232,7 @@ fn never_has_a_rule_on_protected_tables() {
     for t in PROTECTED_TABLES {
         assert!(RULES.iter().all(|r| r.table != *t), "{t}");
     }
-    assert_eq!(Period::ALL.len(), 17);
+    assert_eq!(Period::ALL.len(), 18);
     assert_eq!(Period::SeriousMessageReport.days(), Period::ModerationLog.days());
     assert_eq!(Period::ConnectionLog.days(), 365);
     assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");

@@ -34,5 +34,6 @@ periods! {
     (ClosedFeatureAttachment, "closedFeatureAttachment", 365, "Files attached to a feature request shipped or turned down, counted from that decision."),
     (SpendAlert, "spendAlert", 365, "Spending alerts already emailed."),
     (DecidedBudgetRequest, "decidedBudgetRequest", 365, "Play-money requests decided (closed beta)."),
+    (FinishedCombatGame, "finishedCombatGame", 365, "Finished card-combat games (move logs), counted from their end. The game in progress and the badges stay."),
     (ModerationLog, "moderationLog", 5 * 365, "Moderation journal (5-year civil limitation period)."),
 }

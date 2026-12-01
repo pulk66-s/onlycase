@@ -57,6 +57,7 @@ pub struct SeriesRow {
     pub description: Option<String>,
     pub cover_key: Option<String>,
     pub rights_attested_at: Option<NaiveDateTime>,
+    pub combat_allowed_at: Option<NaiveDateTime>,
     pub rarities: Value,
     pub status: String,
     pub review_note: Option<String>,
@@ -64,7 +65,7 @@ pub struct SeriesRow {
     pub created_at: NaiveDateTime,
 }
 
-const SERIES_COLUMNS: &str = r#"s."id", s."creatorId", s."slug", s."title", s."description", s."coverKey", s."rightsAttestedAt", s."rarities",
+const SERIES_COLUMNS: &str = r#"s."id", s."creatorId", s."slug", s."title", s."description", s."coverKey", s."rightsAttestedAt", s."combatAllowedAt", s."rarities",
     s."status"::text AS "status", s."reviewNote", s."shardConfig", s."createdAt""#;
 
 async fn find_creator(p: &Platform, user_id: &str) -> Result<Option<CreatorRow>> {
@@ -230,7 +231,16 @@ pub async fn create_series(p: &Platform, user_id: &str, title: &str, description
 }
 
 /// `updateSeries`: `description` is `None` when absent, `Some(None)` to clear it.
-pub async fn update_series(p: &Platform, user_id: &str, series_id: &str, title: Option<&str>, description: Option<Option<&str>>) -> Result<()> {
+/// `combat_allowed`: the creator's consent to card combat with this collection's photos (off by default). Only the creator
+/// of the collection switches it (`owned_series`); the date is set when it turns on, kept while unchanged, cleared when off.
+pub async fn update_series(
+    p: &Platform,
+    user_id: &str,
+    series_id: &str,
+    title: Option<&str>,
+    description: Option<Option<&str>>,
+    combat_allowed: Option<bool>,
+) -> Result<()> {
     owned_series(p, user_id, series_id).await?;
     let title = match title {
         Some(t) => {
@@ -242,12 +252,16 @@ pub async fn update_series(p: &Platform, user_id: &str, series_id: &str, title: 
     };
     let description = description.map(|d| trimmed_or_null(d, 500));
     sqlx::query(
-        r#"UPDATE "Series" SET "title" = COALESCE($2, "title"), "description" = CASE WHEN $3 THEN $4 ELSE "description" END WHERE "id" = $1"#,
+        r#"UPDATE "Series" SET "title" = COALESCE($2, "title"), "description" = CASE WHEN $3 THEN $4 ELSE "description" END,
+           "combatAllowedAt" = CASE WHEN $5::boolean IS NULL THEN "combatAllowedAt" WHEN NOT $5 THEN NULL ELSE COALESCE("combatAllowedAt", $6) END
+           WHERE "id" = $1"#,
     )
     .bind(series_id)
     .bind(title)
     .bind(description.is_some())
     .bind(description.flatten())
+    .bind(combat_allowed)
+    .bind(p.now())
     .execute(&p.pool)
     .await?;
     Ok(())
@@ -1136,6 +1150,7 @@ pub struct StudioSeries {
     pub review_note: Option<String>,
     pub cover_url: Option<String>,
     pub rights_attested: bool,
+    pub combat_allowed: bool,
     pub tiers: Vec<Tier>,
     pub suggested: Suggested,
     pub photos: Vec<StudioPhoto>,
@@ -1263,6 +1278,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
         out.push(StudioSeries {
             cover_url: cover_url(&s.slug, &s.cover_key),
             rights_attested: s.rights_attested_at.is_some(),
+            combat_allowed: s.combat_allowed_at.is_some(),
             suggested: Suggested { rates_percent: percent(&suggested.rates), pity: StudioPity::of(&suggested) },
             photos: s_photos
                 .iter()
