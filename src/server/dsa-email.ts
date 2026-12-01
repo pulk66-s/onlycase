@@ -5,7 +5,8 @@ import { translator } from "@/i18n/translate";
 /**
  * E-mails of the Digital Services Act flows (src/server/dsa.ts): the acknowledgement of a notice (art. 16(4)), the decision
  * sent to the notifier (art. 16(5)), the statement of reasons sent to the person affected (art. 17) and the outcome of an
- * internal complaint (art. 20(5)). Plain text, in the recipient's language; no media URL, no date (the reference is enough).
+ * internal complaint (art. 20(5)). Plain text, in the recipient's language; no media URL. The acknowledgement goes to an address
+ * typed into a public form: it never repeats anything the sender wrote (reference, category and time only).
  * Mirrored in Rust (rust/crates/mail/src/dsa_email.rs), checked against rust/tools/mail-golden.ts.
  */
 type Mail = { to: string; kind: string; subject: string; text: string };
@@ -38,11 +39,14 @@ const AFFECTED_DECISION: Record<DsaDecision, string> = {
   ACCOUNT_SUSPENDED: "Your account was suspended: you can no longer sign in, and your collections are off sale.",
 };
 
+/** Time of receipt in the acknowledgement: UTC, the same in every language (`2026-12-01 09:35 UTC`). */
+export const receivedAtText = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
 const REDRESS_OUT_OF_COURT = "Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).";
 const REDRESS_COURTS = "Courts: you can also bring the matter before the competent court at any time.";
 
 export const dsaMails = {
-  noticeReceived: (to: string, n: { ref: string; target: string; location: string; reason: NoticeReason }, home: string, locale: Locale = "en"): Mail => {
+  noticeReceived: (to: string, n: { ref: string; reason: NoticeReason; receivedAt: string }, home: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
       to,
@@ -50,8 +54,8 @@ export const dsaMails = {
       subject: t("We received your report (ref. {ref})", { ref: n.ref }),
       text: [
         t("Hello,"),
-        t("We received your report of illegal content on OnlyCase. Here is what you sent us:"),
-        [`${t("Reference: {ref}", { ref: n.ref })}`, t("Content: {target}", { target: n.target }), t("Location: {location}", { location: n.location }), t("Reason: {reason}", { reason: t(NOTICE_REASON_LABEL[n.reason]) })].join("\n"),
+        t("We received your report of illegal content on OnlyCase."),
+        [t("Reference: {ref}", { ref: n.ref }), t("Category: {reason}", { reason: t(NOTICE_REASON_LABEL[n.reason]) }), t("Received: {date}", { date: n.receivedAt })].join("\n"),
         t("A moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do."),
         t("How we handle reports: {link}", { link: `${home}/dsa` }),
       ].join("\n\n"),
@@ -101,7 +105,8 @@ export const dsaMails = {
     };
   },
 
-  complaintDecided: (to: string, c: { ref: string; reversed: boolean; note: string }, home: string, locale: Locale = "en"): Mail => {
+  /** `PARTIAL`: reversed, but part of the content's current state comes from another decision (or could not be undone). */
+  complaintDecided: (to: string, c: { ref: string; outcome: "UPHELD" | "REVERSED" | "PARTIAL"; note: string }, home: string, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     return {
       to,
@@ -110,7 +115,9 @@ export const dsaMails = {
       text: [
         t("Hello,"),
         t("A moderator reviewed your complaint about the decision ref. {ref}.", { ref: c.ref }),
-        c.reversed ? t("Outcome: the decision is reversed.") : t("Outcome: the decision is maintained."),
+        c.outcome === "UPHELD" ? t("Outcome: the decision is maintained.")
+          : c.outcome === "REVERSED" ? t("Outcome: the decision is reversed.")
+          : t("Outcome: the decision is reversed, but the current state of the content results from another decision or could not be restored."),
         t("Explanation: {note}", { note: c.note }),
         [t("If you still disagree:"), `- ${t(REDRESS_OUT_OF_COURT)}`, `- ${t(REDRESS_COURTS)}`].join("\n"),
         t("How we handle reports: {link}", { link: `${home}/dsa` }),

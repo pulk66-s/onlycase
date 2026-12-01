@@ -62,6 +62,16 @@ export function elapsed(t: TFunction, fromIso: string, to = Date.now()) {
   return hours < 48 ? t("{n} h", { n: hours }) : t("{n} d", { n: Math.round(hours / 24) });
 }
 
+/** What the person concerned will read in their statement of reasons (required for any sanction; the journal note never leaves the panel). */
+export function FactsField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useT();
+  return (
+    <label className="inline-label dsa-facts">{t("Facts for the person concerned (sent by e-mail; required to remove, suspend or ban)")}
+      <textarea rows={2} maxLength={1000} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
 function ViewSwitch({ view, set }: { view: "open" | "done"; set: (v: "open" | "done") => void }) {
   const t = useT();
   return (
@@ -154,12 +164,12 @@ function NoticeCard({ it, run }: { it: NoticeItem; run: Run }) {
               <label className="inline-label">{ground === "ILLEGAL" ? t("Law relied on") : t("Clause of our terms")}
                 <input type="text" maxLength={300} value={clause} onChange={(e) => setClause(e.target.value)} style={{ width: "100%" }} />
               </label>
-              <label className="inline-label">{t("Facts and circumstances")}
+              <label className="inline-label">{t("Facts and circumstances (sent to the person concerned)")}
                 <textarea rows={3} maxLength={1000} value={facts} onChange={(e) => setFacts(e.target.value)} />
               </label>
             </>
           )}
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{t("Internal note for the journal (optional, never sent)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
           <div className="actions">
@@ -194,8 +204,12 @@ function ComplaintCard({ it, run }: { it: ComplaintItem; run: Run }) {
   const locale = useLocale();
   const [note, setNote] = useState("");
   const decide = (outcome: "UPHELD" | "REVERSED") => {
-    if (outcome === "REVERSED" && !window.confirm(t("Reverse the decision? A removed photo is shown again, a restricted collection goes back on sale and a suspended account is unbanned."))) return;
-    void run(() => api(`/api/admin/complaints/${it.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome, note: note.trim() }) }), t("Complaint decided"));
+    if (outcome === "REVERSED" && !window.confirm(t("Reverse the decision? Only what this decision changed is undone (photo shown again, collection back to its previous status, ban lifted), and not where a later decision changed it again."))) return;
+    let restored = true;
+    void run(async () => {
+      const r = await api<{ restored: boolean }>(`/api/admin/complaints/${it.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome, note: note.trim() }) });
+      restored = r.restored;
+    }, () => (restored ? t("Complaint decided") : t("Decision reversed, but not everything could be restored: a later decision changed the content, or it was deleted. Check it by hand.")));
   };
   return (
     <section className="section report dsa-card">

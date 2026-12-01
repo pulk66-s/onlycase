@@ -11,7 +11,7 @@ import { setFlagsLocally } from "./flags";
 import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
-import { ComplaintQueue, NoticeQueue } from "./dsa-admin";
+import { ComplaintQueue, FactsField, NoticeQueue } from "./dsa-admin";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -283,9 +283,10 @@ function ReportCard({ it, view, run }: { it: QueueItem; view: "open" | "done"; r
   const t = useT();
   const locale = useLocale();
   const [note, setNote] = useState("");
+  const [facts, setFacts] = useState("");
   const decide = (decision: "dismiss" | "remove" | "suspend_series" | "ban_creator", ok: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
-    void run(() => post(`/api/admin/reports/${it.photo.id}`, { decision, note: note.trim() || null }), ok);
+    void run(() => post(`/api/admin/reports/${it.photo.id}`, { decision, note: note.trim() || null, facts: facts.trim() || null }), ok);
   };
   return (
     <section className={`section report${it.urgent ? " urgent" : ""}`}>
@@ -311,14 +312,15 @@ function ReportCard({ it, view, run }: { it: QueueItem; view: "open" | "done"; r
       </ul>
       {view === "open" && (
         <>
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{t("Internal note for the journal (optional, never sent)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
+          <FactsField value={facts} onChange={setFacts} />
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Reports dismissed"))}>{t("Dismiss (photo is fine)")}</button>
-            <button className="btn btn-primary btn-sm" onClick={() => decide("remove", t("Photo removed"))}>{t("Remove photo")}</button>
-            <button className="btn btn-outline btn-sm danger" onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
-            <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
+            <button className="btn btn-primary btn-sm" disabled={!facts.trim()} onClick={() => decide("remove", t("Photo removed"))}>{t("Remove photo")}</button>
+            <button className="btn btn-outline btn-sm danger" disabled={!facts.trim()} onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
+            <button className="btn btn-outline btn-sm danger" disabled={!facts.trim()} onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
           </div>
         </>
       )}
@@ -353,9 +355,10 @@ function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open"
   const t = useT();
   const locale = useLocale();
   const [note, setNote] = useState("");
+  const [facts, setFacts] = useState("");
   const decide = (decision: "dismiss" | "suspend_series" | "ban_creator", ok: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
-    void run(() => post(`/api/admin/series-reports/${it.series.id}`, { decision, note: note.trim() || null }), ok);
+    void run(() => post(`/api/admin/series-reports/${it.series.id}`, { decision, note: note.trim() || null, facts: facts.trim() || null }), ok);
   };
   return (
     <section className={`section report${it.urgent ? " urgent" : ""}`}>
@@ -381,13 +384,14 @@ function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open"
       </ul>
       {view === "open" && (
         <>
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{t("Internal note for the journal (optional, never sent)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
+          <FactsField value={facts} onChange={setFacts} />
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Reports dismissed"))}>{t("Dismiss (collection is fine)")}</button>
-            <button className="btn btn-primary btn-sm" onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
-            <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
+            <button className="btn btn-primary btn-sm" disabled={!facts.trim()} onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
+            <button className="btn btn-outline btn-sm danger" disabled={!facts.trim()} onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
           </div>
         </>
       )}
@@ -423,10 +427,11 @@ function MessageReportCard({ it, view, run }: { it: MessageReportItem; view: "op
   const t = useT();
   const locale = useLocale();
   const [note, setNote] = useState("");
+  const [facts, setFacts] = useState("");
   const [ctx, setCtx] = useState<ReportContext | null>(null);
   const decide = (decision: "dismiss" | "resolve" | "ban_user", ok: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
-    void run(() => post(`/api/admin/message-reports/${it.id}`, { decision, note: note.trim() || null }), ok);
+    void run(() => post(`/api/admin/message-reports/${it.id}`, { decision, note: note.trim() || null, facts: facts.trim() || null }), ok);
   };
   const openContext = () => api<ReportContext>(`/api/admin/message-reports/${it.id}/context`, { method: "POST" }).then(setCtx).catch(() => setCtx({ reporter: it.reporter, reported: it.reported.username, messages: [] }));
   return (
@@ -455,13 +460,14 @@ function MessageReportCard({ it, view, run }: { it: MessageReportItem; view: "op
       ) : <button className="auth-link" onClick={() => void openContext()}>{t("View the conversation")}</button>}
       {view === "open" && (
         <>
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{t("Internal note for the journal (optional, never sent)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
+          <FactsField value={facts} onChange={setFacts} />
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Report dismissed"))}>{t("Dismiss (nothing wrong)")}</button>
             <button className="btn btn-primary btn-sm" onClick={() => decide("resolve", t("Report handled"))}>{t("Mark as handled")}</button>
-            {!it.reported.banned && <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_user", t("Account banned"), t("Ban @{username}? Their sessions are revoked, and every open report about them is settled.", { username: it.reported.username }))}>{t("Ban @{username}", { username: it.reported.username })}</button>}
+            {!it.reported.banned && <button className="btn btn-outline btn-sm danger" disabled={!facts.trim()} onClick={() => decide("ban_user", t("Account banned"), t("Ban @{username}? Their sessions are revoked, and every open report about them is settled.", { username: it.reported.username }))}>{t("Ban @{username}", { username: it.reported.username })}</button>}
           </div>
         </>
       )}

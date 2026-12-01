@@ -28,6 +28,36 @@ export const clientIp = (req: Request) =>
   req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || req.headers.get("x-real-ip")?.trim() || "local";
 
 /**
+ * Rate-limit bucket of a client address: an IPv4 address as is, an IPv6 address cut to its /64 (one subscriber usually gets a
+ * whole /64, so per-address keys would give a spammer billions of buckets). Used by the public DSA forms. `clientIp` itself
+ * stays the full address: the connection log must keep it (LCEN), and the other limits keep their keys.
+ */
+export function ipBucket(ip: string) {
+  const raw = ip.trim().replace(/%.*$/, "").replace(/^\[|\]$/g, "");
+  const v4 = raw.match(/^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  if (v4) return v4[1];
+  if (!raw.includes(":")) return raw;
+  const halves = raw.toLowerCase().split("::");
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const groups = halves.length > 1 ? [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":")}::/64`;
+}
+
+/** The Origin of a request matches the site (APP_URL, or the Host header when APP_URL is unset). Required, not only checked when present. */
+export function isAppOrigin(req: Request) {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const got = new URL(origin);
+    if (process.env.APP_URL) return got.origin === new URL(process.env.APP_URL).origin;
+    return got.host === req.headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Openings of any kind (purchase, craft, subscription, streak reward, referral credits), per member: far above what anyone
  * opens by hand, low enough that a script can't empty every collection or hold the database locks in a loop.
  */

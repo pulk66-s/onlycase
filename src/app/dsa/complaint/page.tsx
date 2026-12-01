@@ -6,7 +6,8 @@ import { getT } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
-  return { title: t("Contest a moderation decision"), robots: { index: false } };
+  // The address carries a token: never sent to another site as a Referer.
+  return { title: t("Contest a moderation decision"), robots: { index: false }, referrer: "no-referrer" };
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";

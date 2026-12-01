@@ -171,6 +171,16 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
         requisition or to handle a security incident.
       </p>
+      <h2>Reports of illegal content (Digital Services Act)</h2>
+      <p>
+        When you report content through the form of the <a href="/dsa">/dsa</a> page, with or without an account, we process your name,
+        your e-mail address, your explanation, the address of the content and, for a private message, a copy of that message. When a
+        moderation decision concerns you, we keep the statement of reasons sent to you, and any complaint you lodge against it.
+        Purpose: handling reports and complaints, informing you of the decision. Legal basis: legal obligation (Regulation (EU)
+        2022/2065, art. 16, 17 and 20). Retention: one year after the decision; the moderation log, five years. Who sees it: our
+        moderators only; the person reported never learns who reported them. If you delete your account, your name and address are
+        removed from the reports you filed. These data are included in the download of your data.
+      </p>
       <h2>Your rights</h2>
       <p>
         Access, rectification, erasure, restriction, objection and portability. You can download your data from your profile

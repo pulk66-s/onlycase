@@ -130,7 +130,7 @@ describe("moderating message reports", () => {
     await reportInConversation(other, c2, { reason: "SPAM" });
     expect((await listMessageReports()).every((r) => r.openAgainstUser === 2)).toBe(true);
 
-    await decideOnMessageReport(adminId, (await listMessageReports())[0].id, "ban_user", "threats");
+    await decideOnMessageReport(adminId, (await listMessageReports())[0].id, "ban_user", "threats", "f");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: fanId } })).bannedAt).not.toBeNull();
     expect(await listMessageReports()).toEqual([]);
     expect((await listMessageReports("done")).map((r) => r.status)).toEqual(["ACTIONED", "ACTIONED"]);

@@ -17,7 +17,6 @@ const dsa: Record<string, string> = {
   // E-mails: shared lines (impersonal)
   "Hello,": "Bonjour,",
   "Reference: {ref}": "Référence : {ref}",
-  "Content: {target}": "Contenu : {target}",
   "Location: {location}": "Emplacement : {location}",
   "Decision: {decision}": "Décision : {decision}",
   "How we handle reports: {link}": "Notre traitement des signalements : {link}",
@@ -28,7 +27,6 @@ const dsa: Record<string, string> = {
 
   // E-mails to the notifier (vouvoiement)
   "We received your report (ref. {ref})": "Nous avons bien reçu votre signalement (réf. {ref})",
-  "We received your report of illegal content on OnlyCase. Here is what you sent us:": "Nous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase. Voici ce que vous nous avez transmis :",
   "A moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.":
     "Un modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.",
   "Decision on your report (ref. {ref})": "Décision sur votre signalement (réf. {ref})",
@@ -87,9 +85,6 @@ const dsa: Record<string, string> = {
   "This complaint was already handled.": "Cette réclamation a déjà été traitée.",
 
   // Moderator alerts
-  "Urgent notice of illegal content: {target}": "Signalement urgent de contenu illicite : {target}",
-  "Notice of illegal content: {target}": "Signalement de contenu illicite : {target}",
-  "A notice of illegal content was received about {target}.": "Un signalement de contenu illicite a été reçu concernant {target}.",
   "Complaint against a moderation decision: {target}": "Réclamation contre une décision de modération : {target}",
   "The person affected by a decision about {target} contests it.": "La personne visée par une décision concernant {target} la conteste.",
   "The notifier contests the decision about {target}.": "L'auteur du signalement conteste la décision concernant {target}.",
@@ -178,12 +173,9 @@ const dsa: Record<string, string> = {
   "Breach of our terms": "Manquement à nos conditions",
   "Law relied on": "Texte de loi invoqué",
   "Clause of our terms": "Clause de nos conditions",
-  "Facts and circumstances": "Faits et circonstances",
   "Decide": "Trancher",
   "No complaint to review 🎉": "Aucune réclamation à traiter 🎉",
   "No handled complaint yet.": "Aucune réclamation traitée pour l'instant.",
-  "Reverse the decision? A removed photo is shown again, a restricted collection goes back on sale and a suspended account is unbanned.":
-    "Annuler la décision ? Une photo retirée réapparaît, une collection restreinte revient en vente et un compte suspendu est débanni.",
   "Complaint decided": "Réclamation tranchée",
   "By the person affected": "Par la personne concernée",
   "By the notifier": "Par l'auteur du signalement",
@@ -194,6 +186,24 @@ const dsa: Record<string, string> = {
   "Reasoned answer (sent to the person who complained)": "Réponse motivée (envoyée à l'auteur de la réclamation)",
   "Maintain the decision": "Maintenir la décision",
   "Reverse the decision": "Annuler la décision",
+  // Second pass (security review): acknowledgement without echo, throttled alerts, facts vs internal note, partial reversal
+  "We received your report of illegal content on OnlyCase.": "Nous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.",
+  "Category: {reason}": "Catégorie : {reason}",
+  "Received: {date}": "Reçu le : {date}",
+  "Outcome: the decision is reversed, but the current state of the content results from another decision or could not be restored.":
+    "Résultat : la décision est annulée ; l'état actuel du contenu résulte toutefois d'une autre décision ou n'a pas pu être rétabli.",
+  "Urgent notices of illegal content to review: {n}": "Signalements urgents de contenus illicites à traiter : {n}",
+  "Notices of illegal content to review: {n}": "Signalements de contenus illicites à traiter : {n}",
+  "{n} notices of illegal content are waiting, {urgent} of them urgent.": "{n} signalements de contenus illicites en attente, dont {urgent} urgents.",
+  "You get at most one such e-mail every 10 minutes.": "Tu reçois au plus un e-mail de ce type toutes les 10 minutes.",
+  "Describe the facts for the person concerned: they receive them by e-mail.": "Décris les faits pour la personne concernée : elle les reçoit par e-mail.",
+  "Facts for the person concerned (sent by e-mail; required to remove, suspend or ban)": "Faits pour la personne concernée (envoyés par e-mail ; requis pour retirer, suspendre ou bannir)",
+  "Facts and circumstances (sent to the person concerned)": "Faits et circonstances (envoyés à la personne concernée)",
+  "Internal note for the journal (optional, never sent)": "Note interne pour le journal (facultative, jamais envoyée)",
+  "Decision reversed, but not everything could be restored: a later decision changed the content, or it was deleted. Check it by hand.":
+    "Décision annulée, mais tout n'a pas pu être rétabli : une décision ultérieure a modifié le contenu, ou il a été supprimé. Vérifie à la main.",
+  "Reverse the decision? Only what this decision changed is undone (photo shown again, collection back to its previous status, ban lifted), and not where a later decision changed it again.":
+    "Annuler la décision ? Seul ce que cette décision a changé est rétabli (photo réaffichée, collection remise dans son état précédent, bannissement levé), et pas ce qu'une décision ultérieure a modifié.",
 };
 
 export default dsa;

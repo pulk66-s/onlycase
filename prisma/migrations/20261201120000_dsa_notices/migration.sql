@@ -68,6 +68,7 @@ CREATE TABLE "Statement" (
     "clause" TEXT NOT NULL,
     "facts" TEXT NOT NULL,
     "appealTokenHash" TEXT NOT NULL,
+    "effects" JSONB NOT NULL DEFAULT '{}',
     "createdById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -105,19 +106,19 @@ CREATE INDEX "Statement_userId_idx" ON "Statement"("userId");
 CREATE INDEX "Statement_createdAt_idx" ON "Statement"("createdAt");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "Complaint_statementId_key" ON "Complaint"("statementId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Complaint_noticeId_key" ON "Complaint"("noticeId");
+
+-- CreateIndex
 CREATE INDEX "Complaint_status_createdAt_idx" ON "Complaint"("status", "createdAt");
-
--- CreateIndex
-CREATE INDEX "Complaint_statementId_idx" ON "Complaint"("statementId");
-
--- CreateIndex
-CREATE INDEX "Complaint_noticeId_idx" ON "Complaint"("noticeId");
 
 -- AddForeignKey
 ALTER TABLE "Notice" ADD CONSTRAINT "Notice_notifierId_fkey" FOREIGN KEY ("notifierId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Statement" ADD CONSTRAINT "Statement_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Statement" ADD CONSTRAINT "Statement_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Statement" ADD CONSTRAINT "Statement_noticeId_fkey" FOREIGN KEY ("noticeId") REFERENCES "Notice"("id") ON DELETE SET NULL ON UPDATE CASCADE;

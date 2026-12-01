@@ -1368,7 +1368,7 @@ model Notice {
 model Statement {
   id              String         @id @default(cuid())
   userId          String
-  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   noticeId        String?
   notice          Notice?        @relation(fields: [noticeId], references: [id], onDelete: SetNull)
   decision        DsaDecision
@@ -1383,6 +1383,9 @@ model Statement {
   facts           String
   /// sha256 of the token in the link the person gets to contest the decision (art. 20).
   appealTokenHash String         @unique
+  /// What the decision changed, so a reversal undoes only that (src/server/dsa.ts, `Effects`): hidden photos, suspended
+  /// collections with their previous status, ban, creator profile and cases switched off, deleted message.
+  effects         Json           @default("{}")
   createdById     String?
   createdAt       DateTime       @default(now())
 
@@ -1396,9 +1399,10 @@ model Statement {
 /// within 6 months. Decided by a moderator, the outcome is e-mailed back.
 model Complaint {
   id           String          @id @default(cuid())
-  statementId  String?
+  /// One complaint per decision.
+  statementId  String?         @unique
   statement    Statement?      @relation(fields: [statementId], references: [id], onDelete: Cascade)
-  noticeId     String?
+  noticeId     String?         @unique
   notice       Notice?         @relation(fields: [noticeId], references: [id], onDelete: Cascade)
   body         String
   status       ComplaintStatus @default(OPEN)
@@ -1408,6 +1412,4 @@ model Complaint {
   createdAt    DateTime        @default(now())
 
   @@index([status, createdAt])
-  @@index([statementId])
-  @@index([noticeId])
 }

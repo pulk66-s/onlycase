@@ -167,6 +167,17 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         administrateurs y ont accès, pour répondre à une réquisition judiciaire ou administrative ou pour traiter un incident
         de sécurité.
       </p>
+      <h2>Signalements de contenus illicites (règlement sur les services numériques)</h2>
+      <p>
+        Lorsque vous signalez un contenu avec le formulaire de la page <a href="/dsa">/dsa</a>, avec ou sans compte, nous traitons votre
+        nom, votre adresse e-mail, votre explication, l’adresse du contenu et, pour un message privé, une copie de ce message. Lorsqu’une
+        décision de modération vous concerne, nous conservons l’exposé des motifs qui vous a été adressé et, le cas échéant, votre
+        réclamation. Finalité : traiter les signalements et les réclamations, vous informer de la décision. Base légale : obligation
+        légale (règlement (UE) 2022/2065, art. 16, 17 et 20). Durée de conservation : un an après la décision ; cinq ans pour le journal
+        de modération. Destinataires : nos seuls modérateurs ; la personne signalée ne sait jamais qui l’a signalée. Si vous supprimez
+        votre compte, votre nom et votre adresse sont retirés des signalements que vous avez faits. Ces données figurent dans le
+        téléchargement de vos données.
+      </p>
       <h2>Vos droits</h2>
       <p>
         Accès, rectification, effacement, limitation, opposition et portabilité. Vous pouvez télécharger vos données depuis votre profil

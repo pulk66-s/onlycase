@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocale, useT } from "@/i18n/provider";
 import type { TFunction } from "@/i18n/translate";
 import { api } from "./types";
@@ -187,6 +187,10 @@ export function ComplaintForm({ kind, id, token }: { kind: "s" | "n"; id: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // The token is a credential: once the page has it, it leaves the address bar (history, screenshots, shared links).
+  useEffect(() => {
+    try { window.history.replaceState(null, "", window.location.pathname); } catch { /* not critical */ }
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

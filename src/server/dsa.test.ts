@@ -10,9 +10,13 @@ import { POST as noticeRoute } from "@/app/api/dsa/notices/route";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import {
-  COMPLAINT_WINDOW_DAYS, decideOnComplaint, decideOnNotice, dsaCounts, listComplaints, listNotices, NOTICES_PER_HOUR, submitComplaint, submitNotice, type NoticeInput,
+  ACKS_PER_RECIPIENT_PER_DAY, COMPLAINT_WINDOW_DAYS, decideOnComplaint, decideOnNotice, dsaCounts, listComplaints, listNotices, NOTICES_PER_HOUR, submitComplaint, submitNotice,
+  type NoticeInput,
 } from "./dsa";
-import { decideOnPhoto, listModerationLog, reportPhoto } from "./moderation";
+import { deleteAccount } from "./account-deletion";
+import { banUser, decideOnPhoto, listModerationLog, reportPhoto } from "./moderation";
+import { exportUserData } from "./profile";
+import { ipBucket } from "./ratelimit";
 import { createSession } from "./session";
 import { createUser } from "./users";
 
@@ -49,7 +53,14 @@ beforeEach(async () => {
   fanId = await newUser("fan");
 });
 
-const ctx = (ip = "203.0.113.1") => ({ ip, locale: "en" as const });
+const ctx = (ip = "203.0.113.1", userId: string | null = null) => ({ ip, userId, locale: "en" as const });
+/** Moves a decision one hour into the past (its statement, its journal entries, the ban it set), so later actions count as later decisions. */
+async function age() {
+  const hourAgo = (d: Date) => new Date(d.getTime() - 3_600_000);
+  for (const st of await prisma.statement.findMany()) await prisma.statement.update({ where: { id: st.id }, data: { createdAt: hourAgo(st.createdAt) } });
+  for (const l of await prisma.moderationLog.findMany()) await prisma.moderationLog.update({ where: { id: l.id }, data: { createdAt: hourAgo(l.createdAt) } });
+  for (const u of await prisma.user.findMany({ where: { bannedAt: { not: null } } })) await prisma.user.update({ where: { id: u.id }, data: { bannedAt: hourAgo(u.bannedAt!) } });
+}
 const notice = (over: Partial<NoticeInput> = {}): NoticeInput => ({
   targetType: "photo", targetId: photoId, reason: "PRIVACY", explanation: "This is me, posted without my consent.", name: "Ana Martin", email: "ana@x.fr", goodFaith: true, ...over,
 });
@@ -80,6 +91,8 @@ describe("notices of illegal content (art. 16)", () => {
     const body = { ...notice(), targetType: "series", targetId: seriesSlug };
     expect((await post(body, { "x-forwarded-for": "198.51.100.9" })).status).toBe(403);
     expect((await post(body, { origin: "https://evil.example", "x-forwarded-for": "198.51.100.9" })).status).toBe(403);
+    // The Host header is not enough: the Origin must be the site itself (APP_URL).
+    expect((await post(body, { origin: "http://evil.example", host: "evil.example", "x-forwarded-for": "198.51.100.9" })).status).toBe(403);
     const res = await post(body);
     expect(res.status).toBe(200);
     expect((await prisma.notice.findFirstOrThrow()).notifierId).toBeNull();
@@ -99,6 +112,46 @@ describe("notices of illegal content (art. 16)", () => {
     await expect(submitNotice(notice(), ctx("203.0.113.3"))).rejects.toMatchObject({ code: "RATE_LIMITED" });
   });
 
+  it("count IPv6 addresses per /64, through the public route", async () => {
+    expect(ipBucket("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(ipBucket("2001:0db8:0001:0002:ffff:ffff:ffff:ffff")).toBe("2001:db8:1:2::/64");
+    expect(ipBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(ipBucket("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(ipBucket("203.0.113.7")).toBe("203.0.113.7");
+    const body = { ...notice(), targetType: "series", targetId: seriesSlug };
+    for (let i = 0; i < NOTICES_PER_HOUR; i++) expect((await post(body, { origin: "http://localhost:3000", "x-forwarded-for": `2001:db8:1:2::${i + 1}` })).status).toBe(200);
+    expect((await post(body, { origin: "http://localhost:3000", "x-forwarded-for": "2001:db8:1:2:ffff::9" })).status).toBe(429);
+    expect((await post(body, { origin: "http://localhost:3000", "x-forwarded-for": "2001:db8:1:3::1" })).status).toBe(200);
+  });
+
+  it("only target content on public view, and private messages only for a participant", async () => {
+    const conv = await prisma.conversation.create({ data: { userId: fanId, creatorId: (await prisma.creator.findFirstOrThrow()).id } });
+    const msg = await prisma.message.create({ data: { conversationId: conv.id, senderId: fanId, body: "hi" } });
+    const stranger = await newUser("stranger");
+    await expect(submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx())).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx("1", stranger))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx("1", creatorUserId))).resolves.toBeTruthy();
+    await prisma.photo.update({ where: { id: photoId }, data: { hiddenAt: new Date() } });
+    await expect(submitNotice(notice(), ctx("2"))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await prisma.creator.updateMany({ data: { active: false } });
+    await expect(submitNotice(notice({ targetType: "creator", targetId: creatorHandle }), ctx("2"))).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await prisma.series.update({ where: { id: seriesId }, data: { status: "SUSPENDED" } });
+    await expect(submitNotice(notice({ targetType: "series", targetId: seriesSlug }), ctx("2"))).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("alert the moderators at most once per 10 minutes per channel, with the counts", async () => {
+    for (let i = 0; i < 3; i++) await submitNotice(notice(), ctx(`10.0.0.${i}`));
+    await submitNotice(notice({ reason: "TERRORISM" }), ctx("10.0.1.1"));
+    await submitNotice(notice({ reason: "TERRORISM" }), ctx("10.0.1.2"));
+    await new Promise((r) => setTimeout(r, 300));
+    const alerts = mailsOf("NOTICE_RECEIVED");
+    // Five notices, two channels: two e-mails (the counts are read when each one is sent).
+    expect(alerts).toHaveLength(2);
+    expect(alerts.filter((a) => a.subject.startsWith("Urgent notices of illegal content to review: "))).toHaveLength(1);
+    expect(alerts.filter((a) => a.subject.startsWith("Notices of illegal content to review: "))).toHaveLength(1);
+    expect(alerts.every((a) => /\d+ notices of illegal content are waiting, \d+ of them urgent\./.test(a.text))).toBe(true);
+  });
+
   it("can be anonymous for child sexual abuse material only; other reasons need a name and an e-mail", async () => {
     await expect(submitNotice(notice({ reason: "CHILD_SEXUAL_ABUSE", name: null, email: null }), ctx())).resolves.toBeTruthy();
     await expect(submitNotice(notice({ name: null, email: null }), ctx())).rejects.toMatchObject({ code: "INVALID_INPUT" });
@@ -113,15 +166,23 @@ describe("notices of illegal content (art. 16)", () => {
     expect((await listModerationLog())[0].note).toBe("CHILD_SEXUAL_ABUSE (anonymous)");
   });
 
-  it("e-mails an acknowledgement when the notifier gave an address (in their language), none otherwise", async () => {
-    const r = await submitNotice(notice({ location: "https://onlycase.fr/#photo" }), { ip: "1", locale: "fr" });
+  it("e-mails an acknowledgement (reference, category, time: never the sender's text), a few a day per address", async () => {
+    const lure = "https://evil.example/login click here";
+    const r = await submitNotice(notice({ location: lure, explanation: `Win a prize at ${lure}` }), { ip: "1", locale: "fr" });
     await submitNotice(notice({ reason: "CHILD_SEXUAL_ABUSE", name: null, email: null }), ctx());
     const acks = mailsOf("DSA_NOTICE_RECEIVED");
     expect(acks).toHaveLength(1);
     expect(acks[0].to).toBe("ana@x.fr");
     expect(acks[0].subject).toBe(`Nous avons bien reçu votre signalement (réf. ${r.id})`);
-    expect(acks[0].text).toContain("https://onlycase.fr/#photo");
+    expect(acks[0].text).not.toContain("evil.example");
+    expect(acks[0].text).not.toContain("Morning coffee");
+    expect(acks[0].text).toContain("Catégorie : Atteinte à la vie privée ou au droit à l'image");
+    expect(acks[0].text).toContain(`Reçu le : ${r.receivedAt.slice(0, 16).replace("T", " ")} UTC`);
     expect(acks[0].text).toContain("http://app.test/dsa");
+    // Same address from other networks: stored every time, acknowledged only ACKS_PER_RECIPIENT_PER_DAY times a day.
+    for (let i = 0; i < 4; i++) await submitNotice(notice({ email: "ANA@x.fr" }), ctx(`198.51.100.${i}`));
+    expect(mailsOf("DSA_NOTICE_RECEIVED")).toHaveLength(ACKS_PER_RECIPIENT_PER_DAY);
+    expect(await prisma.notice.count({ where: { notifierEmail: "ana@x.fr" } })).toBe(5);
   });
 
   it("can target a photo, a collection, a creator or a message (whose copy is kept)", async () => {
@@ -129,7 +190,7 @@ describe("notices of illegal content (art. 16)", () => {
     const msg = await prisma.message.create({ data: { conversationId: conv.id, senderId: fanId, body: "illegal offer" } });
     await submitNotice(notice({ targetType: "series", targetId: `https://onlycase.fr/creators/${creatorHandle}/${seriesSlug}` }), ctx());
     await submitNotice(notice({ targetType: "creator", targetId: creatorHandle }), ctx());
-    await submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx());
+    await submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx("203.0.113.1", creatorUserId));
     const rows = await prisma.notice.findMany({ orderBy: { createdAt: "asc" } });
     expect(rows.map((n) => [n.targetType, n.targetLabel])).toEqual([["SERIES", "Golden Hour (@lunarivera)"], ["CREATOR", "@lunarivera"], ["MESSAGE", "Message from @fan"]]);
     expect(rows[2].excerpt).toBe("illegal offer");
@@ -187,7 +248,7 @@ describe("decisions on a notice", () => {
     const s = await submitNotice(notice({ targetType: "series", targetId: seriesSlug }), ctx());
     await decideOnNotice(adminId, s.id, { decision: "RESTRICTED", ...act });
     expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("SUSPENDED");
-    const m = await submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx());
+    const m = await submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx("203.0.113.1", creatorUserId));
     await decideOnNotice(adminId, m.id, { decision: "REMOVED", ...act });
     expect(await prisma.message.count({ where: { id: msg.id } })).toBe(0);
     expect((await prisma.notice.findUniqueOrThrow({ where: { id: m.id } })).excerpt).toBe("threat");
@@ -204,10 +265,15 @@ describe("decisions on a notice", () => {
     await prisma.inventoryItem.create({ data: { userId: fanId, photoId, quantity: 1, source: "DRAW" } });
     await reportPhoto(fanId, photoId, { reason: "COPYRIGHT" });
     sent.length = 0;
-    await decideOnPhoto(adminId, photoId, "remove", "stolen picture");
+    // The facts for the person are required; the internal note is never sent.
+    await expect(decideOnPhoto(adminId, photoId, "remove", "internal: repeat offender")).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).toBeNull();
+    expect(await prisma.report.count({ where: { status: "OPEN" } })).toBe(1);
+    await decideOnPhoto(adminId, photoId, "remove", "internal: repeat offender", "The photo comes from another site.");
     const st = await prisma.statement.findFirstOrThrow();
     expect(st).toMatchObject({ userId: creatorUserId, decision: "REMOVED", ground: "TERMS", noticeId: null });
-    expect(st.facts).toBe("Reported by members (Stolen or copyrighted image) and reviewed by a moderator. stolen picture");
+    expect(st.facts).toBe("Reported by members (Stolen or copyrighted image) and reviewed by a moderator. The photo comes from another site.");
+    expect(mailsOf("DSA_STATEMENT")[0].text).not.toContain("repeat offender");
     expect(mailsOf("DSA_STATEMENT")[0].text).toContain("follows a review by our moderators");
   });
 });
@@ -234,7 +300,7 @@ describe("internal complaints (art. 20)", () => {
     expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).toBeNull();
     const [outcome] = mailsOf("DSA_COMPLAINT_DECIDED");
     expect(outcome.to).toBe("luna@onlycase.local");
-    expect(outcome.text).toContain("the decision is reversed");
+    expect(outcome.text).toContain("Outcome: the decision is reversed.");
     expect(outcome.text).toContain("Rights confirmed.");
     expect((await listComplaints("done"))[0]).toMatchObject({ status: "REVERSED", outcomeNote: "Rights confirmed.", resolvedBy: "admin" });
     expect((await listModerationLog()).map((l) => l.action)).toEqual(expect.arrayContaining(["RESTORE_PHOTO", "DECIDE_COMPLAINT", "RECEIVE_COMPLAINT"]));
@@ -284,5 +350,107 @@ describe("moderation routes", () => {
     expect((await list.json()).items).toHaveLength(1);
     expect(await call()).toEqual([200, 200, 200]);
     expect((await prisma.notice.findUniqueOrThrow({ where: { id } })).status).toBe("DECIDED");
+  });
+});
+
+describe("reversals undo only what the contested decision changed", () => {
+  const act = { ground: "TERMS" as const, clause: "c", facts: "f" };
+  const contest = async () => {
+    const st = mailsOf("DSA_STATEMENT").at(-1)!;
+    return submitComplaint({ ...linkOf(st.text), body: "Mistake" }, ctx("9.9.9.9"));
+  };
+
+  it("a later ban stays: the complainant is told the current state comes from another decision", async () => {
+    const { id } = await submitNotice(notice({ targetType: "creator", targetId: creatorHandle }), ctx());
+    await decideOnNotice(adminId, id, { decision: "ACCOUNT_SUSPENDED", ...act });
+    const c = await contest();
+    await age();
+    await prisma.user.update({ where: { id: creatorUserId }, data: { bannedAt: null } });
+    await banUser(adminId, creatorUserId, "new offence");
+    sent.length = 0;
+    expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "Wrong account." })).toEqual({ restored: false });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: creatorUserId } })).bannedAt).not.toBeNull();
+    expect(mailsOf("DSA_COMPLAINT_DECIDED")[0].text).toContain("the current state of the content results from another decision");
+  });
+
+  it("a photo hidden again later stays hidden", async () => {
+    const { id } = await submitNotice(notice(), ctx());
+    await decideOnNotice(adminId, id, { decision: "REMOVED", ...act });
+    const c = await contest();
+    await age();
+    await prisma.moderationLog.create({ data: { adminId, action: "HIDE_PHOTO", targetType: "photo", targetId: photoId, targetLabel: "p" } });
+    expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: false });
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).not.toBeNull();
+  });
+
+  it("an archived collection goes back to ARCHIVED, not LIVE", async () => {
+    await prisma.series.update({ where: { id: seriesId }, data: { status: "ARCHIVED" } });
+    const { id } = await submitNotice(notice({ targetType: "series", targetId: seriesSlug }), ctx());
+    await decideOnNotice(adminId, id, { decision: "RESTRICTED", ...act });
+    const c = await contest();
+    expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: true });
+    expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("ARCHIVED");
+  });
+
+  it("an account suspended over a photo: photo, collections, creator profile and cases come back", async () => {
+    const { id } = await submitNotice(notice(), ctx());
+    await decideOnNotice(adminId, id, { decision: "ACCOUNT_SUSPENDED", ...act });
+    expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("SUSPENDED");
+    const c = await contest();
+    expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: true });
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).toBeNull();
+    expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("LIVE");
+    expect((await prisma.creator.findFirstOrThrow()).active).toBe(true);
+    expect(await prisma.case.count({ where: { active: false } })).toBe(0);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: creatorUserId } })).bannedAt).toBeNull();
+    expect(mailsOf("DSA_COMPLAINT_DECIDED").at(-1)!.text).toContain("Outcome: the decision is reversed.");
+  });
+
+  it("a creator restricted: their collections come back; a deleted message cannot", async () => {
+    const { id } = await submitNotice(notice({ targetType: "creator", targetId: creatorHandle }), ctx());
+    await decideOnNotice(adminId, id, { decision: "RESTRICTED", ...act });
+    const c = await contest();
+    expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: true });
+    expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("LIVE");
+
+    const conv = await prisma.conversation.create({ data: { userId: fanId, creatorId: (await prisma.creator.findFirstOrThrow()).id } });
+    const msg = await prisma.message.create({ data: { conversationId: conv.id, senderId: fanId, body: "x" } });
+    const m = await submitNotice(notice({ targetType: "message", targetId: msg.id }), ctx("1", creatorUserId));
+    await decideOnNotice(adminId, m.id, { decision: "REMOVED", ...act });
+    const mc = await contest();
+    expect(await decideOnComplaint(adminId, mc.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: false });
+  });
+
+  it("two complaints at once on the same decision: one is filed, the other is ALREADY_REPORTED", async () => {
+    const { id } = await submitNotice(notice(), ctx());
+    await decideOnNotice(adminId, id, { decision: "REMOVED", ...act });
+    const link = linkOf(mailsOf("DSA_STATEMENT").at(-1)!.text);
+    const results = await Promise.allSettled([submitComplaint({ ...link, body: "a" }, ctx("8.8.8.1")), submitComplaint({ ...link, body: "b" }, ctx("8.8.8.2"))]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ code: "ALREADY_REPORTED" });
+    expect(await prisma.complaint.count()).toBe(1);
+  });
+});
+
+describe("personal data (GDPR)", () => {
+  it("the export lists the notices filed, the statements received and the complaints; deleting the account anonymises the notices", async () => {
+    const { id } = await submitNotice(notice({ targetType: "series", targetId: seriesSlug, email: "fan@test.local", name: "Fan" }), ctx("1", fanId));
+    await decideOnNotice(adminId, id, { decision: "NO_ACTION" });
+    await submitComplaint({ ...linkOf(mailsOf("DSA_NOTICE_DECIDED")[0].text), body: "Please look again" }, ctx("2"));
+    const data = await exportUserData(fanId);
+    expect(data.dsa.noticesFiled).toHaveLength(1);
+    expect(data.dsa.noticesFiled[0]).toMatchObject({ id, notifierEmail: "fan@test.local", decision: "NO_ACTION" });
+    expect(data.dsa.complaints).toEqual([expect.objectContaining({ body: "Please look again", decisionRef: id })]);
+    expect(data.dsa.statementsReceived).toEqual([]);
+
+    await deleteAccount(fanId, undefined);
+    expect(await prisma.notice.findUniqueOrThrow({ where: { id } })).toMatchObject({ notifierName: null, notifierEmail: null, status: "DECIDED" });
+  });
+
+  it("statements about a member are in their export", async () => {
+    const p = await submitNotice(notice(), ctx());
+    await decideOnNotice(adminId, p.id, { decision: "REMOVED", ground: "TERMS", clause: "c", facts: "Facts for you." });
+    const data = await exportUserData(creatorUserId);
+    expect(data.dsa.statementsReceived).toEqual([expect.objectContaining({ decision: "REMOVED", facts: "Facts for you." })]);
   });
 });

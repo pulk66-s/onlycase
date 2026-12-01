@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MAX_COMPLAINT, submitComplaint } from "@/server/dsa";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
-import { clientIp } from "@/server/ratelimit";
+import { clientIp, ipBucket, isAppOrigin } from "@/server/ratelimit";
 
 const body = z.object({
   kind: z.enum(["s", "n"]),
@@ -13,6 +13,6 @@ const body = z.object({
 
 /** DSA art. 20: contests a decision with the link of the statement of reasons (`s`) or of the notifier's e-mail (`n`). No session needed. */
 export const POST = handle(async (req) => {
-  if (!req.headers.get("origin")) throw new AppError("FORBIDDEN_ORIGIN", "Origin not allowed");
-  return Response.json(await submitComplaint(body.parse(await req.json()), { ip: clientIp(req) }));
+  if (!isAppOrigin(req)) throw new AppError("FORBIDDEN_ORIGIN", "Origin not allowed");
+  return Response.json(await submitComplaint(body.parse(await req.json()), { ip: ipBucket(clientIp(req)) }));
 });

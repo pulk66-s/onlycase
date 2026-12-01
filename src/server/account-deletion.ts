@@ -43,6 +43,9 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.featureVote.deleteMany({ where: { userId } });
     await tx.featureFollow.deleteMany({ where: { userId } });
     await tx.favourite.deleteMany({ where: { userId } });
+    // DSA notices they filed (signed in, or with their address) stay for their retention period (proof of the moderation),
+    // without who sent them.
+    await tx.notice.updateMany({ where: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] }, data: { notifierName: null, notifierEmail: null } });
     await tx.betaPoint.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });

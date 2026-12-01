@@ -9,7 +9,7 @@ import type { Locale } from "../../src/i18n/config";
 import { accessRequestedHtml, decisionPageHtml, esc, signAccessAction, verifyAccessAction, type RequestInfo } from "../../src/server/access-email";
 import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "../../src/server/beta-welcome-email";
 import { broadcastFooter, broadcastHtml, htmlToText, personalize, richText } from "../../src/server/broadcast-email";
-import { dsaMails } from "../../src/server/dsa-email";
+import { dsaMails, receivedAtText } from "../../src/server/dsa-email";
 import { mails, type Receipt } from "../../src/server/mail";
 import type { ReviewAlert } from "../../src/server/review-alerts";
 
@@ -86,7 +86,7 @@ for (const locale of LOCALES) {
   // DSA (src/server/dsa-email.ts): every reason, decision and ground, with values that look like placeholders.
   const home = "https://onlycase.fr";
   for (const reason of ["CHILD_SEXUAL_ABUSE", "PRIVACY", "OTHER_ILLEGAL"] as const) {
-    const n = { ref: "n1", target: "#1 Morning {coffee} (Golden Hour)", location: "https://onlycase.fr/dsa?type=photo&id=p1", reason };
+    const n = { ref: "n1", reason, receivedAt: receivedAtText(new Date(Date.UTC(2026, 11, 1, 9, 35, 42))) };
     add("dsaNoticeReceived", locale, { to: "ana@x.fr", n, home }, dsaMails.noticeReceived("ana@x.fr", n, home, locale));
   }
   for (const decision of ["NO_ACTION", "REMOVED", "RESTRICTED", "ACCOUNT_SUSPENDED"] as const) {
@@ -97,8 +97,8 @@ for (const locale of LOCALES) {
     const st = { ref: "s1", decision, target: "Golden Hour", ground, clause: "Civil Code, art. 9 {x}", facts: "Line one\nline two", fromNotice, appealLink: "https://onlycase.fr/dsa/complaint?s=s1&t=tok" };
     add("dsaStatement", locale, { to: "luna@x.fr", s: st, home }, dsaMails.statement("luna@x.fr", st, home, locale));
   }
-  for (const reversed of [true, false]) {
-    const c = { ref: "s1", reversed, note: "Rights {confirmed}." };
+  for (const outcome of ["UPHELD", "REVERSED", "PARTIAL"] as const) {
+    const c = { ref: "s1", outcome, note: "Rights {confirmed}." };
     add("dsaComplaintDecided", locale, { to: "luna@x.fr", c, home }, dsaMails.complaintDecided("luna@x.fr", c, home, locale));
   }
 }

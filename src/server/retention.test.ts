@@ -135,10 +135,11 @@ async function seedRows() {
   });
   await statement(old("resolvedReport"));
   await statement(fresh("resolvedReport"));
+  // One complaint per statement: an open one keeps an old statement; decided ones go after their own period.
   const contested = await statement(old("resolvedReport"));
   await prisma.complaint.create({ data: { statementId: contested.id, body: "b", createdAt: old("resolvedReport") } });
-  await prisma.complaint.create({ data: { statementId: contested.id, body: "b", status: "UPHELD", resolvedAt: old("resolvedReport") } });
-  await prisma.complaint.create({ data: { statementId: contested.id, body: "b", status: "UPHELD", resolvedAt: fresh("resolvedReport") } });
+  await prisma.complaint.create({ data: { statementId: (await statement(fresh("resolvedReport"))).id, body: "b", status: "UPHELD", resolvedAt: old("resolvedReport") } });
+  await prisma.complaint.create({ data: { statementId: (await statement(fresh("resolvedReport"))).id, body: "b", status: "UPHELD", resolvedAt: fresh("resolvedReport") } });
 
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", status: "APPROVED", reviewedAt: old("decidedBudgetRequest") } });
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", createdAt: old("decidedBudgetRequest") } }); // pending

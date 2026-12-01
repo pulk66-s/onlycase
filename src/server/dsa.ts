@@ -1,24 +1,28 @@
 import type { DecisionGround, DsaDecision, NoticeReason, NoticeTarget } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
 import { translator } from "@/i18n/translate";
 import { prisma, type Tx } from "./db";
-import { dsaMails, NOTICE_REASON_LABEL } from "./dsa-email";
+import { dsaMails, receivedAtText } from "./dsa-email";
 import { AppError } from "./errors";
 import { appUrl, sendMail } from "./mail";
-import { banUserTx, log, suspendSeriesTx } from "./moderation";
+import { banUserTx, log, suspendSeriesTx, type BanEffects } from "./moderation";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
 import { newToken, sha256 } from "./session";
 
 /**
  * Digital Services Act (docs/LEGAL_TODO.md, phase 4):
- *  - art. 16 notice and action: anyone, signed in or not, reports illegal content (a photo, a collection, a creator, a private
- *    message). Name and e-mail are required, except for child sexual abuse material. The notifier gets an acknowledgement, then
- *    the decision with a way to contest it;
+ *  - art. 16 notice and action: anyone, signed in or not, reports illegal content on public view (a photo, a collection, a
+ *    creator page), or a private message of a conversation they take part in. Name and e-mail are required, except for child
+ *    sexual abuse material. The notifier gets an acknowledgement (reference, category, time: never their own text, so the form
+ *    cannot relay a message to an arbitrary address), then the decision with a way to contest it;
  *  - art. 17 statement of reasons: every decision that removes or restricts someone's content or suspends their account is
- *    e-mailed to them with its facts, ground, the absence of automated means and the redress routes;
+ *    e-mailed to them with the facts the moderator wrote for them (never the internal journal note), the ground, the absence of
+ *    automated means and the redress routes;
  *  - art. 20 internal complaint: the person affected (or the notifier) contests a decision within 6 months through the signed
- *    link of that e-mail (no account needed: a suspended member cannot sign in). A moderator upholds or reverses it.
+ *    link of that e-mail (no account needed: a suspended member cannot sign in). A moderator upholds or reverses it; a reversal
+ *    undoes only what that decision changed, and only where no later decision changed it again.
  * Everything lands in the moderation journal. Mirrored in Rust (rust/crates/moderation/src/dsa.rs).
  */
 
@@ -32,7 +36,7 @@ export const DECISION_GROUNDS = ["ILLEGAL", "TERMS"] as const satisfies readonly
 
 /** The only reason a notifier may stay anonymous (art. 16(2)(c)). */
 export const ANONYMOUS_REASON: NoticeReason = "CHILD_SEXUAL_ABUSE";
-/** Shown first in the queue and flagged "urgent" in the moderators' e-mail. */
+/** Shown first in the queue and announced to the moderators on their own (throttled) channel. */
 export const URGENT_NOTICE_REASONS: readonly NoticeReason[] = ["CHILD_SEXUAL_ABUSE", "NON_CONSENSUAL_INTIMATE", "TERRORISM"];
 
 export const MAX_LOCATION = 500;
@@ -42,13 +46,19 @@ export const MAX_CLAUSE = 300;
 export const MAX_FACTS = 1000;
 export const MAX_COMPLAINT = 2000;
 const MAX_EXCERPT = 1000;
-/** Notices per address: per hour, and per day. */
+/** Notices per address (IPv4, or IPv6 /64): per hour, and per day. */
 export const NOTICES_PER_HOUR = 5;
 export const NOTICES_PER_DAY = 20;
+/** Acknowledgements per recipient address and per day: past it the notice is stored, the e-mail skipped. */
+export const ACKS_PER_RECIPIENT_PER_DAY = 3;
+/** At most one e-mail to the moderators per 10 minutes about new notices (one channel for urgent ones, one for the rest). */
+export const NOTICE_ALERT_WINDOW_MS = 600_000;
 /** Complaints per address and per hour. */
 export const COMPLAINTS_PER_HOUR = 5;
 /** Time to lodge an internal complaint (art. 20(1)): 6 months, counted from the decision. */
 export const COMPLAINT_WINDOW_DAYS = 183;
+/** A later journal entry counts as "another decision" past this margin after the statement (same transaction otherwise). */
+const SAME_DECISION_MS = 5_000;
 
 /** Decisions a moderator can take on each kind of target (no-action is always possible). */
 export const DECISIONS_BY_TARGET: Record<NoticeTarget, readonly DsaDecision[]> = {
@@ -66,6 +76,35 @@ const clean = (raw: string | null | undefined, max: number) => raw?.trim().slice
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const appealLink = (kind: "s" | "n", id: string, token: string) => `${appUrl()}/dsa/complaint?${kind}=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}`;
 
+/** `rateLimit` that answers instead of throwing: false once over the limit. */
+async function allowed(key: string, max: number, windowMs: number) {
+  try {
+    await rateLimit(key, max, windowMs);
+    return true;
+  } catch (e) {
+    if (e instanceof AppError && e.code === "RATE_LIMITED") return false;
+    throw e;
+  }
+}
+
+/* ---------- What a decision changed ---------- */
+
+/**
+ * Stored on the statement: exactly what the decision changed, so a reversal undoes that and nothing else.
+ * `photos` hidden, `series` suspended (with the status they had), `banned` account, `creatorId` profile switched off and
+ * `cases` taken off sale by the ban, `messageDeleted` (cannot be undone).
+ */
+export type Effects = { photos: string[]; series: { id: string; prev: string }[]; banned: boolean; creatorId: string | null; cases: string[]; messageDeleted: boolean };
+export const noEffects = (): Effects => ({ photos: [], series: [], banned: false, creatorId: null, cases: [], messageDeleted: false });
+export function addBan(e: Effects, ban: BanEffects): Effects {
+  e.banned = ban.banned;
+  e.creatorId = ban.creatorId;
+  e.cases.push(...ban.cases);
+  for (const s of ban.series) if (!e.series.some((x) => x.id === s.id)) e.series.push(s);
+  return e;
+}
+const asEffects = (v: unknown): Effects => ({ ...noEffects(), ...(v && typeof v === "object" ? (v as Partial<Effects>) : {}) });
+
 /* ---------- Notices (anyone) ---------- */
 
 /** The identifier in what the notifier pasted: itself, or the last segment of an address (`…/creators/ana` → `ana`), without a leading @. */
@@ -77,23 +116,34 @@ export function targetKey(ref: string) {
 
 type Resolved = { type: NoticeTarget; id: string; label: string; excerpt: string | null };
 
-/** The reported content, from what the public page shows: a photo id, a collection slug (or id), a creator handle, a message id. */
-export async function resolveTarget(kind: NoticeTargetKind, ref: string): Promise<Resolved | null> {
+/**
+ * The reported content, only among what the notifier can see: a photo shown publicly (not hidden, not waiting for review, its
+ * collection on sale or archived), a collection on public view (slug or id), an active creator (handle or id), or a message
+ * of a conversation the signed-in notifier takes part in. Anything else answers like an unknown identifier.
+ */
+export async function resolveTarget(kind: NoticeTargetKind, ref: string, userId: string | null): Promise<Resolved | null> {
   const key = targetKey(ref);
   if (!key) return null;
   if (kind === "photo") {
-    const p = await prisma.photo.findUnique({ where: { id: key }, select: { id: true, number: true, title: true, series: { select: { title: true } } } });
+    const p = await prisma.photo.findFirst({
+      where: { id: key, hiddenAt: null, pendingAt: null, series: { status: { in: ["LIVE", "ARCHIVED"] } } },
+      select: { id: true, number: true, title: true, series: { select: { title: true } } },
+    });
     return p && { type: "PHOTO", id: p.id, label: `#${p.number} ${p.title} (${p.series.title})`, excerpt: null };
   }
   if (kind === "series") {
-    const s = await prisma.series.findFirst({ where: { OR: [{ slug: key }, { id: key }], status: { not: "DRAFT" } }, select: { id: true, title: true, creator: { select: { handle: true } } } });
+    const s = await prisma.series.findFirst({ where: { OR: [{ slug: key }, { id: key }], status: { in: ["LIVE", "ARCHIVED"] } }, select: { id: true, title: true, creator: { select: { handle: true } } } });
     return s && { type: "SERIES", id: s.id, label: `${s.title} (@${s.creator.handle})`, excerpt: null };
   }
   if (kind === "creator") {
-    const c = await prisma.creator.findFirst({ where: { OR: [{ handle: key }, { id: key }] }, select: { id: true, handle: true } });
+    const c = await prisma.creator.findFirst({ where: { OR: [{ handle: key }, { id: key }], active: true }, select: { id: true, handle: true } });
     return c && { type: "CREATOR", id: c.id, label: `@${c.handle}`, excerpt: null };
   }
-  const m = await prisma.message.findUnique({ where: { id: key }, select: { id: true, body: true, sender: { select: { username: true } } } });
+  if (!userId) return null;
+  const m = await prisma.message.findFirst({
+    where: { id: key, conversation: { OR: [{ userId }, { creator: { userId } }] } },
+    select: { id: true, body: true, sender: { select: { username: true } } },
+  });
   return m && { type: "MESSAGE", id: m.id, label: `Message from @${m.sender.username}`, excerpt: m.body.slice(0, MAX_EXCERPT) };
 }
 
@@ -103,8 +153,8 @@ export type NoticeInput = {
 };
 
 /**
- * Records a notice of illegal content. `ip` is the rate-limit key (the route takes it from the proxy), `userId` the signed-in
- * member if any. Name and e-mail are required unless the reason is child sexual abuse material.
+ * Records a notice of illegal content. `ip` is the rate-limit bucket (`ipBucket`: the IPv6 /64), `userId` the signed-in member
+ * if any. Name and e-mail are required unless the reason is child sexual abuse material.
  */
 export async function submitNotice(input: NoticeInput, ctx: { ip: string; userId?: string | null; locale: Locale }) {
   if (!NOTICE_TARGETS.includes(input.targetType)) throw new AppError("INVALID_INPUT", "Say what you are reporting.");
@@ -118,11 +168,12 @@ export async function submitNotice(input: NoticeInput, ctx: { ip: string; userId
   if (input.reason !== ANONYMOUS_REASON && (!name || !email)) {
     throw new AppError("INVALID_INPUT", "Give your name and e-mail address: only reports of child sexual abuse material can be anonymous.");
   }
-  // Abuse protection: an anonymous form, so per address (the route also requires a same-origin request). Counted before the
-  // lookup, so the form cannot be used to probe which identifiers exist.
+  // Abuse protection: an anonymous form, so per address (the route also requires our own Origin). Counted before the lookup,
+  // so the form cannot be used to probe which identifiers exist.
   await rateLimit(`notice-h:${ctx.ip}`, NOTICES_PER_HOUR, 3_600_000);
   await rateLimit(`notice-d:${ctx.ip}`, NOTICES_PER_DAY, 86_400_000);
-  const target = await resolveTarget(input.targetType, input.targetId);
+  const userId = ctx.userId ?? null;
+  const target = await resolveTarget(input.targetType, input.targetId, userId);
   if (!target) throw new AppError("NOT_FOUND", "We could not find this content. Check its address or identifier.");
 
   const location = clean(input.location, MAX_LOCATION) ?? `${input.targetType}:${input.targetId.trim()}`;
@@ -130,27 +181,18 @@ export async function submitNotice(input: NoticeInput, ctx: { ip: string; userId
     const n = await tx.notice.create({
       data: {
         targetType: target.type, targetId: target.id, targetLabel: target.label, excerpt: target.excerpt, location, reason: input.reason, explanation,
-        notifierName: name, notifierEmail: email, notifierId: ctx.userId ?? null, locale: ctx.locale,
+        notifierName: name, notifierEmail: email, notifierId: userId, locale: ctx.locale,
       },
     });
     await log(tx, null, "RECEIVE_NOTICE", "notice", n.id, target.label, `${input.reason}${email ? "" : " (anonymous)"}`);
     return n;
   });
 
-  const urgent = URGENT_NOTICE_REASONS.includes(input.reason);
-  void notifyReview({
-    kind: "NOTICE_RECEIVED",
-    section: "notices",
-    subject: (t) => (urgent ? t("Urgent notice of illegal content: {target}", { target: target.label }) : t("Notice of illegal content: {target}", { target: target.label })),
-    lines: (t) => [
-      t("A notice of illegal content was received about {target}.", { target: target.label }),
-      t("Reason: {reason}", { reason: t(NOTICE_REASON_LABEL[input.reason]) }),
-      `« ${explanation} »`,
-    ],
-  });
-  if (email) {
+  void alertModerators(URGENT_NOTICE_REASONS.includes(input.reason));
+  // The acknowledgement carries no text from the form, and each address gets a few a day at most.
+  if (email && (await allowed(`notice-ack:${sha256(email)}`, ACKS_PER_RECIPIENT_PER_DAY, 86_400_000))) {
     try {
-      await sendMail(dsaMails.noticeReceived(email, { ref: notice.id, target: target.label, location, reason: input.reason }, appUrl(), ctx.locale));
+      await sendMail(dsaMails.noticeReceived(email, { ref: notice.id, reason: input.reason, receivedAt: receivedAtText(notice.createdAt) }, appUrl(), ctx.locale));
     } catch (e) {
       console.error("notice acknowledgement failed", e);
     }
@@ -158,11 +200,33 @@ export async function submitNotice(input: NoticeInput, ctx: { ip: string; userId
   return { id: notice.id, receivedAt: notice.createdAt.toISOString() };
 }
 
+/**
+ * Tells the moderators there are notices to review: at most one e-mail per 10 minutes per channel (urgent / other), with the
+ * counts at that moment, so a flood of notices cannot flood their mailbox. Never throws.
+ */
+async function alertModerators(urgent: boolean) {
+  try {
+    if (!(await allowed(urgent ? "notice-alert-urgent" : "notice-alert", 1, NOTICE_ALERT_WINDOW_MS))) return;
+    const [open, urgentOpen] = await Promise.all([
+      prisma.notice.count({ where: { status: "OPEN" } }),
+      prisma.notice.count({ where: { status: "OPEN", reason: { in: [...URGENT_NOTICE_REASONS] } } }),
+    ]);
+    await notifyReview({
+      kind: "NOTICE_RECEIVED",
+      section: "notices",
+      subject: (t) => (urgent ? t("Urgent notices of illegal content to review: {n}", { n: open }) : t("Notices of illegal content to review: {n}", { n: open })),
+      lines: (t) => [t("{n} notices of illegal content are waiting, {urgent} of them urgent.", { n: open, urgent: urgentOpen }), t("You get at most one such e-mail every 10 minutes.")],
+    });
+  } catch (e) {
+    console.error("notice alert failed", e);
+  }
+}
+
 /* ---------- Statements of reasons (art. 17) ---------- */
 
 export type StatementInput = {
   userId: string; decision: Exclude<DsaDecision, "NO_ACTION">; targetType: "photo" | "series" | "creator" | "message" | "user"; targetId: string; targetLabel: string;
-  ground: DecisionGround; clause: string; facts: string; noticeId?: string | null;
+  ground: DecisionGround; clause: string; facts: string; noticeId?: string | null; effects: Effects;
 };
 type PendingStatement = { id: string; token: string; to: string; locale: Locale; mail: Omit<Parameters<typeof dsaMails.statement>[1], "appealLink" | "ref"> };
 
@@ -174,7 +238,7 @@ export async function createStatementTx(tx: Tx, adminId: string, s: StatementInp
   const row = await tx.statement.create({
     data: {
       userId: s.userId, noticeId: s.noticeId ?? null, decision: s.decision, targetType: s.targetType, targetId: s.targetId, targetLabel: s.targetLabel,
-      ground: s.ground, clause: s.clause, facts: s.facts, appealTokenHash: sha256(token), createdById: adminId,
+      ground: s.ground, clause: s.clause, facts: s.facts, appealTokenHash: sha256(token), effects: s.effects, createdById: adminId,
     },
   });
   await log(tx, adminId, "SEND_STATEMENT", "user", s.userId, user.username, `${s.decision}: ${s.targetLabel}`);
@@ -197,16 +261,19 @@ export async function sendStatements(pending: (PendingStatement | null)[]) {
 }
 
 /**
- * Statement for a decision taken on member reports (no notice): ground = our terms, the facts say which reports led to it.
- * `reasons` are the English labels of the report reasons, `clause` one of CONTENT_CLAUSE / CONDUCT_CLAUSE (both translated here).
+ * Statement for a decision taken on member reports (no notice): ground = our terms. `facts` is what the moderator wrote for
+ * the person (required: it is sent to them; the journal note never is), after a line naming the report reasons. `reasons` are
+ * the English labels of the report reasons, `clause` one of CONTENT_CLAUSE / CONDUCT_CLAUSE (both translated here).
  */
 export async function reportStatementTx(
   tx: Tx, adminId: string,
-  s: { userId: string; decision: Exclude<DsaDecision, "NO_ACTION">; targetType: StatementInput["targetType"]; targetId: string; targetLabel: string; reasons: string[]; clause: string; note?: string | null },
+  s: { userId: string; decision: Exclude<DsaDecision, "NO_ACTION">; targetType: StatementInput["targetType"]; targetId: string; targetLabel: string; reasons: string[]; clause: string; facts?: string | null; effects: Effects },
 ) {
+  const written = clean(s.facts, MAX_FACTS);
+  if (!written) throw new AppError("INVALID_INPUT", "Describe the facts for the person concerned: they receive them by e-mail.");
   const user = await tx.user.findUnique({ where: { id: s.userId }, select: { locale: true } });
   const t = translator(asLocale(user?.locale ?? "en"));
-  const facts = [t("Reported by members ({reasons}) and reviewed by a moderator.", { reasons: [...new Set(s.reasons)].map((r) => t(r)).join(", ") }), s.note?.trim()].filter(Boolean).join(" ").slice(0, MAX_FACTS);
+  const facts = [t("Reported by members ({reasons}) and reviewed by a moderator.", { reasons: [...new Set(s.reasons)].map((r) => t(r)).join(", ") }), written].join(" ").slice(0, MAX_FACTS);
   return createStatementTx(tx, adminId, { ...s, ground: "TERMS", clause: t(s.clause), facts });
 }
 
@@ -253,7 +320,7 @@ async function ownerOf(tx: Tx, type: NoticeTarget, id: string) {
 
 /**
  * Decides on a notice. Any action needs its ground, the clause relied on and the facts: they make the statement of reasons
- * e-mailed to the person affected. The notifier is told the decision either way (when they gave an address).
+ * e-mailed to the person affected (the journal note stays internal). The notifier is told the decision either way.
  *  - photo: REMOVED hides it for everyone; ACCOUNT_SUSPENDED also bans its creator;
  *  - collection: RESTRICTED suspends it (off sale, out of the catalogue); ACCOUNT_SUSPENDED bans its creator;
  *  - creator: RESTRICTED suspends every published collection; ACCOUNT_SUSPENDED bans the account;
@@ -286,25 +353,34 @@ export async function decideOnNotice(adminId: string, noticeId: string, input: N
     const owner = await ownerOf(tx, notice.targetType, notice.targetId);
     if (!owner) throw new AppError("INVALID_INPUT", "This content no longer exists: decide “No action”.");
     const actNote = note ?? `Notice ${noticeId}`;
+    const effects = noEffects();
     let target: Pick<StatementInput, "targetType" | "targetId" | "targetLabel"> = { targetType: notice.targetType.toLowerCase() as StatementInput["targetType"], targetId: notice.targetId, targetLabel: notice.targetLabel };
     if (notice.targetType === "PHOTO") {
       const hidden = await tx.photo.updateMany({ where: { id: notice.targetId, hiddenAt: null }, data: { hiddenAt: now } });
-      if (hidden.count > 0) await log(tx, adminId, "HIDE_PHOTO", "photo", notice.targetId, notice.targetLabel, actNote);
+      if (hidden.count > 0) {
+        effects.photos.push(notice.targetId);
+        await log(tx, adminId, "HIDE_PHOTO", "photo", notice.targetId, notice.targetLabel, actNote);
+      }
     } else if (notice.targetType === "SERIES" && input.decision === "RESTRICTED") {
-      await suspendSeriesTx(tx, adminId, notice.targetId, actNote);
+      const s = await suspendSeriesTx(tx, adminId, notice.targetId, actNote);
+      if (s) effects.series.push(s);
     } else if (notice.targetType === "CREATOR" && input.decision === "RESTRICTED") {
-      const live = await tx.series.findMany({ where: { creatorId: notice.targetId, status: { in: ["LIVE", "ARCHIVED"] } }, select: { id: true } });
+      const live = await tx.series.findMany({ where: { creatorId: notice.targetId, status: { in: ["LIVE", "ARCHIVED"] } }, select: { id: true }, orderBy: { id: "asc" } });
       if (live.length === 0) throw new AppError("INVALID_INPUT", "This creator has no published collection to restrict.");
-      for (const s of live) await suspendSeriesTx(tx, adminId, s.id, actNote);
+      for (const s of live) {
+        const done = await suspendSeriesTx(tx, adminId, s.id, actNote);
+        if (done) effects.series.push(done);
+      }
     } else if (notice.targetType === "MESSAGE" && input.decision === "REMOVED") {
       await tx.message.delete({ where: { id: notice.targetId } });
+      effects.messageDeleted = true;
     }
     if (input.decision === "ACCOUNT_SUSPENDED") {
-      await banUserTx(tx, adminId, owner, actNote);
+      addBan(effects, await banUserTx(tx, adminId, owner, actNote));
       const u = await tx.user.findUniqueOrThrow({ where: { id: owner }, select: { username: true } });
       target = { targetType: "user", targetId: owner, targetLabel: `@${u.username} (${notice.targetLabel})` };
     }
-    return createStatementTx(tx, adminId, { userId: owner, decision: input.decision as StatementInput["decision"], ...target, ground: input.ground!, clause: clause!, facts: facts!, noticeId });
+    return createStatementTx(tx, adminId, { userId: owner, decision: input.decision as StatementInput["decision"], ...target, ground: input.ground!, clause: clause!, facts: facts!, noticeId, effects });
   });
 
   await sendStatements([pending]);
@@ -321,7 +397,7 @@ export async function decideOnNotice(adminId: string, noticeId: string, input: N
 
 /**
  * The person affected (`s`: statement id) or the notifier (`n`: notice id) contests a decision with the token of their e-mail,
- * within 6 months. One complaint per decision.
+ * within 6 months. One complaint per decision (also enforced by a unique index, for two requests at once).
  */
 export async function submitComplaint(input: { kind: "s" | "n"; id: string; token: string; body: string }, ctx: { ip: string }) {
   const body = clean(input.body, MAX_COMPLAINT);
@@ -331,16 +407,23 @@ export async function submitComplaint(input: { kind: "s" | "n"; id: string; toke
   const hash = sha256(input.token);
   const decided = input.kind === "s"
     ? await prisma.statement.findFirst({ where: { id: input.id, appealTokenHash: hash }, select: { id: true, targetLabel: true, createdAt: true } }).then((s) => s && { label: s.targetLabel, at: s.createdAt })
-    : await prisma.notice.findFirst({ where: { id: input.id, appealTokenHash: hash, status: "DECIDED" }, select: { targetLabel: true, resolvedAt: true } }).then((n) => n && { label: n.targetLabel, at: n.resolvedAt! });
+    : await prisma.notice.findFirst({ where: { id: input.id, appealTokenHash: hash, status: "DECIDED" }, select: { targetLabel: true, resolvedAt: true } }).then((n) => n && n.resolvedAt && { label: n.targetLabel, at: n.resolvedAt });
   if (!decided) throw invalid;
   if (Date.now() - decided.at.getTime() > COMPLAINT_WINDOW_DAYS * 86_400_000) throw new AppError("INVALID_INPUT", "The 6-month period to contest this decision is over.");
   const where = input.kind === "s" ? { statementId: input.id } : { noticeId: input.id };
-  if (await prisma.complaint.findFirst({ where, select: { id: true } })) throw new AppError("ALREADY_REPORTED", "You already contested this decision.");
-  const complaint = await prisma.$transaction(async (tx) => {
-    const c = await tx.complaint.create({ data: { ...where, body } });
-    await log(tx, null, "RECEIVE_COMPLAINT", "complaint", c.id, decided.label, input.kind === "s" ? "By the person affected" : "By the notifier");
-    return c;
-  });
+  const already = new AppError("ALREADY_REPORTED", "You already contested this decision.");
+  if (await prisma.complaint.findFirst({ where, select: { id: true } })) throw already;
+  let complaint;
+  try {
+    complaint = await prisma.$transaction(async (tx) => {
+      const c = await tx.complaint.create({ data: { ...where, body } });
+      await log(tx, null, "RECEIVE_COMPLAINT", "complaint", c.id, decided.label, input.kind === "s" ? "By the person affected" : "By the notifier");
+      return c;
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw already;
+    throw e;
+  }
   void notifyReview({
     kind: "COMPLAINT_RECEIVED",
     section: "complaints",
@@ -380,8 +463,10 @@ export async function listComplaints(view: "open" | "done") {
 }
 
 /**
- * Settles a complaint. REVERSED undoes what can be undone automatically (a removed photo is shown again, a restricted
- * collection goes back on sale, a suspended account is unbanned); anything else is restored by hand. The complainant is told.
+ * Settles a complaint. REVERSED undoes what the contested decision itself changed (`Effects`), each part only where no later
+ * decision changed it again: the ban it set, the photos it hid, the collections it suspended (back to their previous status),
+ * the creator profile and cases its ban switched off. `restored` is false when something could not be undone (a later
+ * decision, a deleted message): the moderator is told, and so is the complainant, in those words.
  */
 export async function decideOnComplaint(adminId: string, complaintId: string, input: { outcome: "UPHELD" | "REVERSED"; note: string }) {
   const note = clean(input.note, MAX_FACTS);
@@ -392,46 +477,67 @@ export async function decideOnComplaint(adminId: string, complaintId: string, in
   });
   if (!c) throw new AppError("NOT_FOUND");
   const label = c.statement?.targetLabel ?? c.notice?.targetLabel ?? "";
+  let restored = true;
   await prisma.$transaction(async (tx) => {
     const settled = await tx.complaint.updateMany({ where: { id: complaintId, status: "OPEN" }, data: { status: input.outcome, outcomeNote: note, resolvedById: adminId, resolvedAt: new Date() } });
     if (settled.count === 0) throw new AppError("NOT_FOUND", "This complaint was already handled.");
-    await log(tx, adminId, "DECIDE_COMPLAINT", "complaint", complaintId, label, `${input.outcome} · ${note}`);
-    if (input.outcome === "REVERSED" && c.statement) await reverseTx(tx, adminId, c.statement, note);
+    if (input.outcome === "REVERSED" && c.statement) restored = await reverseTx(tx, adminId, c.statement, note);
+    await log(tx, adminId, "DECIDE_COMPLAINT", "complaint", complaintId, label, `${input.outcome}${restored ? "" : " (partly restored)"} · ${note}`);
   });
   const to = c.statement ? (c.statement.user.deletedAt ? null : c.statement.user.email) : c.notice?.notifierEmail;
   const locale = asLocale(c.statement ? c.statement.user.locale : (c.notice?.locale ?? "en"));
+  const outcome = input.outcome === "UPHELD" ? "UPHELD" : restored ? "REVERSED" : "PARTIAL";
   if (to) {
     try {
-      await sendMail(dsaMails.complaintDecided(to, { ref: c.statement?.id ?? c.notice?.id ?? "", reversed: input.outcome === "REVERSED", note }, appUrl(), locale));
+      await sendMail(dsaMails.complaintDecided(to, { ref: c.statement?.id ?? c.notice?.id ?? "", outcome, note }, appUrl(), locale));
     } catch (e) {
       console.error("complaint outcome e-mail failed", e);
     }
   }
+  return { restored: input.outcome === "UPHELD" || restored };
 }
 
-/** Undoes a decision found wrong on complaint, as far as it can be undone. */
-async function reverseTx(tx: Tx, adminId: string, s: { decision: DsaDecision; targetType: string; targetId: string; userId: string }, note: string) {
-  if (s.decision === "ACCOUNT_SUSPENDED") {
+/** Undoes, as far as it is still this decision's doing, what a statement's decision changed. True when everything was restored. */
+async function reverseTx(tx: Tx, adminId: string, s: { userId: string; createdAt: Date; effects: Prisma.JsonValue }, note: string) {
+  const e = asEffects(s.effects);
+  const since = new Date(s.createdAt.getTime() + SAME_DECISION_MS);
+  const later = async (action: "BAN_USER" | "HIDE_PHOTO" | "SUSPEND_SERIES", targetId: string) =>
+    (await tx.moderationLog.count({ where: { action, targetId, createdAt: { gt: since } } })) > 0;
+  let complete = !e.messageDeleted;
+
+  let banLifted = false;
+  if (e.banned) {
     const u = await tx.user.findUnique({ where: { id: s.userId }, select: { username: true, bannedAt: true } });
     if (u?.bannedAt) {
-      await tx.user.update({ where: { id: s.userId }, data: { bannedAt: null, banReason: null } });
-      await log(tx, adminId, "UNBAN_USER", "user", s.userId, u.username, note);
-    }
-    return;
+      const sameBan = Math.abs(u.bannedAt.getTime() - s.createdAt.getTime()) <= SAME_DECISION_MS;
+      if (sameBan && !(await later("BAN_USER", s.userId))) {
+        await tx.user.update({ where: { id: s.userId }, data: { bannedAt: null, banReason: null } });
+        await log(tx, adminId, "UNBAN_USER", "user", s.userId, u.username, note);
+        banLifted = true;
+      } else complete = false;
+    } else banLifted = true; // already lifted by someone else
   }
-  if (s.targetType === "photo") {
-    const p = await tx.photo.findUnique({ where: { id: s.targetId }, include: { series: { select: { title: true } } } });
-    if (p?.hiddenAt) {
-      await tx.photo.update({ where: { id: p.id }, data: { hiddenAt: null } });
-      await log(tx, adminId, "RESTORE_PHOTO", "photo", p.id, `#${p.number} ${p.title} (${p.series.title})`, note);
-    }
-  } else if (s.targetType === "series") {
-    const sr = await tx.series.findUnique({ where: { id: s.targetId }, select: { title: true, status: true, creator: { select: { user: { select: { bannedAt: true } } } } } });
-    if (sr?.status === "SUSPENDED" && !sr.creator.user.bannedAt) {
-      await tx.series.update({ where: { id: s.targetId }, data: { status: "LIVE" } });
-      await log(tx, adminId, "RESTORE_SERIES", "series", s.targetId, sr.title, note);
-    }
+  if (e.creatorId || e.cases.length) {
+    if (!e.banned || banLifted) {
+      if (e.creatorId) await tx.creator.updateMany({ where: { id: e.creatorId, active: false }, data: { active: true } });
+      if (e.cases.length) await tx.case.updateMany({ where: { id: { in: e.cases }, active: false }, data: { active: true } });
+    } else complete = false;
   }
+  for (const x of e.series) {
+    const sr = await tx.series.findUnique({ where: { id: x.id }, select: { title: true, status: true, creator: { select: { user: { select: { bannedAt: true } } } } } });
+    if (!sr || sr.status !== "SUSPENDED") continue;
+    if (sr.creator.user.bannedAt || (await later("SUSPEND_SERIES", x.id))) { complete = false; continue; }
+    await tx.series.update({ where: { id: x.id }, data: { status: x.prev as "LIVE" | "ARCHIVED" } });
+    await log(tx, adminId, "RESTORE_SERIES", "series", x.id, sr.title, note);
+  }
+  for (const id of e.photos) {
+    const p = await tx.photo.findUnique({ where: { id }, include: { series: { select: { title: true } } } });
+    if (!p?.hiddenAt) continue;
+    if (await later("HIDE_PHOTO", id)) { complete = false; continue; }
+    await tx.photo.update({ where: { id }, data: { hiddenAt: null } });
+    await log(tx, adminId, "RESTORE_PHOTO", "photo", id, `#${p.number} ${p.title} (${p.series.title})`, note);
+  }
+  return complete;
 }
 
 export async function dsaCounts() {

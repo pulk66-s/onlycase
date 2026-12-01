@@ -2,7 +2,7 @@ import type { MessageReportReason } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { AppError } from "./errors";
-import { CONDUCT_CLAUSE, reportStatementTx, sendStatements } from "./dsa";
+import { addBan, CONDUCT_CLAUSE, noEffects, reportStatementTx, sendStatements } from "./dsa";
 import { banUserTx, log } from "./moderation";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
@@ -150,7 +150,7 @@ export type MessageDecision = "dismiss" | "resolve" | "ban_user";
  *  - resolve: justified and dealt with (no further action on the account);
  *  - ban_user: justified, the reported account is banned and every open report about it is settled.
  */
-export async function decideOnMessageReport(adminId: string, reportId: string, decision: MessageDecision, rawNote?: string | null) {
+export async function decideOnMessageReport(adminId: string, reportId: string, decision: MessageDecision, rawNote?: string | null, facts?: string | null) {
   const r = await prisma.messageReport.findUnique({
     where: { id: reportId },
     include: { reporter: { select: { username: true } }, reportedUser: { select: { username: true } } },
@@ -172,10 +172,10 @@ export async function decideOnMessageReport(adminId: string, reportId: string, d
     }
     await log(tx, adminId, "ACTION_MESSAGE_REPORT", "conversation", r.conversationId, label, rawNote);
     if (decision !== "ban_user") return null;
-    await banUserTx(tx, adminId, r.reportedUserId, rawNote);
+    const effects = addBan(noEffects(), await banUserTx(tx, adminId, r.reportedUserId, rawNote));
     return reportStatementTx(tx, adminId, {
       userId: r.reportedUserId, decision: "ACCOUNT_SUSPENDED", targetType: "user", targetId: r.reportedUserId, targetLabel: `@${r.reportedUser.username}`,
-      reasons, clause: CONDUCT_CLAUSE, note: rawNote,
+      reasons, clause: CONDUCT_CLAUSE, facts, effects,
     });
   });
   // Art. 17 DSA: the banned member gets the statement of reasons.

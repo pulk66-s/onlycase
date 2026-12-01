@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/server/auth";
 import { MAX_EXPLANATION, MAX_LOCATION, MAX_NAME, NOTICE_REASONS, NOTICE_TARGETS, submitNotice } from "@/server/dsa";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
-import { clientIp } from "@/server/ratelimit";
+import { clientIp, ipBucket, isAppOrigin } from "@/server/ratelimit";
 
 const body = z.object({
   targetType: z.enum(NOTICE_TARGETS),
@@ -19,11 +19,11 @@ const body = z.object({
 
 /**
  * DSA art. 16: anyone, with or without an account, reports illegal content. No session needed, so the abuse protection is
- * a same-origin request (the Origin header is required here, not only checked when present) and a rate limit per address.
+ * our own Origin (required and equal to APP_URL, not only checked when present) and a rate limit per address (IPv6: per /64).
  */
 export const POST = handle(async (req) => {
-  if (!req.headers.get("origin")) throw new AppError("FORBIDDEN_ORIGIN", "Origin not allowed");
+  if (!isAppOrigin(req)) throw new AppError("FORBIDDEN_ORIGIN", "Origin not allowed");
   const b = body.parse(await req.json());
   const user = await getCurrentUser();
-  return Response.json(await submitNotice(b, { ip: clientIp(req), userId: user?.id ?? null, locale: localeOfRequest(req) }));
+  return Response.json(await submitNotice(b, { ip: ipBucket(clientIp(req)), userId: user?.id ?? null, locale: localeOfRequest(req) }));
 });

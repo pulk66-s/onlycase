@@ -868,9 +868,8 @@
     "to": "ana@x.fr",
     "n": {
      "ref": "n1",
-     "target": "#1 Morning {coffee} (Golden Hour)",
-     "location": "https://onlycase.fr/dsa?type=photo&id=p1",
-     "reason": "CHILD_SEXUAL_ABUSE"
+     "reason": "CHILD_SEXUAL_ABUSE",
+     "receivedAt": "2026-12-01 09:35 UTC"
     },
     "home": "https://onlycase.fr"
    },
@@ -878,7 +877,7 @@
     "to": "ana@x.fr",
     "kind": "DSA_NOTICE_RECEIVED",
     "subject": "We received your report (ref. n1)",
-    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase. Here is what you sent us:\n\nReference: n1\nContent: #1 Morning {coffee} (Golden Hour)\nLocation: https://onlycase.fr/dsa?type=photo&id=p1\nReason: Child sexual abuse material\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
+    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase.\n\nReference: n1\nCategory: Child sexual abuse material\nReceived: 2026-12-01 09:35 UTC\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
    }
   },
   {
@@ -888,9 +887,8 @@
     "to": "ana@x.fr",
     "n": {
      "ref": "n1",
-     "target": "#1 Morning {coffee} (Golden Hour)",
-     "location": "https://onlycase.fr/dsa?type=photo&id=p1",
-     "reason": "PRIVACY"
+     "reason": "PRIVACY",
+     "receivedAt": "2026-12-01 09:35 UTC"
     },
     "home": "https://onlycase.fr"
    },
@@ -898,7 +896,7 @@
     "to": "ana@x.fr",
     "kind": "DSA_NOTICE_RECEIVED",
     "subject": "We received your report (ref. n1)",
-    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase. Here is what you sent us:\n\nReference: n1\nContent: #1 Morning {coffee} (Golden Hour)\nLocation: https://onlycase.fr/dsa?type=photo&id=p1\nReason: Privacy or image rights violation\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
+    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase.\n\nReference: n1\nCategory: Privacy or image rights violation\nReceived: 2026-12-01 09:35 UTC\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
    }
   },
   {
@@ -908,9 +906,8 @@
     "to": "ana@x.fr",
     "n": {
      "ref": "n1",
-     "target": "#1 Morning {coffee} (Golden Hour)",
-     "location": "https://onlycase.fr/dsa?type=photo&id=p1",
-     "reason": "OTHER_ILLEGAL"
+     "reason": "OTHER_ILLEGAL",
+     "receivedAt": "2026-12-01 09:35 UTC"
     },
     "home": "https://onlycase.fr"
    },
@@ -918,7 +915,7 @@
     "to": "ana@x.fr",
     "kind": "DSA_NOTICE_RECEIVED",
     "subject": "We received your report (ref. n1)",
-    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase. Here is what you sent us:\n\nReference: n1\nContent: #1 Morning {coffee} (Golden Hour)\nLocation: https://onlycase.fr/dsa?type=photo&id=p1\nReason: Other illegal content\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
+    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase.\n\nReference: n1\nCategory: Other illegal content\nReceived: 2026-12-01 09:35 UTC\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
    }
   },
   {
@@ -1080,7 +1077,26 @@
     "to": "luna@x.fr",
     "c": {
      "ref": "s1",
-     "reversed": true,
+     "outcome": "UPHELD",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Outcome of your complaint (ref. s1)",
+    "text": "Hello,\n\nA moderator reviewed your complaint about the decision ref. s1.\n\nOutcome: the decision is maintained.\n\nExplanation: Rights {confirmed}.\n\nIf you still disagree:\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "REVERSED",
      "note": "Rights {confirmed}."
     },
     "home": "https://onlycase.fr"
@@ -1099,7 +1115,7 @@
     "to": "luna@x.fr",
     "c": {
      "ref": "s1",
-     "reversed": false,
+     "outcome": "PARTIAL",
      "note": "Rights {confirmed}."
     },
     "home": "https://onlycase.fr"
@@ -1108,7 +1124,7 @@
     "to": "luna@x.fr",
     "kind": "DSA_COMPLAINT_DECIDED",
     "subject": "Outcome of your complaint (ref. s1)",
-    "text": "Hello,\n\nA moderator reviewed your complaint about the decision ref. s1.\n\nOutcome: the decision is maintained.\n\nExplanation: Rights {confirmed}.\n\nIf you still disagree:\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+    "text": "Hello,\n\nA moderator reviewed your complaint about the decision ref. s1.\n\nOutcome: the decision is reversed, but the current state of the content results from another decision or could not be restored.\n\nExplanation: Rights {confirmed}.\n\nIf you still disagree:\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
    }
   },
   {
@@ -1977,9 +1993,8 @@
     "to": "ana@x.fr",
     "n": {
      "ref": "n1",
-     "target": "#1 Morning {coffee} (Golden Hour)",
-     "location": "https://onlycase.fr/dsa?type=photo&id=p1",
-     "reason": "CHILD_SEXUAL_ABUSE"
+     "reason": "CHILD_SEXUAL_ABUSE",
+     "receivedAt": "2026-12-01 09:35 UTC"
     },
     "home": "https://onlycase.fr"
    },
@@ -1987,7 +2002,7 @@
     "to": "ana@x.fr",
     "kind": "DSA_NOTICE_RECEIVED",
     "subject": "Nous avons bien reçu votre signalement (réf. n1)",
-    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase. Voici ce que vous nous avez transmis :\n\nRéférence : n1\nContenu : #1 Morning {coffee} (Golden Hour)\nEmplacement : https://onlycase.fr/dsa?type=photo&id=p1\nMotif : Contenu pédopornographique\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.\n\nRéférence : n1\nCatégorie : Contenu pédopornographique\nReçu le : 2026-12-01 09:35 UTC\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
    }
   },
   {
@@ -1997,9 +2012,8 @@
     "to": "ana@x.fr",
     "n": {
      "ref": "n1",
-     "target": "#1 Morning {coffee} (Golden Hour)",
-     "location": "https://onlycase.fr/dsa?type=photo&id=p1",
-     "reason": "PRIVACY"
+     "reason": "PRIVACY",
+     "receivedAt": "2026-12-01 09:35 UTC"
     },
     "home": "https://onlycase.fr"
    },
@@ -2007,7 +2021,7 @@
     "to": "ana@x.fr",
     "kind": "DSA_NOTICE_RECEIVED",
     "subject": "Nous avons bien reçu votre signalement (réf. n1)",
-    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase. Voici ce que vous nous avez transmis :\n\nRéférence : n1\nContenu : #1 Morning {coffee} (Golden Hour)\nEmplacement : https://onlycase.fr/dsa?type=photo&id=p1\nMotif : Atteinte à la vie privée ou au droit à l'image\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.\n\nRéférence : n1\nCatégorie : Atteinte à la vie privée ou au droit à l'image\nReçu le : 2026-12-01 09:35 UTC\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
    }
   },
   {
@@ -2017,9 +2031,8 @@
     "to": "ana@x.fr",
     "n": {
      "ref": "n1",
-     "target": "#1 Morning {coffee} (Golden Hour)",
-     "location": "https://onlycase.fr/dsa?type=photo&id=p1",
-     "reason": "OTHER_ILLEGAL"
+     "reason": "OTHER_ILLEGAL",
+     "receivedAt": "2026-12-01 09:35 UTC"
     },
     "home": "https://onlycase.fr"
    },
@@ -2027,7 +2040,7 @@
     "to": "ana@x.fr",
     "kind": "DSA_NOTICE_RECEIVED",
     "subject": "Nous avons bien reçu votre signalement (réf. n1)",
-    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase. Voici ce que vous nous avez transmis :\n\nRéférence : n1\nContenu : #1 Morning {coffee} (Golden Hour)\nEmplacement : https://onlycase.fr/dsa?type=photo&id=p1\nMotif : Autre contenu illicite\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.\n\nRéférence : n1\nCatégorie : Autre contenu illicite\nReçu le : 2026-12-01 09:35 UTC\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
    }
   },
   {
@@ -2189,7 +2202,26 @@
     "to": "luna@x.fr",
     "c": {
      "ref": "s1",
-     "reversed": true,
+     "outcome": "UPHELD",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Suite donnée à ta réclamation (réf. s1)",
+    "text": "Bonjour,\n\nUn modérateur a examiné ta réclamation contre la décision réf. s1.\n\nRésultat : la décision est maintenue.\n\nExplication : Rights {confirmed}.\n\nSi tu restes en désaccord :\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "REVERSED",
      "note": "Rights {confirmed}."
     },
     "home": "https://onlycase.fr"
@@ -2208,7 +2240,7 @@
     "to": "luna@x.fr",
     "c": {
      "ref": "s1",
-     "reversed": false,
+     "outcome": "PARTIAL",
      "note": "Rights {confirmed}."
     },
     "home": "https://onlycase.fr"
@@ -2217,7 +2249,7 @@
     "to": "luna@x.fr",
     "kind": "DSA_COMPLAINT_DECIDED",
     "subject": "Suite donnée à ta réclamation (réf. s1)",
-    "text": "Bonjour,\n\nUn modérateur a examiné ta réclamation contre la décision réf. s1.\n\nRésultat : la décision est maintenue.\n\nExplication : Rights {confirmed}.\n\nSi tu restes en désaccord :\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+    "text": "Bonjour,\n\nUn modérateur a examiné ta réclamation contre la décision réf. s1.\n\nRésultat : la décision est annulée ; l'état actuel du contenu résulte toutefois d'une autre décision ou n'a pas pu être rétabli.\n\nExplication : Rights {confirmed}.\n\nSi tu restes en désaccord :\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
    }
   },
   {
@@ -2540,8 +2572,8 @@
    "mail": {
     "to": "boss@x.fr",
     "kind": "NOTICE_RECEIVED",
-    "subject": "Signalement urgent de contenu illicite : @luna",
-    "text": "Un signalement de contenu illicite a été reçu concernant @luna.\nMotif : Terrorist content\n« x »\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=notices"
+    "subject": "Urgent notice of illegal content: @luna",
+    "text": "A notice of illegal content was received about @luna.\nMotif : Terrorist content\n« x »\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=notices"
    }
   },
   {
