@@ -167,14 +167,14 @@ tous les autres.
 
 ## `flags.rs`, les interrupteurs
 
-**Fonctionnalité.** Les 24 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat` et `lang_es`. Une ligne de `FeatureFlag` remplace le
+**Fonctionnalité.** Les 25 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly` et `lang_es`. Une ligne de `FeatureFlag` remplace le
 défaut, l'état est mis en cache 3 secondes, et un changement est journalisé (`TOGGLE_FLAG`) seulement s'il change
 vraiment quelque chose. L'achat et les actions apparentées exigent un âge vérifié, sauf si le flag `ageVerification`
 est coupé.
 
 | Test | Comportement attendu |
 |---|---|
-| `the_flags_are_those_of_typescript` | Les 24 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat` et `lang_es`, avec leurs libellés |
+| `the_flags_are_those_of_typescript` | Les 25 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly` et `lang_es`, avec leurs libellés |
 | `rows_override_the_defaults` | Une ligne coupe son flag, une ligne inconnue est ignorée ; forme JSON de `GET /api/flags` |
 | `the_state_is_cached_until_reset` | Un changement fait ailleurs n'est visible qu'après le cache ou un reset |
 | `require_refuses_a_switched_off_feature` | Flag coupé : 503 `FEATURE_DISABLED` « This feature is temporarily unavailable. » |

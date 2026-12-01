@@ -5,6 +5,7 @@ import { api, randomClientSeed, type Opening, type OpenResult } from "../types";
 import { frameNo, Media } from "../lab/shared";
 import { Tape } from "./parts";
 import { counter, type Job } from "./shared";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /**
  * insert: the tape goes in · play: blue screen while the draw comes back · warning: the rare-tape card (level 3+)
@@ -152,7 +153,7 @@ export function Vcr({ job, onClose, onAgain, onShelf }: { job: Job; onClose: () 
                       <button type="button" onClick={() => setZoom(o)} aria-label={`${o.photo.title}, ${o.tier.label}`}>
                         <Media src={o.photo.imageUrl} kind={o.photo.kind} alt="" />
                         <span className="vc-index-tier">{STARS[o.tier.level]} {o.tier.label}</span>
-                        <span className="vc-index-no">{o.isNew ? "NEW" : `+${o.shardsGained}`}</span>
+                        <span className="vc-index-no">{o.isNew ? "NEW" : creditedOr(o, (n) => `+${n}`, "DBL")}</span>
                       </button>
                     </li>
                   ))}
@@ -189,7 +190,7 @@ export function Vcr({ job, onClose, onAgain, onShelf }: { job: Job; onClose: () 
         <div className="vc-after">
           {phase === "still" && shown && (
             <p className="vc-after-line">
-              <b style={{ color: shown.tier.color }}>{shown.tier.label}</b> · N° {frameNo(shown.photo.number)} {shown.photo.title} · {shown.isNew ? "Nouvelle sur l'étagère" : `Double, +${shown.shardsGained} éclats`}
+              <b style={{ color: shown.tier.color }}>{shown.tier.label}</b> · N° {frameNo(shown.photo.number)} {shown.photo.title} · {shown.isNew ? "Nouvelle sur l'étagère" : creditedOr(shown, (n) => `Double, +${n} éclats`, "Double")}
             </p>
           )}
           {res.seriesCompleted && <p className="vc-after-complete">Série complète : toute l&apos;étagère est remplie</p>}
@@ -225,7 +226,7 @@ function Osd({ o }: { o: Opening }) {
     <>
       <span className="vc-osd vc-osd-tl">PAUSE ‖</span>
       <span className="vc-osd vc-osd-tr">N° {frameNo(o.photo.number)}</span>
-      <span className="vc-osd vc-osd-bl">{o.photo.title}<br />{o.isNew ? "NOUVELLE" : `DOUBLE +${o.shardsGained}`}</span>
+      <span className="vc-osd vc-osd-bl">{o.photo.title}<br />{o.isNew ? "NOUVELLE" : creditedOr(o, (n) => `DOUBLE +${n}`, "DOUBLE")}</span>
       <span className="vc-osd vc-osd-br vc-osd-tier">{STARS[o.tier.level] && <em>{STARS[o.tier.level]}</em>}{o.tier.label}</span>
     </>
   );

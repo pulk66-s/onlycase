@@ -36,6 +36,8 @@ const dict: Record<string, string> = {
   "Crafted case": "Caja fabricada",
   "Your duplicate gave you {n} shard ✦.": "Tu duplicado te ha dado {n} fragmento ✦.",
   "Your duplicates gave you {n} shards ✦.": "Tus duplicados te han dado {n} fragmentos ✦.",
+  "Your duplicate is worth {n} shard ✦ once you turn it into shards, right after the opening or from Collection.": "Tu duplicado vale {n} fragmento ✦ cuando lo conviertes en fragmentos, justo después de la apertura o desde Colección.",
+  "Your duplicates are worth {n} shards ✦ once you turn them into shards, right after the opening or from Collection.": "Tus duplicados valen {n} fragmentos ✦ cuando los conviertes en fragmentos, justo después de la apertura o desde Colección.",
   "With enough shards, you craft a case without paying, from Collection.": "Con suficientes fragmentos, fabricas una caja sin pagar, desde Colección.",
   // Profile
   "You stay in control of your spending": "Tú controlas tu gasto",
