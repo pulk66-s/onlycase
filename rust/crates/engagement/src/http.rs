@@ -19,7 +19,7 @@ use crate::body::{is_word_1_32, object};
 use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_COMMENT, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE};
 use crate::rules::quests::QuestPeriod;
 use crate::util::to_json;
-use crate::{beta, beta_score, case_page, feature_requests, quests, referrals, streaks, subscriptions};
+use crate::{beta, beta_score, case_page, combat, feature_requests, quests, referrals, streaks, subscriptions};
 
 type ApiResult = Result<Response>;
 
@@ -59,6 +59,57 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/feedback/{id}", post(admin_feedback_status))
         .route("/api/admin/feedback/{id}/points", post(admin_feedback_points))
         .route("/api/admin/feature-requests/{id}", post(admin_update_feature_request).delete(admin_delete_feature_request))
+        .route("/api/combat", get(combat_screen))
+        .route("/api/combat/games", post(combat_start))
+        .route("/api/combat/games/{id}", post(combat_move))
+}
+
+/* ---------- card combat ---------- */
+
+/// The combat screen: may I play, my progress and badges, the trainers, my cards usable in combat, my game in progress.
+async fn combat_screen(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    p.flags.require(Flag::Combat).await?;
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(combat::get_combat(&p, &user.id).await?).into_response())
+}
+
+/// `{ trainer: int 1..3, deck: string(3..60)[5] }`.
+async fn combat_start(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    p.flags.require(Flag::Combat).await?;
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let b = object(&v)?;
+    let trainer = b.int_range("trainer", 1, Some(3))?;
+    let deck = b.raw("deck").and_then(Value::as_array).ok_or_else(|| Error::invalid(&["deck"], "Invalid input: expected array"))?;
+    if deck.len() != 5 {
+        return Err(Error::invalid(&["deck"], "Invalid input: expected array of 5 items"));
+    }
+    let mut refs = Vec::new();
+    for (i, item) in deck.iter().enumerate() {
+        let i = i.to_string();
+        let s = item.as_str().ok_or_else(|| Error::invalid(&["deck", &i], "Invalid input: expected string"))?;
+        let n = platform::text::js_len(s);
+        if !(3..=60).contains(&n) {
+            return Err(Error::invalid(&["deck", &i], "Invalid input: expected string of 3 to 60 characters"));
+        }
+        refs.push(s.to_string());
+    }
+    Ok(Json(combat::start_game(&p, &user.id, trainer, &refs).await?).into_response())
+}
+
+/// `z.union([{ forfeit: true }, { ply: int 0..24, attacker: int 0..4, target: int 0..4 }])`: the first that matches wins.
+async fn combat_move(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+    p.flags.require(Flag::Combat).await?;
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let b = object(&v)?;
+    let input = if b.raw("forfeit") == Some(&Value::Bool(true)) {
+        combat::PlayInput::Forfeit
+    } else {
+        let read = |k: &str, max: i64| b.int_range(k, 0, Some(max)).map_err(|_| Error::invalid(&[], "Invalid input"));
+        combat::PlayInput::Move { ply: read("ply", 24)?, attacker: read("attacker", 4)?, target: read("target", 4)? }
+    };
+    Ok(Json(combat::play_move(&p, &user.id, &id, input).await?).into_response())
 }
 
 fn ok() -> Response {

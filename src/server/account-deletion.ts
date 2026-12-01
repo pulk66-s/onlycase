@@ -43,6 +43,8 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.featureVote.deleteMany({ where: { userId } });
     await tx.featureFollow.deleteMany({ where: { userId } });
     await tx.favourite.deleteMany({ where: { userId } });
+    await tx.combatGame.deleteMany({ where: { userId } });
+    await tx.combatProgress.deleteMany({ where: { userId } });
     await tx.betaPoint.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.session.deleteMany({ where: { userId } });

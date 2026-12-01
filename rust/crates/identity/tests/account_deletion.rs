@@ -133,13 +133,16 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
         format!(r#"INSERT INTO "FeatureFollow" ("requestId", "userId") VALUES ('fr2', '{id}'), ('fr2', '{oid}')"#),
         // Favourite cases: hers go, the other member's stay.
         format!(r#"INSERT INTO "Favourite" ("userId", "caseId") VALUES ('{id}', '{0}'), ('{oid}', '{0}')"#, demo.case_id),
+        // Card combat: her games and her progress go.
+        format!(r#"INSERT INTO "CombatGame" ("id", "userId", "trainerLevel", "rulesVersion", "seedHash", "decks", "updatedAt") VALUES ('cg', '{id}', 1, 'combat-v1', 'h', '{{}}', now())"#),
+        format!(r#"INSERT INTO "CombatProgress" ("userId", "badges", "updatedAt") VALUES ('{id}', ARRAY['first-win'], now())"#),
     ] {
         ctx.exec(&sql).await;
     }
     assert!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await > 0);
     assert!(ctx.count("EmailToken", "").await > 0);
     delete_account(&ctx.p, id, Some(PASSWORD)).await.unwrap();
-    for table in ["AccessRequest", "Feedback", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken", "FeatureVote"] {
+    for table in ["AccessRequest", "Feedback", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken", "FeatureVote", "CombatGame", "CombatProgress"] {
         assert_eq!(ctx.count(table, "").await, 0, "{table}");
     }
     assert_eq!(ctx.count("FeatureRequest", &format!(r#""userId" = '{id}'"#)).await, 0);

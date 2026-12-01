@@ -280,7 +280,8 @@ async fn update_series(State(p): State<AppState>, Path(id): Path<String>, header
     let m = object(&v)?;
     let title = opt_str(m, "title", 120)?;
     let description = nullish_str(m, "description", 1000)?;
-    creator::update_series(&p, &user.id, &id, title.as_deref(), description.as_ref().map(|d| d.as_deref())).await?;
+    let combat_allowed = opt_bool(m, "combatAllowed")?;
+    creator::update_series(&p, &user.id, &id, title.as_deref(), description.as_ref().map(|d| d.as_deref()), combat_allowed).await?;
     Ok(ok())
 }
 

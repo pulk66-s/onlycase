@@ -199,7 +199,7 @@ async fn the_flags_admin() {
     let ctx = setup().await;
     let admin = ctx.session_for(&ctx.admin).await;
     let (_, list, _) = send(&ctx.p, "GET", "/api/admin/flags", Some(&admin), None).await;
-    assert_eq!(list["flags"].as_array().unwrap().len(), 22);
+    assert_eq!(list["flags"].as_array().unwrap().len(), 23);
     assert_eq!(list["flags"][0], json!({ "key": "signups", "label": "New sign-ups", "description": "Anyone can create an account.", "enabled": true, "default": true }));
     let (status, after, _) = send(&ctx.p, "PUT", "/api/admin/flags", Some(&admin), Some(r#"{"key":"trading","enabled":false}"#)).await;
     assert_eq!(status, StatusCode::OK);

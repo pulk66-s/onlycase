@@ -90,6 +90,8 @@ pub const RULES: &[Rule] = &[
     },
     rule("SpendAlert", Period::SpendAlert, r#"t."createdAt" < $1"#),
     rule("BudgetRequest", Period::DecidedBudgetRequest, r#"t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1"#),
+    rule("CombatGame", Period::FinishedCombatGame, r#"t."status" <> 'ACTIVE' AND t."finishedAt" < $1"#),
+    rule("CombatGame", Period::IdleCombatGame, r#"t."status" = 'ACTIVE' AND t."updatedAt" < $1"#),
     rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1"#),
 ];
 

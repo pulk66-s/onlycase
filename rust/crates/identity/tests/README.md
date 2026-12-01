@@ -149,7 +149,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `deletes_messages_and_conversations_but_keeps_those_a_report_relies_on` | Message signalé vidé (« [deleted] »), instantané intact, autres messages et fils supprimés |
 | `takes_a_creators_draws_off_sale` | Collections archivées, drops et formules désactivés, profil « Deleted creator » |
 | `a_banned_account_can_not_erase_itself` | `FORBIDDEN` |
-| `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, cases favorites (celles des autres restent), blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
+| `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, cases favorites (celles des autres restent), parties et progression du combat de cartes, blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
 | `erases_the_request_on_account_deletion_and_includes_it_in_the_data_export` | Portage de `beta.test.ts` : l'export contient la demande et le feedback, l'effacement les retire |
 
 ## `profile.rs`, profil, limites et réglages
