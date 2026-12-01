@@ -432,6 +432,7 @@ dependencies = [
  "tokio",
  "tower",
  "url",
+ "webp",
 ]
 
 [[package]]

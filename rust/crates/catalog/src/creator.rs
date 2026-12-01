@@ -8,6 +8,7 @@ use draw_engine::config::PITY_DISABLED;
 use draw_engine::rarity::{parse_tiers, Tier};
 use draw_engine::{DrawConfig, PityConfig};
 use economy::draw::FREE_PROVIDERS;
+use economy::revenue_share::{creator_share_of_sales, ShareConfig};
 use platform::db::new_id;
 use platform::i18n::{interpolate, Locale};
 use platform::media_url::MediaUrls;
@@ -1254,6 +1255,20 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
     .into_iter()
     .map(|(id, sum, n)| (id, (sum, n)))
     .collect();
+    // Per (case, amount, invoice net): the creator's share is taken per purchase, excluding VAT and PSP fees.
+    let mut priced: HashMap<String, Vec<(i64, Option<i64>, i64)>> = HashMap::new();
+    for (case_id, amount, net, n) in sqlx::query_as::<_, (String, i64, Option<i64>, i64)>(
+        r#"SELECT p."caseId", p."amountCents"::bigint, i."netCents"::bigint, count(*) FROM "Purchase" p LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
+           WHERE p."caseId" = ANY($1) AND p."status" = 'FULFILLED' AND NOT (p."provider" = ANY($2)) GROUP BY 1, 2, 3"#,
+    )
+    .bind(&case_ids)
+    .bind(&free)
+    .fetch_all(&p.pool)
+    .await?
+    {
+        priced.entry(case_id).or_default().push((amount, net, n));
+    }
+    let share_cfg = ShareConfig::from_settings(&p.settings);
     let openings: HashMap<String, i64> =
         sqlx::query_as::<_, (String, i64)>(r#"SELECT "caseId", count(*) FROM "Opening" WHERE "caseId" = ANY($1) GROUP BY "caseId""#)
             .bind(&case_ids)
@@ -1293,7 +1308,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
                 purchases: n,
                 openings: openings.get(&c.id).copied().unwrap_or(0),
                 gross_cents: gross,
-                creator_share_cents: (gross * i64::from(creator.revenue_share_bps)).div_euclid(10_000),
+                creator_share_cents: creator_share_of_sales(priced.get(&c.id).into_iter().flatten(), creator.revenue_share_bps, &share_cfg),
             });
         }
         out.push(StudioSeries {

@@ -94,7 +94,7 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `configurable_pity_guarantees_the_top_rarity_at_n` | Pity à 12 : légendaire au plus tard à la 12ᵉ ouverture |
 | `typed_in_odds_are_validated` | Une cote par rareté, cotes positives, garanties dans leurs bornes, cotes et pity envoyées ensemble |
 | `drop_names_availability_and_deletion` | Nom de 2 à 60 caractères ; désactivation ; prix seul contrôlé contre le lot stocké ; pas de suppression si un abonnement donne ce drop |
-| `several_drops_per_collection_and_sales_figures` | Plusieurs drops par collection ; pas d'achat de son propre drop ; chiffres de vente (achats, ouvertures, brut, part créateur 80 %) |
+| `several_drops_per_collection_and_sales_figures` | Plusieurs drops par collection ; pas d'achat de son propre drop ; chiffres de vente (achats, ouvertures, brut, part créateur 80 % du HT : 60 € sur 90 €, avant 72 €) |
 | `draw_verification_works_on_a_creator_collection` | La vérification du tirage passe sur une collection de créateur |
 | `simple_flow_resyncs_the_suggested_odds` | Prix d'abord, photos ensuite : renvoyer les cotes suggérées permet la publication |
 | `opening_effects_are_saved_validated_and_reset` | Effets enregistrés, validés, modifiables après vente ; effets par défaut stockés comme null ; une valeur stockée cassée se lit « sans effets » |
@@ -255,13 +255,15 @@ Port de `src/lib/top-creators.test.ts` et `src/server/top-creators.test.ts`.
 
 ## `dashboard.rs`, le tableau de bord des ventes
 
-**Fonctionnalité.** Sur N jours comparés aux N précédents : chiffre d'affaires (achats payés seulement), part du
-créateur, achats, ouvertures, panier moyen, audience (acheteurs, nouveaux, taux de réachat, collections complétées),
+**Fonctionnalité.** Sur N jours comparés aux N précédents : chiffre d'affaires (achats payés seulement, TTC), part du
+créateur (hors TVA et hors frais du prestataire de paiement, achat par achat, arrondie vers le bas), achats, ouvertures, panier moyen, audience (acheteurs, nouveaux, taux de réachat, collections complétées),
 courbe journalière complète et 5 meilleures ventes. Réservé aux créateurs.
 
 | Test | Comportement attendu |
 |---|---|
-| `sums_paid_sales_with_share_audience_and_a_zero_filled_curve` | 3 achats, CA, part à 80 %, 12 ouvertures, 2 acheteurs dont 50 % de réachat, courbe de 30 jours avec tout aujourd'hui, pas de tendance sans période précédente |
+| `sums_paid_sales_with_share_audience_and_a_zero_filled_curve` | 3 achats, CA, part à 80 % du HT (21,91 €, avant 26,30 €), 12 ouvertures, 2 acheteurs dont 50 % de réachat, courbe de 30 jours avec tout aujourd'hui, pas de tendance sans période précédente |
+| `takes_the_share_on_the_invoiced_vat_and_the_psp_fee` | Facture à 5,5 % (HT 2,83 €) : part 2,26 € malgré le taux courant de 20 % ; avec 0,25 € + 1,4 % de frais : 2,03 € |
+| `leaves_refunds_and_chargebacks_out` | Achats `REFUNDED` et `CHARGEBACK` : ni CA ni part |
 | `is_for_creators_only` | Non-créateur : `CREATOR_REQUIRED` |
 | `previous_period_trends_free_openings_and_completions` | Période précédente → tendances ; un craft compte en ouverture mais pas en vente ; un ancien acheteur n'est pas « nouveau » ; complétions comptées ; fenêtre de 7 jours |
 | `best_sellers_by_revenue_five_at_most` | Classées par CA, 5 au plus, nommées « collection · drop » |

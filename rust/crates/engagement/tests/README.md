@@ -117,7 +117,7 @@ valeur attendue n'est écrite à la main.
 | `plans_are_limited_to_five_open_at_once` | 5 formules ouvertes au plus ; rouvrir une 6ᵉ est refusé aussi |
 | `plans_are_edited_withdrawn_and_deleted_only_without_subscribers` | Les abonnés gardent leurs conditions ; avec abonnés : `SERIES_LOCKED` ; retirée : plus proposée ; vide : supprimée |
 | `plan_edits_are_checked_and_cleaned` | Une modification est vérifiée comme une création ; `description: null` l'efface, absente la garde ; formule d'un autre : `NOT_FOUND` |
-| `plans_report_subscribers_and_revenue` | Abonnés actifs, recette brute 4,99 €, part du créateur 80 % arrondie vers le bas |
+| `plans_report_subscribers_and_revenue` | Abonnés actifs, recette brute 4,99 €, part du créateur 80 % du HT arrondie vers le bas (3,32 €, avant 3,99 €) |
 | `public_plans_only_list_what_can_be_bought` | Seulement les formules dont la caisse est en vente, la moins chère d'abord |
 | `subscribing_charges_the_first_period_and_credits_its_cases` | Période facturée (facture, dépense), abonnement ACTIVE 7 jours avec 2 crédits, aucun tirage |
 | `subscribing_is_idempotent_and_refuses_a_second_active_subscription` | Même clé = même période ; confirmation rejouée sans crédit en plus ; 2ᵉ abonnement actif : `ALREADY_SUBSCRIBED` |

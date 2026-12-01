@@ -23,6 +23,7 @@
     "admin:grant": "tsx prisma/grant-admin.ts",
     "mcp:token": "tsx prisma/mcp-token.ts",
     "media:strip-video-metadata": "tsx prisma/strip-video-metadata.ts",
+    "media:strip-demo-exif": "tsx prisma/strip-demo-exif.ts",
     "retention:purge": "tsx prisma/retention-purge.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate"

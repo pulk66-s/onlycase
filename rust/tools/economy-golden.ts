@@ -1,5 +1,5 @@
 /**
- * Golden vectors for the Rust economy crate (invoices, VAT, spending alerts, consolidated odds), computed by the
+ * Golden vectors for the Rust economy crate (invoices, VAT, creator revenue share, spending alerts, consolidated odds), computed by the
  * TypeScript code itself. Run from the repository root, in UTC like the services:
  *   TZ=UTC npx tsx rust/tools/economy-golden.ts
  * It rewrites rust/crates/economy/tests/golden/economy.json.
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { Invoice } from "../../src/generated/prisma/client";
 import { DEFAULT_DRAW_CONFIG, type DrawConfig } from "../../src/lib/draw/config";
 import { spendAlertLevel } from "../../src/lib/spend-alert";
+import { creatorShareCents, pspFeeBps, pspFeeCents, pspFeeFixedCents } from "../../src/lib/revenue-share";
 import { splitVat, vatRateBps } from "../../src/lib/vat";
 import { COMPANY } from "../../src/lib/legal/company";
 import { invoiceHtml } from "../../src/server/invoice-html";
@@ -30,6 +31,16 @@ for (const locale of ["en", "fr"]) {
 const vat = [];
 for (const rateBps of [0, 550, 1000, 2000, 2100, 3000]) for (const total of [1, 2, 3, 99, 100, 299, 499, 1200, 2690, 9999, 100_000, 123_457]) vat.push({ total, rateBps, ...splitVat(total, rateBps) });
 const vatEnv = [undefined, "", "550", " 550 ", "5.0", "5.5", "0", "3000", "3001", "-1", "abc", "0x10", "1e3", "2000"].map((env) => ({ env: env ?? null, bps: vatRateBps(env) }));
+
+const share = [];
+for (const cfg of [{ vatRateBps: 2000, pspFeeFixedCents: 0, pspFeeBps: 0 }, { vatRateBps: 550, pspFeeFixedCents: 0, pspFeeBps: 0 }, { vatRateBps: 2000, pspFeeFixedCents: 25, pspFeeBps: 140 }, { vatRateBps: 0, pspFeeFixedCents: 1000, pspFeeBps: 2000 }]) {
+  for (const amountCents of [-1, 0, 1, 10, 99, 100, 299, 450, 499, 2690, 9000, 123_457]) {
+    for (const netCents of [null, Math.floor(amountCents / 2)]) {
+      for (const bps of [0, 1, 7000, 8000, 10_000]) share.push({ amountCents, netCents, bps, cfg, fee: pspFeeCents(amountCents, cfg), share: creatorShareCents({ amountCents, netCents }, bps, cfg) });
+    }
+  }
+}
+const feeEnv = [undefined, "", "0", "25", " 25 ", "5.0", "2.5", "-1", "abc", "0x10", "1e3", "1000", "1001", "2000", "2001"].map((env) => ({ env: env ?? null, fixed: pspFeeFixedCents(env), bps: pspFeeBps(env) }));
 
 const spend = [];
 for (const limit of [null, 0, -5, 1000, 10_000]) for (const spent of [0, 799, 800, 999, 1000, 1001, 7999, 8000, 9999, 10_000, 20_000]) spend.push({ spent, limit, level: spendAlertLevel(spent, limit) });
@@ -58,5 +69,5 @@ const configs: Record<string, DrawConfig> = {
 const consolidatedOut = Object.entries(configs).map(([name, cfg]) => ({ name, config: cfg, summary: consolidated(cfg) }));
 
 const out = fileURLToPath(new URL("../crates/economy/tests/golden/economy.json", import.meta.url));
-writeFileSync(out, JSON.stringify({ formats, vat, vatEnv, spend, html, consolidated: consolidatedOut }) + "\n");
-console.log(`wrote ${out}: ${formats.length} formats, ${vat.length} VAT splits, ${html.length} invoice pages`);
+writeFileSync(out, JSON.stringify({ formats, vat, vatEnv, share, feeEnv, spend, html, consolidated: consolidatedOut }) + "\n");
+console.log(`wrote ${out}: ${formats.length} formats, ${vat.length} VAT splits, ${share.length} creator shares, ${html.length} invoice pages`);

@@ -36,6 +36,9 @@
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
 - [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)
+  - [x] Assiette de la part créateur alignée sur les conditions créateurs : hors TVA et hors frais du prestataire de paiement, arrondie vers le bas achat par achat (`src/lib/revenue-share.ts`, miroir Rust `economy::revenue_share`, 1er décembre 2026). Rien n'est stocké : tableau de bord, studio et abonnements recalculent la part à l'affichage.
+  - [ ] [À DÉCIDER] TVA OSS : la part prend la TVA de la facture (ou 20 % via `VAT_RATE_BPS` sans facture) ; à revoir avec le taux du pays de l'acheteur
+  - [ ] [À DÉCIDER] Frais du vrai PSP : `PSP_FEE_FIXED_CENTS` + `PSP_FEE_BPS` (0 tant que le paiement est simulé) ; idéalement stocker les frais réels par paiement
 
 ### Paiement
 - [ ] PSP avec split payment (évite le statut d'établissement de paiement) + webhook signé
@@ -74,6 +77,8 @@
   - [ ] Lancer la reprise des vidéos déjà stockées en production. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »).
   - Ce qui reste, comme avec `ffmpeg -c copy` : les métadonnées écrites dans le flux vidéo lui-même, par exemple les SEI « user data » H.264/HEVC (réglages x264, GPS des drones DJI). Le contenu de l'image n'est pas analysé (visages, lieux reconnaissables). Les vidéos WebM avec couche alpha perdent leur transparence (les BlockAdditions sont retirées). Les étiquettes et pochettes FLAC sont retirées (seul STREAMINFO reste). Les vidéos chiffrées (DRM) sont refusées.
   - Revue de sécurité (27 novembre 2026) : une vidéo piégée ne peut ni bloquer ni faire tomber le serveur. Les compteurs sont bornés par les octets réels, le nombre de boîtes est plafonné, et l'analyse tourne dans un worker séparé (mémoire limitée, 10 s au plus).
+- [x] Métadonnées des images de démo (1er décembre 2026). L'art téléchargé pour les données de démo (`STORAGE_DIR/_demo-cache` : picsum, Wikimedia Commons) était mis en cache tel quel, EXIF et parfois GPS compris. Un JPEG, PNG ou WebP est maintenant réencodé avant la mise en cache, orientation appliquée, sans EXIF, GPS, XMP, IPTC ni commentaires (`src/server/demo-exif.ts`, miroir Rust `demo_exif.rs`).
+  - [ ] Lancer `npm run media:strip-demo-exif` sur le serveur pour les fichiers déjà en cache. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »).
 
 ## Phase 4 – DSA et sécurité
 - [ ] Point de contact DSA, notice-and-action, exposé des motifs des décisions de modération

@@ -12,6 +12,7 @@ use chrono::NaiveDateTime;
 use economy::draw::{fulfill_in_tx, FulfillResult, FREE_PLAN_PROVIDER, SUBSCRIPTION_PROVIDER};
 use economy::limit::{apply_due_limit, assert_not_self_excluded};
 use economy::purchases::{weekly_spend_cents, Purchase};
+use economy::revenue_share::{creator_share_of_sales, ShareConfig};
 use economy::test_budget::charge_test_budget;
 use economy::Economy;
 use platform::db::new_id;
@@ -217,25 +218,30 @@ pub async fn list_creator_plans(p: &Platform, creator_id: &str, revenue_share_bp
     .await?
     .into_iter()
     .collect();
-    let revenue: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
-        r#"SELECT s."planId", COALESCE(SUM(p."amountCents"), 0)::bigint AS cents
-           FROM "Purchase" p JOIN "Subscription" s ON s."id" = p."subscriptionId"
+    // Per (plan, amount, invoice net): the creator's share is taken per payment, excluding VAT and PSP fees.
+    let mut revenue: HashMap<String, Vec<(i64, Option<i64>, i64)>> = HashMap::new();
+    for (plan_id, amount, net, n) in sqlx::query_as::<_, (String, i64, Option<i64>, i64)>(
+        r#"SELECT s."planId", p."amountCents"::bigint, i."netCents"::bigint, count(*)
+           FROM "Purchase" p JOIN "Subscription" s ON s."id" = p."subscriptionId" LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
            WHERE p."kind" = 'SUBSCRIPTION' AND p."status" = 'FULFILLED' AND s."planId" = ANY($1)
-           GROUP BY 1"#,
+           GROUP BY 1, 2, 3"#,
     )
     .bind(&ids)
     .fetch_all(&p.pool)
     .await?
-    .into_iter()
-    .collect();
+    {
+        revenue.entry(plan_id).or_default().push((amount, net, n));
+    }
+    let share_cfg = ShareConfig::from_settings(&p.settings);
     Ok(plans
         .into_iter()
         .map(|(id, name, description, active_flag, price, interval, cases, case_id, case_name, series_title)| {
-            let gross = revenue.get(&id).copied().unwrap_or(0);
+            let rows = revenue.get(&id).map(Vec::as_slice).unwrap_or_default();
+            let gross: i64 = rows.iter().map(|(amount, _, n)| amount * n).sum();
             CreatorPlan {
                 subscribers: active.get(&id).copied().unwrap_or(0),
                 gross_cents: gross,
-                creator_share_cents: (gross * i64::from(revenue_share_bps)).div_euclid(10_000),
+                creator_share_cents: creator_share_of_sales(rows, revenue_share_bps, &share_cfg),
                 id,
                 name,
                 description,

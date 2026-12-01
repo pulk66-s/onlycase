@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/lib/draw/config";
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
+import { creatorShareOfSales } from "@/lib/revenue-share";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
 import { releasedPhoto } from "./collection";
@@ -534,11 +535,17 @@ export async function getStudio(userId: string) {
     include: { photos: { orderBy: { number: "asc" } }, cases: { orderBy: { createdAt: "asc" } } },
   });
   const caseIds = series.flatMap((s) => s.cases.map((c) => c.id));
-  const [sales, openings] = await Promise.all([
+  const [sales, openings, priced] = await Promise.all([
     prisma.purchase.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds }, status: "FULFILLED", provider: { notIn: FREE_PROVIDERS } }, _sum: { amountCents: true }, _count: { _all: true } }),
     prisma.opening.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds } }, _count: { _all: true } }),
+    prisma.$queryRaw<{ caseId: string; amountCents: number; netCents: number | null; count: bigint }[]>`
+      SELECT p."caseId", p."amountCents", i."netCents", COUNT(*) AS count
+      FROM "Purchase" p LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
+      WHERE p."caseId" = ANY(${caseIds}) AND p."status" = 'FULFILLED' AND p."provider" <> ALL(${FREE_PROVIDERS})
+      GROUP BY 1, 2, 3`,
   ]);
   const salesBy = new Map(sales.map((s) => [s.caseId, s]));
+  const shareBy = (caseId: string) => creatorShareOfSales(priced.filter((r) => r.caseId === caseId), creator.revenueShareBps);
   const openingsBy = new Map(openings.map((o) => [o.caseId, o._count._all]));
   const kyc = await kycState(creator);
   const urls = await mediaUrls(userId);
@@ -581,7 +588,7 @@ export async function getStudio(userId: string) {
           locked: (sale?._count._all ?? 0) > 0,
           issues: caseIssues(tiers, counts, cfg),
           purchases: sale?._count._all ?? 0, openings: openingsBy.get(c.id) ?? 0, grossCents: gross,
-          creatorShareCents: Math.floor((gross * creator.revenueShareBps) / 10_000),
+          creatorShareCents: shareBy(c.id),
         };
       }),
     })),

@@ -103,7 +103,7 @@ describe("plans", () => {
     await subscribeAndPay(p.id);
     const creator = await prisma.creator.findUniqueOrThrow({ where: { userId: creatorUserId } });
     const [row] = await listCreatorPlans(creator.id, creator.revenueShareBps);
-    expect(row).toMatchObject({ subscribers: 1, grossCents: 499, creatorShareCents: Math.floor(499 * 0.8) });
+    expect(row).toMatchObject({ subscribers: 1, grossCents: 499, creatorShareCents: 332 }); // 80 % of 4,16 € excl. VAT (was 3,99 €)
   });
 });
 

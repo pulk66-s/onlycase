@@ -109,8 +109,15 @@ plus 6 fois.
 `seedDemoMedia` (développement seulement) remplace l'art provisoire de Golden Hour par de vrais médias (photos, GIF,
 MP4, WebM), passés par le pipeline d'upload normal, et ajoute une couverture.
 
+Un JPEG, PNG ou WebP téléchargé est mis en cache sans ses métadonnées (EXIF, GPS, XMP, IPTC, commentaires) : il est
+réencodé dans le même format, orientation appliquée (`src/demo_exif.rs`, port de `src/server/demo-exif.ts`). Les
+fixtures sont dans `test/fixtures/demo-exif`. Le nettoyage des fichiers mis en cache avant
+(`npm run media:strip-demo-exif`) n'existe qu'en TypeScript.
+
 | Test | Comportement attendu |
 |---|---|
+| `still_images_are_stripped_of_their_metadata` | JPEG, PNG et WebP avec EXIF (GPS compris), XMP et orientation 6 : même format, 20×40 à l'endroit, plus aucune métadonnée ; une image propre, un GIF ou du JSON reviennent tels quels ; IPTC et commentaire JPEG détectés, profil ICC seul ignoré |
+| `downloaded_images_are_cached_without_their_metadata` | Les trois images téléchargées sont rendues et mises en cache propres |
 | `cache_names_are_readable_for_short_urls_and_hashed_for_long_ones` | Noms de cache lisibles ; URL longue : 80 derniers caractères + préfixe SHA-1 |
 | `the_retry_delay_follows_retry_after` | `Number(Retry-After) \|\| 10` secondes + 0,5 s |
 | `downloads_once_then_reads_the_cache` | Le second appel lit le cache sans requête |
