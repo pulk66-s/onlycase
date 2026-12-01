@@ -48,6 +48,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/notices/{id}", post(decide_on_notice))
         .route("/api/admin/complaints", get(complaint_queue))
         .route("/api/admin/complaints/{id}", post(decide_on_complaint))
+        .route("/api/admin/transparency", get(transparency))
 }
 
 fn ok() -> Response {
@@ -424,6 +425,14 @@ async fn decide_on_notice(State(p): State<AppState>, Path(id): Path<String>, hea
 }
 
 /// `{ items }`: internal complaints; `?view=done` for the decided ones.
+/// DSA transparency report (art. 15 and 24): `?from=YYYY-MM-DD&to=YYYY-MM-DD` (both included, UTC), the previous calendar
+/// year by default. Counts and durations only.
+async fn transparency(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let period = crate::dsa_transparency::parse_period(q.get("from").map(String::as_str), q.get("to").map(String::as_str), p.now())?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(crate::dsa_transparency::transparency_report(&p, period).await?)).into_response())
+}
+
 async fn complaint_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> ApiResult {
     require_admin(&p, &headers).await?;
     let open = q.get("view").map(String::as_str) != Some("done");

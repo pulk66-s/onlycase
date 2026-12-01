@@ -12,6 +12,7 @@ import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
 import { ComplaintQueue, FactsField, NoticeQueue } from "./dsa-admin";
+import { TransparencyReport } from "./dsa-transparency";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -68,7 +69,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-const SECTIONS = ["overview", "review", "reports", "collections", "messages", "notices", "complaints", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
+const SECTIONS = ["overview", "review", "reports", "collections", "messages", "notices", "complaints", "transparency", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
 type Section = (typeof SECTIONS)[number];
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
@@ -99,7 +100,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
 
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["notices", t("Notices (DSA)"), c?.openNotices], ["complaints", t("Complaints (DSA)"), c?.openComplaints], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["notices", t("Notices (DSA)"), c?.openNotices], ["complaints", t("Complaints (DSA)"), c?.openComplaints], ["transparency", t("Transparency (DSA)"), undefined], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback], ["leaderboard", t("Leaderboard"), undefined],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
     ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
@@ -125,6 +126,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "notices" && <NoticeQueue key={version} run={run} />}
       {section === "complaints" && <ComplaintQueue key={version} run={run} />}
+      {section === "transparency" && <TransparencyReport />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
