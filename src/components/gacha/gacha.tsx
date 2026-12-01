@@ -8,6 +8,7 @@ import { Crank, Machine, seeded, type MachineFace } from "./machine";
 import { hrefOf, parseRoute, type Route } from "./route";
 import { Medals, Shelf, Showcase } from "./shelf";
 import { Tray, type Pull } from "./tray";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 const NAV: { route: Route; ja: string; label: string; key: Route["v"][] }[] = [
   { route: { v: "aisle" }, ja: "通路", label: "Allée", key: ["aisle", "machine"] },
@@ -348,7 +349,7 @@ function Ticket({ me }: { me: Profile }) {
             {(rows ?? []).map((r) => (
               <tr key={r.id}>
                 <td>{when.format(new Date(r.at))}<br /><b>No.{frameNo(r.photo.number)} {r.photo.title}</b><br />{r.caseName}</td>
-                <td>{r.rarity.label}<br />{r.isNew ? "新" : `ダブり +${r.shardsGained}`}</td>
+                <td>{r.rarity.label}<br />{r.isNew ? "新" : creditedOr(r, (n) => `ダブり +${n}`, "ダブり")}</td>
               </tr>
             ))}
           </tbody>

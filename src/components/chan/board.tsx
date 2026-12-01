@@ -7,6 +7,7 @@ import { api, type HistoryItem, type MarketCase, type MyCollection, type Profile
 import { eur } from "../lab/shared";
 import { bare, boardsOf, hash, hrefOf, parseRoute, readStyle, saveStyle, stamp, STYLES, type Route, type Style } from "./lib";
 import { Thread } from "./thread";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /** Le Board: OnlyCase as an imageboard. Creators are boards, cases are threads, each pull is a post whose number checks the rarity. */
 export function Board() {
@@ -278,7 +279,7 @@ function You({ me }: { me: Profile }) {
               <td>{r.caseName}</td>
               <td>{String(r.photo.number).padStart(2, "0")} {r.photo.title}</td>
               <td><b style={{ color: r.rarity.color }}>{r.rarity.label}</b></td>
-              <td>{r.isNew ? <span className="quote">&gt;nouvelle</span> : <span className="quote">&gt;doublon +{r.shardsGained}</span>}{r.bundle > 1 && <small> (x{r.bundle})</small>}</td>
+              <td>{r.isNew ? <span className="quote">&gt;nouvelle</span> : <span className="quote">&gt;{creditedOr(r, (n) => `doublon +${n}`, "doublon")}</span>}{r.bundle > 1 && <small> (x{r.bundle})</small>}</td>
             </tr>
           ))}
         </tbody>

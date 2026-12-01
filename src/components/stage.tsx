@@ -6,6 +6,7 @@ import { CardZoom, type ZoomCard } from "./card-zoom";
 import { Media } from "./media";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import type { FxStep, OpeningFx } from "@/lib/opening-fx";
+import { decraftableFromOpening, decraftRecap, duplicateBadge, duplicateTag, duplicateValue, paidOnDecraft } from "@/lib/draw/duplicates";
 import { createParticles, isLite, playSound, sfx, vibrate, type Particles } from "./fx";
 import { useFlags } from "./flags";
 import { Crate, Emblem, Pack } from "./pack";
@@ -28,11 +29,16 @@ export type StageCtx = {
   preview?: boolean;
 };
 
-type CardVM = { photoId: string; tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number; foil: boolean };
+/** `shards`: what the duplicate is worth (see duplicateValue); `shardsGained`/`decraftValue`: as dealt, for its labels. */
+type CardVM = {
+  photoId: string; tier: TierFx; number: number; title: string; imageUrl: string; kind: MediaKind; isNew: boolean; shards: number; foil: boolean;
+  shardsGained: number; decraftValue?: number;
+};
 type Badge = { key: string; text: string; cls: string };
 
 const toVM = (o: Opening): CardVM => ({
-  photoId: o.photo.id, tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: o.shardsGained, foil: o.foil,
+  photoId: o.photo.id, tier: o.tier, number: o.photo.number, title: o.photo.title, imageUrl: o.photo.imageUrl, kind: o.photo.kind, isNew: o.isNew, shards: duplicateValue(o), foil: o.foil,
+  shardsGained: o.shardsGained, decraftValue: o.decraftValue,
 });
 const LEGEND_CONFETTI = ["#f5b301", "#ffd966", "#fff3c4", "#ff9f1c"];
 const EPIC_CONFETTI = ["#a855f7", "#d8b4fe", "#ffffff"];
@@ -455,7 +461,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
           await revealSingle(toVM(o), undefined, true);
           if (o.foil) addBadge(t("FOIL!"), "foil");
           if (o.isNew) { addBadge(t("NEW!"), "new"); sfx.ding(); }
-          else await countUp(o.shardsGained, (v) => t("Duplicate · +{n} ✦", { n: v }), "shards", "shard");
+          else if (paidOnDecraft(o)) addBadge(duplicateBadge(o, t, flags.decraft), "shard", "shards");
+          else await countUp(o.shardsGained, (v) => duplicateBadge(o, t, flags.decraft, v), "shards", "shard");
           await showProgress(newCount);
           setPityNow(pity);
           if (result.seriesCompleted) await celebrate();
@@ -478,6 +485,8 @@ export function Stage({ job, ctx, onClose, onAgain }: {
         if (foilCount) addBadge(t.plural(foilCount, { one: "FOIL!", other: "{n} foils!" }), "foil");
         if (newCount) addBadge(t.plural(newCount, "{n} new!"), "new");
         if (shardTotal) await countUp(shardTotal, (v) => t("+{n} ✦ shards", { n: v }), "shards", "shard");
+        const toTurn = decraftRecap(ops, t, flags.decraft);
+        if (toTurn) addBadge(toTurn, "shard", "shards");
         await showProgress(newCount);
         setPityNow(pity);
         if (result.seriesCompleted) await celebrate();
@@ -573,8 +582,9 @@ export function Stage({ job, ctx, onClose, onAgain }: {
   const shownCards = isMulti ? multi : single ? [single.vm] : [];
   const canDecraft = flags.decraft && !ctx.preview && phase === "done";
   /** Duplicates of this opening still to decraft, by index. */
-  // A foil copy is never decrafted (the server would take a regular copy instead).
-  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (!vm.isNew && !vm.foil && !decrafted.has(i) ? [i] : [])) : [];
+  // A foil copy is never decrafted (the server takes a regular copy), so a foil is offered only when its shards come on
+  // decraft: drawn under shardsOnDecraftOnly, it turned a regular copy into a spare one (see decraftableFromOpening).
+  const toDecraft = canDecraft ? shownCards.flatMap((vm, i) => (decraftableFromOpening(vm) && !decrafted.has(i) ? [i] : [])) : [];
   const decraftCards = async (idxs: number[]) => {
     if (decrafting || idxs.length === 0) return;
     setDecrafting(true);
@@ -654,7 +664,7 @@ export function Stage({ job, ctx, onClose, onAgain }: {
             {multi.map((vm, i) => (
               <div key={i} ref={(el) => { miniRefs.current[i] = el; }} style={{ "--rc": vm.tier.color, animationDelay: `${i * 60}ms` } as CSSProperties}
                 className={`mcard r${vm.tier.level}${flipped.has(i) ? " flipped" : ""}${vm.foil && flipped.has(i) ? " foil" : ""}`} onClick={() => (flipped.has(i) ? openMulti(i) : flipMini(i))}>
-                {flipped.has(i) && (vm.isNew ? <span className="tag">{t("NEW")}</span> : <span className="tag shard">+{vm.shards}✦</span>)}
+                {flipped.has(i) && (vm.isNew ? <span className="tag">{t("NEW")}</span> : <span className="tag shard">{duplicateTag(vm, t)}</span>)}
                 {flipped.has(i) && vm.foil && <span className="tag foil-tag">{t("Foil")}</span>}
                 <CardFaces vm={vm} mini />
               </div>

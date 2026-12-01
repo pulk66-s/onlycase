@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import { useT } from "@/i18n/provider";
 import { applyTipsAction, type TipId, type TipsAction, type TipsState } from "@/lib/tips";
+import { duplicateTipLine } from "@/lib/draw/duplicates";
 import { useFlags } from "./flags";
 import { pct, PITY_DISABLED, type CaseData } from "./types";
 
@@ -273,8 +274,11 @@ export function CollectionTip() {
   );
 }
 
-/** Tip of the first duplicate, once the opening screen is closed. `shards`: what that opening's duplicates gave. */
-export function DuplicateTip({ shards }: { shards: number }) {
+/**
+ * Tip of the first duplicate, once the opening screen is closed. `shards`: what that opening's duplicates gave, or
+ * (`onDecraft`, flag `shardsOnDecraftOnly`) what they give once decrafted.
+ */
+export function DuplicateTip({ shards, onDecraft = false }: { shards: number; onDecraft?: boolean }) {
   const t = useT();
   const { act } = useTips();
   // Crafting can be switched off: then shards are not said to open anything.
@@ -283,7 +287,7 @@ export function DuplicateTip({ shards }: { shards: number }) {
     <FloatingTip anchor=".chip.shards" onEscape={() => act({ seen: "duplicate" })}>
       <TipCard id="duplicate" where={t("First duplicate")} title={t("A duplicate is never lost")}>
         <TipFlow steps={[{ label: t("Duplicate photo") }, { label: t("✦ Shards"), shard: true }, ...(craft ? [{ label: t("Crafted case") }] : [])]} />
-        <p>{t.plural(shards, { one: "Your duplicate gave you {n} shard ✦.", other: "Your duplicates gave you {n} shards ✦." })}
+        <p>{duplicateTipLine(shards, onDecraft, t)}
           {craft && <>{" "}{t("With enough shards, you craft a case without paying, from Collection.")}</>}</p>
       </TipCard>
     </FloatingTip>
