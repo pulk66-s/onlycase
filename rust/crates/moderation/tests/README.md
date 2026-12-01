@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (91 tests)
+cargo test -p moderation                    # tout (108 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -270,6 +270,21 @@ fait que compter.
 | `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
 | `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
+
+## `model_releases.rs`, l'ouverture des autorisations signées par les modérateurs
+
+**Fonctionnalité.** Flag `modelReleases` : seul un modérateur liste les personnes représentées d'une collection et ouvre
+une autorisation signée, avec un motif ; chaque ouverture est inscrite dans `ReleaseAccessLog` et le journal
+(`VIEW_MODEL_RELEASE`) avant le déchiffrement en mémoire. Partie « moderator access » de `src/server/model-releases.test.ts`.
+
+**Méthode.** La collection de démo, une personne « Alice » et son autorisation déposées par le code du catalogue, puis
+les requêtes passent par le routeur (réponse lue en octets).
+
+| Test | Comportement attendu |
+|---|---|
+| `only_moderators_open_releases` | Sans session 401 ; membre ou créateur 404 (ouverture et liste) ; rien de journalisé |
+| `a_moderator_opens_a_release_with_a_reason` | Motif trop court ou absent : 400 ; sinon le PDF d'origine, `attachment`, `nosniff`, `no-store` ; une ligne `ReleaseAccessLog` et une entrée de journal ; la liste compte l'ouverture et ne montre aucune clé |
+| `unreadable_releases_give_one_error` | Clé absente, mauvaise clé, fichier altéré : la même `RELEASE_UNREADABLE`, chaque tentative journalisée ; autorisation inconnue 404 |
 
 ## Écarts connus
 

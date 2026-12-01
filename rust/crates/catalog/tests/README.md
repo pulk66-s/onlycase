@@ -10,7 +10,7 @@ le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (165 tests)
+cargo test -p catalog                    # tout (182 tests)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -333,6 +333,35 @@ suppressions de session et journalise chaque appel.
 | `erases_the_sessions_at_didit` | Suppression de compte : `DELETE` chez Didit, fournisseurs inconnus ignorés |
 | `maps_decisions_an_approved_session_needs_an_adult_id_document` | `Approved` sans pièce d'identité d'un majeur = refusé |
 | `accepts_the_canonical_v2_signature_even_on_a_re_encoded_body` | `X-Signature-V2` : clés triées, compact, non-ASCII tel quel, flottants entiers écrits en entiers |
+
+## `model_releases.rs`, personnes représentées et autorisations signées chiffrées
+
+**Fonctionnalité.** Flag `modelReleases` : la liste attestée des personnes représentées remplace la case unique pour toute
+nouvelle soumission et chaque photo ajoutée à une collection en ligne ; une autorisation signée (PDF, JPEG, PNG,
+10 Mo) est chiffrée en AES-256-GCM (clé de données par fichier, enveloppée par `MODEL_RELEASE_KEY`) ; la rotation
+ré-enveloppe les clés de données seulement. Port de `src/lib/release-crypto.test.ts` et `src/server/model-releases.test.ts`
+(le côté modérateurs est dans `moderation/tests/model_releases.rs`). Voir docs/MODEL_RELEASES.md.
+
+**Méthode.** Clés de test fixes (hex et base64) ; un vecteur chiffré par le TypeScript est déchiffré ici ; fichiers lus
+directement dans le `STORAGE_DIR` temporaire.
+
+| Test | Comportement attendu |
+|---|---|
+| `keys_are_32_bytes_in_hex_or_base64` | 64 hex, base64 avec ou sans `=`, base64url : 32 octets ; tout le reste refusé |
+| `the_keyring_never_fails_and_never_leaks` | `keyId` = empreinte identique au TS ; clé absente ou mal formée (ou ancienne clé mal formée) : pas de clé courante, raison sans la valeur |
+| `releases_round_trip` | Aller-retour ; nouvelle clé de données et nouvel IV à chaque fois ; pas de clair dans le fichier |
+| `decrypts_the_typescript_vector` | Le vecteur produit par `release-crypto.ts` se déchiffre à l'octet près |
+| `tampering_and_wrong_keys_are_detected` | Chiffré, tag, IV, magie, longueur, clé enveloppée, identifiants liés, mauvaise clé, `keyId` inconnu ou ré-étiqueté : toujours la même erreur |
+| `rewrap_moves_the_data_key` | Ré-enveloppement : lisible avec la nouvelle clé seule, plus avec l'ancienne ; clé cible inconnue refusée |
+| `flag_off_keeps_the_checkbox` | Flag coupé : `attestRights` seul suffit, une liste envoyée est ignorée ; dépôt et liste refusés `FEATURE_DISABLED` |
+| `flag_on_requires_the_people_depicted` | Flag actif : liste absente, vide, non majeur, sans accord (`CONSENT_REQUIRED`), pseudo vide ou deux « moi » (`INVALID_INPUT`) ; liste enregistrée avec la version, texte anglais et français conservé |
+| `live_photos_are_attested_again` | Photo ajoutée à une collection en ligne (même soumise avant le flag) : liste exigée puis ré-horodatée ; brouillon : rien par photo |
+| `the_list_keeps_people_with_a_release` | Une personne retirée de la liste est supprimée, sauf si elle a une autorisation ; autre créateur : 404 |
+| `uploads_need_a_valid_key` | Clé absente, vide, trop courte, ancienne clé invalide : 503 `RELEASE_KEY_UNAVAILABLE`, rien d'enregistré |
+| `uploads_are_checked_and_encrypted` | Type détecté, 10 Mo, bonne collection, créateur ; route multipart ; fichier `releases/…bin` en 0600, sans clair |
+| `the_routes_carry_the_list` | `publish` avec `depicted`, `photos` avec `depicted` en JSON, `PUT depicted` remplace la liste |
+| `rotation_rewraps_data_keys_only` | Essai à blanc sans écriture ; vraie rotation (fichiers intacts) ; relance sans effet ; même clé ou clé inconnue refusées ; enregistrement illisible signalé et laissé |
+| `deleting_a_draft_removes_its_releases` | Supprimer un brouillon supprime ses autorisations et leurs fichiers |
 
 ## Écarts connus
 

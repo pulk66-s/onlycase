@@ -209,3 +209,26 @@ export async function deleteImage(key: string | null | undefined) {
     await unlink(path.join(root(), previewKey(key))).catch(() => {});
   }
 }
+
+/* ---------- Model releases (encrypted, see src/lib/release-crypto.ts) ---------- */
+
+/** Their own key space under STORAGE_DIR/releases/: only ever ciphertext, written 0600, never served as a file. */
+const RELEASE_RE = /^releases\/[0-9a-f]{32}\.bin$/;
+export const isReleaseKey = (key: string) => RELEASE_RE.test(key);
+
+/** Stores an already encrypted release (callers never hand plaintext to this function). */
+export async function saveReleaseBlob(ciphertext: Buffer): Promise<string> {
+  const key = `releases/${randomBytes(16).toString("hex")}.bin`;
+  await mkdir(path.join(root(), "releases"), { recursive: true, mode: 0o700 });
+  await writeFile(path.join(root(), key), ciphertext, { mode: 0o600, flag: "wx" });
+  return key;
+}
+
+export async function readReleaseBlob(key: string): Promise<Buffer> {
+  if (!RELEASE_RE.test(key)) throw new AppError("NOT_FOUND");
+  return readFile(path.join(root(), key));
+}
+
+export async function deleteReleaseBlob(key: string) {
+  if (RELEASE_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+}

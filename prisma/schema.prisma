@@ -101,6 +101,8 @@ enum ModerationActionType {
   SEND_BROADCAST
   /// The daily retention purge deleted expired data (counts per table in the note, see src/server/retention.ts).
   RETENTION_PURGE
+  /// A moderator opened a model release (decrypted for that one response), with a reason; see ReleaseAccessLog.
+  VIEW_MODEL_RELEASE
 }
 
 enum ShardReason {
@@ -341,6 +343,7 @@ model Series {
   photos            Photo[]
   cases             Case[]
   combatConsents    CombatConsent[]
+  depicted          DepictedPerson[]
   shardBalances     ShardBalance[]
   shardTransactions ShardTransaction[]
   completions       SeriesCompletion[]
@@ -1335,4 +1338,69 @@ model CombatConsent {
   createdAt DateTime @default(now())
 
   @@index([seriesId, createdAt])
+}
+
+/// A person depicted in a collection, as attested by its creator (flag `modelReleases`, docs/MODEL_RELEASES.md): an alias
+/// or name, whether it is the creator, and the creator's attestation that the person is an adult and consented. Each
+/// attestation (submission, photos added to a live collection) stamps `attestedAt` and the version of the text accepted.
+model DepictedPerson {
+  id                 String         @id @default(cuid())
+  seriesId           String
+  series             Series         @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  /// Alias or name, as the creator knows the person (never shown to members).
+  alias              String
+  isCreator          Boolean        @default(false)
+  adultAttested      Boolean
+  consentAttested    Boolean
+  attestedAt         DateTime
+  /// ReleaseAttestationText.version of the text the creator accepted.
+  attestationVersion String
+  createdAt          DateTime       @default(now())
+  releases           ModelRelease[]
+
+  @@index([seriesId])
+}
+
+/// Every version of the attestation text creators accept for the people depicted, kept word for word (proof of what was certified).
+model ReleaseAttestationText {
+  version   String   @id
+  textEn    String
+  textFr    String
+  createdAt DateTime @default(now())
+}
+
+/// A signed model release (PDF, JPEG or PNG) of a depicted person. The file lives in STORAGE_DIR/releases/, encrypted with
+/// AES-256-GCM under its own random data key; the data key is stored here wrapped by MODEL_RELEASE_KEY (`keyId` names which
+/// key), so neither the file nor this row can be read without that key (src/server/release-crypto.ts).
+/// Retention: kept while the collection is online, then for a period still to decide (docs/MODEL_RELEASES.md).
+model ModelRelease {
+  id               String         @id
+  depictedPersonId String
+  depictedPerson   DepictedPerson @relation(fields: [depictedPersonId], references: [id], onDelete: Cascade)
+  /// Same as depictedPerson.seriesId; part of the encryption's authenticated data.
+  seriesId         String
+  storageKey       String         @unique
+  /// Sniffed at upload: application/pdf, image/jpeg or image/png.
+  mimeType         String
+  sizeBytes        Int
+  /// Fingerprint of the key-encryption key (MODEL_RELEASE_KEY) that wraps `wrappedKey`.
+  keyId            String
+  /// The file's data key, encrypted with that key: IV (12 bytes) + GCM tag (16) + ciphertext (32).
+  wrappedKey       Bytes
+  uploadedById     String
+  createdAt        DateTime       @default(now())
+
+  @@index([depictedPersonId])
+  @@index([keyId])
+}
+
+/// Every opening of a model release by a moderator: who, when, which file and why. Append-only, never purged.
+model ReleaseAccessLog {
+  id        String   @id @default(cuid())
+  releaseId String
+  adminId   String
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([releaseId, createdAt])
 }

@@ -82,6 +82,8 @@ error_codes! {
     KYC_PROVIDER_UNAVAILABLE = 503,
     KYC_ALREADY_VERIFIED = 409,
     INVALID_SIGNATURE = 401,
+    RELEASE_KEY_UNAVAILABLE = 503,
+    RELEASE_UNREADABLE = 500,
 }
 
 /// `{placeholder}` values of a message template, in insertion order.

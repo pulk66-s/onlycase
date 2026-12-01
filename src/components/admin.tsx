@@ -7,7 +7,7 @@ import { reasonLabel } from "./report";
 import { DayBars, Trend, type DayPoint } from "./charts";
 import { FEEDBACK_RATINGS } from "@/lib/beta-score";
 import type { FlagState } from "@/lib/flags";
-import { setFlagsLocally } from "./flags";
+import { setFlagsLocally, useFlags } from "./flags";
 import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
@@ -76,7 +76,7 @@ const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", APPROVE_PHOTO: "Added photo approved", REJECT_PHOTO: "Added photo refused", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
-  SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge",
+  SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge", VIEW_MODEL_RELEASE: "Model release opened",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -241,6 +241,7 @@ function AddedPhotosCard({ s, run }: { s: PendingPhotos; run: Run }) {
 
 function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
   const t = useT();
+  const flags = useFlags();
   const locale = useLocale();
   const [note, setNote] = useState("");
   return (
@@ -257,12 +258,70 @@ function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
           <a key={p.id} href={p.fullUrl} target="_blank" rel="noreferrer" title={`#${p.number} ${p.title}${p.isBonus ? ` (${t("bonus")})` : ""}`}><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
         ))}
       </div>
+      {flags.modelReleases && <DepictedReview seriesId={s.id} />}
       <input type="text" value={note} maxLength={MAX_NOTE_LEN} onChange={(e) => setNote(e.target.value)} placeholder={t("Note (required to send back, shown to the creator)")} aria-label={t("Review note")} />
       <div className="row">
         <button className="btn btn-primary btn-sm" onClick={() => void run(() => post(`/api/admin/series/${s.id}`, { action: "approve", note: note.trim() || null }), t("Collection approved ✓"))}>{t("Approve")}</button>
         <button className="btn btn-outline btn-sm danger" disabled={!note.trim()} onClick={() => void run(() => post(`/api/admin/series/${s.id}`, { action: "reject", note: note.trim() }), t("Sent back to the creator"))}>{t("Send back")}</button>
       </div>
     </section>
+  );
+}
+
+type DepictedPerson = {
+  id: string; alias: string; isCreator: boolean; adult: boolean; consent: boolean; attestedAt: string; attestationVersion: string;
+  releases: { id: string; mimeType: string; sizeBytes: number; createdAt: string; views: number }[];
+};
+
+/**
+ * The people the creator listed (flag modelReleases). Opening a release asks for a reason; the server journals the access
+ * before decrypting, and the file comes back as a download (never cached).
+ */
+function DepictedReview({ seriesId }: { seriesId: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const [people, setPeople] = useState<DepictedPerson[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api<{ people: DepictedPerson[] }>(`/api/admin/series/${seriesId}/depicted`).then((r) => setPeople(r.people)).catch((e) => setError((e as Error).message));
+  }, [seriesId]);
+  useEffect(() => { queueMicrotask(load); }, [load]);
+  async function open(releaseId: string) {
+    const reason = window.prompt(t("Why do you open this release? (recorded in the journal)"));
+    if (!reason?.trim()) return;
+    const res = await fetch(`/api/admin/releases/${releaseId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setError(body?.error?.message ?? t("This release can't be read."));
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "release";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    load();
+  }
+  if (error) return <p className="auth-msg error">{error}</p>;
+  if (!people) return null;
+  if (people.length === 0) return <p className="note">{t("No one listed as depicted (submitted before the list existed).")}</p>;
+  return (
+    <div className="depicted">
+      <p className="note"><b>{t("Who is depicted?")}</b></p>
+      <ul className="depicted-releases">
+        {people.map((p) => (
+          <li key={p.id}>
+            {p.alias}{p.isCreator && ` (${t("the creator")})`} · {p.adult && p.consent ? t("adult, consent certified") : t("NOT certified")} · {t("certified {date}", { date: fmtDate(locale, p.attestedAt) })}
+            {p.releases.map((r) => (
+              <button key={r.id} className="btn btn-outline btn-sm" style={{ marginLeft: 8 }} onClick={() => void open(r.id)}>
+                {t("Open release")} ({r.mimeType.split("/")[1]}{r.views > 0 && `, ${t(r.views === 1 ? "opened {n} time" : "opened {n} times", { n: r.views })}`})
+              </button>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

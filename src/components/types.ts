@@ -242,9 +242,11 @@ export type StudioCase = {
   ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
   openingFx: OpeningFx | null;
 };
+/** A person depicted in a collection (flag `modelReleases`): how many signed releases are on file, never their content. */
+export type StudioDepicted = { id: string; alias: string; isCreator: boolean; attestedAt: string; attestationVersion: string; releases: number };
 export type StudioSeries = {
   id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "IN_REVIEW" | "LIVE" | "ARCHIVED" | "SUSPENDED"; reviewNote: string | null;
-  coverUrl: string | null; rightsAttested: boolean; combatAllowed: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
+  coverUrl: string | null; rightsAttested: boolean; combatAllowed: boolean; depicted: StudioDepicted[]; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
   photos: StudioPhoto[]; cases: StudioCase[];
 };
 export type Studio = {

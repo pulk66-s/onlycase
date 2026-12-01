@@ -10,7 +10,7 @@
 //! (the encoder sharp itself uses) with the same quality settings. Dimensions match sharp exactly; bytes differ.
 
 use std::io::{Cursor, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use image::codecs::gif::GifDecoder;
@@ -450,6 +450,42 @@ pub async fn read_attachment(p: &Platform, key: &str) -> Result<Vec<u8>> {
 /// `deleteAttachment(key)`: silently ignores unknown keys and missing files.
 pub async fn delete_attachment(p: &Platform, key: &str) {
     if is_attachment_key(key) {
+        let _ = tokio::fs::remove_file(root(p).join(key)).await;
+    }
+}
+
+/* ---------- Model releases (encrypted, see crate::release_crypto) ---------- */
+
+/// `RELEASE_RE`: `^releases/[0-9a-f]{32}\.bin$`, a key space of its own; only ever ciphertext.
+pub fn is_release_key(key: &str) -> bool {
+    key.strip_prefix("releases/").and_then(|r| r.strip_suffix(".bin")).is_some_and(is_hex32)
+}
+
+/// `saveReleaseBlob(ciphertext)`: stores an already encrypted release (0600, in a 0700 folder, never overwriting).
+pub async fn save_release_blob(p: &Platform, ciphertext: Vec<u8>) -> Result<String> {
+    let root = root(p);
+    blocking(move || {
+        let key = format!("releases/{}.bin", random_name());
+        let dir = root.join("releases");
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| Error::internal(e.to_string()))?;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(root.join(&key)).map_err(|e| Error::internal(e.to_string()))?;
+        f.write_all(&ciphertext).map_err(|e| Error::internal(e.to_string()))?;
+        Ok(key)
+    })
+    .await
+}
+
+/// `readReleaseBlob(key)`.
+pub async fn read_release_blob(p: &Platform, key: &str) -> Result<Vec<u8>> {
+    if !is_release_key(key) {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
+    tokio::fs::read(root(p).join(key)).await.map_err(|_| Error::app(ErrorCode::NOT_FOUND))
+}
+
+/// `deleteReleaseBlob(key)`: silently ignores unknown keys and missing files.
+pub async fn delete_release_blob(p: &Platform, key: &str) {
+    if is_release_key(key) {
         let _ = tokio::fs::remove_file(root(p).join(key)).await;
     }
 }
