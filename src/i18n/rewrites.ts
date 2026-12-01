@@ -12,7 +12,9 @@ import { LOCALE_REGISTRY, SOURCE_LOCALE, type LocaleDef } from "./locales";
  * In order (the first that matches wins: a rewritten path starts with a language, which no source matches any more):
  * 1. the `oc_locale` cookie, when it names an offered language;
  * 2. no such cookie and no session (`oc_session`, a member keeps English until signing in copies `User.locale` into the
- *    cookie): the first offered language of `Accept-Language` (q-values are not weighed);
+ *    cookie): the first offered language of `Accept-Language` not refused with `q=0` (q-values are not weighed
+ *    otherwise). A session the server no longer knows has its cookie cleared by the next API call (`getCurrentUser`),
+ *    so a signed-out visitor falls through to this rule again;
  * 3. English.
  *
  * Only languages offered whatever the flags (`enabled: true`) get rewrites: the config is read at build time, when
@@ -44,13 +46,21 @@ const codes = (defs: readonly LocaleDef[]) => defs.map((l) => l.code);
 const anyCase = (code: string) => code.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 
 /**
+ * After a language range, "this entry is refused": a `q` parameter of zero (`;q=0`, `0.`, `0.0`, `0.00`, `0.000`, any
+ * case and spacing), which RFC 9110 defines as "not acceptable". Stays inside its entry (`[^,]*`).
+ */
+const REFUSED = "[^,]*;\\s*[qQ]\\s*=\\s*0(?:\\.0*)?\\s*(?:[;,]|$)";
+
+/**
  * `Accept-Language` value pattern (matched whole by Next) for "the first offered language listed is `code`": skips the
- * entries in other languages (`de-DE,de;q=0.9,fr` → fr), stops at the first offered one. Each skipped entry can only
- * match one way (`[^,]*,`), so a long hostile header costs linear time, not exponential backtracking.
+ * entries in other languages (`de-DE,de;q=0.9,fr` → fr) and the entries refused with `q=0` (`fr;q=0, es` is not
+ * French), stops at the first offered one that is not refused. q-values are not weighed otherwise. Each skipped entry
+ * can only match one way (`[^,]*,`) and the lookaheads stay inside their entry, so a long hostile header costs linear
+ * time, not exponential backtracking. The proxy's matcher for gated languages is this pattern too (src/proxy.ts).
  */
 export function firstOfferedLanguagePattern(code: string, offered: readonly string[]): string {
-  const offeredRe = `(?:${offered.map(anyCase).join("|")})(?![a-zA-Z])`;
-  return `(?:(?!\\s*${offeredRe})[^,]*,)*\\s*${anyCase(code)}(?![a-zA-Z]).*`;
+  const wanted = (re: string) => `${re}(?![a-zA-Z])(?!${REFUSED})`;
+  return `(?:(?!\\s*${wanted(`(?:${offered.map(anyCase).join("|")})`)})[^,]*,)*\\s*${wanted(anyCase(code))}.*`;
 }
 
 /** The rewrites of the bare paths, generated from the locale registry. */

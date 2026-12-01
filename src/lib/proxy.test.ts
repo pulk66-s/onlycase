@@ -2,6 +2,7 @@ import * as staticInfo from "next/dist/build/analysis/get-page-static-info";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALE_REGISTRY, type LocaleDef } from "@/i18n/locales";
+import { firstOfferedLanguagePattern } from "@/i18n/rewrites";
 import { config, proxy } from "@/proxy";
 
 /** Next's own reading of `config.matcher` (not in its type declarations). */
@@ -130,16 +131,25 @@ describe("proxy: Spanish behind `lang_es` on bare paths (redirects only, never a
     const lists = (v: string) => new RegExp(`^${header()}$`).test(v);
     expect(["es", "es-ES,es;q=0.9", "de;q=0.9,ES", "de-DE, es-MX;q=0.8", " es , fr"].filter((v) => !lists(v))).toEqual([]);
     // An English or French visitor whose browser also lists Spanish, Spanish refused with q=0, look-alikes.
-    expect(["fr", "en-US,en", "fr,en;q=0.8,es;q=0.5", "en, es", "es;q=0, fr", "es-ES;q=0.0", "est", "pt-BR, des"].filter(lists)).toEqual([]);
+    expect(["fr", "en-US,en", "fr,en;q=0.8,es;q=0.5", "en, es", "es;q=0, fr", "es-ES;q=0.0", "es;Q = 0.000 ;x=1", "est", "pt-BR, des"].filter(lists)).toEqual([]);
+    // A language refused with q=0 is skipped like any other: the next one decides.
+    expect(["fr;q=0, es", "en-GB;q=0.00,es-MX;q=0.5", "es;q=0,es-MX"].filter((v) => !lists(v))).toEqual([]);
     // The proxy decides with the same rule (first offered language listed, q=0 skipped).
     const p = await withOffered(["en", "fr", "es"]);
-    expect(await go(p, "/aide", { "accept-language": "de, es;q=0.8" })).toMatchObject({ redirect: "/es/aide" });
-    for (const v of ["es;q=0, fr", "fr, es", "en-GB,es;q=0.9"]) expect([v, await go(p, "/aide", { "accept-language": v })]).toEqual([v, { next: true }]);
+    for (const v of ["de, es;q=0.8", "fr;q=0, es", "en;q=0.0,es-MX"]) expect([v, await go(p, "/aide", { "accept-language": v })]).toEqual([v, expect.objectContaining({ redirect: "/es/aide" })]);
+    for (const v of ["es;q=0, fr", "fr, es", "en-GB,es;q=0.9", "es;q=0.000"]) expect([v, await go(p, "/aide", { "accept-language": v })]).toEqual([v, { next: true }]);
+  });
+
+  it("matches the browser with the bare-path rewrites' own pattern", () => {
+    const offered = LOCALE_REGISTRY.map((l) => l.code);
+    const gated = LOCALE_REGISTRY.filter((l) => (l as LocaleDef).enabled !== true).map((l) => l.code);
+    expect(gated).toEqual(["es"]);
+    expect(header()).toBe(firstOfferedLanguagePattern("es", offered));
   });
 
   it("matches a long hostile Accept-Language in linear time (no catastrophic backtracking)", () => {
     const re = new RegExp(`^${header()}$`);
-    for (const v of ["de-DE,".repeat(20_000) + "x", "a".repeat(100_000), "de;q=0.5 ".repeat(10_000) + ",es;q=0", ",".repeat(50_000) + "e"]) {
+    for (const v of ["de-DE,".repeat(20_000) + "x", "a".repeat(100_000), "de;q=0.5 ".repeat(10_000) + ",es;q=0", ",".repeat(50_000) + "e", "fr;q=0,".repeat(20_000) + "x", `es${";q=0.".repeat(20_000)}1`, `es;q=0.${"0".repeat(100_000)}1`, `fr${"; ".repeat(50_000)}`]) {
       const t = performance.now();
       re.test(v);
       expect(performance.now() - t).toBeLessThan(200);

@@ -81,6 +81,16 @@ describe("locale rewrites (next.config.ts beforeFiles)", () => {
     for (const al of ["en", "en-GB,fr;q=0.9", "de", "fri", "", "de, en, fr"]) expect(at("/aide", { "accept-language": al }), al).toBe("/en/aide");
   });
 
+  it("skip a language refused with q=0 (RFC 9110: not acceptable)", () => {
+    for (const al of ["fr;q=0", "fr;q=0.0", "fr-FR;q=0.00", "FR;Q=0.000", "fr; q = 0 ", "fr;q=0.", "fr;q=0;x=1", "fr;q=0, en", "de, fr-CA;q=0,fr;q=0"]) {
+      expect(at("/aide", { "accept-language": al }), al).toBe("/en/aide");
+    }
+    // Only a zero q-value refuses; a refused entry, French or English, is skipped and the next one decides.
+    for (const al of ["fr;q=0.001", "fr;q=0.5", "fr;q=1", "fr;q=0.01, en", "en;q=0, fr", "fr;q=0, fr-CH", "en-GB;q=0.0,de,fr;q=0.1"]) {
+      expect(at("/aide", { "accept-language": al }), al).toBe("/fr/aide");
+    }
+  });
+
   it("keep a signed-in member without a language cookie on English, whatever the browser says", () => {
     expect(at("/", { cookie: "oc_session=x", "accept-language": "fr" })).toBe("/en");
   });
@@ -118,5 +128,26 @@ describe("locale rewrites (next.config.ts beforeFiles)", () => {
     expect(at("/", { "accept-language": `${" ,".repeat(4000)} x` })).toBe("/en");
     expect(at("/", { "accept-language": `${"de;q=0.1,".repeat(1000)}fr` })).toBe("/fr");
     expect(performance.now() - start).toBeLessThan(500);
+    // Refused entries and zero-looking q-values: every lookahead stays inside its own entry.
+    const re = new RegExp(`^${firstOfferedLanguagePattern("fr", ["en", "fr"])}$`);
+    const hostile = ["fr;q=0,".repeat(20_000) + "x", "en;q=0.0 ;q=0,".repeat(10_000) + "de", `fr${";q=0.".repeat(20_000)}1`, `fr;q=0.${"0".repeat(100_000)}1`, `fr${"; ".repeat(50_000)}`, `${"fr;q=0 ".repeat(10_000)},fr;q=0`];
+    for (const v of hostile) {
+      const t = performance.now();
+      re.test(v);
+      expect(performance.now() - t, v.slice(0, 20)).toBeLessThan(200);
+    }
+  });
+});
+
+describe("redirects of the old preview images (next.config.ts)", () => {
+  it("send /opengraph-image and /fr/opengraph-image, the addresses before app/[lang], to their language's card (308)", async () => {
+    const redirects = await nextConfig.redirects!();
+    const target = (path: string) => {
+      const r = redirects.find((x) => !x.has && getPathMatch(x.source, { strict: true })(path));
+      return r && { destination: r.destination, permanent: "permanent" in r && r.permanent };
+    };
+    expect(target("/opengraph-image")).toEqual({ destination: "/en/opengraph-image/card", permanent: true });
+    expect(target("/fr/opengraph-image")).toEqual({ destination: "/fr/opengraph-image/card", permanent: true });
+    for (const p of ["/en/opengraph-image/card", "/fr/opengraph-image/card", "/opengraph-image/card", "/es/opengraph-image"]) expect(target(p), p).toBeUndefined();
   });
 });

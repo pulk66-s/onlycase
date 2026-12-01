@@ -8,8 +8,8 @@
 //!
 //! ## What is tested
 //! `cookie`, `decode_uri_component`, `current_user`, `require_user`, `require_admin`, `require_super_admin`,
-//! `may_moderate`, `is_super_admin`, `promote_if_super_admin`, `demote_other_admins`, `start_session`, `end_session`
-//! (src/auth.rs).
+//! `may_moderate`, `is_super_admin`, `promote_if_super_admin`, `demote_other_admins`, `start_session`, `end_session`,
+//! `forget_stale_session` (src/auth.rs).
 //!
 //! ## How
 //! Cookie parsing is compared with Next.js's own `RequestCookies` (golden vectors); the rest runs on a real database
@@ -24,6 +24,7 @@ use platform::auth::{
     cookie, current_user, decode_uri_component, demote_other_admins, end_session, is_super_admin, may_moderate, require_admin,
     require_super_admin, require_user, start_session,
 };
+use platform::http::with_common_layers;
 use platform::{ErrorCode, Settings};
 use test_support::{create_fan, create_session, create_user, now, NewUser};
 
@@ -178,4 +179,58 @@ async fn session_cookies_have_the_nextjs_attributes() {
         assert!(current_user(&p, &session_cookie(token)).await.unwrap().is_none());
         assert!(end_session(&p, &HeaderMap::new()).await.is_ok());
     }
+}
+
+/// A route that reads the member (`requireUser`) through the common layers, and one that then opens a new session.
+fn stale_app(p: platform::AppState) -> axum::Router {
+    use axum::extract::State;
+    use axum::response::IntoResponse;
+    let router = axum::Router::new()
+        .route("/me", axum::routing::get(|State(p): State<platform::AppState>, h: HeaderMap| async move { require_user(&p, &h).await.map(|u| u.id) }))
+        .route(
+            "/switch",
+            axum::routing::get(|State(p): State<platform::AppState>, h: HeaderMap| async move {
+                let _ = current_user(&p, &h).await;
+                let fan: String = sqlx::query_scalar(r#"SELECT "id" FROM "User" LIMIT 1"#).fetch_one(&p.pool).await.unwrap();
+                ([(axum::http::header::SET_COOKIE, start_session(&p, &fan).await.unwrap())], "ok").into_response()
+            }),
+        );
+    with_common_layers(router, p)
+}
+
+/// A session cookie the server no longer knows (unknown, revoked, expired) is cleared on the response (`Max-Age=0`),
+/// so the bare-path rewrites follow the browser's language again. A valid session, an unverified member's, no cookie,
+/// or a response that opens a new session leave it alone.
+#[tokio::test]
+async fn a_stale_session_cookie_is_cleared_on_the_response() {
+    let (db, p) = platform(Settings::development()).await;
+    let pool = &db.pool;
+    let fan = create_fan(pool, "fan@test.local", "fan").await;
+    let app = stale_app(p.clone());
+    let set_cookies = |h: &HeaderMap| h.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect::<Vec<_>>();
+    let cleared = vec!["oc_session=; Path=/; Max-Age=0; HttpOnly; SameSite=lax".to_string()];
+
+    let revoked = create_session(pool, &fan, now() + Duration::days(1)).await;
+    sqlx::query(r#"DELETE FROM "Session" WHERE "tokenHash" = $1"#).bind(platform::session::sha256(&revoked)).execute(pool).await.unwrap();
+    let expired = create_session(pool, &fan, now() - Duration::seconds(1)).await;
+    for token in ["forged", revoked.as_str(), expired.as_str()] {
+        let (status, h, _) = common::send(&app, "GET", "/me", &[("cookie", &format!("theme=dark; oc_session={token}"))]).await;
+        assert_eq!((status.as_u16(), set_cookies(&h)), (401, cleared.clone()), "{token}");
+    }
+
+    let ok = create_session(pool, &fan, now() + Duration::days(1)).await;
+    let unverified = create_user(pool, NewUser { email: "u@test.local", username: "u", ..Default::default() }).await;
+    let unverified = create_session(pool, &unverified, now() + Duration::days(1)).await;
+    for (cookie, status) in [(format!("oc_session={ok}"), 200), (format!("oc_session={unverified}"), 401), ("theme=dark".into(), 401), ("oc_session=".into(), 401)] {
+        let (got, h, _) = common::send(&app, "GET", "/me", &[("cookie", &cookie)]).await;
+        assert_eq!((got.as_u16(), set_cookies(&h)), (status, Vec::<String>::new()), "{cookie}");
+    }
+
+    // A route that opens a session after meeting a stale one: only the new session cookie is sent.
+    let (_, h, _) = common::send(&app, "GET", "/switch", &[("cookie", "oc_session=forged")]).await;
+    let set = set_cookies(&h);
+    assert!(set.len() == 1 && set[0].starts_with("oc_session=") && set[0].contains("Max-Age=2592000"), "{set:?}");
+
+    // Called outside a request (no layer), a stale cookie is simply nobody.
+    assert!(current_user(&p, &session_cookie("forged")).await.unwrap().is_none());
 }

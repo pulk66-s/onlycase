@@ -33,8 +33,14 @@ const nextConfig: NextConfig = {
   // Self-contained server in .next/standalone, used by the Docker image.
   output: "standalone",
   // One address per page for search engines: www.<domain> answers with a permanent redirect to the bare domain.
+  // The link preview images moved under each language (app/[lang]/opengraph-image.tsx, image id "card"): their old
+  // addresses, still cached by the sites that unfurled a link, answer with a permanent redirect (308) to the new ones.
   async redirects() {
-    return [{ source: "/:path*", has: [{ type: "host", value: "www\\.(?<domain>.+)" }], destination: "https://:domain/:path*", permanent: true }];
+    return [
+      { source: "/:path*", has: [{ type: "host", value: "www\\.(?<domain>.+)" }], destination: "https://:domain/:path*", permanent: true },
+      { source: "/opengraph-image", destination: "/en/opengraph-image/card", permanent: true },
+      { source: "/fr/opengraph-image", destination: "/fr/opengraph-image/card", permanent: true },
+    ];
   },
   // Every page lives under app/[lang]: a bare path (/aide) is served in the visitor's language (cookie, else browser, else
   // English) by these router rewrites, generated from the locale registry (src/i18n/rewrites.ts). Not the proxy: its

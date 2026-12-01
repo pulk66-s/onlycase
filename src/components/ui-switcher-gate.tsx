@@ -14,6 +14,7 @@ export async function UiSwitcherGate() {
   const signedIn = (await cookies()).has(SESSION_COOKIE);
   let user = null;
   // A failed session lookup must not break the page around it: the switch is simply not shown.
-  if (signedIn) try { user = await getCurrentUser(); } catch { user = null; }
+  // Read-only: a server component cannot clear a stale session cookie (the next API call does).
+  if (signedIn) try { user = await getCurrentUser({ readOnly: true }); } catch { user = null; }
   return <UiSwitcher allowed={mayUseUiSwitcher(user)} />;
 }

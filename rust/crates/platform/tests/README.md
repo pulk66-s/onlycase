@@ -164,6 +164,7 @@ tous les autres.
 | `the_super_admin_is_promoted_when_signing_in` | Le super admin devient ADMIN à la connexion, en base aussi |
 | `other_admins_are_demoted_at_start_up` | Au démarrage, les autres ADMIN redeviennent CREATOR (profil créateur actif) ou USER ; rien ne change sans super admin |
 | `session_cookies_have_the_nextjs_attributes` | Cookie de connexion `Path / Expires / Max-Age / HttpOnly / SameSite=lax` (+ `Secure` en prod) ; déconnexion `Max-Age=0` et session supprimée |
+| `a_stale_session_cookie_is_cleared_on_the_response` | Session inconnue, révoquée ou expirée : la réponse efface le cookie (`Max-Age=0`), pour que les réécritures suivent de nouveau la langue du navigateur ; session valide, membre non vérifié, pas de cookie ou nouvelle session ouverte par la route : cookie laissé tel quel |
 
 ## `flags.rs`, les interrupteurs
 
