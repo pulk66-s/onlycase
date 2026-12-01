@@ -470,7 +470,7 @@ const FR: Record<string, HelpText> = {
         "Vos meilleures ventes.",
       ] },
     ],
-    note: "Les versements ne sont pas encore branchés : votre part (80 % par défaut) est indicative pendant la bêta.",
+    note: "Les versements ne sont pas encore branchés : votre part (80 % du prix hors TVA et hors frais de paiement, par défaut) est indicative pendant la bêta.",
   },
   feedback: {
     title: "Signaler un bug ou une idée", keywords: "feedback bug probleme idee retour",
@@ -928,7 +928,7 @@ const EN: Record<string, HelpText> = {
         "Your best sellers.",
       ] },
     ],
-    note: "Payouts are not connected yet: your share (80% by default) is indicative during the beta.",
+    note: "Payouts are not connected yet: your share (80% of the price excluding VAT and payment fees, by default) is indicative during the beta.",
   },
   feedback: {
     title: "Reporting a bug or an idea", keywords: "feedback bug problem idea report",

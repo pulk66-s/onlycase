@@ -650,7 +650,8 @@ async fn several_drops_per_collection_and_sales_figures() {
 
     let studio = get_studio(&ctx.p, &ctx.creator).await.unwrap();
     let stats = studio.series[0].cases.iter().find(|x| x.id == b).unwrap();
-    assert_eq!((stats.purchases, stats.openings, stats.gross_cents, stats.creator_share_cents, stats.locked), (1, 10, 9000, 7200, true));
+    // 80 % of 90 € excluding VAT (75 €): 60 € (on the price incl. VAT it was 72 €).
+    assert_eq!((stats.purchases, stats.openings, stats.gross_cents, stats.creator_share_cents, stats.locked), (1, 10, 9000, 6000, true));
 }
 
 /// Port of "draw verification works on a creator collection".
