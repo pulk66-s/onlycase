@@ -63,7 +63,7 @@ export function StudioView({ toast, onOpenCreator }: { toast: (m: string) => voi
           <div className="kpis">
             <div className="kpi"><b>{studio.series.length}</b><span>{t(studio.series.length === 1 ? "collection" : "collections")}</span></div>
             <div className="kpi"><b>{sales}</b><span>{t(sales === 1 ? "purchase" : "purchases")}</span></div>
-            <div className="kpi"><b>{eur(total)}</b><span>{t("your share ({pct}%)", { pct: c.revenueShareBps / 100 })}</span></div>
+            <div className="kpi"><b>{eur(total)}</b><span>{t("your share ({pct}% excl. VAT)", { pct: c.revenueShareBps / 100 })}</span></div>
           </div>
           <p className="note">{t("Payouts are not connected yet: this amount is indicative.")}</p>
           <details className="mobile-only" onToggle={(e) => setDashOpen((e.target as HTMLDetailsElement).open)}>
