@@ -333,6 +333,24 @@ function SimpleEditor({ s, kyc, run, onBack, onMore }: { s: StudioSeries; kyc: b
   );
 }
 
+/**
+ * « Autoriser le combat de cartes »: the creator's consent to their photos being played in card combat (off by default).
+ * Only the creator sees and switches it; switching it off takes the photos out of new games, without any loss for members.
+ */
+function CombatConsent({ s, run }: { s: StudioSeries; run: Run }) {
+  const t = useT();
+  return (
+    <section className="section">
+      <label className="check">
+        <input type="checkbox" checked={s.combatAllowed}
+          onChange={(e) => run(() => api(`/api/creator/series/${s.id}`, json("PATCH", { combatAllowed: e.target.checked })), e.target.checked ? t("Card combat allowed for this collection") : t("Card combat turned off for this collection"))} />
+        <span><b>{t("Allow card combat")}</b></span>
+      </label>
+      <p className="note">{t("Members who own photos of this collection can play them in card combat against trainers (solo, nothing at stake, the same stats for every photo whatever its rarity). A photo is never damaged: only numbers change. Off by default; you can turn it off at any time, and the photos simply leave new games.")}</p>
+    </section>
+  );
+}
+
 function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: boolean; run: Run; onBack: () => void; onSimple?: () => void }) {
   const t = useT();
   const flags = useFlags();
@@ -395,6 +413,8 @@ function FullEditor({ s, kyc, run, onBack, onSimple }: { s: StudioSeries; kyc: b
           </div>
         </div>
       </section>
+
+      {flags.combat && <CombatConsent s={s} run={run} />}
 
       <TiersEditor s={s} counts={counts} draft={draft} run={run} />
 

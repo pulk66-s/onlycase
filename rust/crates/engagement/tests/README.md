@@ -5,20 +5,23 @@ Ces tests vérifient l'engagement sur une vraie base PostgreSQL :
 - **séries de visites** (streaks) : objectifs, check-ins, récompenses ;
 - **parrainage** : lien, récompense, ouvertures avec crédits ;
 - **espace bêta** : retours, demandes de fonctionnalités, score bêta, quêtes et arbre de quêtes ;
-- **page d'une caisse**, et toutes les routes HTTP correspondantes.
+- **page d'une caisse** ;
+- **combat de cartes** contre trois entraîneurs (moteur déterministe, consentement des créateurs, badges et niveaux),
+  et toutes les routes HTTP correspondantes.
 
 Ils reprennent tous les tests de :
 - `src/server/subscriptions.test.ts`, `streaks.test.ts`, `quests.test.ts`, `beta-score.test.ts`, `feature-requests.test.ts` ;
 - la partie retours de `beta.test.ts` et la partie parrainage de `referrals.test.ts` ;
-- `src/lib/streak.test.ts` et `src/lib/quests.test.ts`.
+- `src/lib/streak.test.ts`, `src/lib/quests.test.ts`, `src/lib/combat/engine.test.ts` et `src/server/combat.test.ts`.
 
 Ils couvrent aussi chaque branche du TypeScript que ces fichiers n'atteignaient pas.
 
 ```bash
 npm run db:start                                  # le Postgres de dev
-cargo test -p engagement                          # tout (140 tests)
+cargo test -p engagement                          # tout (186 tests)
 cargo test -p engagement --test subscriptions     # un seul fichier
 npx tsx rust/tools/engagement-golden.ts           # régénérer golden.json (depuis la racine du dépôt)
+npx tsx rust/tools/combat-golden.ts               # régénérer combat_golden.json
 ```
 
 ## Comment ça marche
@@ -318,6 +321,48 @@ série et de parrainage (0 sur sa propre caisse).
 | `signed_in_the_page_adds_the_viewer_state` | Dépense, pity, collection, crédits de parrainage (0 sur sa caisse), `series.canReport` (faux sur sa collection ou une collection suspendue) |
 | `teasers_availability_effects_and_drafts` | Aperçus masqués exclus ; caisse indisponible signalée ; effets normalisés (invalides → null) ; brouillon : `NOT_FOUND` |
 | `photos_waiting_for_review_are_left_out` | Une photo ajoutée à la collection publiée et en attente de validation n'apparaît pas : ni dans les comptes de photos, ni comme aperçu |
+
+## `combat.rs`, le moteur du combat de cartes
+
+**Fonctionnalité.** Chaque carte vaut 10 points répartis par SHA-256(« combat-v1: » + collection + « : » + numéro) :
+ATK = 2 + (h mod 5), PV = 2 × (10 − ATK), quelle que soit la rareté ou une copie brillante. Le membre joue en premier ; la
+cible perd l'ATK de l'attaquante et riposte si elle survit ; 12 tours chacun au plus, puis le total de PV départage.
+L'entraîneur met hors jeu s'il peut, sinon frappe la carte qui riposte le moins ; seules ses égalités exactes suivent la
+graine du combat (HMAC de la clé serveur et « combat-v1| » + id, jamais une graine de tirage). Valeurs de référence
+calculées par le moteur TypeScript (`combat_golden.json`).
+
+| Test | Comportement attendu |
+|---|---|
+| `stats_seeds_and_ties_match_typescript` | 35 stats de cartes, 3 graines et leur hachage, 5 départages : valeurs du TS |
+| `whole_games_match_typescript` | 52 parties entières : 36 contre les entraîneurs (3 decks × 3 entraîneurs × 2 graines × 2 façons de jouer) et 16 décidées à la limite des 12 tours (victoire, défaite, égalité) : mêmes coups, événements, PV et issue ; chacune se rejoue. Le JSON est vérifié à jour par `src/lib/combat/golden.test.ts` |
+| `rewards_match_typescript` | 13 parties de suite : même progression, mêmes badges gagnés, mêmes niveaux débloqués |
+| `ten_points_per_card_whatever_the_rarity` | 10 points par carte, les 5 profils existent ; entraîneurs à 45, 50, 55 points ; ni rareté ni brillance dans le calcul |
+| `illegal_moves_are_refused` | Mauvais camp, carte hors jeu, carte inexistante, deck de 4 : refusés |
+| `a_tampered_log_is_refused` | Coup modifié, ajouté, retiré, inversé, decks changés : le rejeu échoue |
+| `combat_seeds_are_not_draw_seeds` | La graine de combat diffère de la graine de tirage de la même entrée ; le moteur n'utilise rien du tirage |
+| `the_combat_module_never_touches_money_or_draws` | Fil-piège : ni achat, ni ouverture, ni éclats, ni abonnement, ni facture, ni montant, ni série (streak), collection complétée, pity, échange, parrainage ou point bêta dans le code du combat ; il n'écrit que `CombatGame` et `CombatProgress` |
+| `rewards_are_badges_and_levels_only` | Une victoire donne badges et entraîneur suivant ; défaite, égalité, abandon ne comptent que la partie ; niveau 3 au plus |
+
+## `api_combat.rs`, le combat de cartes (flag `combat`)
+
+**Fonctionnalité.** `GET /api/combat`, `POST /api/combat/games`, `POST /api/combat/games/{id}` : flag, puis session, puis
+corps. Seules les photos possédées des collections dont le créateur a autorisé le combat se jouent ; les cartes
+d'entraînement complètent tout deck. Le serveur rejoue chaque partie. Une victoire ne donne que badges et niveaux.
+
+| Test | Comportement attendu |
+|---|---|
+| `the_flag_is_off_by_default` | Flag coupé par défaut : les trois routes répondent 503 `FEATURE_DISABLED`, avec ou sans session |
+| `the_routes` | 401 sans session ; écran (entraîneurs, cartes d'entraînement) ; corps invalides → 400 `INVALID_BODY` ; un coup et la réponse de l'entraîneur ; abandon |
+| `creator_consent` | Sans consentement : aucune carte jouable, `INVALID_INPUT` au départ ; autorisée : jouable ; retirée : hors des nouveaux decks, rien n'est perdu ; photo masquée, en attente, non possédée ou collection suspendue : refusée |
+| `foil_and_rarity_give_the_same_stats` | Copie brillante et rareté ne changent pas les stats ; la brillance reste un indicateur visuel |
+| `games_are_replayed_and_validated` | Hachage de la graine publié ; tour rejoué `IDEMPOTENCY_CONFLICT` ; coup illégal `INVALID_INPUT` ; partie d'un autre `NOT_FOUND` ; journal modifié en base refusé |
+| `a_game_in_progress_rechecks_its_photos` | Partie en cours : photo masquée, en relecture, collection non autorisée ou suspendue → ni photo, ni titre, ni numéro (« ? ») ; les stats figées restent et la partie continue |
+| `a_new_game_racing_the_last_move` | Nouvelle partie lancée pendant le coup qui termine la précédente (6 fois) : la partie gagnée reste `WON` (ou le coup est refusé et elle est `FORFEIT`) ; parties jouées et victoires comptées une fois chacune |
+| `one_game_at_a_time_and_trainers_in_order` | Niveau 2 verrouillé (`FORBIDDEN`) ; 5 cartes différentes ; une nouvelle partie abandonne la précédente |
+| `a_finished_game_reveals_its_seed` | Graine révélée à la fin ; le journal stocké se rejoue vers le même résultat |
+| `wins_only_grant_badges_and_levels` | Une victoire donne « first-win », « trainer-1 » et le niveau 2 ; achats, ouvertures, éclats, abonnements, factures, points bêta, séries et leurs récompenses, collections complétées, pity, échanges, parrainages, copies, graines de tirage et argent de test inchangés ; l'abandon ne prend rien |
+| `self_exclusion_pauses_combat` | Auto-exclusion : écran calme sans cartes ni partie, `SELF_EXCLUDED` avec le message du combat |
+| `needs_a_verified_age` | Âge non vérifié (vérification active) : `ageRequired`, `AGE_NOT_VERIFIED` |
 
 ## Fichiers `api_*.rs`, les routes HTTP
 

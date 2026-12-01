@@ -14,10 +14,12 @@ import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
 
-export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback }: {
+export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback, onCombat }: {
   toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
   /** « Help and tips »: the help guide, and the feedback form (null while feedback is switched off). */
   onHelp: () => void; onFeedback: (() => void) | null;
+  /** « Combat de cartes » (null while the `combat` flag is off). */
+  onCombat: (() => void) | null;
 }) {
   const t = useT();
   const flags = useFlags();
@@ -90,6 +92,14 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
       <AccountSection p={p} toast={toast} onChanged={refresh} />
       <AppearanceSection />
       <HelpAndTipsSection onHelp={onHelp} onFeedback={onFeedback} toast={toast} />
+
+      {onCombat && (
+        <section className="section">
+          <h2>{t("Card combat")}</h2>
+          <p className="sub">{t("Play your photos against three trainers. Nothing at stake: wins only earn badges.")}</p>
+          <button className="btn btn-outline btn-sm" onClick={onCombat}>{t("Open card combat")}</button>
+        </section>
+      )}
 
       <section className="section wide">
         <div className="kpis">

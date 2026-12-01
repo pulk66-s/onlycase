@@ -102,8 +102,12 @@ export async function createSeries(userId: string, input: { title: string; descr
   });
 }
 
-export async function updateSeries(userId: string, seriesId: string, input: { title?: string; description?: string | null }) {
-  await ownedSeries(userId, seriesId);
+/**
+ * `combatAllowed`: the creator's consent to card combat with this collection's photos (off by default). Only the creator of the
+ * collection can switch it (ownedSeries); switching it off takes the photos out of new games, without any loss for members.
+ */
+export async function updateSeries(userId: string, seriesId: string, input: { title?: string; description?: string | null; combatAllowed?: boolean }) {
+  const { series } = await ownedSeries(userId, seriesId);
   const data: Prisma.SeriesUpdateInput = {};
   if (input.title !== undefined) {
     const t = input.title.trim();
@@ -111,7 +115,20 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
     data.title = t;
   }
   if (input.description !== undefined) data.description = input.description?.trim().slice(0, 500) || null;
-  await prisma.series.update({ where: { id: seriesId }, data });
+  if (input.combatAllowed === undefined) {
+    await prisma.series.update({ where: { id: seriesId }, data });
+    return;
+  }
+  // A legal consent: every real switch is recorded (CombatConsent: collection, creator, member who acted, on/off, date).
+  await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ combatAllowedAt: Date | null }[]>`SELECT "combatAllowedAt" FROM "Series" WHERE "id" = ${seriesId} FOR UPDATE`;
+    if (input.combatAllowed !== (row.combatAllowedAt !== null)) {
+      const at = new Date();
+      data.combatAllowedAt = input.combatAllowed ? at : null;
+      await tx.combatConsent.create({ data: { seriesId, creatorId: series.creatorId, userId, allowed: input.combatAllowed!, createdAt: at } });
+    }
+    await tx.series.update({ where: { id: seriesId }, data });
+  });
 }
 
 export async function deleteSeries(userId: string, seriesId: string) {
@@ -540,7 +557,7 @@ export async function getStudio(userId: string) {
     },
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
-      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null,
+      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null, combatAllowed: s.combatAllowedAt !== null,
       tiers: parseTiers(s.rarities),
       suggested: (() => {
         const counts: Record<string, number> = {};

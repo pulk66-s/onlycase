@@ -58,6 +58,7 @@ pub struct SeriesRow {
     pub description: Option<String>,
     pub cover_key: Option<String>,
     pub rights_attested_at: Option<NaiveDateTime>,
+    pub combat_allowed_at: Option<NaiveDateTime>,
     pub rarities: Value,
     pub status: String,
     pub review_note: Option<String>,
@@ -65,7 +66,7 @@ pub struct SeriesRow {
     pub created_at: NaiveDateTime,
 }
 
-const SERIES_COLUMNS: &str = r#"s."id", s."creatorId", s."slug", s."title", s."description", s."coverKey", s."rightsAttestedAt", s."rarities",
+const SERIES_COLUMNS: &str = r#"s."id", s."creatorId", s."slug", s."title", s."description", s."coverKey", s."rightsAttestedAt", s."combatAllowedAt", s."rarities",
     s."status"::text AS "status", s."reviewNote", s."shardConfig", s."createdAt""#;
 
 async fn find_creator(p: &Platform, user_id: &str) -> Result<Option<CreatorRow>> {
@@ -231,8 +232,17 @@ pub async fn create_series(p: &Platform, user_id: &str, title: &str, description
 }
 
 /// `updateSeries`: `description` is `None` when absent, `Some(None)` to clear it.
-pub async fn update_series(p: &Platform, user_id: &str, series_id: &str, title: Option<&str>, description: Option<Option<&str>>) -> Result<()> {
-    owned_series(p, user_id, series_id).await?;
+/// `combat_allowed`: the creator's consent to card combat with this collection's photos (off by default). Only the creator
+/// of the collection switches it (`owned_series`); the date is set when it turns on, kept while unchanged, cleared when off.
+pub async fn update_series(
+    p: &Platform,
+    user_id: &str,
+    series_id: &str,
+    title: Option<&str>,
+    description: Option<Option<&str>>,
+    combat_allowed: Option<bool>,
+) -> Result<()> {
+    let (creator, _) = owned_series(p, user_id, series_id).await?;
     let title = match title {
         Some(t) => {
             let t = js_trim(t);
@@ -242,15 +252,40 @@ pub async fn update_series(p: &Platform, user_id: &str, series_id: &str, title: 
         None => None,
     };
     let description = description.map(|d| trimmed_or_null(d, 500));
+    let now = p.now();
+    let mut tx = p.pool.begin().await?;
+    // A legal consent: every real switch is recorded in CombatConsent (collection, creator, member who acted, on/off, date).
+    if let Some(allowed) = combat_allowed {
+        let current: Option<NaiveDateTime> = sqlx::query_scalar(r#"SELECT "combatAllowedAt" FROM "Series" WHERE "id" = $1 FOR UPDATE"#)
+            .bind(series_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        if allowed != current.is_some() {
+            sqlx::query(r#"INSERT INTO "CombatConsent" ("id", "seriesId", "creatorId", "userId", "allowed", "createdAt") VALUES ($1, $2, $3, $4, $5, $6)"#)
+                .bind(new_id())
+                .bind(series_id)
+                .bind(&creator.id)
+                .bind(user_id)
+                .bind(allowed)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
     sqlx::query(
-        r#"UPDATE "Series" SET "title" = COALESCE($2, "title"), "description" = CASE WHEN $3 THEN $4 ELSE "description" END WHERE "id" = $1"#,
+        r#"UPDATE "Series" SET "title" = COALESCE($2, "title"), "description" = CASE WHEN $3 THEN $4 ELSE "description" END,
+           "combatAllowedAt" = CASE WHEN $5::boolean IS NULL THEN "combatAllowedAt" WHEN NOT $5 THEN NULL ELSE COALESCE("combatAllowedAt", $6) END
+           WHERE "id" = $1"#,
     )
     .bind(series_id)
     .bind(title)
     .bind(description.is_some())
     .bind(description.flatten())
-    .execute(&p.pool)
+    .bind(combat_allowed)
+    .bind(now)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -1137,6 +1172,7 @@ pub struct StudioSeries {
     pub review_note: Option<String>,
     pub cover_url: Option<String>,
     pub rights_attested: bool,
+    pub combat_allowed: bool,
     pub tiers: Vec<Tier>,
     pub suggested: Suggested,
     pub photos: Vec<StudioPhoto>,
@@ -1278,6 +1314,7 @@ pub async fn get_studio(p: &Platform, user_id: &str) -> Result<Studio> {
         out.push(StudioSeries {
             cover_url: cover_url(&s.slug, &s.cover_key),
             rights_attested: s.rights_attested_at.is_some(),
+            combat_allowed: s.combat_allowed_at.is_some(),
             suggested: Suggested { rates_percent: percent(&suggested.rates), pity: StudioPity::of(&suggested) },
             photos: s_photos
                 .iter()

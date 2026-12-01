@@ -210,6 +210,8 @@ model User {
   betaPoints        BetaPoint[]
   favourites        Favourite[]
   connectionLogs    ConnectionLog[]
+  combatGames       CombatGame[]
+  combatProgress    CombatProgress?
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -331,10 +333,14 @@ model Series {
   reviewNote       String?
   /// ShardConfig (src/lib/draw/config.ts) : shards per duplicate (crafting a case costs ten average duplicates, see caseCraftCost).
   shardConfig      Json
+  /// The creator allowed card combat with this collection's photos (src/lib/combat/engine.ts). Null: not allowed (the default).
+  /// Only the creator switches it, from the studio; withdrawing it takes the photos out of new games, without any loss.
+  combatAllowedAt  DateTime?
   createdAt        DateTime     @default(now())
 
   photos            Photo[]
   cases             Case[]
+  combatConsents    CombatConsent[]
   shardBalances     ShardBalance[]
   shardTransactions ShardTransaction[]
   completions       SeriesCompletion[]
@@ -1270,4 +1276,63 @@ model Favourite {
   @@id([userId, caseId])
   @@index([userId, createdAt])
   @@index([caseId])
+}
+
+enum CombatStatus {
+  ACTIVE
+  WON
+  LOST
+  DRAW
+  /// Given up, or replaced by a new game.
+  FORFEIT
+}
+
+/// One card-combat game against a trainer (src/server/combat.ts). No stake: nothing of value is won or lost.
+/// Finished games are purged after a year (docs/RETENTION.md).
+model CombatGame {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Trainer faced, 1 to 3.
+  trainerLevel Int
+  rulesVersion String
+  /// SHA-256 of the game's combat seed (HMAC of the server key and "combat-v1|" + id, never a draw seed), shown from the start.
+  seedHash     String
+  /// Both decks with their stats frozen at the start: { player: [{ ref, atk, hp, … }], trainer: [{ atk, hp }] }.
+  decks        Json
+  /// Every move, in order: [{ side, attacker, target }]. Replayed and checked on each new move.
+  moves        Json         @default("[]")
+  status       CombatStatus @default(ACTIVE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  finishedAt   DateTime?
+
+  @@index([userId, status])
+  @@index([finishedAt])
+}
+
+/// A member's combat progress: badges and the highest trainer unlocked. Nothing else.
+model CombatProgress {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Highest trainer level the member may face (1 to 3).
+  level     Int      @default(1)
+  wins      Int      @default(0)
+  played    Int      @default(0)
+  badges    String[] @default([])
+  updatedAt DateTime @updatedAt
+}
+
+/// Every switch of a collection's card-combat consent (Series.combatAllowedAt), kept as proof of the creator's consent:
+/// the collection, its creator, the member who switched it, on or off, and when. Never purged.
+model CombatConsent {
+  id        String   @id @default(cuid())
+  seriesId  String
+  series    Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  creatorId String
+  userId    String
+  allowed   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([seriesId, createdAt])
 }
