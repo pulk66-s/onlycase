@@ -481,7 +481,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
     <TipsProvider value={tipsCtx}>
     <div className="layout">
       <aside className="rail">
-        <button type="button" className="logo logo-home" aria-label={t("Back to the main menu")} onClick={() => { setTab("explore"); backToList(); setChatId(null); toTop(); }}>Only<b>Case</b></button>
+        <button type="button" className="logo logo-home" aria-label={`OnlyCase · ${t("Back to the main menu")}`} onClick={() => { setTab("explore"); backToList(); setChatId(null); toTop(); }}>Only<b>Case</b></button>
         <nav className="rail-nav">
           {railItems.map((n) => (
             <Fragment key={n.key}>
