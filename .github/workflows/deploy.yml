@@ -37,8 +37,82 @@ jobs:
       # Uses .env.test (database onlycase_test on localhost:5432).
       - run: npm test
 
+  # The production build, served the way the server runs it (deploy/systemd/onlycase-deploy.sh + onlycase.service:
+  # `node .next/standalone/server.js` on 127.0.0.1:3000, public/ and .next/static copied next to it), then
+  # deploy/systemd/smoke-standalone.sh, plain and as nginx forwards a visitor (Host onlycase.fr, X-Forwarded-Proto https).
+  # Catches what unit tests can't: a proxy rewrite that leaves the process (#41, 308 loop), a proxy to https://localhost
+  # behind X-Forwarded-Proto (#46, EPROTO 500s). Runs beside `check`, so the pipeline takes the longer of the two.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Production's major version.
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: onlycase
+          POSTGRES_PASSWORD: onlycase
+          POSTGRES_DB: onlycase
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U onlycase" --health-interval 5s --health-timeout 5s --health-retries 20
+    # What /srv/onlycase/.env gives the build and the server, with dummy CI values (no real secret).
+    env:
+      DATABASE_URL: postgresql://onlycase:onlycase@localhost:5432/onlycase?schema=public
+      APP_URL: https://onlycase.fr
+      PAYMENT_PROVIDER: mock
+      TEST_BUDGET: unlimited
+      SEED_MASTER_KEY: 00000000000000000000000000000000000000000000000000000000000000c1
+      EMAIL_ACTION_SECRET: ci-dummy-email-action-secret
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Media outside the release, as in production (runner.temp isn't available in a job-level env).
+      - run: mkdir -p "$RUNNER_TEMP/storage" && echo "STORAGE_DIR=$RUNNER_TEMP/storage" >> "$GITHUB_ENV"
+      # An empty, migrated database: the smoke checks routing, headers and assets, not data (the demo seed downloads its
+      # media from the internet, too slow and flaky for a gate). Migrated before the build, which may prerender from it.
+      - run: npx prisma migrate deploy
+      # Turbopack's build cache (.next/cache/turbopack): exact hit on a re-run, warm start from the last build otherwise.
+      - uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'prisma/schema.prisma') }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - run: npm run build
+      - name: Lay out the standalone server as onlycase-deploy does
+        run: |
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+      - name: Start the standalone server as onlycase.service does
+        env:
+          NODE_ENV: production
+          PORT: "3000"
+          HOSTNAME: 127.0.0.1
+        run: |
+          nohup node "$GITHUB_WORKSPACE/.next/standalone/server.js" > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/server.pid"
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://127.0.0.1:3000/ && { echo "up after ${SECONDS}s"; exit 0; }
+            kill -0 "$(cat "$RUNNER_TEMP/server.pid")" 2>/dev/null || { echo "::error::the server exited"; exit 1; }
+            sleep 1
+          done
+          echo "::error::the server is not answering on 127.0.0.1:3000 after 60 s"; exit 1
+      # Both modes (plain, then as nginx forwards), with « Failed to proxy » searched in the server log.
+      - name: Smoke test (plain and behind nginx)
+        env:
+          SMOKE_LANG_ES: "off"
+        run: SMOKE_LOG="$RUNNER_TEMP/server.log" deploy/systemd/smoke-standalone.sh 3000
+      - name: Server log (on failure)
+        if: failure()
+        run: tail -n 150 "$RUNNER_TEMP/server.log" || true
+
   deploy:
-    needs: check
+    needs: [check, smoke]
     runs-on: ubuntu-latest
     environment: production
     permissions:
