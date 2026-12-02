@@ -211,11 +211,13 @@ symbolique relatif, comme un vrai build) se déploie sans npm ; somme fausse ou 
 (lien symbolique absolu ou qui sort de la release, lien physique, fifo, périphérique, chemin absolu ou avec `..`, bit
 setuid, membre sous un lien ; construits avec le `tarfile` de python3, sautés sans python3), upload au-delà de
 `MAX_RELEASE_BYTES`, release décompressée au-delà de `MAX_UNPACKED_BYTES`, trop peu de place sur /srv, upload bloqué
-(`UPLOAD_TIMEOUT`), dossier d'upload remplacé par un lien symbolique, Node d'un autre major ou d'un autre ABI, autre arch, glibc plus récente que celle du
+(`UPLOAD_TIMEOUT`), plus de `MAX_MEMBERS` membres (dont une bombe de 200 000 en-têtes vides, coupée vite), nom
+contenant ` -> `, dossier d'upload remplacé par un lien symbolique, Node d'un autre major ou d'un autre ABI, autre arch, glibc plus récente que celle du
 serveur, `EXPECTED_NODE_MAJOR` non respecté, `MANIFEST` d'un autre commit ou absent, ligne de commande invalide : refus
 **avant tout changement** (aucun appel à systemctl, aucune release ni upload laissés) ; un lien planté à l'ancien
 chemin d'upload est supprimé sans être suivi ; un upload laissé par un run tué est balayé (dans les deux modes) ; fichier
-altéré, fichier en trop hors de `SHA256SUMS`, lien hors de `SYMLINKS`, sharp qui ne charge pas,
+altéré, fichier en trop hors de `SHA256SUMS`, `REVISION` remplacé par un lien vers un fichier de root ou `/dev/zero`
+(jamais affiché, lu 64 octets au plus), lien hors de `SYMLINKS`, sharp qui ne charge pas,
 migration ratée, release malsaine : l'instance en ligne sert toujours ; l'instance au repos reste dans sa fenêtre jusqu'aux
 migrations ; le mode source marche toujours (`<sha>` et `source <sha>`), y compris après un déploiement en mode release.
 Mode source, scénarios : déploiement sain (bascule, ancienne instance drainée, ou
@@ -291,9 +293,10 @@ drapeau dans la base du job `smoke` avant le build.
    fichier neuf (`mktemp`) du dossier de root `/var/lib/onlycase-deploy/incoming` (0700, sur disque et non en tmpfs ;
    créé s'il manque, refus s'il n'est pas un vrai dossier de root), jamais dans `releases/` qui appartient à l'application ;
    supprimé à la fin quoi qu'il arrive. Il lit au plus `MAX_RELEASE_BYTES` + 1 octets en `UPLOAD_TIMEOUT` secondes, refuse
-   au-delà, vérifie la somme sha256, puis la liste du tarball (`tar -tvz`) : seulement des fichiers ordinaires, des
+   au-delà, vérifie la somme sha256, puis la liste du tarball (`tar -tvz`, lue au fil de l'eau, jamais gardée en mémoire,
+   en `LIST_TIMEOUT` secondes, coupée dès que `MAX_MEMBERS` membres sont dépassés) : seulement des fichiers ordinaires, des
    dossiers et des liens symboliques relatifs qui restent dans la release, tous sous `./`, sans `..`, sans bit
-   setuid/setgid/sticky, aucun membre sous un lien ; taille décompressée ≤ `MAX_UNPACKED_BYTES` et au moins
+   setuid/setgid/sticky, pas de ` -> ` dans un nom, aucun membre sous un lien ; taille décompressée ≤ `MAX_UNPACKED_BYTES` et au moins
    `MIN_FREE_BYTES` libres sur /srv après. Il lit ensuite son `MANIFEST` et refuse s'il ne correspond pas : autre commit, major ou ABI
    de Node différent de `NODE_BIN -v` (`/usr/bin/node`, celui des instances), autre arch, autre libc, glibc du build **plus
    récente** que celle du serveur (une plus ancienne est normale : runner Ubuntu 24.04, glibc 2.39 ; serveur 26.04, 2.43),
@@ -309,6 +312,12 @@ drapeau dans la base du job `smoke` avant le build.
 4. arrête l'instance au repos (fin de sa fenêtre de retour arrière), démarre la nouvelle, mêmes vérifications, bascule,
    drainage, nettoyage que le mode source.
 
+Root n'ouvre jamais lui-même un fichier d'une release (elles appartiennent à l'application, qui pourrait y remplacer
+`REVISION` par un lien vers `/etc/shadow`, `/dev/zero` ou une fifo) : `REVISION`, pour `status`, le journal et la
+vérification, est lu par `onlycase`, 64 octets au plus en 5 s, et seul un sha de commit est affiché (sinon « ? ») ; le
+reste (`SHA256SUMS`, `SYMLINKS`, les fichiers) n'est lu que par `onlycase`. Le `MANIFEST` est lu avant décompression,
+depuis l'upload de root, 4 Kio au plus.
+
 Un refus à l'étape 1 ne touche à rien (ni systemctl, ni slot, ni release). Un échec ensuite est nettoyé comme en mode
 source (instance en ligne intacte, release supprimée).
 
@@ -323,6 +332,8 @@ EXPECTED_ARCH=x64        # process.arch attendu
 # MAX_UNPACKED_BYTES=1610612736   # 1,5 Gio : taille décompressée (aujourd'hui ~370 Mo)
 # MIN_FREE_BYTES=3221225472       # 3 Gio libres sur /srv après décompression
 # UPLOAD_TIMEOUT=600              # secondes pour recevoir le tarball (le verrou est tenu pendant ce temps)
+# MAX_MEMBERS=50000               # membres du tarball (aujourd'hui ~18k avec les dossiers)
+# LIST_TIMEOUT=120                # secondes pour lister le tarball
 # INCOMING_DIR=/var/lib/onlycase-deploy/incoming   # dossier d'upload de root (0700)
 ```
 
@@ -368,7 +379,7 @@ sudo install -m 0755 -o root -g root ~/cirel/deploy/systemd/onlycase-deploy.sh /
 
 Vérifier : `sudo onlycase-deploy status` (inchangé) ; `sudo onlycase-deploy release x; echo $?` → l'usage et `2`, rien
 d'autre ; `bash ~/cirel/deploy/systemd/test-deploy-switch.sh` (en utilisateur normal, sans sudo : tout est simulé) →
-« 79/79 scenarios passed ». Rien à créer : le script crée `/var/lib/onlycase-deploy/incoming` (root, 0700) au
+« 84/84 scenarios passed ». Rien à créer : le script crée `/var/lib/onlycase-deploy/incoming` (root, 0700) au
 premier déploiement en mode release (pour l'enlever en annulant : `sudo rm -rf /var/lib/onlycase-deploy`).
 
 Annuler : `sudo install -m 0755 -o root -g root /root/onlycase-deploy.pre-release /usr/local/sbin/onlycase-deploy`.

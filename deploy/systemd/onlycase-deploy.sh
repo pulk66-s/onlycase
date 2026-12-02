@@ -59,6 +59,9 @@ MAX_RELEASE_BYTES=419430400
 MAX_UNPACKED_BYTES=1610612736
 MIN_FREE_BYTES=3221225472
 UPLOAD_TIMEOUT=600
+# The tarball's member list: at most this many members (a real release has ~15.5k), read within LIST_TIMEOUT seconds.
+MAX_MEMBERS=50000
+LIST_TIMEOUT=120
 DEFAULTS=/etc/default/onlycase-deploy
 # shellcheck source=/dev/null
 [[ -r $DEFAULTS ]] && . "$DEFAULTS"
@@ -81,8 +84,15 @@ fi
 die() { echo "!! $*" >&2; exit 1; }
 unit() { echo "onlycase@$1.service"; }
 other() { if [[ $1 == "${PORTS[0]}" ]]; then echo "${PORTS[1]}"; else echo "${PORTS[0]}"; fi; }
-revision() { cat "$SLOTS/$1/REVISION" 2>/dev/null || echo '?'; }
 as_app() { runuser -u onlycase -- env HOME=$ROOT NEXT_TELEMETRY_DISABLED=1 "$@"; }
+# The commit in the release directory $1. Releases belong to the app: root never opens a file in them itself (a REVISION
+# swapped for a symlink to /etc/shadow, /dev/zero or a fifo), the app reads at most 64 bytes, and only a commit sha counts.
+read_revision() {
+  local r
+  r=$(as_app timeout 5 head -c 64 -- "$1/REVISION" 2>/dev/null) || true
+  if [[ $r =~ ^[0-9a-f]{40}$ ]]; then echo "$r"; else echo '?'; fi
+}
+revision() { read_revision "$SLOTS/$1"; }
 
 # The live port is the one nginx sends the traffic to: the upstream file is the only record of it.
 upstream_port() { sed -nE 's/^[[:space:]]*server[[:space:]]+127\.0\.0\.1:([0-9]+);.*/\1/p' "$UPSTREAM" 2>/dev/null | head -n 1 || true; }
@@ -303,13 +313,15 @@ sweep_incoming() {
   find "$RELEASES" -mindepth 1 -maxdepth 1 -name '.incoming-*' -printf '    stale upload removed: %f\n' -delete 2>/dev/null || true
 }
 
-# Reads `tar -tvz` lines, prints the unpacked size of the regular files. Fails (saying why) on any member that is not a
-# regular file, a directory or a symlink (hard links, devices, fifos), with setuid/setgid/sticky bits, outside ./ or with
-# a .. component, under a symlink, or a symlink that is absolute or leads out of the release from its own directory.
+# Reads `tar -tvz` lines as they stream (never the whole listing in memory), prints the unpacked size of the regular files.
+# Fails (saying why) as soon as there are more than MAX_MEMBERS members, or on any member that is not a regular file, a
+# directory or a symlink (hard links, devices, fifos), with setuid/setgid/sticky bits, outside ./ or with a .. component,
+# with " -> " in its name, under a symlink, or a symlink that is absolute or leads out of the release from its directory.
 check_listing() {
-  LC_ALL=C awk '
+  LC_ALL=C awk -v max="$MAX_MEMBERS" '
     function bad(msg) { print "!! " msg > "/dev/stderr"; err = 1; exit 1 }
     {
+      if (NR > max) bad("more than MAX_MEMBERS=" max " members: refused")
       type = substr($1, 1, 1); line = $0
       sub(/^[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +/, "", line) # mode, owner/group, size, date, time
       name = line; target = ""
@@ -318,6 +330,7 @@ check_listing() {
       if (type == "l") {
         i = index(line, " -> "); if (!i) bad("unreadable symlink: " $0)
         name = substr(line, 1, i - 1); target = substr(line, i + 4)
+        if (index(target, " -> ")) bad("member name with \" -> \": " $0)
       } else if (index(line, " -> ")) bad("member name with \" -> \": " $0)
       if (name !~ /^\.(\/|$)/) bad("member outside ./: " name)
       if (name ~ /(^|\/)\.\.(\/|$)/) bad(".. in a member path: " name)
@@ -337,7 +350,14 @@ check_listing() {
     }
     END {
       if (err) exit 1
-      for (i in names) for (l in links) if (index(names[i], l) == 1) { print "!! member under a symlink: " names[i] > "/dev/stderr"; exit 1 }
+      # Each member'"'"'s parent directories looked up among the symlinks: names x depth, not names x links.
+      for (i in names) {
+        n = split(names[i], part, "/"); prefix = part[1]
+        for (k = 2; k < n; k++) {
+          prefix = prefix "/" part[k]
+          if ((prefix "/") in links) { print "!! member under a symlink: " names[i] > "/dev/stderr"; exit 1 }
+        }
+      }
       printf "%d\n", total
     }'
 }
@@ -365,7 +385,7 @@ sha256sum -c --quiet --strict SHA256SUMS || no "files of the release do not matc
 version_le() { [[ $(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1) == "$1" ]]; }
 check_release() {
   local got manifest server node_v node_abi node_arch glibc major m_node m_major m_abi m_arch m_glibc
-  local rc=0 size listing unpacked avail
+  local rc=0 size unpacked avail
   echo "==> Receiving the release"
   install -d -o onlycase -g onlycase "$RELEASES"
   incoming_dir
@@ -379,13 +399,14 @@ check_release() {
   (( size <= MAX_RELEASE_BYTES )) || die "upload larger than MAX_RELEASE_BYTES=$MAX_RELEASE_BYTES ($DEFAULTS): refused"
   got=$(sha256sum <"$INCOMING" | cut -d' ' -f1)
   [[ $got == "$TARBALL_SHA256" ]] || die "checksum mismatch: received $(du -h "$INCOMING" | cut -f1) with sha256 $got, expected $TARBALL_SHA256 (truncated upload?)"
-  listing=$(tar -tvzf "$INCOMING") || die "unreadable tarball"
-  unpacked=$(check_listing <<<"$listing") || die "unsafe release tarball (above): refused"
+  unpacked=$(timeout "$LIST_TIMEOUT" tar -tvzf "$INCOMING" | check_listing) \
+    || die "unsafe or unreadable release tarball (above, or its listing took over ${LIST_TIMEOUT}s): refused"
   (( unpacked <= MAX_UNPACKED_BYTES )) || die "release of $unpacked bytes unpacked, over MAX_UNPACKED_BYTES=$MAX_UNPACKED_BYTES ($DEFAULTS): refused"
   avail=$(df -P -B1 "$RELEASES" | awk 'NR == 2 { print $4 }')
   [[ $avail =~ ^[0-9]+$ ]] && (( avail - unpacked >= MIN_FREE_BYTES )) \
     || die "not enough space on $RELEASES: ${avail:-?} bytes free, the release takes $unpacked and MIN_FREE_BYTES=$MIN_FREE_BYTES must stay free"
-  manifest=$(tar -xzOf "$INCOMING" ./MANIFEST 2>/dev/null) || die "no MANIFEST in the tarball: not a release built by make-release.sh (a source tree? deploy it with <sha> alone)"
+  manifest=$({ tar -xzOf "$INCOMING" ./MANIFEST 2>/dev/null || true; } | head -c 4096)
+  [[ -n $manifest ]] || die "no MANIFEST in the tarball: not a release built by make-release.sh (a source tree? deploy it with <sha> alone)"
   mf() { sed -n "s/^$1=//p" <<<"$manifest" | head -n 1; }
   [[ $(mf FORMAT) == 1 ]] || die "MANIFEST format '$(mf FORMAT)' unknown to this onlycase-deploy (reinstall it from the release's deploy/systemd)"
   [[ $(mf SHA) == "$SHA" ]] || die "MANIFEST is for commit '$(mf SHA)', not $SHA"
@@ -418,7 +439,7 @@ install_release() {
   rm -f "$INCOMING"
   as_app find "$REL" -type f -perm /7000 -exec chmod ugo-st {} +
   as_app bash -c "$VERIFY_TREE" verify-release "$REL" "$RELEASE_SUMS" || die "the unpacked release is not what its MANIFEST describes (above)"
-  [[ $(cat "$REL/REVISION") == "$SHA" ]] || die "REVISION of the release is not $SHA"
+  [[ $(read_revision "$REL") == "$SHA" ]] || die "REVISION of the release is not $SHA"
   [[ -f $REL/.next/standalone/server.js ]] || die "no .next/standalone/server.js in the release"
   as_app ln -s $ROOT/.env "$REL/.env"
   cd "$REL"

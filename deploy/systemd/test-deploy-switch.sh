@@ -78,6 +78,7 @@ extra = {
     "under-symlink": [(info("./lnk", tarfile.SYMTYPE, linkname="deploy"), None), (info("./lnk/evil"), b"x")],
     "extra-file": [(info("./deploy/extra.sh"), b"echo not in SHA256SUMS")],
     "unlisted-symlink": [(info("./deploy/lnk", tarfile.SYMTYPE, linkname="systemd"), None)],
+    "double-arrow": [(info("./deploy/a -> b", tarfile.SYMTYPE, linkname="systemd"), None)],
 }[kind]
 out = tarfile.open(path, "w:gz", format=tarfile.GNU_FORMAT)
 for m, data in members + extra:
@@ -539,10 +540,10 @@ finish "release: an unhealthy release never gets the traffic"
 
 # ---- Release mode: what the tarball may hold, how big, where it lands.
 if command -v python3 >/dev/null; then
-  for kind in symlink-abs symlink-out hardlink fifo device absolute dotdot setuid under-symlink; do
+  for kind in symlink-abs symlink-out hardlink fifo device absolute dotdot setuid under-symlink double-arrow; do
     setup; release_tarball "$T/rel.tar.gz" "$NEW"; inject "$T/rel.tar.gz" "$kind"
     STDIN=$T/rel.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"
-    refused 'unsafe release tarball'
+    refused 'unsafe or unreadable release tarball'
     expect "nothing written outside" bash -c "! test -e /tmp/onlycase-test-evil && ! test -e '$T/srv/evil' && ! test -e '$T/evil'"
     finish "release: a member '$kind' is refused before anything changes"
   done
@@ -596,6 +597,44 @@ setup; mkdir -p "$T/incoming"; echo partial >"$T/incoming/release-AbCdEf1234"; r
 expect "exit 0 (got $code)" test "$code" = 0
 expect "the stale upload swept by a source-mode deploy too" bash -c "! test -e '$T/incoming/release-AbCdEf1234'"
 finish "source mode: also sweeps stale uploads"
+
+setup; echo MAX_MEMBERS=5 >"$T/defaults"; rel "$NEW"
+refused 'more than MAX_MEMBERS=5 members'
+finish "release: more members than MAX_MEMBERS is refused before anything changes"
+
+# A member-count bomb: 200k empty members (a few hundred KB gzipped), against the default MAX_MEMBERS (50000). The listing
+# streams through awk, which stops at the cap: refused quickly, without holding the listing in memory.
+if command -v python3 >/dev/null; then
+  setup
+  python3 -I - "$T/bomb.tar.gz" <<'PY'
+import sys, tarfile
+out = tarfile.open(sys.argv[1], "w:gz", format=tarfile.GNU_FORMAT)
+for i in range(200000):
+    t = tarfile.TarInfo("./f%d" % i); t.mtime = 1764633600; out.addfile(t)
+out.close()
+PY
+  SECONDS=0; STDIN=$T/bomb.tar.gz run "release $NEW $(sha256sum <"$T/bomb.tar.gz" | cut -d' ' -f1)"; took=$SECONDS
+  refused 'more than MAX_MEMBERS=50000 members'
+  expect "refused quickly (${took}s)" test "$took" -lt 30
+  finish "release: a member-count bomb is cut at MAX_MEMBERS while streaming"
+fi
+
+# Releases belong to the app: a REVISION it swapped for a symlink is read by the app, 64 bytes at most, and only a commit
+# sha is shown. Never the target's content (here a shadow-like line), never an endless read.
+setup; printf 'root:$6$SECRETHASHxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:19000:0:99999:7:::\n' >"$T/shadow"
+rm "$T/srv/releases/$OLD-1/REVISION"; ln -s "$T/shadow" "$T/srv/releases/$OLD-1/REVISION"
+run status
+expect "status shows ? for :3000" grep -q '^live: :3000 (?)' "$T/out"
+rel "$NEW"
+expect "the deploy still works (exit $code)" test "$code" = 0
+expect "the target never printed" bash -c "! grep -q SECRETHASH '$T/out' '$T/deploy.log'"
+finish "a REVISION symlinked to a root-only file is never printed"
+
+setup; rm "$T/srv/releases/$OLD-1/REVISION"; ln -s /dev/zero "$T/srv/releases/$OLD-1/REVISION"
+SECONDS=0; run status; took=$SECONDS
+expect "status shows ? for :3000" grep -q '^live: :3000 (?)' "$T/out"
+expect "answered at once (${took}s)" test "$took" -lt 10
+finish "a REVISION symlinked to /dev/zero is read 64 bytes at most"
 
 # The source mode stays, as the fallback (`<sha>` or `source <sha>`).
 setup; run "source $NEW"
