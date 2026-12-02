@@ -81,6 +81,14 @@ exec 9>"$LOCK"
 flock -n 9 || die "another deploy is running"
 # Read under the lock only: a deploy that held it may just have switched, and its live instance must not be taken for the idle one.
 read_active
+# The file may not be what nginx serves: a run killed (SIGKILL, power loss) between the file's rename and the reload leaves
+# it naming the new port while nginx still sends the traffic to the old one. When the port it names does not answer and
+# the other does, that is likely, and acting on the file would stop the instance really serving: refuse, without guessing
+# (docs/DEPLOY_BLUE_GREEN.md, « Fichier upstream et nginx en désaccord »).
+answers() { [[ $(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$1/" || true) =~ ^[23] ]]; }
+if ! answers "$ACTIVE" && answers "$IDLE"; then
+  die "$UPSTREAM names :$ACTIVE, which does not answer, while :$IDLE does: nginx may be serving :$IDLE. Nothing done; see docs/DEPLOY_BLUE_GREEN.md (« Fichier upstream et nginx en désaccord »)"
+fi
 
 # Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
 # Extra arguments go to every curl (headers).
@@ -147,7 +155,9 @@ write_upstream() {
 # (nginx -t, reload), the file goes back as it was and nothing changed for visitors.
 switch_to() {
   write_upstream "$1"
-  if nginx -t -q && systemctl reload nginx; then return 0; fi
+  # A write that failed (mktemp, mv) leaves the file on the live port: nginx -t and the reload would pass, and the switch
+  # would count as done while nginx still serves the old instance, which its timer then stops. Check what the file says.
+  if [[ $(upstream_port) == "$1" ]] && nginx -t -q && systemctl reload nginx; then return 0; fi
   echo "!! nginx refused the switch to :$1, the traffic stays on :$ACTIVE" >&2
   write_upstream "$ACTIVE"
   systemctl reload nginx || true
@@ -170,7 +180,7 @@ schedule_stop() {
 back_to() {
   [[ $(upstream_port) == "$1" ]] || return 0
   echo "!! $UPSTREAM names :$1: putting :$2 back before stopping anything" >&2
-  write_upstream "$2" && nginx -t -q && systemctl reload nginx && return 0
+  write_upstream "$2" && [[ $(upstream_port) == "$2" ]] && nginx -t -q && systemctl reload nginx && return 0
   echo "!! nginx did not take :$2 back: it may be sending the traffic to :$1, left running. Fix nginx, then onlycase-deploy status" >&2
   return 1
 }

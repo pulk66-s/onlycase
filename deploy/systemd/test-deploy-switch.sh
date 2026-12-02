@@ -84,6 +84,8 @@ else echo "Bad Gateway"; fi'
   stub runuser 'shift 3; exec "$@"'
   stub install 'for a; do d=$a; done; mkdir -p "$d"'
   stub chown 'exit 0'
+  # FAIL_MV_UPSTREAM=1: renaming anything onto the upstream file fails (full disk, read-only /etc…).
+  stub mv '[[ -n ${FAIL_MV_UPSTREAM:-} && ${*: -1} == */onlycase-upstream.conf ]] && exit 1; exec /bin/mv "$@"'
   stub npm '[[ $1 == run ]] && mkdir -p .next/standalone/.next .next/static; exit 0'
   # FAIL_MIGRATE=1: prisma migrate deploy fails (a failure half-way through the deploy).
   stub npx '[[ -z ${FAIL_MIGRATE:-} ]]'
@@ -314,6 +316,32 @@ finish "a deploy whose output pipe is closed (ssh dropped) still completes"
 setup; tarball "$T/new.tar.gz" broken; set +o pipefail; PATH="$T/bin:$PATH" bash "$T/deploy.sh" "$NEW" <"$T/new.tar.gz" 2>&1 | true; code=${PIPESTATUS[0]}; set -o pipefail
 cp "$T/deploy.log" "$T/out" 2>/dev/null || true; untouched
 finish "a failing deploy whose output pipe is closed still cleans up"
+
+setup; FAIL_MV_UPSTREAM=1 run "$NEW"; untouched
+expect "no stop scheduled for :3000" bash -c "! test -e '$T/timers/onlycase-stop-3000'"
+finish "an upstream file that cannot be written never counts as a switch"
+
+setup; run "$NEW"; FAIL_MV_UPSTREAM=1 run rollback
+expect "exit 1 (got $code)" test "$code" = 1
+expect "nginx and the file still on :3001" test "$(serving)-$(upstream)" = "3001-3001"
+expect ":3001 never stopped, nor timed" bash -c "test -e '$T/units/onlycase@3001.service' && ! test -e '$T/timers/onlycase-stop-3001'"
+expect ":3000 keeps its stop" timer 3000
+finish "a rollback whose upstream file cannot be written changes nothing"
+
+# Killed between the file's rename and the reload: the file names :3001 (stopped here), nginx still serves :3000.
+for cmd in "$NEW" rollback; do
+  setup; mkdir -p "$T/srv/releases/$NEW2-0"; echo "$NEW2" >"$T/srv/releases/$NEW2-0/REVISION"
+  ln -s "$T/srv/releases/$NEW2-0" "$T/srv/slots/3001"
+  printf 'server 127.0.0.1:3001;\n' >"$T/nginx/onlycase-upstream.conf"
+  run "$cmd"
+  expect "exit 1 (got $code)" test "$code" = 1
+  expect "says why" grep -q 'nginx may be serving :3000' "$T/deploy.log"
+  expect "nothing started, stopped or reloaded" bash -c "! test -s '$T/systemctl.log'"
+  expect ":3000 still serving and running" bash -c "test -e '$T/units/onlycase@3000.service'"
+  expect "nginx still on :3000" test "$(serving)" = 3000
+  expect "releases untouched" test "$(nreleases)" = 2
+  finish "${cmd/$NEW/deploy} refuses when the upstream file names a port that does not answer and the other does"
+done
 
 echo "$((cases - fails))/$cases scenarios passed"
 exit $((fails > 0))

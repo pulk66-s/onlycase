@@ -149,13 +149,55 @@ deploy ALL=(root) NOPASSWD: /usr/bin/systemctl start onlycase@3000.service, /usr
   `upstream onlycase_app { include /etc/nginx/onlycase-upstream.conf; }` à ajouter en tête du site, et
   `proxy_pass http://127.0.0.1:3000;` → `proxy_pass http://onlycase_app;`. Le reste du site ne change pas.
 
+Une bascule ne compte que si le fichier nomme bien le nouveau port après l'écriture : un `mktemp` ou un `mv` raté (disque
+plein, /etc en lecture seule) est un échec de bascule, rien n'est validé ni arrêté.
+
+### Fichier upstream et nginx en désaccord
+
+Le script ne peut pas lire ce que nginx a chargé : il se fie au fichier. Les deux ne divergent que si le script est tué
+sans pouvoir réagir (SIGKILL, coupure de courant), car il ignore les autres signaux pendant la bascule.
+
+**Tué entre le renommage du fichier et le reload.** Le fichier nomme le nouveau port, nginx sert encore l'ancien. Au
+lancement suivant (`<sha>` ou `rollback`), le script refuse si le port du fichier ne répond pas et que l'autre répond :
+« … names :X, which does not answer, while :Y does: nginx may be serving :Y ». Il ne devine pas. Si les **deux** répondent
+(la nouvelle instance avait passé ses vérifications), il ne peut pas le voir. Avant de relancer quoi que ce soit après
+un déploiement interrompu brutalement, vérifier donc à la main :
+
+```sh
+sudo onlycase-deploy status                                        # ce que dit le fichier
+for i in 1 2 3; do curl -s -o /dev/null https://onlycase.fr/; done
+sudo ss -tn state time-wait '( dport = :3000 or dport = :3001 )'   # où vont vraiment les requêtes
+```
+
+Correction : décider quel port doit servir (celui qui reçoit le trafic, ou la nouvelle release si elle est saine), puis
+aligner fichier et nginx, et s'assurer que cette instance tourne et démarre au boot :
+
+```sh
+P=3000   # le port choisi
+printf 'server 127.0.0.1:%s;\n' $P | sudo tee /etc/nginx/onlycase-upstream.conf.new >/dev/null
+sudo mv /etc/nginx/onlycase-upstream.conf.new /etc/nginx/onlycase-upstream.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl start onlycase@$P && sudo systemctl enable onlycase@$P
+sudo onlycase-deploy status
+```
+
+L'autre instance peut rester en marche : le prochain déploiement l'arrête avant son build.
+
+**Tué après le reload.** nginx et le fichier sont d'accord : le site sert la nouvelle release, rien à corriger pour les
+visiteurs. Il manque seulement la fin de la bascule. Le boot active encore l'ancienne unité et pas la nouvelle, et il n'y a
+pas de timer d'arrêt, donc l'ancienne instance tourne jusqu'au prochain déploiement, qui l'arrête et corrige l'activation
+au boot. Seul risque : un **redémarrage de la machine** avant ce prochain déploiement démarrerait l'ancienne unité, et
+pas celle que nomme le fichier (site en 502). Corriger tout de suite :
+`sudo systemctl enable onlycase@<port en ligne> && sudo systemctl disable onlycase@<autre port>`, puis, au choix,
+`sudo systemctl stop onlycase@<autre port>`.
+
 ## Tests
 
 `bash deploy/systemd/test-deploy-switch.sh` : le script tourne dans un dossier temporaire avec des faux `systemctl`,
 `nginx`, `systemd-run`, `curl`, `npm`, `pg_dump`. Scénarios : déploiement sain (bascule, ancienne instance drainée, ou
 gardée pendant la fenêtre puis arrêtée) ; release malsaine, smoke test en échec, démarrage raté, migration ratée,
 `nginx -t` ou reload refusés (jamais de bascule, l'instance en ligne intacte) ; `rollback` pendant et après la fenêtre,
-vers une instance qui ne répond pas ; deux déploiements de suite qui alternent les ports ; refus sans la structure
+vers une instance qui ne répond pas ; fichier upstream impossible à écrire ; fichier et nginx en désaccord (refus) ; deux déploiements de suite qui alternent les ports ; refus sans la structure
 blue-green ; `status`.
 
 ---
