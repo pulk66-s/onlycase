@@ -75,9 +75,9 @@ describe("proxy: language prefixes only", () => {
     expect((await gated(new NextRequest("http://localhost:3000/fr/aide"))).headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("runs only on two-letter first segments, and on bare public pages for a visitor who may want a gated language", () => {
+  it("runs its language rules only on two-letter first segments, and on bare public pages for a visitor who may want a gated language", () => {
     const all = getMiddlewareMatchers(config.matcher, {});
-    const res = all.filter((m) => !m.has).map((m) => new RegExp(m.regexp));
+    const res = all.filter((m) => !m.has && !m.missing).map((m) => new RegExp(m.regexp));
     const runs = (p: string) => res.some((re) => re.test(p));
     expect(["/fr", "/fr/aide", "/en", "/en/aide", "/fr/opengraph-image/card", "/de/aide"].filter((p) => !runs(p))).toEqual([]);
     expect(["/", "/aide", "/demo", "/fresh", "/api/me", "/_next/static/a.js", "/favicon.ico", "/icon"].filter(runs)).toEqual([]);
@@ -114,6 +114,7 @@ describe("proxy: Spanish behind `lang_es` on bare paths (redirects only, never a
 
   it("runs on bare paths only for the gated languages of the registry, and only on public pages", () => {
     const gatedMatchers = getMiddlewareMatchers(config.matcher, {}).filter((m) => m.has);
+    expect(gatedMatchers).toHaveLength(2);
     const gated = LOCALE_REGISTRY.filter((l) => (l as LocaleDef).enabled !== true).map((l) => l.code);
     const always = LOCALE_REGISTRY.filter((l) => (l as LocaleDef).enabled === true).map((l) => l.code);
     expect(gatedMatchers.flatMap((m) => m.has!.filter((h) => h.type === "cookie").map((h) => h.value))).toEqual(gated);
@@ -172,5 +173,68 @@ describe("proxy: Spanish behind `lang_es` on bare paths (redirects only, never a
   it("sends the root's RSC payload (/index) of a Spanish visitor to /es too", async () => {
     const p = await withOffered(["en", "fr", "es"]);
     expect(await go(p, "/index", { cookie: "oc_locale=es" })).toMatchObject({ redirect: "/es", status: 307 });
+  });
+});
+
+describe("proxy: report-only CSP with a nonce on every page", () => {
+  const cspMatcher = () => getMiddlewareMatchers(config.matcher, {}).find((m) => !m.has && m.missing)!;
+
+  it("runs on pages, not on the API, Next's files, files with an extension, icons, nor RSC requests", () => {
+    const m = cspMatcher();
+    const re = new RegExp(m.regexp);
+    expect(["/", "/aide", "/demo", "/demo/gacha", "/creators/lena", "/legal/cgu", "/fr/aide", "/fresh", "/apifoo"].filter((p) => !re.test(p))).toEqual([]);
+    expect(["/api", "/api/me", "/api/csp-report", "/_next/static/a.js", "/_next/image", "/favicon.ico", "/sitemap.xml", "/robots.txt", "/manifest.webmanifest", "/icon", "/apple-icon"].filter((p) => re.test(p))).toEqual([]);
+    expect(m.missing!.map((c) => c.key)).toEqual(["rsc"]);
+  });
+
+  it("puts a fresh nonce in the request (for Next) and the same policy on the response; drops a CSP the client sent", async () => {
+    const policies: string[] = [];
+    for (const path of ["/", "/aide", "/fr/aide", "/demo"]) {
+      const res = await proxy(new NextRequest(`http://localhost:3000${path}`, { headers: { "content-security-policy": "script-src 'nonce-attacker'" } }));
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+      const policy = res.headers.get("content-security-policy-report-only")!;
+      expect(policy).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/]{22}==' 'sha256-/);
+      expect(policy.split("; ").find((d) => d.startsWith("script-src "))).not.toContain("unsafe-inline");
+      expect(policy).toContain("report-uri /api/csp-report; report-to csp-endpoint");
+      expect(res.headers.get("x-middleware-request-content-security-policy-report-only")).toBe(policy);
+      expect(res.headers.get("x-middleware-request-content-security-policy")).toBeNull();
+      policies.push(policy);
+    }
+    expect(new Set(policies.map((p) => p.match(/'nonce-([^']+)'/)![1])).size).toBe(4);
+  });
+
+  it("puts no CSP (nor nonce) on what its language matchers let through but is no HTML page: RSC requests, preview images", async () => {
+    // An RSC fetch is told by Sec-Fetch-Dest (Next strips the RSC header before the proxy; checked on the built server).
+    for (const [p, headers] of [["/fr/aide", { "sec-fetch-dest": "empty" }], ["/fr/opengraph-image/card", {}], ["/en/opengraph-image/card", {}]] as [string, Record<string, string>][]) {
+      const res = await proxy(new NextRequest(`http://localhost:3000${p}`, { headers }));
+      expect([p, res.headers.get("x-middleware-next"), res.headers.get("content-security-policy-report-only"), res.headers.get("x-middleware-request-content-security-policy-report-only")]).toEqual([p, "1", null, null]);
+    }
+    // A page load (Sec-Fetch-Dest: document), or a request without the header (curl), is a page: header set.
+    for (const headers of [{ "sec-fetch-dest": "document" }, {}, { "next-router-prefetch": "1" }] as Record<string, string>[]) {
+      const res = await proxy(new NextRequest("http://localhost:3000/fr/aide", { headers }));
+      expect(res.headers.get("content-security-policy-report-only")).toContain("'nonce-");
+    }
+  });
+
+  it("puts no CSP on its redirects and 404s", async () => {
+    for (const p of ["/en/aide", "/fr/demo", "/es"]) {
+      const res = await proxy(new NextRequest(`http://localhost:3000${p}`));
+      expect([p, res.headers.get("content-security-policy-report-only")]).toEqual([p, null]);
+    }
+  });
+
+  it("reads no flag for a bare page of a visitor who cannot want a gated language", async () => {
+    state.offered = ["en", "fr", "es"];
+    const cases: [string, Record<string, string>][] = [
+      ["/", {}],
+      ["/aide", { "accept-language": "fr" }],
+      ["/demo", { cookie: "oc_locale=es" }],
+      ["/aide", { cookie: "oc_locale=fr", "accept-language": "es" }],
+      ["/aide", { cookie: "oc_session=x", "accept-language": "es" }],
+    ];
+    for (const [path, headers] of cases) expect(await route(path, headers)).toEqual({ next: true });
+    // `/demo` with an es cookie: the old matcher (public pages only) never ran the proxy there; the language rules now
+    // see it and stop at `isPublicPath`, before reading the flags.
+    expect(state.calls).toBe(0);
   });
 });

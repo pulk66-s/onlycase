@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "../zod";
 import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS } from "../rarity";
 
 /** Rarity indexes of the legacy 5-rarity configuration (tests and demo collection). */

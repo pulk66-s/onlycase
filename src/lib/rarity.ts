@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /**
  * Rarities of a collection: defined by the creator (name, color, shards), ordered from most common to rarest.
