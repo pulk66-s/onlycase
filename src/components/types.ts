@@ -83,6 +83,8 @@ export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
   /** How many of the copies are foil (never decrafted). */
   foils: number;
+  /** Spare copies already paid at draw time (flag `shardsOnDecraftOnly`): decrafted last, they give nothing. */
+  paidSpares?: number;
   imageUrl: string | null; kind: MediaKind; thumbUrl: string | null;
   /** Taken down by moderation: still counted as owned, but the image is no longer available. */
   removed: boolean;

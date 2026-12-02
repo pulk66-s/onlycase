@@ -522,6 +522,10 @@ model InventoryItem {
   quantity        Int
   /// How many of these copies are foil (0..quantity). Foil copies are never decrafted.
   foils           Int        @default(0)
+  /// Spare copies (beyond the one kept) whose shards were already credited at draw time: a foil duplicate drawn while
+  /// `shardsOnDecraftOnly` was on and a foil was already held (0..quantity-1). While that flag is on, decrafting pays
+  /// only for the other copies, so such a copy, even traded, is never paid twice (src/server/decraft.ts).
+  creditedCopies  Int        @default(0)
   /// How the photo was obtained the first time.
   source          ItemSource
   firstObtainedAt DateTime   @default(now())

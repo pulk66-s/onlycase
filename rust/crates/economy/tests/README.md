@@ -92,7 +92,8 @@ crédite rien pour un doublon que le décraft pourra prendre (aucune ligne `DUPL
 copie rejoint l'inventaire, la réponse porte sa `decraftValue`, et le décraft paie comme avant. Un exemplaire que le
 décraft ne prendra jamais (une foil en double quand une foil est déjà possédée, règle `spare_regular`) est crédité au
 tirage, comme tout doublon quand le décraft est coupé. Les flags sont lus une fois par achat : un ×10 ne mélange jamais
-les deux règles. `shardsOnDecraftOnly` éteint, rien ne change, jusqu'aux champs de la réponse.
+les deux règles. `shardsOnDecraftOnly` éteint, rien ne change, jusqu'aux champs de la réponse. Les foils créditées au
+tirage sont comptées dans `InventoryItem.creditedCopies` (ce qu'elles deviennent dans un échange : `trades.rs`).
 
 **Méthode.** Le fan possède d'abord une copie de chaque photo, donc chaque tirage est un doublon ; flag basculé avec
 `Ctx::set_flag`, journal des shards et inventaire relus en SQL. Mêmes cas que le bloc `shardsOnDecraftOnly` de
@@ -100,11 +101,11 @@ les deux règles. `shardsOnDecraftOnly` éteint, rien ne change, jusqu'aux champ
 
 | Test | Comportement attendu |
 |---|---|
-| `off_a_duplicate_credits_its_value_at_draw_time_as_before` | Éteint : chaque doublon d'un ×10 crédite sa valeur (10 lignes `DUPLICATE`, solde = somme), la réponse garde exactement ses 8 champs, un rejeu la renvoie à l'identique |
+| `off_a_duplicate_credits_its_value_at_draw_time_as_before` | Éteint : chaque doublon d'un ×10 crédite sa valeur (10 lignes `DUPLICATE`, solde = somme), aucun `creditedCopies`, la réponse garde exactement ses 8 champs, un rejeu la renvoie à l'identique |
 | `on_a_duplicate_credits_nothing_and_carries_its_decraft_value` | Allumé : ×10 de doublons à 0 shard avec leur `decraftValue` (sauf une 2ᵉ foil de la même photo, créditée), journal = crédits, 10 copies en plus ; rejeu identique flag éteint |
 | `on_decrafting_pays_what_the_opening_announced` | Allumé : décrafter les copies payées au décraft (foils comprises) paie la somme de leurs `decraftValue`, en lignes `DECRAFT` |
 | `on_with_decrafting_off_credits_at_draw_time` | Allumé mais décraft coupé : chaque doublon est crédité au tirage (10 lignes `DUPLICATE`), sans `decraftValue` |
-| `on_a_foil_duplicate_decraft_can_never_take_credits_at_draw_time` | Allumé, une foil déjà possédée de chaque photo : une foil en double est créditée au tirage, une copie normale payée au décraft ; le décraft prend exactement ces copies, pas une de plus |
+| `on_a_foil_duplicate_decraft_can_never_take_credits_at_draw_time` | Allumé, une foil déjà possédée de chaque photo : une foil en double est créditée au tirage (et comptée dans `creditedCopies`), une copie normale payée au décraft ; le décraft prend exactement ces copies, pas une de plus, et laisse le compteur intact |
 | `which_drawn_copy_decraft_can_take` | `adds_spare_copy` : un doublon normal toujours, une foil seulement sans foil possédée, une nouvelle photo jamais |
 | `off_decrafting_pays_as_today` | Éteint : décrafter un doublon tiré paie sa valeur, comme aujourd'hui |
 | `on_a_new_photo_has_no_decraft_value` | Allumé : une nouvelle photo n'a pas de `decraftValue` (absente du JSON) ; un doublon ×1 en a une |
@@ -336,6 +337,11 @@ données » relève de l'identité.
 | `partners_are_active_traders_only` | Bannis, supprimés, non vérifiés (flag actif) exclus ; flag coupé, non vérifiés inclus |
 | `usernames_sort_like_locale_compare` | Tri des pseudos comme `localeCompare` : sans casse d'abord, ponctuation < chiffres < lettres |
 | `a_photo_waiting_for_review_is_not_tradable` | Une photo en attente de validation ne s'échange pas : l'offre est refusée (« One of these photos can't be traded. ») et elle n'apparaît pas dans la recherche de partenaires |
+| `on_a_credited_foil_traded_to_a_member_without_a_foil_is_paid_once` | Flag `shardsOnDecraftOnly` allumé : Alice a 2 foils dont une créditée au tirage (`creditedCopies` 1), elle en donne une à Bob qui n'a qu'une copie normale ; le compteur suit la foil (Alice 1/1/0, Bob 2/1/1), la collection de Bob affiche `paidSpares` 1, son décraft rapporte 0 : payée une seule fois en tout, journal = solde |
+| `off_the_same_trade_and_decraft_pay_as_today` | Flag éteint : même échange, pas de `paidSpares`, le décraft de Bob paie la valeur comme aujourd'hui |
+| `on_regular_copies_and_uncredited_foils_keep_paying_once_traded` | Allumé : une copie normale échangée (le crédité reste chez Alice), et une foil jamais créditée, paient toujours leur valeur au décraft chez le receveur |
+| `on_trading_a_credited_foil_back_and_forth_never_pays_it_again` | Allumé : la foil créditée fait 3 allers-retours puis repart ; ni Alice ni Bob n'en tirent d'éclats, total payé = le crédit du tirage |
+| `how_the_credited_copies_follow_the_copies_that_leave_a_holding` | `credited_left` / `paid_spares` : une foil échangée emporte d'abord un exemplaire crédité, une copie normale qui part prend d'abord un non payé, la copie gardée n'est jamais créditée |
 
 ## `test_budget.rs`, le budget d'argent fictif de la bêta
 

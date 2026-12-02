@@ -352,7 +352,9 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
   /** Copies of `p` that can go: all but one, never a foil. */
   const spareOf = (p: Photo) => (p.isBonus ? 0 : spareRegular(p.quantity, p.foils));
   const spares = coll.photos.filter((p) => spareOf(p) > 0);
-  const sparesValue = spares.reduce((a, p) => a + spareOf(p) * decraftValue(p), 0);
+  /** Spare copies of `p` that pay when decrafted (those already paid at draw time go last and give nothing). */
+  const payingOf = (p: Photo) => Math.max(0, spareOf(p) - (p.paidSpares ?? 0));
+  const sparesValue = spares.reduce((a, p) => a + payingOf(p) * decraftValue(p), 0);
   /** Every spare copy, one entry each. */
   const spareIds = spares.flatMap((p) => Array<string>(spareOf(p)).fill(p.id));
   const dupes = spareIds.length;
@@ -542,7 +544,7 @@ function CollectionView({ coll, info, list, onPick, onCraft, onChange, onBuy, on
         actions={(c) => {
           const p = coll.photos.find((x) => x.id === c.key);
           if (!flags.decraft || !p || spareOf(p) === 0) return null;
-          return <button className="btn btn-shard czoom-wide" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: decraftValue(p) })}</button>;
+          return <button className="btn btn-shard czoom-wide" disabled={decrafting} onClick={() => void decraft([p.id])}>{t("Turn a copy into shards (+{n} ✦)", { n: payingOf(p) > 0 ? decraftValue(p) : 0 })}</button>;
         }} />}
       {reporting && <ReportDialog target={{ photoId: reporting }} onClose={() => setReporting(null)} />}
     </div>

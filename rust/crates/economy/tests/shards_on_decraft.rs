@@ -11,6 +11,7 @@
 //! ## What is tested
 //! `fulfill_in_tx` (src/draw.rs) through `Ctx::buy_and_open`, `Economy::fulfill_purchase` (replay), `Economy::decraft`
 //! and `Economy::rotate_seed` (the draw proof), with the flag off and on, with decrafting off, with a foil already held, and `adds_spare_copy` (the rule shared with decraft).
+//! The foils credited at once are counted in `InventoryItem.creditedCopies` (what happens to them in a trade: trades.rs).
 //!
 //! ## How
 //! The fan first owns one copy of every photo, so every draw is a duplicate. The flag is switched with `Ctx::set_flag`;
@@ -80,7 +81,18 @@ async fn off_a_duplicate_credits_its_value_at_draw_time_as_before() {
     assert!(lines.iter().all(|(reason, _)| reason == "DUPLICATE"));
     assert_eq!(lines.iter().map(|(_, d)| d).sum::<i32>(), total);
     assert_eq!(copies(&ctx).await, owned + 10);
+    // Nothing counted as credited while the flag is off: decraft keeps paying every copy, as today.
+    assert_eq!(ctx.count("InventoryItem", r#""creditedCopies" > 0"#).await, 0);
     assert_eq!(ctx.eco.fulfill_purchase(&res.purchase_id).await.unwrap().openings, res.openings);
+}
+
+/// Copies credited at draw time although `shardsOnDecraftOnly` is on, by photo.
+async fn credited(ctx: &Ctx) -> Vec<(String, i32)> {
+    sqlx::query_as(r#"SELECT "photoId", "creditedCopies" FROM "InventoryItem" WHERE "userId" = $1"#)
+        .bind(&ctx.user)
+        .fetch_all(ctx.pool())
+        .await
+        .unwrap()
 }
 
 /// What the draw should do for each opening, replaying the rule (`adds_spare_copy`) from one copy of every photo held.
@@ -175,6 +187,11 @@ async fn on_a_foil_duplicate_decraft_can_never_take_credits_at_draw_time() {
     for o in openings.iter().filter(|o| o.decraft_value.is_some()) {
         *per_photo.entry(o.photo.id.clone()).or_default() += 1;
     }
+    // Each foil credited at once is counted on its photo, so that decraft never pays it again (even once traded).
+    let foils_of = |photo: &str| openings.iter().filter(|o| o.foil && o.photo.id == photo).count() as i32;
+    for (photo, n) in credited(&ctx).await {
+        assert_eq!(n, foils_of(&photo));
+    }
     let (first, n) = per_photo.iter().next().map(|(id, n)| (id.clone(), *n)).unwrap();
     assert!(ctx.eco.decraft(&ctx.user, &[DecraftItem { photo_id: first, count: n + 1 }]).await.is_err());
     let items: Vec<DecraftItem> = per_photo.iter().map(|(id, n)| DecraftItem { photo_id: id.clone(), count: *n }).collect();
@@ -182,6 +199,10 @@ async fn on_a_foil_duplicate_decraft_can_never_take_credits_at_draw_time() {
     assert_eq!(out.gained, i64::from(openings.iter().filter_map(|o| o.decraft_value).sum::<i32>()));
     let duplicate_lines = ledger(&ctx).await.iter().filter(|(reason, _)| reason == "DUPLICATE").count();
     assert_eq!(duplicate_lines, openings.iter().filter(|o| o.foil).count());
+    // Decrafting the copies paid on decraft leaves the credited ones counted.
+    for (photo, n) in credited(&ctx).await {
+        assert_eq!(n, foils_of(&photo));
+    }
 }
 
 /// Which drawn copy decraft can take: a regular duplicate always, a foil only while no foil is held, a new photo never.

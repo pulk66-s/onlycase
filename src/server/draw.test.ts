@@ -471,6 +471,8 @@ describe("shardsOnDecraftOnly: a duplicate pays its shards once, on decraft", ()
     const rows = await prisma.opening.findMany({ where: { userId }, orderBy: { index: "asc" } });
     expect(rows.map((r) => r.shardsGained)).toEqual(res.openings.map((o) => o.shardsGained));
     expect(await copies()).toBe(owned + 10);
+    // Nothing counted as credited while the flag is off: decraft keeps paying every copy, as today.
+    expect(await prisma.inventoryItem.count({ where: { userId, creditedCopies: { gt: 0 } } })).toBe(0);
     // A replay returns the very same answer.
     expect((await fulfillPurchase(res.purchaseId)).openings).toEqual(res.openings);
   });
@@ -556,9 +558,15 @@ describe("shardsOnDecraftOnly: a duplicate pays its shards once, on decraft", ()
     for (const o of openings) if (o.decraftValue !== undefined) paidPerPhoto.set(o.photo.id, (paidPerPhoto.get(o.photo.id) ?? 0) + 1);
     const [first] = paidPerPhoto.keys();
     await expect(decraft(userId, [{ photoId: first, count: paidPerPhoto.get(first)! + 1 }])).rejects.toMatchObject({ code: "NOT_DECRAFTABLE" });
+    // Each foil credited at once is counted on its photo, so that decraft never pays it again (even once traded).
+    const creditedOf = async () => new Map((await prisma.inventoryItem.findMany({ where: { userId } })).map((i) => [i.photoId, i.creditedCopies]));
+    const foilsPerPhoto = (photoId: string) => openings.filter((o) => o.foil && o.photo.id === photoId).length;
+    for (const [photoId, credited] of await creditedOf()) expect(credited).toBe(foilsPerPhoto(photoId));
     const out = await decraft(userId, [...paidPerPhoto].map(([photoId, count]) => ({ photoId, count })));
     expect(out.gained).toBe(openings.reduce((a, o) => a + (o.decraftValue ?? 0), 0));
     expect(await ledger("DUPLICATE")).toHaveLength(openings.filter((o) => o.foil).length);
+    // Decrafting the copies paid on decraft leaves the credited ones counted.
+    for (const [photoId, credited] of await creditedOf()) expect(credited).toBe(foilsPerPhoto(photoId));
   });
 
   it("which drawn copy decraft can take: a regular duplicate always, a foil only while no foil is held, a new photo never", () => {

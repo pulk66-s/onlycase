@@ -2,8 +2,10 @@ import { mediaKindOf } from "@/lib/media";
 import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
 import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
+import { paidSpares } from "@/lib/draw/foil";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
+import { isEnabled } from "./flags";
 import { mediaUrls } from "./media-url";
 import { rarityRates } from "./stats";
 
@@ -57,11 +59,15 @@ export async function getCollection(userId: string, seriesSlug: string) {
   ]);
   const qty = new Map(items.map((i) => [i.photoId, i.quantity]));
   const foilsOf = new Map(items.map((i) => [i.photoId, i.foils]));
+  const creditedOf = new Map(items.map((i) => [i.photoId, i.creditedCopies]));
+  // Decrafting pays nothing for a copy already paid at draw time only while `shardsOnDecraftOnly` (and decraft) are on.
+  const creditedCounts = (await isEnabled("shardsOnDecraftOnly")) && (await isEnabled("decraft"));
   const tiers = parseTiers(series.rarities);
   const { perDuplicate } = parseShardConfig(series.shardConfig);
 
   const photos = series.photos.map((p) => {
     const quantity = qty.get(p.id) ?? 0;
+    const paid = creditedCounts ? paidSpares(quantity, foilsOf.get(p.id) ?? 0, creditedOf.get(p.id) ?? 0) : 0;
     return {
       id: p.id,
       number: p.number,
@@ -71,6 +77,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
       quantity,
       /** How many of these copies are foil. */
       foils: foilsOf.get(p.id) ?? 0,
+      /** Spare copies whose shards were already credited at draw time: decrafting them gives nothing. Only when > 0. */
+      ...(paid > 0 && { paidSpares: paid }),
       removed: p.hiddenAt !== null,
       imageUrl: quantity > 0 && !p.hiddenAt ? urls.photo(p.id) : null,
       kind: mediaKindOf(p.storageKey),

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
+use draw_engine::foil::paid_spares;
 use draw_engine::rarity::parse_tiers;
 use draw_engine::{case_craft_cost, DrawConfig, ShardConfig};
 use serde::Serialize;
@@ -12,6 +13,7 @@ use sqlx::PgConnection;
 use platform::error::{Error, ErrorCode, Result};
 use platform::media_url::MediaUrls;
 use platform::time::iso;
+use platform::Flag;
 use crate::Economy;
 
 
@@ -111,6 +113,10 @@ pub struct CollectionPhoto {
     pub quantity: i32,
     /// How many of these copies are foil.
     pub foils: i32,
+    /// Spare copies whose shards were already credited at draw time: decrafting them gives nothing. Only when > 0, and
+    /// only while `shardsOnDecraftOnly` and `decraft` are on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paid_spares: Option<i32>,
     pub removed: bool,
     /// Only for owned photos that are not hidden.
     pub image_url: Option<String>,
@@ -196,16 +202,18 @@ impl Economy {
         .bind(&series.id)
         .fetch_all(&self.p.pool)
         .await?;
-        let quantities: HashMap<String, (i32, i32)> = sqlx::query_as::<_, (String, i32, i32)>(
-            r#"SELECT i."photoId", i."quantity", i."foils" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
+        let quantities: HashMap<String, (i32, i32, i32)> = sqlx::query_as::<_, (String, i32, i32, i32)>(
+            r#"SELECT i."photoId", i."quantity", i."foils", i."creditedCopies" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
         )
         .bind(user_id)
         .bind(&series.id)
         .fetch_all(&self.p.pool)
         .await?
         .into_iter()
-        .map(|(id, quantity, foils)| (id, (quantity, foils)))
+        .map(|(id, quantity, foils, credited)| (id, (quantity, foils, credited)))
         .collect();
+        // Decrafting pays nothing for a copy already paid at draw time only while `shardsOnDecraftOnly` (and decraft) are on.
+        let credited_counts = self.p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await? && self.p.flags.is_enabled(Flag::Decraft).await?;
         let balance: Option<i32> = sqlx::query_scalar(r#"SELECT "balance" FROM "ShardBalance" WHERE "userId" = $1 AND "seriesId" = $2"#)
             .bind(user_id)
             .bind(&series.id)
@@ -224,7 +232,8 @@ impl Economy {
         let photos: Vec<CollectionPhoto> = photos
             .into_iter()
             .map(|p| {
-                let (quantity, foils) = quantities.get(&p.id).copied().unwrap_or((0, 0));
+                let (quantity, foils, credited) = quantities.get(&p.id).copied().unwrap_or((0, 0, 0));
+                let paid = if credited_counts { paid_spares(quantity, foils, credited) } else { 0 };
                 let visible = quantity > 0 && p.hidden_at.is_none();
                 let kind = media_kind(&p.storage_key);
                 CollectionPhoto {
@@ -234,6 +243,7 @@ impl Economy {
                     kind,
                     quantity,
                     foils,
+                    paid_spares: (paid > 0).then_some(paid),
                     id: p.id,
                     number: p.number,
                     title: p.title,
