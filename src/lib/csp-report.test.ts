@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bootScripts, inlineScriptHashes, REACT_SHELL_SCRIPTS, reportOnlyPolicy } from "./csp";
-import { blockedSource, cspLogLine, documentPath, parseCspReports } from "./csp-report";
+import { blockedSource, cspLogLine, documentPath, isKnownNoise, KNOWN_SHELL_SCRIPT_STARTS, parseCspReports } from "./csp-report";
 
 describe("parseCspReports", () => {
   it("reads the report-uri format (one violation)", () => {
@@ -36,6 +36,13 @@ describe("parseCspReports", () => {
     expect(parseCspReports(report("alert(1)//$RB=[];$RV=function")).map(cspLogLine)).toEqual(["[csp] report script-src-elem blocked=inline path=/fr/aide"]);
     const batch = JSON.stringify([{ type: "csp-violation", body: { documentURL: "https://onlycase.fr/", effectiveDirective: "script-src-elem", blockedURL: "inline", sample: "$RB=[];$RV=function(a)" } }]);
     expect(parseCspReports(batch)[0].blocked).toBe("inline:react-shell");
+    // Next's shell scripts under a missing or stale nonce (regenerated shell, static 404 page).
+    for (const s of ['self.__next_f.push([1,"1:\\"$Sreact.fr', "(self.__next_f=self.__next_f||[]).push(", '(globalThis["TURBOPACK"] || (globalThis']) {
+      expect([s, parseCspReports(report(s))[0].blocked]).toEqual([s, "inline:next-shell"]);
+    }
+    const [known, other] = [parseCspReports(report("$RB=[];$RV=function"))[0], parseCspReports(report("x"))[0]];
+    expect([isKnownNoise(known), isKnownNoise(other)]).toEqual([true, false]);
+    expect(KNOWN_SHELL_SCRIPT_STARTS.every((k) => k.start.length <= 40)).toBe(true);
   });
 
   it("ignores what is not a report", () => {
@@ -60,7 +67,11 @@ describe("redaction", () => {
     expect(documentPath("https://onlycase.fr/?reset=SECRET&email=a@b.c")).toBe("/");
     expect(documentPath("https://onlycase.fr/creators/lena#top")).toBe("/creators/lena");
     expect(documentPath("https://onlycase.fr/x/9f8e7d6c5b4a39281706/y")).toBe("/x/:id/y");
-    expect(documentPath("https://onlycase.fr/" + "a".repeat(500))).toHaveLength(121);
+    expect(documentPath("https://onlycase.fr/" + "a".repeat(500))).toBe("/:id");
+    expect(documentPath("https://onlycase.fr/x/" + "a/".repeat(80))).toHaveLength(121);
+    expect(documentPath("https://onlycase.fr/reset/abcdefghijklmnop%20qrs/x")).toBe("/reset/:id/x");
+    expect(documentPath("https://onlycase.fr/t/eyJh.eyJz.sig/x")).toBe("/t/:id/x");
+    expect(documentPath("https://onlycase.fr/legal/cgu")).toBe("/legal/cgu");
     expect(documentPath("about:blank")).toBe("about:");
     expect(documentPath(42)).toBe("none");
   });
@@ -70,7 +81,7 @@ describe("redaction", () => {
       "csp-report": { "document-uri": "https://onlycase.fr/aide\n[csp] fake line?t=SECRET", "effective-directive": "script-src\n x", "blocked-uri": "https://a.example/s.js?k=SECRET", "script-sample": "SAMPLE" },
     }));
     const line = cspLogLine(v);
-    expect(line).toMatch(/^\[csp\] report script-src blocked=https:\/\/a\.example path=\/aide/);
+    expect(line).toBe("[csp] report script-src blocked=https://a.example path=/:id");
     expect(line).not.toMatch(/SECRET|SAMPLE|\n/);
   });
 });
@@ -99,6 +110,7 @@ describe("reportOnlyPolicy", () => {
 
   it("hashes React's shell scripts as the bundled react-dom writes them (update after a React upgrade)", () => {
     const fizz = readFileSync("node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-server.node.production.js", "utf8");
-    for (const s of REACT_SHELL_SCRIPTS) expect(fizz).toContain(s.replace(/;$/, ""));
+    // The exact string, trailing `;` included: any change to it in React fails here.
+    for (const s of REACT_SHELL_SCRIPTS) expect(fizz).toContain(JSON.stringify(s).slice(1, -1));
   });
 });

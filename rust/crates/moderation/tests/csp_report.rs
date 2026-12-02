@@ -59,3 +59,18 @@ async fn is_rate_limited_per_address() {
     assert_eq!(post(&ctx, Body::from(REPORT), &[]).await, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(post(&ctx, Body::from(REPORT), &[("x-forwarded-for", "198.51.100.1")]).await, StatusCode::NO_CONTENT);
 }
+
+/// Known noise of the static shells (React's boundary script, Next's shell scripts): 204, never counted, even for an
+/// address already rate-limited.
+#[tokio::test]
+async fn known_noise_is_answered_without_the_database() {
+    let ctx = setup().await;
+    for _ in 0..60 {
+        set(ctx.pool(), r#"INSERT INTO "RateLimitHit" ("key", "at") VALUES ('csp-report:203.0.113.9', now())"#).await;
+    }
+    for sample in ["$RB=[];$RV=function(a){$RT=performance", "self.__next_f.push([1,\"1:I[2"] {
+        let body = serde_json::json!({"csp-report": {"document-uri": "https://onlycase.fr/fr/aide", "effective-directive": "script-src-elem", "blocked-uri": "inline", "script-sample": sample}}).to_string();
+        assert_eq!(post(&ctx, Body::from(body), &[]).await, StatusCode::NO_CONTENT, "{sample}");
+    }
+    assert_eq!(common::count(ctx.pool(), r#"SELECT count(*) FROM "RateLimitHit""#).await, 60);
+}

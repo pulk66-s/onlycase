@@ -37,27 +37,42 @@ export function blockedSource(raw: unknown): string {
   return clip(clean(url.protocol), 20);
 }
 
-/**
- * The page's path, without query or fragment. A segment that looks like a token or an identifier (16+ characters of
- * letters, digits, `-` and `_`, with a digit) becomes `:id`, in case a token ever lands in a path.
- */
+/** A path segment that may be a token: 16+ characters of anything, or dotted like a JWT (`xxx.yyy.zzz`). */
+const tokenLike = (seg: string) => seg.length >= 16 || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(seg);
+
+/** The page's path, without query or fragment; a segment that may be a token (`tokenLike`) becomes `:id`. */
 export function documentPath(raw: unknown): string {
   if (typeof raw !== "string" || raw === "") return "none";
   let url: URL;
   try { url = new URL(raw); } catch { return "invalid"; }
   if (url.protocol !== "http:" && url.protocol !== "https:") return clip(clean(url.protocol), 20);
-  const path = url.pathname.split("/").map((seg) => (seg.length >= 16 && /^[A-Za-z0-9_-]+$/.test(seg) && /\d/.test(seg) ? ":id" : seg)).join("/");
+  const path = url.pathname.split("/").map((seg) => (tokenLike(seg) ? ":id" : seg)).join("/");
   return clip(clean(path), 120) || "/";
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 /**
- * Inline scripts React writes into prerendered static shells without a nonce, whose content varies (boundary ids), so no
- * hash can allow them: recognised by the start of the report's sample ('report-sample'), logged as
- * `blocked=inline:react-shell` to tell them apart from anything else. The sample itself is never logged.
+ * Inline scripts of prerendered static shells that the report-only policy refuses although nothing is wrong, recognised
+ * by the start of the report's sample ('report-sample'; the sample itself is never logged):
+ * - `react-shell`: React's boundary script, written without a nonce and with varying ids (no hash can allow it);
+ * - `next-shell`: Next's Flight data and Turbopack bootstrap scripts of a shell that carries no nonce (the fully static
+ *   404 page) or a stale one: a shell regenerated in the background is rendered with the nonce of the request that
+ *   triggered the regeneration, then served to everyone else under their own nonce (see src/lib/csp.ts).
+ * Known noise: answered without touching the database and not logged (src/server/csp-report.ts). An injected script
+ * that starts exactly like one of these would go unseen: accepted, the policy only reports.
  */
-export const KNOWN_SHELL_SCRIPT_STARTS = [{ start: "$RB=[];$RV=function", name: "react-shell" }];
+export const KNOWN_SHELL_SCRIPT_STARTS = [
+  { start: "$RB=[];$RV=function", name: "react-shell" },
+  { start: "self.__next_f.push(", name: "next-shell" },
+  { start: "(self.__next_f=self.__next_f||[]).push(", name: "next-shell" },
+  { start: '(globalThis["TURBOPACK"] || (globalThis', name: "next-shell" },
+];
+// Browsers send the first 40 characters of a script as its sample: a longer start could never match.
+if (KNOWN_SHELL_SCRIPT_STARTS.some((k) => k.start.length > 40)) throw new Error("KNOWN_SHELL_SCRIPT_STARTS: 40 characters at most");
+
+/** A violation that is known noise of the static shells (`KNOWN_SHELL_SCRIPT_STARTS`). */
+export const isKnownNoise = (v: CspViolation) => v.blocked.startsWith("inline:");
 
 function violation(r: Record<string, unknown>, documentKey: string, directiveKeys: string[], blockedKey: string, sampleKey: string): CspViolation {
   const directive = directiveKeys.map((k) => str(r[k])).find((v) => v)?.split(" ")[0] ?? "unknown";

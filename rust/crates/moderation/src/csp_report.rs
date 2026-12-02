@@ -61,15 +61,32 @@ pub fn document_path(raw: Option<&Value>) -> String {
     if url.scheme() != "http" && url.scheme() != "https" {
         return clip(&clean(&format!("{}:", url.scheme())), 20);
     }
-    let token = |seg: &str| seg.len() >= 16 && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') && seg.chars().any(|c| c.is_ascii_digit());
+    // `tokenLike`: 16+ characters of anything (UTF-16 units in Node; the path is percent-encoded ASCII here), or dotted
+    // like a JWT (`xxx.yyy.zzz`).
+    let b64 = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let token = |seg: &str| {
+        let parts: Vec<&str> = seg.split('.').collect();
+        seg.len() >= 16 || (parts.len() == 3 && !parts[0].is_empty() && !parts[1].is_empty() && parts.iter().all(|p| b64(p)))
+    };
     let path = url.path().split('/').map(|seg| if token(seg) { ":id" } else { seg }).collect::<Vec<_>>().join("/");
     let path = clip(&clean(&path), 120);
     if path.is_empty() { "/".into() } else { path }
 }
 
-/// `KNOWN_SHELL_SCRIPT_STARTS`: React's inline scripts of static shells (no nonce, varying content), recognised by the
-/// start of the report's sample and logged as `inline:<name>`. The sample itself is never logged.
-pub const KNOWN_SHELL_SCRIPT_STARTS: &[(&str, &str)] = &[("$RB=[];$RV=function", "react-shell")];
+/// `KNOWN_SHELL_SCRIPT_STARTS`: inline scripts of static shells refused although nothing is wrong (React's boundary
+/// script; Next's Flight data and Turbopack bootstrap under a missing or stale nonce), recognised by the start of the
+/// report's sample (40 characters at most) and named `inline:<name>`. Known noise: neither counted nor logged.
+pub const KNOWN_SHELL_SCRIPT_STARTS: &[(&str, &str)] = &[
+    ("$RB=[];$RV=function", "react-shell"),
+    ("self.__next_f.push(", "next-shell"),
+    ("(self.__next_f=self.__next_f||[]).push(", "next-shell"),
+    ("(globalThis[\"TURBOPACK\"] || (globalThis", "next-shell"),
+];
+
+/// `isKnownNoise`.
+pub fn is_known_noise(v: &CspViolation) -> bool {
+    v.blocked.starts_with("inline:")
+}
 
 fn violation(r: &Map<String, Value>, document_key: &str, directive_keys: &[&str], blocked_key: &str, sample_key: &str) -> CspViolation {
     let directive = directive_keys
@@ -121,11 +138,45 @@ fn empty(status: StatusCode) -> Response {
     (status, [(header::CACHE_CONTROL, "no-store")]).into_response()
 }
 
-/// `handleCspReport`.
+/// `cspLogLines`: at most [`CSP_REPORT_MAX_LINES`] lines, then a count of the rest.
+pub fn csp_log_lines(violations: &[CspViolation]) -> Vec<String> {
+    let mut lines: Vec<String> = violations.iter().take(CSP_REPORT_MAX_LINES).map(csp_log_line).collect();
+    if violations.len() > CSP_REPORT_MAX_LINES {
+        lines.push(format!("[csp] {} more in the same batch", violations.len() - CSP_REPORT_MAX_LINES));
+    }
+    lines
+}
+
+/// `readCapped`: the body, 413 past `max` bytes (stops reading there), 400 if the client went away mid-body.
+async fn read_capped(mut body: Body, max: usize) -> Result<Vec<u8>, StatusCode> {
+    use http_body_util::BodyExt;
+    let mut out = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| StatusCode::BAD_REQUEST)?;
+        if let Ok(data) = frame.into_data() {
+            out.extend_from_slice(&data);
+            if out.len() > max {
+                return Err(StatusCode::PAYLOAD_TOO_LARGE);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `handleCspReport`: capped body read and parsed first; nothing to log (no violation, or only known noise) → 204 without
+/// touching the database; only then the rate limit and the log.
 pub async fn csp_report(State(p): State<AppState>, headers: HeaderMap, body: Body) -> Response {
     let declared = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok());
     if declared.is_some_and(|n| n > CSP_REPORT_MAX_BYTES as u64) {
         return empty(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    let bytes = match read_capped(body, CSP_REPORT_MAX_BYTES).await {
+        Ok(b) => b,
+        Err(status) => return empty(status),
+    };
+    let violations: Vec<_> = parse_csp_reports(&String::from_utf8_lossy(&bytes)).into_iter().filter(|v| !is_known_noise(v)).collect();
+    if violations.is_empty() {
+        return empty(StatusCode::NO_CONTENT);
     }
     if let Err(e) = rate_limit(&p, &format!("csp-report:{}", client_ip(&headers)), CSP_REPORTS_PER_WINDOW, CSP_REPORT_WINDOW).await {
         if e.code() == Some(ErrorCode::RATE_LIMITED) {
@@ -133,13 +184,8 @@ pub async fn csp_report(State(p): State<AppState>, headers: HeaderMap, body: Bod
         }
         return e.into_response();
     }
-    let Ok(bytes) = axum::body::to_bytes(body, CSP_REPORT_MAX_BYTES).await else { return empty(StatusCode::PAYLOAD_TOO_LARGE) };
-    let violations = parse_csp_reports(&String::from_utf8_lossy(&bytes));
-    for v in violations.iter().take(CSP_REPORT_MAX_LINES) {
-        eprintln!("{}", csp_log_line(v));
-    }
-    if violations.len() > CSP_REPORT_MAX_LINES {
-        eprintln!("[csp] {} more in the same batch", violations.len() - CSP_REPORT_MAX_LINES);
+    for line in csp_log_lines(&violations) {
+        eprintln!("{line}");
     }
     empty(StatusCode::NO_CONTENT)
 }
@@ -188,7 +234,32 @@ mod tests {
         assert_eq!(blocked_source(None), "none");
         assert_eq!(document_path(s("https://onlycase.fr/?reset=SECRET").as_ref()), "/");
         assert_eq!(document_path(s("https://onlycase.fr/x/9f8e7d6c5b4a39281706/y").as_ref()), "/x/:id/y");
-        assert_eq!(document_path(s(&format!("https://onlycase.fr/{}", "a".repeat(500))).as_ref()).chars().count(), 121);
+        assert_eq!(document_path(s(&format!("https://onlycase.fr/{}", "a".repeat(500))).as_ref()), "/:id");
+        assert_eq!(document_path(s(&format!("https://onlycase.fr/x/{}", "a/".repeat(80))).as_ref()).chars().count(), 121);
+        assert_eq!(document_path(s("https://onlycase.fr/reset/abcdefghijklmnop%20qrs/x").as_ref()), "/reset/:id/x");
+        assert_eq!(document_path(s("https://onlycase.fr/t/eyJh.eyJz.sig/x").as_ref()), "/t/:id/x");
+        assert_eq!(document_path(s("https://onlycase.fr/legal/cgu").as_ref()), "/legal/cgu");
         assert_eq!(document_path(s("about:blank").as_ref()), "about:");
+    }
+
+    #[test]
+    fn names_nexts_shell_scripts_as_known_noise() {
+        let report = |sample: &str| json!({"csp-report": {"document-uri": "https://onlycase.fr/", "effective-directive": "script-src-elem", "blocked-uri": "inline", "script-sample": sample}}).to_string();
+        for sample in ["self.__next_f.push([1,\"1:\\\"$Sreact.fr", "(self.__next_f=self.__next_f||[]).push(", "(globalThis[\"TURBOPACK\"] || (globalThis"] {
+            let v = &parse_csp_reports(&report(sample))[0];
+            assert_eq!((v.blocked.as_str(), is_known_noise(v)), ("inline:next-shell", true), "{sample}");
+        }
+        assert!(!is_known_noise(&parse_csp_reports(&report("x"))[0]));
+        assert!(KNOWN_SHELL_SCRIPT_STARTS.iter().all(|(start, _)| start.len() <= 40));
+    }
+
+    #[test]
+    fn logs_at_most_ten_lines_then_counts_the_rest() {
+        let v = CspViolation { directive: "script-src".into(), blocked: "inline".into(), path: "/".into(), disposition: "report".into() };
+        let mut want = vec!["[csp] report script-src blocked=inline path=/".to_string(); 10];
+        want.push("[csp] 2 more in the same batch".into());
+        assert_eq!(csp_log_lines(&vec![v.clone(); 12]), want);
+        assert_eq!(csp_log_lines(&[v]), vec!["[csp] report script-src blocked=inline path=/".to_string()]);
+        assert!(csp_log_lines(&[]).is_empty());
     }
 }

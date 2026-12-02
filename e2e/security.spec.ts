@@ -1,4 +1,5 @@
 import { expect, test } from "./csp";
+import { KNOWN_SHELL_SCRIPT_STARTS } from "../src/lib/csp-report";
 import { signIn, tab } from "./helpers";
 
 /**
@@ -55,7 +56,8 @@ test("the public pages and the app break no rule of the report-only CSP", async 
   await signIn(page, "viewer");
   await tab(page, "Collection").click();
   await page.waitForLoadState("networkidle");
-  // Known and accepted: React's boundary script of some static shells (no nonce, ids vary, so no hash), which the
-  // report endpoint names `inline:react-shell` (src/lib/csp-report.ts KNOWN_SHELL_SCRIPT_STARTS).
-  expect(cspViolations.filter((v) => !v.startsWith("script-src-elem inline ") || !v.includes("« $RB=[];$RV=function"))).toEqual([]);
+  // Known and accepted: the static shells' scripts the report endpoint drops as noise (src/lib/csp-report.ts
+  // KNOWN_SHELL_SCRIPT_STARTS: React's boundary script, Next's scripts under a missing or stale nonce).
+  const noise = (v: string) => v.startsWith("script-src-elem inline ") && KNOWN_SHELL_SCRIPT_STARTS.some((k) => v.includes(`« ${k.start}`));
+  expect(cspViolations.filter((v) => !noise(v))).toEqual([]);
 });

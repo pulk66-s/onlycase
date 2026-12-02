@@ -145,9 +145,18 @@ function withReportOnlyCsp(req: NextRequest) {
   return res;
 }
 
-/** The language rules (`languageAnswer`: a redirect or a 404), else the request goes on with the report-only CSP. */
+/**
+ * The language rules (`languageAnswer`: a redirect or a 404), else the request goes on: with the report-only CSP for a
+ * page, as is for what is no HTML page but reaches the proxy through its language matchers (a preview image, an RSC
+ * request of a client-side navigation). Next strips the `RSC` header and the `_rsc` parameter before the proxy runs
+ * (only the matcher sees them), so a fetch is told by `Sec-Fetch-Dest: empty`, which browsers send on every fetch and
+ * never on a page load.
+ */
 export async function proxy(req: NextRequest) {
-  return (await languageAnswer(req)) ?? withReportOnlyCsp(req);
+  const answer = await languageAnswer(req);
+  if (answer) return answer;
+  if (req.headers.get("sec-fetch-dest") === "empty" || req.nextUrl.pathname.includes("/opengraph-image")) return NextResponse.next();
+  return withReportOnlyCsp(req);
 }
 
 export const config = {
@@ -171,10 +180,11 @@ export const config = {
     },
     // Every page, for the nonce of the report-only CSP (`withReportOnlyCsp`): not the API, Next's files, the files with
     // an extension (sitemap.xml, robots.txt, manifest.webmanifest…), the generated icons, nor the RSC requests of
-    // client-side navigations and prefetches (no HTML: their scripts come from the page already loaded).
+    // client-side navigations and prefetches (no HTML: their scripts come from the page already loaded). A document
+    // request that only carries Next-Router-Prefetch still runs it (header set, client-sent CSP request header dropped).
     {
       source: "/((?!api(?:/|$)|_next/|icon$|apple-icon$|[^/]*\\.[^/]*$).*)",
-      missing: [{ type: "header", key: "rsc" }, { type: "header", key: "next-router-prefetch" }],
+      missing: [{ type: "header", key: "rsc" }],
     },
   ],
 };

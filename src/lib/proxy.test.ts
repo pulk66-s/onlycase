@@ -184,7 +184,7 @@ describe("proxy: report-only CSP with a nonce on every page", () => {
     const re = new RegExp(m.regexp);
     expect(["/", "/aide", "/demo", "/demo/gacha", "/creators/lena", "/legal/cgu", "/fr/aide", "/fresh", "/apifoo"].filter((p) => !re.test(p))).toEqual([]);
     expect(["/api", "/api/me", "/api/csp-report", "/_next/static/a.js", "/_next/image", "/favicon.ico", "/sitemap.xml", "/robots.txt", "/manifest.webmanifest", "/icon", "/apple-icon"].filter((p) => re.test(p))).toEqual([]);
-    expect(m.missing!.map((c) => c.key)).toEqual(["rsc", "next-router-prefetch"]);
+    expect(m.missing!.map((c) => c.key)).toEqual(["rsc"]);
   });
 
   it("puts a fresh nonce in the request (for Next) and the same policy on the response; drops a CSP the client sent", async () => {
@@ -201,6 +201,19 @@ describe("proxy: report-only CSP with a nonce on every page", () => {
       policies.push(policy);
     }
     expect(new Set(policies.map((p) => p.match(/'nonce-([^']+)'/)![1])).size).toBe(4);
+  });
+
+  it("puts no CSP (nor nonce) on what its language matchers let through but is no HTML page: RSC requests, preview images", async () => {
+    // An RSC fetch is told by Sec-Fetch-Dest (Next strips the RSC header before the proxy; checked on the built server).
+    for (const [p, headers] of [["/fr/aide", { "sec-fetch-dest": "empty" }], ["/fr/opengraph-image/card", {}], ["/en/opengraph-image/card", {}]] as [string, Record<string, string>][]) {
+      const res = await proxy(new NextRequest(`http://localhost:3000${p}`, { headers }));
+      expect([p, res.headers.get("x-middleware-next"), res.headers.get("content-security-policy-report-only"), res.headers.get("x-middleware-request-content-security-policy-report-only")]).toEqual([p, "1", null, null]);
+    }
+    // A page load (Sec-Fetch-Dest: document), or a request without the header (curl), is a page: header set.
+    for (const headers of [{ "sec-fetch-dest": "document" }, {}, { "next-router-prefetch": "1" }] as Record<string, string>[]) {
+      const res = await proxy(new NextRequest("http://localhost:3000/fr/aide", { headers }));
+      expect(res.headers.get("content-security-policy-report-only")).toContain("'nonce-");
+    }
   });
 
   it("puts no CSP on its redirects and 404s", async () => {
@@ -220,7 +233,8 @@ describe("proxy: report-only CSP with a nonce on every page", () => {
       ["/aide", { cookie: "oc_session=x", "accept-language": "es" }],
     ];
     for (const [path, headers] of cases) expect(await route(path, headers)).toEqual({ next: true });
-    // `/demo` with an es cookie reaches the language rules (as the old matcher let it), which stop before the flags.
+    // `/demo` with an es cookie: the old matcher (public pages only) never ran the proxy there; the language rules now
+    // see it and stop at `isPublicPath`, before reading the flags.
     expect(state.calls).toBe(0);
   });
 });

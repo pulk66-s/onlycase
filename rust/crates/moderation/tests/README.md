@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (114 tests)
+cargo test -p moderation                    # tout (117 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -292,6 +292,9 @@ les requêtes passent par le routeur (réponse lue en octets).
 la CSP en report-only, aux formats `report-uri` et `report-to`. Une ligne de journal compacte par violation (directive,
 origine bloquée, chemin de la page : jamais d'URL complète, de requête ni d'extrait de script), rien n'est stocké.
 Exemptée du contrôle d'origine (`ORIGIN_CHECK_EXEMPT`), comme la route Node, qui n'est pas enveloppée par `handle()`.
+Le corps est lu (16 Kio au plus) et analysé avant tout : sans violation, ou avec le seul bruit connu des coquilles
+statiques (`inline:react-shell`, `inline:next-shell`), la réponse est 204 sans toucher à la base ; la limite par
+adresse ne compte que ce qui sera journalisé.
 
 **Méthode.** Requêtes brutes à travers tout le routeur, avec leurs propres `Content-Type`, `Origin` et
 `X-Forwarded-For` ; les lignes du limiteur sont insérées en SQL. La réduction des champs est testée dans le module
@@ -302,6 +305,7 @@ Exemptée du contrôle d'origine (`ORIGIN_CHECK_EXEMPT`), comme la route Node, q
 | `takes_both_formats_whatever_the_origin` | `report-uri` avec `Origin: null`, lot `report-to` d'une autre origine, corps illisible : 204 |
 | `refuses_a_body_over_the_cap` | Plus de 16 Kio, annoncés par `Content-Length` ou non : 413 |
 | `is_rate_limited_per_address` | 61ᵉ rapport d'une adresse en 10 minutes : 429 ; une autre adresse passe |
+| `known_noise_is_answered_without_the_database` | Script de frontière de React ou script de coquille de Next (reconnus à leur extrait) : 204 sans compter, même pour une adresse déjà limitée |
 
 ## Écarts connus
 

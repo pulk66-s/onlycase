@@ -15,6 +15,12 @@ import { uiBootScript } from "./ui-version";
  *   rendered at build time): our boot scripts (theme, interface version) and React's own timing script.
  * Script files: 'self'. Not 'strict-dynamic': it would ignore 'self', and the static shells' `<script src>` tags carry
  * no nonce either (every page is a partial prerender), so each page view would report a dozen false violations.
+ *
+ * Known limit, which rules out enforcing this policy as it is: a shell regenerated in the background (pages revalidate,
+ * e.g. the language list's cacheLife of 60 s) is rendered with the nonce of the request that triggered the
+ * regeneration, and that stale nonce stays in the shell's inline scripts served to everyone after, whose policy names
+ * their own nonce. Reports of such scripts (Next's Flight data and Turbopack bootstrap) are recognised by their sample
+ * and dropped as known noise (`KNOWN_SHELL_SCRIPT_STARTS`, src/lib/csp-report.ts).
  */
 
 /** 128 random bits, base64: Next only reads nonces made of `[A-Za-z0-9+/_-]` (and `=` padding). */

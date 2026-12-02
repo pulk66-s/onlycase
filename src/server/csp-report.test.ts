@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
 import { CSP_REPORT_MAX_BYTES } from "@/lib/csp-report";
 import { POST } from "@/app/api/csp-report/route";
-import { CSP_REPORTS_PER_WINDOW } from "./csp-report";
+import { CSP_REPORTS_PER_WINDOW, cspLogLines } from "./csp-report";
+import { prisma } from "./db";
 
 beforeEach(resetDb);
 afterEach(() => vi.restoreAllMocks());
@@ -55,9 +56,32 @@ describe("POST /api/csp-report", () => {
     expect((await send(report(), { "x-forwarded-for": "198.51.100.1" })).status).toBe(204);
   });
 
-  it("answers 204 to a body that is not a report, logging nothing", async () => {
+  it("answers 204 to a body that is not a report or only known noise, logging nothing and never reaching the database", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect((await send("garbage")).status).toBe(204);
+    const noise = (sample: string) => JSON.stringify({ "csp-report": { "document-uri": "https://onlycase.fr/fr/aide", "effective-directive": "script-src-elem", "blocked-uri": "inline", "script-sample": sample } });
+    for (const body of ["garbage", "[]", noise("$RB=[];$RV=function(a){$RT=performance"), noise("self.__next_f.push([1,\"1:I[2"), noise('(globalThis["TURBOPACK"] || (globalThis')]) {
+      expect((await send(body)).status).toBe(204);
+    }
+    // Even once the address is rate-limited: noise never counts nor is counted.
+    for (let i = 0; i < CSP_REPORTS_PER_WINDOW; i++) await prisma.rateLimitHit.create({ data: { key: "csp-report:203.0.113.9" } });
+    expect((await send(noise("$RB=[];$RV=function(a)"))).status).toBe(204);
+    expect(await prisma.rateLimitHit.count()).toBe(CSP_REPORTS_PER_WINDOW);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 when the client goes away mid-body", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("{"));
+        c.error(new Error("aborted"));
+      },
+    });
+    expect((await send(stream)).status).toBe(400);
+  });
+
+  it("caps the log lines of a batch at 10, then counts the rest", () => {
+    const v = { directive: "script-src", blocked: "inline", path: "/", disposition: "report" };
+    expect(cspLogLines(Array(12).fill(v))).toEqual([...Array(10).fill("[csp] report script-src blocked=inline path=/"), "[csp] 2 more in the same batch"]);
+    expect(cspLogLines([])).toEqual([]);
   });
 });
