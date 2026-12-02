@@ -39,13 +39,35 @@ cp -a deploy "$R/deploy"
 cp -a prisma.config.ts "$R/"
 cp -a prisma/schema.prisma prisma/migrations "$R/prisma/"
 
+# sharp: only the build's own native build (MANIFEST: glibc, the build's arch), not the musl ones nor the WebAssembly
+# fallback, which glibc never loads (sharp tries @img/sharp-linux-<arch> first; were it unloadable, the CI's and the
+# deploy's `require("sharp")` fail loudly instead of falling back to a slower wasm build). Pruned here rather than with
+# outputFileTracingExcludes: this script is what fixes the release's platform (MANIFEST, glibc only), while a plain
+# standalone build elsewhere (the Dockerfile, a musl machine) keeps what its own platform needs.
+IMG="$R/.next/standalone/node_modules/@img"
+SHARP_NATIVE="sharp-$(node -p 'process.platform + "-" + process.arch')"
+[[ -d $IMG/$SHARP_NATIVE ]] || { echo "no $SHARP_NATIVE in the standalone output: sharp would not load" >&2; exit 1; }
+rm -rf "$IMG"/sharp-wasm32 "$IMG"/sharp-linuxmusl-* "$IMG"/sharp-libvips-linuxmusl-*
+
 # `prisma migrate deploy` from the release: the CLI, its schema engine (a native binary, the build's platform, e.g.
 # schema-engine-debian-openssl-3.0.x) and what prisma.config.ts imports, with their dependencies as npm installed them,
-# but not Studio nor the local dev database (prisma dev), which migrate deploy never loads.
+# minus what migrate deploy never loads (below). A skipped package it does need makes `prisma migrate deploy` fail with
+# « Cannot find module » in the CI's « Migrate a scratch database with the release's prisma CLI » step, which runs it
+# from the unpacked release with no node_modules above it: never silently on the server.
 node - "$R/node_modules" <<'EOF'
 const fs = require("fs"), path = require("path");
 const dest = process.argv[2], root = path.resolve("node_modules");
-const skip = new Set(["@prisma/client", "typescript", "better-sqlite3"]);
+const skip = new Set([
+  "@prisma/client", "typescript", "better-sqlite3", // the app's client is in .next/standalone; peers prisma.config.ts doesn't use
+  // `prisma dev` (a local Postgres in-process, with its HTTP server): the CLI loads @prisma/dev at startup, not these.
+  "@electric-sql/pglite", "@electric-sql/pglite-socket", "@electric-sql/pglite-tools",
+  "@prisma/query-plan-executor", "@prisma/streams-local", "find-my-way", "foreground-child",
+  // Studio's database drivers (migrations go through the schema engine binary).
+  "mysql2", "postgres",
+]);
+// Studio: the CLI loads @prisma/studio-core's server side (data/bff) at startup, none of its dependencies (React, charts,
+// graph layout for the browser UI). Skipping them all, rather than naming them, stays right when Studio adds UI ones.
+const noDependencies = new Set(["@prisma/studio-core"]);
 const seen = new Set();
 function resolve(from, name) { // Node's lookup: <dir>/node_modules/<name>, then each parent's, up to the root's.
   for (let dir = from; ; dir = path.dirname(dir)) {
@@ -61,6 +83,7 @@ function add(dir) {
   fs.cpSync(dir, path.join(dest, path.relative(root, dir)), {
     recursive: true, dereference: false, filter: (src) => path.basename(src) !== "node_modules" || src === dir,
   });
+  if (noDependencies.has(pkg.name)) return;
   for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
     if (skip.has(name)) continue;
     const p = resolve(dir, name);

@@ -155,6 +155,20 @@ jobs:
           for d in src rust docs e2e prototype test; do
             if [ -e ".next/standalone/$d" ]; then echo "::error::.next/standalone/$d is in the release: a dynamic file access made Turbopack trace the whole repository (see src/server/storage.ts fileOf)"; exit 1; fi
           done
+          # What make-release.sh prunes must stay out: sharp's musl and WebAssembly builds (the release is glibc only, see
+          # MANIFEST) and the parts of the Prisma CLI tree that `prisma migrate deploy` never loads (prisma dev, Studio's UI).
+          for p in .next/standalone/node_modules/@img/sharp-wasm32 .next/standalone/node_modules/@img/sharp-linuxmusl-* \
+                   .next/standalone/node_modules/@img/sharp-libvips-linuxmusl-* node_modules/@electric-sql node_modules/@visx \
+                   node_modules/elkjs node_modules/@prisma/query-plan-executor node_modules/@prisma/streams-local \
+                   node_modules/mysql2 node_modules/postgres; do
+            if [ -e "$p" ]; then echo "::error::$p is back in the release: make-release.sh prunes it (sharp variants, skip list of the migrations tree)"; exit 1; fi
+          done
+          # Size budget: 259 MB unpacked on 2026-12-02 (Next 16.4.6, Prisma 7.10.1), +10 %. A dependency upgrade that grows
+          # the release past it fails here: check what grew (du -sh in the release) before raising the budget.
+          size=$(du -sb . | cut -f1)
+          budget=285000000
+          echo "release: $size bytes unpacked (budget $budget)"
+          if [ "$size" -gt "$budget" ]; then echo "::error::the release is $size bytes unpacked, over its budget of $budget (deploy.yml): see what grew with du -sh in the release"; exit 1; fi
           cat MANIFEST
       - name: Migrate a scratch database with the release's prisma CLI
         timeout-minutes: 3
@@ -164,6 +178,7 @@ jobs:
           docker exec ${{ job.services.postgres.id }} psql -U onlycase -c 'CREATE DATABASE release_check'
           cd "$RELEASE_DIR"
           CHECKPOINT_DISABLE=1 node node_modules/prisma/build/index.js migrate deploy
+          CHECKPOINT_DISABLE=1 node node_modules/prisma/build/index.js migrate status
           (cd .next/standalone && node -e 'require("sharp")' && echo "sharp loads")
       - name: Start the release's server as onlycase@.service does
         timeout-minutes: 2
