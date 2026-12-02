@@ -38,7 +38,8 @@ ALERT_EMAIL_TO=
 #JOURNAL_ERRORS_THRESHOLD=1
 #JOURNAL_WINDOW_MIN=15
 
-# Restart loop: NRestarts of the live instance, « Started onlycase@… » in the journal
+# Restart loop: automatic restarts after a crash only (« Scheduled restart job » in the journal, NRestarts of the live
+# instance); the starts and stops of onlycase-deploy never count
 #RESTART_THRESHOLD=3
 #RESTART_WINDOW_MIN=15
 
