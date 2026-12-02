@@ -31,7 +31,12 @@ appelé par la CI exactement comme avant : `git archive … | ssh deploy@serveur
 9. supprime les releases qu'aucun slot ne référence (il en reste deux : l'en-ligne et celle du retour arrière).
 
 **Tout échec avant la bascule (étapes 1 à 6) ne touche jamais l'instance en ligne** : elle n'est ni arrêtée ni modifiée.
-Le script arrête la nouvelle instance si elle a démarré, remet le slot comme avant et supprime la release. Seule une
+Le script arrête la nouvelle instance si elle a démarré, remet le slot comme avant et supprime la release. Le fichier
+upstream fait foi : si un échec survient alors qu'il nomme déjà la nouvelle instance, le nettoyage remet d'abord l'ancienne
+dans nginx (`nginx -t`, reload), et n'arrête rien si nginx refuse. Le port en ligne est lu **après** avoir pris le verrou.
+Pendant la bascule et jusqu'à la fin, les signaux (Ctrl-C, ssh coupé) sont ignorés : une bascule commencée va jusqu'au
+bout. Toute la sortie va aussi dans `/var/log/onlycase-deploy.log`, par un `tee` qui survit à la coupure de ssh, pour
+qu'une écriture sur un tuyau fermé n'interrompe jamais le nettoyage. Seule une
 migration déjà appliquée reste (d'où la règle ci-dessous). Un déploiement en cours empêche les autres
 (`flock /run/onlycase-deploy.lock`).
 
@@ -49,7 +54,10 @@ comme seul argument).
 `rollback` : pendant la fenêtre, l'ancienne instance tourne encore, la bascule est immédiate (vérification des assets puis
 nginx). Après la fenêtre, elle est d'abord redémarrée et vérifiée (quelques secondes), toujours sans coupure : le trafic
 reste sur l'instance en ligne tant que l'autre ne répond pas. Un `rollback` est lui-même un changement d'instance : un
-second `rollback` revient en avant. Il ne défait **pas** les migrations.
+second `rollback` revient en avant. Il ne défait **pas** les migrations. Il annule l'arrêt programmé de l'instance visée
+(le timer, et son service s'il est déjà en train de l'arrêter) puis fait toujours `systemctl start` (sans effet sur une
+instance en marche ; sinon il attend la fin de l'arrêt en cours et la relance). Un `rollback` raté rend à une instance
+qui tournait déjà son arrêt programmé, et arrête celle qu'il avait démarrée.
 
 ### Durée de vie de l'ancienne instance (RAM)
 
@@ -172,6 +180,7 @@ Vérifications (à noter dans le compte rendu) :
 
 ```sh
 grep -nE '^(PORT|HOSTNAME)=' /srv/onlycase/.env           # sans effet sur le modèle (ExecStart les impose), mais à savoir
+grep -n '^STORAGE_DIR=' /srv/onlycase/.env                 # doit valoir "/srv/onlycase/storage" : hors des releases, sinon les médias suivraient la release
 free -m; systemctl show onlycase -p MemoryCurrent          # mémoire libre vs une instance (fenêtre de 10 min : il en faut 2)
 df -h /srv; sudo du -sh /srv/onlycase/app                  # l'étape 2 copie la release : il faut sa taille en plus
 ss -ltn | grep -E ':300[01] '                              # seul :3000 doit écouter
@@ -189,8 +198,12 @@ Geler les déploiements pendant la migration : ne rien fusionner sur main, et te
 déploiement de la CI échouerait alors aussitôt avec « another deploy is running », sans rien toucher ; le relancer après) :
 
 ```sh
-sudo flock /run/onlycase-deploy.lock sleep infinity    # Ctrl-C à l'étape 8
+tmux new -s bg-freeze 'sudo flock /run/onlycase-deploy.lock sleep infinity'    # Ctrl-C (tmux attach -t bg-freeze) à l'étape 8
 ```
+
+Le gel tient tant que ce processus vit : si le terminal (ou la connexion ssh) qui le porte meurt, le verrou est rendu
+**sans prévenir** et un push sur main déploierait en pleine migration. D'où tmux (ou screen), qui survit à une déconnexion ;
+vérifier de temps en temps qu'il tient : `sudo flock -n /run/onlycase-deploy.lock true && echo "GEL PERDU"`.
 
 ### 1. Installer le modèle d'unité (rien ne démarre)
 
@@ -225,22 +238,27 @@ Annuler : `sudo rm -rf /srv/onlycase/slots /srv/onlycase/releases`.
 ### 3. Démarrer `onlycase@3001` à côté (toujours sans trafic)
 
 ```sh
-sudo systemctl start onlycase@3001
+sudo systemctl enable --now onlycase@3001
 ```
+
+Activée dès maintenant (pas à l'étape 6) : si la machine redémarre entre les étapes 5 et 6, `onlycase@3001`, que nomme alors
+l'upstream, démarre au boot (avec `onlycase.service`, sur :3000, sans gêne).
 
 Les deux instances font tourner les tâches de fond en même temps : c'est sans risque (section « Tâches de fond »).
 
 Vérifier :
 
 ```sh
-systemctl is-active onlycase@3001; journalctl -u onlycase@3001 -n 20 --no-pager
+systemctl is-active onlycase@3001; systemctl is-enabled onlycase@3001   # active, enabled
+journalctl -u onlycase@3001 -n 20 --no-pager
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/            # 200
 LANG_ES=$(curl -s http://127.0.0.1:3001/api/flags | grep -q '"lang_es":true' && echo on || echo off)
 sudo -u onlycase env SMOKE_LANG_ES=$LANG_ES bash /srv/onlycase/slots/3001/deploy/systemd/smoke-standalone.sh 3001   # « all checks passed »
 free -m
 ```
 
-Annuler : `sudo systemctl stop onlycase@3001`.
+Annuler (après avoir annulé l'étape 5 si elle a eu lieu : l'upstream doit nommer :3000) :
+`sudo systemctl disable --now onlycase@3001`.
 
 ### 4. Passer nginx par l'upstream, toujours vers :3000 (le trafic ne change pas)
 
@@ -292,8 +310,7 @@ Annuler : la même chose avec `3000` (`printf 'server 127.0.0.1:3000;\n' | …`,
 
 ```sh
 sudo systemctl stop onlycase.service        # SIGTERM : il draine ses dernières requêtes (≤ 20 s)
-sudo systemctl disable onlycase.service
-sudo systemctl enable onlycase@3001.service # démarre au boot
+sudo systemctl disable onlycase.service     # onlycase@3001 est activé depuis l'étape 3
 sudo mv /srv/onlycase/app /srv/onlycase/app.single
 sudo ln -s /srv/onlycase/releases/$REV-migrated /srv/onlycase/app
 ```
@@ -310,8 +327,7 @@ Annuler :
 ```sh
 sudo rm /srv/onlycase/app && sudo mv /srv/onlycase/app.single /srv/onlycase/app
 sudo systemctl enable --now onlycase.service
-sudo systemctl disable onlycase@3001.service
-# puis l'annulation de l'étape 5 (upstream vers 3000)
+# puis l'annulation de l'étape 5 (upstream vers 3000), puis celle de l'étape 3 (onlycase@3001 désactivé et arrêté)
 ```
 
 ### 7. Installer le nouveau script de déploiement

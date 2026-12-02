@@ -41,15 +41,29 @@ setup() {
   sed -e "s#^ROOT=/srv/onlycase#ROOT=$T/srv#" -e "s#^LOCK=.*#LOCK=$T/lock#" \
       -e "s#^UPSTREAM=.*#UPSTREAM=$T/nginx/onlycase-upstream.conf#" \
       -e "s#^DEFAULTS=.*#DEFAULTS=$T/defaults#" \
+      -e "s#^LOG=.*#LOG=$T/deploy.log#" \
       -e "s#^BACKUPS=/var/backups/onlycase#BACKUPS=$T/backups#" "$HERE/onlycase-deploy.sh" >"$T/deploy.sh"
+  # NOGUARD=1: the switch is not shielded from signals, to check that the cleanup alone also gets nginx back.
+  [[ -n ${NOGUARD:-} ]] && sed -i 's/uninterruptible # the switch/: # unguarded (test)/' "$T/deploy.sh"
 
+  # SIG_AT=nginx-t | reload: that step sends the deploy script a SIGTERM (once), as a dropped ssh or a Ctrl-C would.
+  stub signal '[[ ${SIG_AT:-} == "$1" && ! -e "'"$T"'/signalled" ]] || exit 0; touch "'"$T"'/signalled"; kill -TERM "$2"'
   # systemctl: units as files in $T/units. FAIL_START=1: starting an instance fails. FAIL_RELOAD=1: nginx's reload fails.
+  # A file onlycase-stop-<port>.service is a fired stop timer, its instance draining: the drain ends (the instance stops)
+  # when that service is stopped (a stop job cannot be cancelled) or at the next nginx reload (later, on its own).
   stub systemctl 'U='"$T"'/units; echo "$*" >>"'"$T"'/systemctl.log"
+drain() { local s p; for s in "$U"/onlycase-stop-*.service; do [[ -e $s ]] || continue; p=${s##*-stop-}; rm -f "$s" "$U/onlycase@$p"; done; }
 case $1 in
   start) [[ -n ${FAIL_START:-} ]] && exit 1; touch "$U/$2" ;;
-  stop) [[ -e $U/$2 ]] || exit 5; rm -f "$U/$2" ;;
-  is-active) [[ $2 == --quiet ]] && shift; [[ -e $U/$2 ]] && { echo active; exit 0; }; echo inactive; exit 3 ;;
-  reload) [[ $2 == nginx && -z ${FAIL_RELOAD:-} ]] || exit 1; cp "'"$T"'/nginx/onlycase-upstream.conf" "'"$T"'/nginx-serves" ;;
+  stop) shift; rc=0
+    for u; do
+      if [[ $u == onlycase-stop-*.service && -e $U/$u ]]; then p=${u##*-stop-}; rm -f "$U/$u" "$U/onlycase@$p"
+      elif [[ -e $U/$u ]]; then rm -f "$U/$u"
+      elif [[ $u == onlycase-stop-* ]]; then rc=5; fi
+    done; exit $rc ;;
+  is-active) q=; [[ $2 == --quiet ]] && { q=1; shift; }; [[ -e $U/$2 ]] && { [[ $q ]] || echo active; exit 0; }; [[ $q ]] || echo inactive; exit 3 ;;
+  reload) [[ $2 == nginx && -z ${FAIL_RELOAD:-} ]] || exit 1; signal reload $PPID
+    cp "'"$T"'/nginx/onlycase-upstream.conf" "'"$T"'/nginx-serves"; drain ;;
   enable|disable|list-timers) ;;
   *) exit 1 ;;
 esac'
@@ -58,7 +72,7 @@ esac'
 while [[ $1 == -* ]]; do shift; done
 touch "'"$T"'/units/$name.timer"; echo "$*" >"'"$T"'/timers/$name"'
   # FAIL_NGINX_T=1: the configuration test fails.
-  stub nginx '[[ -z ${FAIL_NGINX_T:-} ]] && grep -qE "^server 127\.0\.0\.1:300[01];$" "'"$T"'/nginx/onlycase-upstream.conf"'
+  stub nginx 'signal nginx-t $PPID; [[ -z ${FAIL_NGINX_T:-} ]] && grep -qE "^server 127\.0\.0\.1:300[01];$" "'"$T"'/nginx/onlycase-upstream.conf"'
   # curl: refused (exit 7) unless the instance of the port runs; 502 from a BROKEN release.
   stub curl 'url=${*: -1}; port=${url#http://127.0.0.1:}; port=${port%%/*}
 [[ -e "'"$T"'/units/onlycase@$port.service" ]] || exit 7
@@ -171,7 +185,7 @@ setup; run "$NEW"; run rollback
 expect "exit 0 (got $code)" test "$code" = 0
 expect "nginx serves :3000 again" test "$(serving)" = 3000
 expect ":3000 runs the old release" test "$(rev 3000)" = "$OLD"
-expect ":3000 not restarted (instant)" bash -c "! grep -q 'start onlycase@3000' '$T/systemctl.log'"
+expect ":3000 never stopped (instant: its start is a no-op)" bash -c "! grep -q '^stop onlycase@3000' '$T/systemctl.log'"
 expect "its pending stop cancelled" bash -c "! test -e '$T/units/onlycase-stop-3000.timer'"
 expect ":3001 kept up for a roll forward" running 3001
 expect ":3001 stop scheduled" test -e "$T/timers/onlycase-stop-3001"
@@ -209,6 +223,97 @@ finish "without the blue-green layout the script refuses before doing anything"
 setup; run status
 expect "status names the live port" grep -q '^live: :3000' "$T/out"
 finish "status"
+
+# Signals during the switch. Shielded (the real script): the switch completes. Unshielded: the cleanup reads the upstream
+# file, puts nginx back on the live instance, and only then stops the new one.
+for at in nginx-t reload; do
+  setup; SIG_AT=$at run "$NEW"
+  expect "signal sent" test -e "$T/signalled"
+  expect "exit 0 (got $code)" test "$code" = 0
+  expect "nginx serves :3001 with the new release, running" test "$(serving)-$(upstream)-$(rev 3001)" = "3001-3001-$NEW"
+  expect ":3001 running" running 3001
+  finish "a signal during $at does not stop the deploy's switch half-way"
+
+  NOGUARD=1 setup; SIG_AT=$at run "$NEW"; untouched
+  expect "signal sent" test -e "$T/signalled"
+  finish "a signal during $at, unshielded: the cleanup puts nginx back on :3000 before stopping :3001"
+
+  setup; run "$NEW"; SIG_AT=$at run rollback
+  expect "exit 0 (got $code)" test "$code" = 0
+  expect "nginx serves :3000 with the old release" test "$(serving)-$(upstream)-$(rev 3000)" = "3000-3000-$OLD"
+  finish "a signal during $at does not stop the rollback's switch half-way"
+
+  NOGUARD=1 setup; run "$NEW"; SIG_AT=$at run rollback
+  expect "signal sent" test -e "$T/signalled"
+  expect "exit 1 (got $code)" test "$code" = 1
+  expect "nginx back on :3001 (serves :$(serving), file :$(upstream))" test "$(serving)-$(upstream)" = "3001-3001"
+  expect ":3001 running" running 3001
+  expect ":3000 still up, its stop armed again" bash -c "test -e '$T/units/onlycase@3000.service' && test -e '$T/units/onlycase-stop-3000.timer'"
+  finish "a signal during $at of a rollback, unshielded: nginx back on :3001, :3000 keeps its stop"
+done
+
+setup; flock "$T/lock" sleep 30 & holder=$!
+for _ in $(seq 50); do flock -n "$T/lock" true || break; /bin/sleep 0.1; done
+run "$NEW"; kill "$holder"; wait "$holder" 2>/dev/null || true
+expect "exit 1 (got $code)" test "$code" = 1
+expect "said so" grep -q 'another deploy is running' "$T/out" "$T/deploy.log"
+expect "nothing started or stopped" bash -c "! test -s '$T/systemctl.log'"
+expect "nginx still on :3000" test "$(serving)" = 3000
+finish "a deploy while another holds the lock does nothing"
+
+# The live port is read under the lock: here the lock is only granted once "another deploy" has switched to :3001.
+setup; mkdir -p "$T/srv/releases/$NEW2-0"; echo "$NEW2" >"$T/srv/releases/$NEW2-0/REVISION"
+stub flock 'ln -sfn "'"$T"'/srv/releases/'"$NEW2"'-0" "'"$T"'/srv/slots/3001"; touch "'"$T"'/units/onlycase@3001.service"
+printf "server 127.0.0.1:3001;\n" | tee "'"$T"'/nginx/onlycase-upstream.conf" >"'"$T"'/nginx-serves"
+exec /usr/bin/flock "$@"'
+run "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "deployed on :3000, the idle one by then" test "$(serving)-$(rev 3000)" = "3000-$NEW"
+expect ":3001 (just live) never stopped" bash -c "! grep -q '^stop.*onlycase@3001' '$T/systemctl.log'"
+expect ":3001 kept for a rollback" bash -c "test -e '$T/units/onlycase@3001.service' && test -e '$T/timers/onlycase-stop-3001'"
+finish "the live port is read after taking the lock"
+
+# Rollback right as the old instance's window ends: its stop timer has fired, the instance is draining.
+setup; run "$NEW"; rm "$T/units/onlycase-stop-3000.timer"; touch "$T/units/onlycase-stop-3000.service"; run rollback
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the draining stop cancelled" grep -q 'onlycase-stop-3000.service' "$T/systemctl.log"
+expect ":3000 started again" grep -q '^start onlycase@3000' "$T/systemctl.log"
+expect "nginx serves :3000, running" bash -c "test \"\$(sed -nE 's/^server 127.0.0.1:([0-9]+);/\1/p' '$T/nginx-serves')\" = 3000 && test -e '$T/units/onlycase@3000.service'"
+finish "rollback while the old instance's stop is under way starts it again before switching"
+
+setup; run "$NEW"; touch "$T/srv/releases/$OLD-1/BROKEN"; run rollback
+expect "exit 1 (got $code)" test "$code" = 1
+expect "nginx still serves :3001" test "$(serving)" = 3001
+expect ":3000 still up (it was)" running 3000
+expect "its stop armed again" timer 3000
+finish "a failed rollback to an instance in its window gives it its stop back"
+
+setup; mkdir -p "$T/srv/releases/stale-0"; run "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the release no slot points to pruned" bash -c "! test -e '$T/srv/releases/stale-0'"
+expect "both slot releases kept" bash -c "test -f '$T/srv/slots/3000/REVISION' && test -f '$T/srv/slots/3001/REVISION'"
+expect "two releases left" test "$(nreleases)" = 2
+finish "pruning keeps every release a slot points to"
+
+setup; run "$NEW"; run rollback; fire 3001
+expect "nginx serves :3000, running" bash -c "test -e '$T/units/onlycase@3000.service'"
+expect "nginx serves :3000" test "$(serving)" = 3000
+expect ":3001 stopped by its timer" bash -c "! test -e '$T/units/onlycase@3001.service'"
+expect "no stop left for :3000" bash -c "! test -e '$T/units/onlycase-stop-3000.timer'"
+finish "after a re-switch, only the now idle instance's timer fires"
+
+# ssh gone without a tty: the reader of the script's output closes before the first line. The deploy still completes
+# (and a failing one still cleans up), its output in the log.
+setup; set +o pipefail; PATH="$T/bin:$PATH" bash "$T/deploy.sh" "$NEW" <"$T/new.tar.gz" 2>&1 | true; code=${PIPESTATUS[0]}; set -o pipefail
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect "output kept in the log" grep -q '==> Deployed' "$T/deploy.log"
+cp "$T/deploy.log" "$T/out" 2>/dev/null || true
+finish "a deploy whose output pipe is closed (ssh dropped) still completes"
+
+setup; tarball "$T/new.tar.gz" broken; set +o pipefail; PATH="$T/bin:$PATH" bash "$T/deploy.sh" "$NEW" <"$T/new.tar.gz" 2>&1 | true; code=${PIPESTATUS[0]}; set -o pipefail
+cp "$T/deploy.log" "$T/out" 2>/dev/null || true; untouched
+finish "a failing deploy whose output pipe is closed still cleans up"
 
 echo "$((cases - fails))/$cases scenarios passed"
 exit $((fails > 0))
