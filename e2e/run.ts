@@ -1,0 +1,9 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import type { RunData } from "./seed";
+
+/** Written by the global setup (e2e/seed.ts): the accounts and links of this run. */
+export const RUN_FILE = path.join(__dirname, ".run.json");
+
+let cached: RunData | null = null;
+export const runData = (): RunData => (cached ??= JSON.parse(readFileSync(RUN_FILE, "utf8")) as RunData);
