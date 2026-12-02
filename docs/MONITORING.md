@@ -19,6 +19,7 @@ awk, curl, journalctl et systemctl : pas de node, rien de l'app. Il alerte donc 
 | `nginx_5xx` | au moins 20 réponses 5xx en 5 min dans `/var/log/nginx/access.log` (format `combined`) |
 | `journal_errors` | « Failed to proxy », « EPROTO » ou « ⨯ » dans le journal de `onlycase@3000` et `onlycase@3001` dans les 15 dernières min |
 | `restarts` | au moins 3 **redémarrages automatiques après un crash** en 15 min, sur l'une ou l'autre instance (voir ci-dessous) |
+| `client_errors` | au moins 10 lignes « [client-error] » en 15 min dans le même journal (erreurs JavaScript des visiteurs, flag `clientErrors` ; voir ci-dessous) |
 | `site_app` | `GET /` sur le port en ligne (lu dans `/etc/nginx/onlycase-upstream.conf`) avec `Host: onlycase.fr` et `X-Forwarded-Proto: https`, autre chose que 200 **deux passages de suite** |
 | `site_nginx` | `GET https://onlycase.fr/` à travers le nginx local (`--resolve onlycase.fr:443:127.0.0.1`), autre chose que 200 deux passages de suite |
 | `disk` | `/` ou `/srv` au-dessus de 85 % |
@@ -44,6 +45,23 @@ meurt sont comptés.
 
 La règle des deux échecs de suite (timeouts de 8 s) absorbe la bascule d'un déploiement blue-green. Quand le site ne
 répond pas, l'alerte cite aussi les trois dernières lignes de `/var/log/onlycase-deploy.log`.
+
+**Ce que compte `client_errors`.** Avec le flag `clientErrors` (coupé par défaut), les pages envoient les erreurs JavaScript
+des visiteurs à `POST /api/client-errors` ; l'app les range dans la table `ClientError` (une ligne par erreur et par jour,
+sans donnée personnelle) et écrit dans son journal une ligne courte
+`[client-error] fp=<8 hex> n=<compte du jour> path=/… msg=<message nettoyé>` quand une erreur est **nouvelle pour la
+journée** (`n=1`), puis à son 10e, 100e, 1000e… rapport du jour. Une avalanche de la même erreur donne donc quelques
+lignes, pas des milliers.
+
+- Le check compte ces lignes dans **le même et unique `journalctl`** du passage (même `awk`, aucun processus de plus).
+  Elles ne comptent jamais comme `journal_errors`, même si leur message contient « EPROTO ».
+- Mauvais à partir de `CLIENT_ERRORS_THRESHOLD` lignes (10) en `CLIENT_ERRORS_WINDOW_MIN` minutes (15) ; l'alerte cite
+  les dernières lignes. Flag coupé : aucune ligne, le check reste bon.
+- Pourquoi 10 en 15 min : en bêta, quelques erreurs distinctes par jour sont le bruit de fond. Un déploiement renomme
+  les fichiers `/_next/static`, donc les erreurs qui reviennent réapparaissent comme nouvelles dans l'heure qui suit : le
+  seuil reste au-dessus de ce bruit. 10 erreurs **différentes** (ou une erreur qui passe 1, 10, 100 en un quart
+  d'heure, ce qui fait 3 lignes) signalent une version cassée. À relever si les alertes suivent chaque déploiement.
+- Le détail : `SELECT "day", "count", "message", "frames", "path", "browser" FROM "ClientError" ORDER BY "lastSeen" DESC`.
 
 **Lecture des journaux, sans tout relire à chaque minute :**
 
@@ -119,7 +137,7 @@ mot après la requête entre guillemets, comme dans `combined`.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 102/102 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 111/111 checks passed »
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sudo install -m 0644 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.service ~/mon/deploy/monitor/onlycase-monitor.timer /etc/systemd/system/
 [ -e /etc/default/onlycase-monitor ] || sudo install -m 0600 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.default /etc/default/onlycase-monitor
@@ -223,7 +241,7 @@ sudo rm -f /etc/default/onlycase-monitor                        # configuration 
 - Un passage normal lance 8 à 10 processus courts :
   - `flock` et `stat` ;
   - `dd` et `awk` sur les seuls nouveaux octets du journal nginx ;
-  - un `journalctl` et son `awk` ;
+  - un `journalctl` et son `awk` (erreurs du journal, redémarrages et lignes `[client-error]` ensemble) ;
   - un seul `systemctl show` (l'instance en ligne et la sauvegarde ensemble) ;
   - un seul `df` ;
   - deux `curl` locaux.
@@ -249,7 +267,7 @@ nouvelle version au passage suivant.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh        # « 102/102 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh        # « 111/111 checks passed »
 sudo cp -a /usr/local/sbin/onlycase-monitor /root/onlycase-monitor.prev
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sleep 70; journalctl -u onlycase-monitor -n 5 --no-pager    # « Consumed … CPU …, … memory peak » du dernier passage
@@ -266,12 +284,19 @@ boucle » encore ouvert (la fausse alerte des déploiements) se ferme dès le pr
 déjà refermé tout seul (fenêtre de 15 min écoulée), aucun e-mail. Vérifier :
 `sudo onlycase-monitor --status | grep restarts` donne `restarts ok`.
 
+**Version avec `client_errors`.** Le check est dans la liste par défaut (`CHECKS`), avec ses valeurs par défaut (10 lignes
+en 15 min) : rien à changer dans `/etc/default/onlycase-monitor`, sauf si ce fichier fixe sa propre ligne `CHECKS=` (alors
+y ajouter `client_errors`). Pour d'autres seuils, y ajouter `CLIENT_ERRORS_THRESHOLD=…` et `CLIENT_ERRORS_WINDOW_MIN=…`
+(voir [`onlycase-monitor.default`](../deploy/monitor/onlycase-monitor.default)). Au premier passage, le check crée
+`client_errors.buckets` et `client_errors.state` ; `sudo onlycase-monitor --status | grep client_errors` donne
+`client_errors ok`. Tant que le flag est coupé, il ne voit rien et reste bon.
+
 Si `/etc/default/onlycase-monitor` contient `JOURNAL_UNITS='onlycase@*'`, rien à changer : le script le traduit en noms
 explicites. Un autre motif marche encore, mais lentement, et le journal le signale à chaque passage.
 
 ## Tests
 
-`bash deploy/monitor/test-monitor.sh` (102 vérifications) s'exécute en utilisateur normal, sans réseau ni systemd, avec de
+`bash deploy/monitor/test-monitor.sh` (111 vérifications) s'exécute en utilisateur normal, sans réseau ni systemd, avec de
 faux `curl`, `journalctl`, `systemctl` et `df`, et une horloge simulée. Les requêtes SMTP et my_world sont enregistrées,
 jamais envoyées. Il couvre :
 
@@ -288,6 +313,8 @@ jamais envoyées. Il couvre :
   - le « rétabli » ;
   - l'instance au repos qui boucle ;
   - la réinstallation sur un incident ouvert par l'ancienne version ;
+- `client_errors` : flag coupé (aucune ligne) bon, 9 lignes rien, la 10e en 15 min une alerte avec les dernières lignes,
+  jamais comptées comme `journal_errors`, le « rétabli », seuil et fenêtre lus dans la configuration ;
 - la règle des deux échecs de suite ;
 - un canal en panne, puis le nouvel essai (alerte et « rétabli », incident terminé avant l'envoi) ;
 - le silence (durée, sans fin, `--unsilence`, curseurs qui avancent) ;

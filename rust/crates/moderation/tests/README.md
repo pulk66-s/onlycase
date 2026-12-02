@@ -1,15 +1,15 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
-`src/server/retention.ts`,
+`src/server/retention.ts`, `src/server/client-errors.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
-`/api/flags`, `/api/photos/{id}/report`, `/api/series/{slug}/report` et `/api/csp-report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
+`/api/flags`, `/api/client-errors`, `/api/photos/{id}/report`, `/api/series/{slug}/report` et `/api/csp-report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
 chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (117 tests)
+cargo test -p moderation                    # tout (128 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -223,7 +223,7 @@ lui-même.
 | `a_member_gets_not_found_on_admin_routes` | Un membre reçoit 404 `NOT_FOUND` partout sous `/api/admin` |
 | `with_a_super_admin_only_that_account_moderates` | Un ADMIN ordinaire : 404 ; le super admin (adresse comparée sans casse ni espaces) : 200, et il est promu ADMIN |
 | `broadcasts_are_for_the_super_admin_only` | Sans SUPER_ADMIN_EMAIL, même un ADMIN reçoit 404 ; le super admin : 200 |
-| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 26 flags |
+| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 27 flags |
 
 ## `api_moderation.rs`, les routes de modération
 
@@ -238,7 +238,7 @@ lui-même.
 | `listing_banning_and_unbanning_accounts` | `{ users, total }` avec `?q=` (première valeur d'un paramètre répété), `?banned=1`, `?skip=` (non numérique : 0 ; décimal : 500 comme Prisma) ; ban avec motif, unban, second unban : 404, action inconnue : 400, bannir un modérateur : 403 |
 | `the_journal_and_the_dashboard` | Le journal et le tableau de bord en JSON |
 | `the_overview_of_the_panel` | Compteurs fusionnés (modération dont les photos en attente, demandes d'accès, retours ouverts, accès en attente, budgets null), contenus retirés, file de relecture (collections et photos ajoutées après publication) ; super admin + TEST_BUDGET=1 : budgets visibles |
-| `the_flags_admin` | Liste des 26 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
+| `the_flags_admin` | Liste des 27 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
 | `reporting_a_photo_over_http` | Corps invalides : 400 ; OTHER sans détails : 400 avec le message ; MINOR : `hidden: true` ; doublon : 409 ; inconnu : 404 |
 | `a_foreign_origin_is_refused` | Origine étrangère : 403, rien ne change |
 
@@ -264,13 +264,34 @@ fait que compter.
 
 | Test | Comportement attendu |
 |---|---|
-| `never_has_a_rule_on_protected_tables` | Aucune règle sur `Invoice`, `InvoiceCounter`, `Purchase`, `Opening`, `ShardTransaction`, `User` ; 19 durées, 365 jours pour les connexions, 5 ans pour les signalements graves ; résumé (échecs compris) ou « nothing » ; forme du DELETE par lot |
+| `never_has_a_rule_on_protected_tables` | Aucune règle sur `Invoice`, `InvoiceCounter`, `Purchase`, `Opening`, `ShardTransaction`, `User` ; 20 durées, 365 jours pour les connexions, 5 ans pour les signalements graves ; résumé (échecs compris) ou « nothing » ; forme du DELETE par lot |
 | `a_dry_run_counts_and_deletes_nothing` | Deux lignes par règle (un jour après / un jour avant l'échéance) : les comptes par table sont exacts, aucune ligne ni aucun fichier ne disparaît, aucune entrée de journal |
 | `a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent` | Lots d'une ligne : seules les lignes échues partent, le fichier joint purgé est effacé, le journal reçoit les comptes ; une deuxième passe ne trouve rien |
 | `the_daily_job_needs_the_flag_to_delete` | Flag coupé : comptes sans suppression ; flag activé : suppression |
 | `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
 | `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
+
+## `client_errors.rs`, les erreurs du navigateur
+
+**Fonctionnalité.** Flag `clientErrors`, coupé par défaut. Les pages envoient les erreurs JavaScript à
+`POST /api/client-errors`. Flag coupé : 204, rien de compté, stocké ni écrit. Activé : corps de plus de 8 Kio refusé
+(413, annoncé ou lu), limites par adresse (30 / 10 min) et par cookie de session (20 / 10 min) (429), autre site refusé
+(403 FORBIDDEN_ORIGIN), corps qui n'est pas un rapport : 204 sans rien stocker. Le rapport est réduit à nouveau (message
+nettoyé, frames `/_next/static` du site, chemin sans requête, navigateur et version majeure, jamais qui) et stocké en une
+ligne par empreinte et jour UTC (upsert : une avalanche ne fait monter que `count`). Purgé 30 jours après le dernier
+rapport. Les tests unitaires du module (`src/client_errors.rs`) reprennent ceux de `src/lib/client-errors.test.ts`
+(nettoyage, frames, chemins, navigateurs, lecture du corps, ligne de journal).
+
+| Test | Comportement attendu |
+|---|---|
+| `flag_off_stores_and_counts_nothing` | Flag coupé : 204, aucune ligne `ClientError` ni `RateLimitHit` |
+| `a_storm_raises_one_rows_count` | 10 rapports de la même erreur (dont un connecté) : une ligne, `count` 10, `signedInCount` 1, e-mail et requête retirés, navigateur « Chrome 131 », empreinte = `fingerprint_of` ; une autre erreur : une deuxième ligne |
+| `a_new_day_starts_a_new_row` | 23:59:00 et 23:59:30 : une ligne comptée 2 (premier et dernier vu) ; 00:00:10 le lendemain : une nouvelle ligne |
+| `a_body_over_the_cap_is_refused` | Plus de 8 Kio, annoncé (Content-Length) ou seulement lu : 413, rien de stocké |
+| `rate_limited_per_address_and_per_session` | 31e rapport d'une adresse : 429 RATE_LIMITED, une autre adresse passe ; 21e d'un même cookie de session sur des adresses différentes : 429 |
+| `other_sites_and_non_reports` | Origin d'un autre site : 403 FORBIDDEN_ORIGIN ; « garbage », `[]`, message vide : 204 sans ligne |
+| `rows_are_purged_after_thirty_days` | Vu il y a 31 jours : purgé ; il y a 29 jours : gardé |
 
 ## `model_releases.rs`, l'ouverture des autorisations signées par les modérateurs
 

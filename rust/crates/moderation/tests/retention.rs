@@ -43,6 +43,7 @@ const EXPECTED: &[(&str, i64)] = &[
     ("SpendAlert", 1),
     ("BudgetRequest", 1),
     ("CombatGame", 2),
+    ("ClientError", 1),
     ("ModerationLog", 1),
 ];
 
@@ -211,6 +212,10 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
     for (id, updated) in [("cg4", old(Period::IdleCombatGame)), ("cg5", fresh(Period::IdleCombatGame))] {
         set(pool, &format!(r#"INSERT INTO "CombatGame" ("id", "userId", "trainerLevel", "rulesVersion", "seedHash", "decks", "updatedAt") VALUES ('{id}', '{user}', 1, 'combat-v1', 'h', '{{}}', {updated})"#)).await;
     }
+    // Browser errors: last reported past their period (deleted), and a day short of it (kept).
+    for (fp, at) in [("old", old(Period::ClientError)), ("fresh", fresh(Period::ClientError))] {
+        set(pool, &format!(r#"INSERT INTO "ClientError" ("fingerprint", "day", "kind", "message", "frames", "path", "browser", "firstSeen", "lastSeen") VALUES ('{fp}', ({at})::date, 'error', 'TypeError: x', '{{}}', '/', 'Chrome 131', {at}, {at})"#)).await;
+    }
     keys
 }
 
@@ -236,7 +241,7 @@ fn never_has_a_rule_on_protected_tables() {
     for t in PROTECTED_TABLES {
         assert!(RULES.iter().all(|r| r.table != *t), "{t}");
     }
-    assert_eq!(Period::ALL.len(), 19);
+    assert_eq!(Period::ALL.len(), 20);
     assert_eq!(Period::SeriousMessageReport.days(), Period::ModerationLog.days());
     assert_eq!(Period::ConnectionLog.days(), 365);
     assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");

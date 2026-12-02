@@ -51,6 +51,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Demandes de budget de test traitées (`BudgetRequest`) | 1 an | la décision | demandes en attente | Bêta fermée, argent fictif |
 | Parties de combat de cartes terminées (`CombatGame` : decks et coups) | 1 an | la fin de la partie | la partie en cours ; la progression (badges, niveau d'entraîneur) reste tant que le compte existe | Le journal des coups ne sert qu'à rejouer et vérifier une partie récente ; aucune valeur en jeu |
 | Parties de combat de cartes abandonnées en cours (`CombatGame` sans coup depuis 30 jours) | 30 jours | le dernier coup | — | Partie oubliée : supprimée sans rien compter (ni défaite ni progression) ; aucune valeur en jeu. L'historique des consentements des créateurs (`CombatConsent`) n'est jamais purgé : c'est la preuve d'un consentement |
+| Erreurs du navigateur (`ClientError`, flag `clientErrors`) | 30 jours | le dernier signalement de l'erreur ce jour-là | — | Diagnostic technique seulement ; aucune donnée personnelle (message nettoyé, fichier:ligne:colonne du site, chemin réduit, navigateur et version majeure, nombre de sessions connectées, jamais qui) ; un mois suffit pour suivre une erreur et sa correction |
 | Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | — | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
 
 ### Conservé sans purge automatique

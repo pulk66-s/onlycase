@@ -15,6 +15,7 @@ tokio.workspace = true
 axum.workspace = true
 http-body-util.workspace = true
 url.workspace = true
+regex = "1.11"
 economy.workspace = true
 mail.workspace = true
 catalog.workspace = true
