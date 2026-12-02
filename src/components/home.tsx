@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import { getLocale } from "@/i18n/server";
 import { SESSION_COOKIE } from "@/server/auth";
@@ -20,6 +21,9 @@ export function Home() {
 
 /** In the page's language: `/fr` is always French, `/` is the visitor's language (see src/i18n/rewrites.ts). */
 async function Entry() {
+  // Rendered per request only: `enabledLocales()` and the age gate read the flags, whose cache reads the clock, which no
+  // prerender may do (neither the build's nor the session prefetch's, which has the cookies).
+  await io();
   const signedOut = !(await cookies()).has(SESSION_COOKIE);
   const [locale, enabled] = await Promise.all([getLocale(), enabledLocales()]);
   const app = <Root signedOut={signedOut} landing={<><Landing locale={locale} enabled={enabled} creators={signedOut ? await featured() : []} /><Footer /></>} />;
