@@ -22,6 +22,8 @@ export default defineConfig({
     { name: "journeys", testMatch: "journeys.spec.ts" },
     // Then the features behind a flag that is off by default, each switched on for its own test (e2e/flags.ts).
     { name: "flags", testMatch: "flags.spec.ts", dependencies: ["journeys"] },
+    // Security headers and the report-only CSP (no account needed).
+    { name: "security", testMatch: "security.spec.ts" },
   ],
   use: {
     ...devices["Desktop Chrome"],
