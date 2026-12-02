@@ -2,6 +2,7 @@ import type { User } from "@/generated/prisma/client";
 import { type Client, recordConnectionThrottled } from "./connection-log";
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { ipBucket, rateLimit } from "./ratelimit";
 import { newToken, sha256 } from "./session";
 import { mayModerate, promoteIfSuperAdmin } from "./super-admin";
 
@@ -17,6 +18,8 @@ const isAdminScope = (s: ApiScope) => s.startsWith("admin:");
 export const TOKEN_PREFIX = "oc_pat_";
 export const DEFAULT_TOKEN_DAYS = 90;
 export const MAX_TOKENS_PER_USER = 10;
+/** Unknown tokens per address (its /64 for IPv6) in 15 minutes, before the next ones are answered 429 instead of 401. */
+export const BAD_TOKENS_PER_IP = 30;
 /** lastUsedAt is written at most once a minute per token, not on every call. */
 const TOUCH_MS = 60_000;
 
@@ -74,9 +77,15 @@ export async function requireAdminWriter(authorization: string | null, sessionAd
  */
 export async function authenticateBearer(authorization: string | null, client?: Client): Promise<ApiCaller> {
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (!token?.startsWith(TOKEN_PREFIX)) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  // Only failures count against the address, so a valid token is never slowed down by someone else's guesses from the same network.
+  const unknown = async () => {
+    if (client) await rateLimit(`bearer-fail:${ipBucket(client.ip)}`, BAD_TOKENS_PER_IP, 900_000);
+    return new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  };
+  if (!token?.startsWith(TOKEN_PREFIX)) throw await unknown();
+  // Looked up by its SHA-256 (tokens are stored hashed): nothing is compared character by character.
   const row = await prisma.apiToken.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
-  if (!row) throw new AppError("UNAUTHENTICATED", "Sign in to continue.");
+  if (!row) throw await unknown();
   const refused = row.expiresAt <= new Date() ? "TOKEN_EXPIRED" : (!row.user.emailVerifiedAt || row.user.bannedAt || row.user.deletedAt) ? "ACCOUNT_UNAVAILABLE" : null;
   if (refused) {
     if (client) await recordConnectionThrottled(client, { method: "token", success: false, userId: row.userId, reason: refused });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "./background";
 import { login, loginWithGoogle, register, requestPasswordReset, resendVerification, resetPassword, verifyEmail } from "./accounts";
 import { prisma } from "./db";
 import { createSession, findSessionUser } from "./session";
@@ -27,6 +28,7 @@ beforeEach(async () => {
 describe("sign-up and email verification", () => {
   it("creates an unverified account, sends a link, and refuses sign-in until the email is verified", async () => {
     await register(signup);
+    await settleBackground();
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("fan@test.local");
     const u = await prisma.user.findUniqueOrThrow({ where: { email: "fan@test.local" } });
@@ -38,6 +40,7 @@ describe("sign-up and email verification", () => {
 
   it("the link verifies the address (and adulthood in mock mode), only once", async () => {
     await register(signup);
+    await settleBackground();
     const t = tokenOf();
     await verifyEmail(t);
     const u = await login("FAN@test.local", signup.password);
@@ -50,15 +53,19 @@ describe("sign-up and email verification", () => {
     await expect(register({ ...signup, adult: false })).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
     await expect(register({ ...signup, password: "short" })).rejects.toMatchObject({ code: "WEAK_PASSWORD" });
     await register(signup);
+    await settleBackground();
     await expect(register({ ...signup, email: "other@test.local" })).rejects.toMatchObject({ code: "USERNAME_TAKEN" });
   });
 
   it("a second sign-up with the same address reveals nothing and resends the link if unverified", async () => {
     await register(signup);
+    await settleBackground();
     await register({ ...signup, username: "other" });
+    await settleBackground();
     expect(sent).toHaveLength(2);
     expect(await prisma.user.count()).toBe(1);
     await resendVerification("fan@test.local");
+    await settleBackground();
     expect(sent).toHaveLength(3);
     await expect(verifyEmail(tokenOf(0))).rejects.toMatchObject({ code: "INVALID_TOKEN" }); // the old link is replaced
   });
@@ -67,18 +74,23 @@ describe("sign-up and email verification", () => {
 describe("forgot password", () => {
   it("resets the password, signs out sessions and only emails verified addresses", async () => {
     await register(signup);
+    await settleBackground();
     await requestPasswordReset("fan@test.local");
+    await settleBackground();
     expect(sent).toHaveLength(1); // unverified: only the verification email was sent
     await verifyEmail(tokenOf());
     const u = await prisma.user.findUniqueOrThrow({ where: { email: "fan@test.local" } });
     const { token } = await createSession(u.id);
 
     await requestPasswordReset("fan@test.local");
+
+    await settleBackground();
     await resetPassword(tokenOf(), "new-password-ok");
     expect(await findSessionUser(token)).toBeNull();
     await expect(login("fan@test.local", signup.password)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
     await login("fan@test.local", "new-password-ok");
     await requestPasswordReset("unknown@test.local");
+    await settleBackground();
     expect(sent).toHaveLength(2); // sign-up + reset, nothing for the unknown address
   });
 });
@@ -110,6 +122,7 @@ describe("Google", () => {
 
   it("a verified account keeps its password when Google is linked", async () => {
     await register({ ...signup, email: "newuser@test.local" });
+    await settleBackground();
     await verifyEmail(tokenOf());
     const u = await loginWithGoogle(g, false);
     expect(u.passwordHash).not.toBeNull();

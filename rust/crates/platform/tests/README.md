@@ -146,6 +146,7 @@ SHA-256 est stocké en base. Une session expirée est supprimée la première fo
 | `a_session_stores_the_token_hash_and_finds_its_user` | 30 jours, seul le hash est stocké, le jeton retrouve son membre |
 | `an_expired_session_is_deleted_when_seen` | À l'échéance, la session ne connecte plus et sa ligne est supprimée |
 | `delete_session_removes_only_that_session` | La déconnexion ne supprime que la session de ce jeton |
+| `secrets_are_compared_like_same_secret` | `same_secret` : égalité en temps constant (`subtle`), longueurs différentes refusées |
 
 ## `auth.rs`, qui est connecté et qui peut modérer
 
@@ -197,7 +198,9 @@ libellé de la cible à ce moment-là, et une note facultative (trim, 300 caract
 
 **Fonctionnalité.** Une fenêtre glissante comptée en base, donc partagée entre instances et services, avec un verrou
 par clé pour rester exacte en concurrence. Les ouvertures sont limitées à 500 par heure et 30 par minute. L'adresse du
-client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « local ».
+client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « local ». Les clés de limite par adresse
+en prennent le « seau » : une adresse IPv6 compte pour tout son /64 (un abonné en reçoit au moins autant, il ne
+repart pas de zéro en changeant d'adresse), une adresse IPv4 mappée compte comme l'IPv4.
 
 | Test | Comportement attendu |
 |---|---|
@@ -205,6 +208,7 @@ client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « 
 | `holds_under_concurrency` | 10 appels simultanés sur une limite de 4 : exactement 4 passent |
 | `openings_are_limited_per_minute_and_per_hour` | 31ᵉ ouverture de la minute refusée ; la fenêtre horaire est vérifiée en premier |
 | `client_ip_matches_typescript` | Même adresse que `clientIp` sur 9 jeux d'en-têtes |
+| `ip_buckets_match_typescript` | `ip_bucket` donne le même seau que `ipBucket` sur 38 adresses (écritures IPv6, zone, IPv4 en fin, mappées, invalides) ; `limit_ip` prend le seau de l'adresse ajoutée par le proxy |
 
 ## `http.rs`, ce que fait chaque route autour de son handler
 

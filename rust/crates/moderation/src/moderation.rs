@@ -998,6 +998,7 @@ pub async fn ban_user_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str,
         .execute(&mut *conn)
         .await?;
     sqlx::query(r#"DELETE FROM "Session" WHERE "userId" = $1"#).bind(user_id).execute(&mut *conn).await?;
+    sqlx::query(r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#).bind(user_id).execute(&mut *conn).await?;
     economy::trades::close_open_trades(&mut *conn, user_id, now).await?;
     if let Some(creator_id) = creator_id {
         sqlx::query(r#"UPDATE "Creator" SET "active" = false WHERE "id" = $1"#).bind(&creator_id).execute(&mut *conn).await?;

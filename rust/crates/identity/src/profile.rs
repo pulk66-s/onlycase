@@ -397,6 +397,7 @@ pub async fn change_password(p: &Platform, user_id: &str, current: Option<&str>,
     let mut tx = p.pool.begin().await?;
     sqlx::query(r#"UPDATE "User" SET "passwordHash" = $2 WHERE "id" = $1"#).bind(user_id).bind(hash).execute(&mut *tx).await?;
     sqlx::query(r#"DELETE FROM "Session" WHERE "userId" = $1"#).bind(user_id).execute(&mut *tx).await?;
+    sqlx::query(r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#).bind(user_id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }

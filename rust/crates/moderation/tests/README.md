@@ -93,7 +93,7 @@ brouillon avec un motif obligatoire.
 
 ## `bans.rs`, bannir et débannir
 
-**Fonctionnalité.** Un bannissement révoque toutes les sessions, ferme les échanges en attente, désactive le mode
+**Fonctionnalité.** Un bannissement révoque toutes les sessions et les jetons d'API, ferme les échanges en attente, désactive le mode
 créateur (caisses hors vente, collections LIVE et ARCHIVED suspendues) et enregistre le motif. On ne bannit ni un
 modérateur ni soi-même. Lever le bannissement laisse les collections suspendues.
 
@@ -102,6 +102,7 @@ modérateur ni soi-même. Lever le bannissement laisse les collections suspendue
 | `bans_the_creator_then_unban_reopens_the_account` | Le portage du test TS : session supprimée et compte plus connecté, collection suspendue, créatrice et caisse désactivées, restauration refusée, liste des bannis, débannissement, journal complet |
 | `never_bans_a_moderator_or_oneself` | Modérateur : `FORBIDDEN` « Moderators cannot be banned. » ; soi-même : `FORBIDDEN` « You cannot ban yourself. » ; inconnu : `NOT_FOUND` |
 | `ban_closes_pending_trades_and_is_idempotent` | Les échanges en attente passent CANCELLED ; motif coupé à 300 ; un second bannissement ne change rien ; motif vide → null |
+| `ban_revokes_api_tokens` | Les jetons d'API (MCP) du membre banni sont supprimés, ceux des autres restent (comme `banUserTx`) |
 | `ban_suspends_only_public_collections` | Une collection en relecture n'est pas suspendue, mais les caisses passent hors vente |
 | `unban_needs_a_banned_account` | Compte non banni ou inconnu : `NOT_FOUND` |
 

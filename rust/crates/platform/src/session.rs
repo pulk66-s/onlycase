@@ -25,6 +25,12 @@ pub fn new_token() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
+/// `sameSecret(a, b)`: constant-time equality of two secrets (`timingSafeEqual`); different lengths are refused up front.
+pub fn same_secret(a: &str, b: &str) -> bool {
+    use subtle::ConstantTimeEq;
+    a.len() == b.len() && bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+}
+
 pub async fn create_session(p: &Platform, user_id: &str) -> Result<(String, NaiveDateTime)> {
     let token = new_token();
     let now = p.now();

@@ -39,6 +39,7 @@ async fn register_creates_the_account_with_the_cookies_language_and_referral() {
     let referrer = ctx.member("parrain", None).await;
     let code = engagement::referrals::ensure_referral_code(&ctx.p, &referrer.id).await.unwrap();
     let res = ctx.call(req("POST", "/api/auth/register").json(register_body("Fan@Test.local", "fan")).cookie(format!("oc_locale=fr; oc_ref={code}"))).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true, "signedIn": false })));
     assert!(res.set_cookies().is_empty());
     let u = ctx.user("fan@test.local").await;
@@ -58,18 +59,23 @@ async fn register_checks_the_flag_then_the_rate_limit_then_the_body() {
         json!({ "email": "a@b.co", "username": "fan", "password": PASSWORD, "acceptTerms": true, "adult": true, "inviteToken": 5 }),
     ] {
         let res = ctx.call(req("POST", "/api/auth/register").json(bad.clone())).await;
+        platform::background::settle().await;
         assert_eq!((res.status, res.code()), (StatusCode::BAD_REQUEST, json!("INVALID_BODY")), "{bad}");
     }
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({ "email": "a@b.co", "username": "x y", "password": PASSWORD, "acceptTerms": true, "adult": true }))).await;
+    platform::background::settle().await;
     assert_eq!(res.json()["error"]["issues"][0]["message"], "3 to 20 characters: letters, digits or _");
     // 7 requests so far from this IP; the 11th is refused, before the body is read.
     for _ in 0..3 {
         ctx.call(req("POST", "/api/auth/register").json(json!({}))).await;
+        platform::background::settle().await;
     }
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({}))).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
     ctx.set_flag("signups", false).await;
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({}))).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.code()), (StatusCode::SERVICE_UNAVAILABLE, json!("FEATURE_DISABLED")));
 }
 
@@ -78,9 +84,11 @@ async fn register_checks_the_flag_then_the_rate_limit_then_the_body() {
 async fn register_refusals_keep_their_status_and_message() {
     let ctx = setup().await;
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({ "email": "a@b.co", "username": "fan", "password": PASSWORD, "acceptTerms": true, "adult": false })).cookie("oc_locale=fr")).await;
+    platform::background::settle().await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
     assert_eq!(res.json()["error"]["message"], platform::i18n::t(platform::Locale::FR, "You must be 18 and accept the terms to create an account."));
     let res = ctx.call(req("POST", "/api/auth/register").json(json!({ "email": "a@b.co", "username": "fan", "password": "short", "acceptTerms": true, "adult": true }))).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.code()), (StatusCode::BAD_REQUEST, json!("WEAK_PASSWORD")));
 }
 
@@ -95,6 +103,7 @@ async fn register_with_an_invitation_signs_in_at_once() {
     let mut body = register_body("", "jeanne");
     body["inviteToken"] = json!(token);
     let res = ctx.call(req("POST", "/api/auth/register").json(body)).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true, "signedIn": true })));
     let session = res.session_token().unwrap();
     let me = ctx.call(req("GET", "/api/me").session(&session)).await;
@@ -216,11 +225,14 @@ async fn resend_and_forgot_password_always_say_ok_and_limit_per_address() {
     ctx.member("ann", Some(PASSWORD)).await;
     for path in ["/api/auth/resend-verification", "/api/auth/forgot-password"] {
         assert_eq!(ctx.call(req("POST", path).json(json!({ "email": "bad" }))).await.status, StatusCode::BAD_REQUEST);
+        platform::background::settle().await;
         for _ in 0..3 {
             let res = ctx.call(req("POST", path).json(json!({ "email": "ann@test.local" }))).await;
+            platform::background::settle().await;
             assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true })), "{path}");
         }
         assert_eq!(ctx.call(req("POST", path).json(json!({ "email": "ANN@test.local" }))).await.status, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        platform::background::settle().await;
     }
     // ann is verified: three reset emails, no verification email.
     assert_eq!(ctx.sent_to("ann@test.local").len(), 3);
@@ -232,6 +244,7 @@ async fn reset_password_route_changes_the_password_with_the_emailed_link() {
     let ctx = setup().await;
     ctx.member("ann", Some(PASSWORD)).await;
     ctx.call(req("POST", "/api/auth/forgot-password").json(json!({ "email": "ann@test.local" }))).await;
+    platform::background::settle().await;
     let token = ctx.reset_token("ann@test.local");
     assert_eq!(ctx.call(req("POST", "/api/auth/reset-password").json(json!({ "token": "short", "password": "x" }))).await.status, StatusCode::BAD_REQUEST);
     let res = ctx.call(req("POST", "/api/auth/reset-password").json(json!({ "token": token, "password": "a-new-password-1" }))).await;
@@ -246,6 +259,7 @@ async fn reset_password_route_changes_the_password_with_the_emailed_link() {
 async fn verify_email_redirects_to_the_sign_in_screen() {
     let ctx = setup().await;
     identity::accounts::register(&ctx.p, common::signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     let token = ctx.verify_token("fan@test.local");
     let res = ctx.call(req("GET", format!("/api/auth/verify-email?token={token}"))).await;
     assert_eq!((res.status, res.location()), (StatusCode::SEE_OTHER, "http://app.test/?verified=1".to_string()));

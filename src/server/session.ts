@@ -1,9 +1,15 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "./db";
 
 export const SESSION_DAYS = 30;
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const newToken = () => randomBytes(32).toString("base64url");
+
+/** Constant-time equality of two secrets (the time doesn't tell how many leading characters matched); different lengths are refused. */
+export function sameSecret(a: string, b: string) {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 export async function createSession(userId: string) {
   const token = newToken();
