@@ -80,14 +80,23 @@ else cat "$T/journal"; fi
 [[ -n $cf ]] && (( total > 0 )) && echo "$total" >"$cf"
 exit 0'
 
+  # systemctl show [-p …] -- <unit>…: one block of properties per unit, in order, separated by an empty line.
   stub systemctl '
-if [[ $* == *NRestarts* ]]; then [[ $* == *onlycase@3001.service* ]] && cat "$T/nrestarts" || echo 0; exit 0; fi
-if [[ $1 == show ]]; then cat "$T/backup.props"; exit 0; fi
-exit 1'
+[[ $1 == show ]] || exit 1
+units=(); seen=; for a; do [[ -n $seen ]] && units+=("$a"); [[ $a == -- ]] && seen=1; done
+first=1
+for u in "${units[@]}"; do
+  (( first )) || echo; first=0
+  if [[ $u == onlycase@3001.service ]]; then printf "NRestarts=%s\nLoadState=loaded\nActiveState=active\nResult=success\n" "$(cat "$T/nrestarts")"
+  elif [[ $u == onlycase@* ]]; then printf "NRestarts=0\nLoadState=loaded\nActiveState=inactive\nResult=success\n"
+  else echo NRestarts=0; cat "$T/backup.props"; fi
+done'
 
+  # df --output=file,pcent -- <path>…: the path as given, its use (df.<path with _> or df).
   stub df '
-m=${!#}; p=$(cat "$T/df.${m//\//_}" 2>/dev/null || cat "$T/df")
-printf "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 %s 0 %s%% %s\n" "$p" "$p" "$m"'
+paths=(); seen=; for a; do [[ -n $seen ]] && paths+=("$a"); [[ $a == -- ]] && seen=1; done
+echo "File Use%"
+for m in "${paths[@]}"; do p=$(cat "$T/df.${m//\//_}" 2>/dev/null || cat "$T/df"); printf "%s %s%%\n" "$m" "$p"; done'
 }
 
 backup_ok() { printf 'LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\nExecMainExitTimestamp=@%s\n' "$1" >"$T/backup.props"; }
@@ -352,6 +361,55 @@ fresh
 sed -i 's|^SMTP_URL=.*|SMTP_URL=smtp://localhost:25|' "$T/env"
 run --test-alert >/dev/null
 check "smtp://localhost:25: no STARTTLS" '! grep -q -- "--ssl-reqd" $T/mail.1.args'
+
+echo "== cost of a steady-state pass (process launches, journal units, bytes read)"
+# Every external command goes through a shim that logs it, and PATH holds only the shims and the stubs: a new process in a
+# pass shows up here (and one missing from the list fails the pass).
+counted() { # runs one pass with counting shims; launches in $T/execs, one name (and args) per line
+  local t
+  mkdir -p "$T/shim"
+  for t in stat dd awk flock mv rm install base64 cat head tail tr cut sed date hostname chmod grep paste sleep env mkdir; do
+    # One write per launch (concurrent launches in a pipeline append whole lines).
+    printf '#!%s\nl=; (( $# )) && printf -v l " %%q" "$@"; echo "%s$l" >>"$T/execs"\nexec %s "$@"\n' "$BASH" "$t" "$(command -v "$t")" >"$T/shim/$t"
+    chmod +x "$T/shim/$t"
+  done
+  ln -sf "$BASH" "$T/shim/bash"   # for the stubs' #!/usr/bin/env bash, not counted
+  # The stubs themselves run with the full PATH: their own cat/tail are not the script's launches.
+  for t in curl journalctl systemctl df; do
+    [[ -f $T/bin/$t.real ]] || mv "$T/bin/$t" "$T/bin/$t.real"
+    printf '#!%s\nl=; (( $# )) && printf -v l " %%s" "$@"; echo "%s$l" >>"$T/execs"\nPATH=%q exec "%s" "$@"\n' "$BASH" "$t" "$PATH" "$T/bin/$t.real" >"$T/bin/$t"
+    chmod +x "$T/bin/$t"
+  done
+  : >"$T/execs"
+  NOW=$((NOW + 60))
+  PATH="$T/bin:$T/shim" ONLYCASE_MONITOR_CONFIG=$T/config MONITOR_NOW=$NOW "$BASH" "$SCRIPT" 2>"$T/run.log"
+}
+launches() { awk '{ print $1 }' "$T/execs" | sort | uniq -c | awk '{ printf "%s%s×%s", sep, $2, $1; sep = " " }'; }
+fresh; printf 'boot\n' >"$T/journal"; run; access 5 200; printf 'ready\n' >>"$T/journal"; tick; tick
+access 30 200; printf 'GET /x 200\n' >>"$T/journal"
+counted
+# awk×2: one on the new log bytes, one on the journal's new lines.
+check "healthy pass with new log lines: 10 launches (flock stat dd awk×2 journalctl systemctl df curl×2) [$(launches)]" \
+  '[[ $(launches) == "awk×2 curl×2 dd×1 df×1 flock×1 journalctl×1 stat×1 systemctl×1" ]]'
+check "…one journalctl, explicit units, after the cursor (no glob)" \
+  'grep -c "^journalctl" $T/execs | grep -qx 1 && grep -q "^journalctl -u onlycase@3000.service -u onlycase@3001.service --cursor-file=" $T/execs && ! grep -q "\*" $T/execs'
+check "…one systemctl for the live instance and the backup unit" 'grep -q "^systemctl show .* -- onlycase@3001.service onlycase-backup.service$" $T/execs'
+check "…nothing rewritten: no mv (state, buckets unchanged)" '! grep -q "^mv" $T/execs'
+counted
+check "idle pass (no new log bytes): 8 launches, no dd [$(launches)]" '[[ $(launches) == "awk×1 curl×2 df×1 flock×1 journalctl×1 stat×1 systemctl×1" ]]'
+check "still every check ok" '[[ $(mails) == 0 ]] && ! grep -q "status=bad" $T/state/*.state'
+fresh; echo "JOURNAL_UNITS='onlycase@*'" >>"$T/config"; printf 'boot\n' >"$T/journal"; run; printf 'x\n' >>"$T/journal"; counted
+check "an old JOURNAL_UNITS='onlycase@*' becomes the explicit names" 'grep -q "^journalctl -u onlycase@3000.service -u onlycase@3001.service " $T/execs && ! grep -q "has a glob" $T/run.log'
+fresh; printf 'INSTANCE_PORTS="4000"\n' >>"$T/config"; printf 'boot\n' >"$T/journal"; run; printf 'x\n' >>"$T/journal"; counted
+check "INSTANCE_PORTS drives the unit names" 'grep -q "^journalctl -u onlycase@4000.service --cursor-file" $T/execs'
+fresh; { yes '1.2.3.4 - - [02/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 5 "-" "x"' || true; } | head -c 30000000 >"$T/access.log"; echo >>"$T/access.log"
+run
+# shellcheck disable=SC2034 # read by the check below (eval)
+size0=$(stat -c %s "$T/access.log")
+access 25 502
+counted
+check "30 MB log: only the new bytes are read (dd skip=<old size>), and they count" \
+  'grep -q "^dd .*skip=$size0 count=$(( $(stat -c %s $T/access.log) - size0 ))" $T/execs && [[ $(mails) == 1 ]] && [[ $(subject) == *"Erreurs 5xx nginx"* ]]'
 
 echo
 if (( fails )); then echo "$fails/$cases checks FAILED"; exit 1; fi

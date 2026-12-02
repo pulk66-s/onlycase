@@ -26,9 +26,14 @@
 # Every message of a pass goes in one e-mail. If the channel fails, the failure goes to the journal and nothing is marked as
 # sent: the next pass sends it again (an incident that cleared before its alert could leave gets a « rétabli » saying so).
 # The first pass only places the cursors at the end of the logs: no flood of old history.
+#
+# Cost: a steady-state pass is a handful of processes (flock, stat, dd+awk on the new log bytes, one journalctl, one
+# systemctl, one df, two curl), everything else is bash builtins; test-monitor.sh counts them. journalctl gets explicit
+# unit names: a glob (-u 'onlycase@*') makes it walk every journal file (seconds of CPU, the cgroup filled with the
+# journal's page cache).
 set -euo pipefail
 umask 077
-export LC_ALL=C
+export LC_ALL=C TZ=UTC
 
 CONFIG=${ONLYCASE_MONITOR_CONFIG:-/etc/default/onlycase-monitor}
 
@@ -49,7 +54,8 @@ NGINX_ACCESS_LOG=/var/log/nginx/access.log
 NGINX_ROTATED_LOG=            # empty = $NGINX_ACCESS_LOG.1
 NGINX_5XX_THRESHOLD=20
 NGINX_5XX_WINDOW_MIN=5
-JOURNAL_UNITS='onlycase@*'
+INSTANCE_PORTS="3000 3001"
+JOURNAL_UNITS=                # empty = onlycase@<port>.service for each of INSTANCE_PORTS (explicit names, never a glob)
 JOURNAL_ERRORS_THRESHOLD=1
 JOURNAL_WINDOW_MIN=15
 RESTART_THRESHOLD=3
@@ -68,14 +74,29 @@ DEPLOY_LOG=/var/log/onlycase-deploy.log
 [[ -r $CONFIG ]] && . "$CONFIG"
 NGINX_ROTATED_LOG=${NGINX_ROTATED_LOG:-$NGINX_ACCESS_LOG.1}
 
-# MONITOR_NOW: the tests' clock.
-NOW=${MONITOR_NOW:-$(date +%s)}
-HOST=$(hostname 2>/dev/null || echo server)
-
 log() { echo "onlycase-monitor: $*" >&2; }
-fmt_time() { date -u -d "@$1" '+%Y-%m-%d %H:%M UTC'; }
+
+# The journal's units, as -u options. The old default glob maps to the explicit names; another glob still works, slowly.
+JOURNAL_ARGS=()
+for _u in ${JOURNAL_UNITS:-onlycase@*}; do
+  if [[ $_u == 'onlycase@*' ]]; then
+    for _p in $INSTANCE_PORTS; do JOURNAL_ARGS+=(-u "onlycase@$_p.service"); done
+  else
+    [[ $_u == *[*?[]* ]] && log "JOURNAL_UNITS has a glob ($_u): journalctl reads every journal file for it, name the units"
+    JOURNAL_ARGS+=(-u "$_u")
+  fi
+done
+unset _u _p
+
+# MONITOR_NOW: the tests' clock.
+NOW=${MONITOR_NOW:-}
+[[ -n $NOW ]] || printf -v NOW '%(%s)T' -1
+HOST=${HOSTNAME:-server}
+
+fmt_time() { printf '%(%Y-%m-%d %H:%M UTC)T' "$1"; }
 fmt_dur() { local s=$1; if (( s >= 3600 )); then echo "$((s / 3600)) h $(((s % 3600) / 60)) min"; else echo "$((s / 60)) min"; fi; }
-oneline() { tr '\n\r\t' '   ' | cut -c1-"${1:-300}"; }
+# oneline <text> [max]: on one line, cut at max bytes (300), into ONELINE. No fork.
+oneline() { ONELINE=${1//[$'\n\r\t']/ }; ONELINE=${ONELINE:0:${2:-300}}; }
 
 label() {
   case $1 in
@@ -91,28 +112,48 @@ label() {
 }
 
 # ---------------------------------------------------------------- state (key=value files, one per check)
-declare -A S=()
+declare -A S=() S0=()
+STATE_FOUND=0
 state_load() {
   local f=$STATE_DIR/$1.state k v
-  S=()
+  S=() S0=() STATE_FOUND=0
   [[ -f $f ]] || return 0
-  while IFS='=' read -r k v; do [[ -n $k ]] && S[$k]=$v; done <"$f"
+  STATE_FOUND=1
+  while IFS='=' read -r k v; do [[ -n $k ]] && S[$k]=$v && S0[$k]=$v; done <"$f"
 }
+# Rewritten (tmp + rename) only when something changed: most passes write nothing.
 state_save() {
-  local f=$STATE_DIR/$1.state k
-  { for k in "${!S[@]}"; do printf '%s=%s\n' "$k" "$(printf '%s' "${S[$k]}" | oneline 500)"; done; } >"$f.tmp"
+  local f=$STATE_DIR/$1.state k out='' changed=0
+  (( STATE_FOUND && ${#S[@]} == ${#S0[@]} )) || changed=1
+  for k in "${!S[@]}"; do
+    oneline "${S[$k]}" 500
+    out+="$k=$ONELINE"$'\n'
+    [[ ${S0[$k]+set} && ${S0[$k]} == "$ONELINE" ]] || changed=1
+  done
+  (( changed )) || return 0
+  printf '%s' "$out" >"$f.tmp"
   mv -f "$f.tmp" "$f"
 }
 st() { echo "${S[$1]:-${2:-}}"; }
 
 # Event counts per pass, kept for the longest window a check needs: "<epoch> <count>" lines.
-# bucket_add <name> <count> <window min>: records the count, drops the old ones, prints the sum over the window.
+# bucket_add <name> <count> <window min>: records the count, drops the old ones, sum over the window in BSUM. The file is
+# only rewritten when a line comes or goes.
+BSUM=0
 bucket_add() {
-  local f=$STATE_DIR/$1.buckets
-  { cat "$f" 2>/dev/null || true; if (( $2 > 0 )); then echo "$NOW $2"; fi; } \
-    | awk -v from=$((NOW - $3 * 60)) '$1 > from' >"$f.tmp"
+  local f=$STATE_DIR/$1.buckets from=$((NOW - $3 * 60)) t c out='' changed=0
+  BSUM=0
+  if [[ -f $f ]]; then
+    while read -r t c; do
+      if [[ $t =~ ^[0-9]+$ && $c =~ ^[0-9]+$ ]] && (( t > from )); then out+="$t $c"$'\n' BSUM=$((BSUM + c)); else changed=1; fi
+    done <"$f"
+  else
+    changed=1
+  fi
+  if (( $2 > 0 )); then out+="$NOW $2"$'\n' BSUM=$((BSUM + $2)) changed=1; fi
+  (( changed )) || return 0
+  printf '%s' "$out" >"$f.tmp"
   mv -f "$f.tmp" "$f"
-  awk '{ s += $2 } END { printf "%d\n", s }' "$f"
 }
 
 # ---------------------------------------------------------------- silence
@@ -120,8 +161,9 @@ SILENCE_FILE=$STATE_DIR/silence
 # Silenced: the file exists and holds no epoch, or an epoch still to come. An expired one is removed.
 silenced() {
   [[ -f $SILENCE_FILE ]] || return 1
-  local until
-  until=$(head -c 32 "$SILENCE_FILE" | tr -dc 0-9)
+  local until=''
+  read -r -n 32 until <"$SILENCE_FILE" || true
+  until=${until//[!0-9]/}
   [[ -z $until ]] && return 0
   (( until > NOW )) && return 0
   rm -f "$SILENCE_FILE"; log "silence expired"
@@ -133,13 +175,16 @@ silenced() {
 NG_5XX=0 NG_TOTAL=0 NG_NOTE=''
 J_ERRORS=0 J_STARTS=0 J_SAMPLES='' J_NOTE=''
 RESTART_DELTA=0 LIVE_PORT=
+declare -A BACKUP_PROPS=()
 
-# scan <file> <offset> <end> <whole>: prints "<5xx> <lines> <bytes consumed>" for the complete lines in [offset, end)
-# (whole=1: every byte, the file is closed). The status is the first word after the quoted request (combined format).
+# scan <file> <offset> <end> <whole>: for the complete lines in [offset, end) (whole=1: every byte, the file is closed),
+# sets SC_5XX, SC_LINES, SC_BYTES (consumed). The status is the first word after the quoted request (combined format).
+# Only the new bytes are read (dd skip), by one awk.
 scan() {
   local n=$(($3 - $2))
-  (( n > 0 )) || { echo "0 0 0"; return; }
-  dd if="$1" bs=65536 iflag=skip_bytes,count_bytes skip="$2" count="$n" status=none 2>/dev/null \
+  SC_5XX=0 SC_LINES=0 SC_BYTES=0
+  (( n > 0 )) || return 0
+  read -r SC_5XX SC_LINES SC_BYTES < <(dd if="$1" bs=65536 iflag=skip_bytes,count_bytes skip="$2" count="$n" status=none 2>/dev/null \
     | awk -v n="$n" -v whole="$4" '
       function take(l,   q, w) { split(l, q, "\""); split(q[3], w, " "); tot++; if (w[1] ~ /^5[0-9][0-9]$/) bad++; bytes += length(l) + 1 }
       NR > 1 { take(prev) }
@@ -148,13 +193,17 @@ scan() {
         if (seen && (whole || bytes + length(prev) + 1 <= n)) take(prev)
         if (whole || bytes > n) bytes = n
         printf "%d %d %d\n", bad, tot, bytes
-      }'
+      }')
 }
 
 read_nginx() {
-  local cur=$STATE_DIR/nginx.cursor ino size sino='' soff=0 a b c rsize
+  local cur=$STATE_DIR/nginx.cursor ino='' size=0 sino='' soff=0 rino='' rsize=0 f i s
   if [[ ! -r $NGINX_ACCESS_LOG ]]; then NG_NOTE="$NGINX_ACCESS_LOG illisible"; return; fi
-  ino=$(stat -Lc %i "$NGINX_ACCESS_LOG"); size=$(stat -Lc %s "$NGINX_ACCESS_LOG")
+  # One stat for both files (the rotated one may be missing: its line is then absent).
+  while read -r i s f; do
+    if [[ $f == "$NGINX_ACCESS_LOG" ]]; then ino=$i size=$s; else rino=$i rsize=$s; fi
+  done < <(stat -Lc '%i %s %n' -- "$NGINX_ACCESS_LOG" "$NGINX_ROTATED_LOG" 2>/dev/null || true)
+  [[ -n $ino ]] || { NG_NOTE="$NGINX_ACCESS_LOG illisible"; return; }
   if [[ -f $cur ]]; then read -r sino soff <"$cur" || true; fi
   if [[ -z $sino || ! $soff =~ ^[0-9]+$ ]]; then
     echo "$ino $size" >"$cur"   # first pass: start at the end, the history is not news
@@ -162,11 +211,10 @@ read_nginx() {
   fi
   if [[ $sino != "$ino" ]]; then
     # Rotated: the end of the old file (now <log>.1, same inode) first, then the new file from its start.
-    if [[ -r $NGINX_ROTATED_LOG && $(stat -Lc %i "$NGINX_ROTATED_LOG") == "$sino" ]]; then
-      rsize=$(stat -Lc %s "$NGINX_ROTATED_LOG")
+    if [[ -r $NGINX_ROTATED_LOG && $rino == "$sino" ]]; then
       (( soff <= rsize )) || soff=0
-      read -r a b c < <(scan "$NGINX_ROTATED_LOG" "$soff" "$rsize" 1)
-      NG_5XX=$((NG_5XX + a)) NG_TOTAL=$((NG_TOTAL + b))
+      scan "$NGINX_ROTATED_LOG" "$soff" "$rsize" 1
+      NG_5XX=$((NG_5XX + SC_5XX)) NG_TOTAL=$((NG_TOTAL + SC_LINES))
     else
       log "$NGINX_ACCESS_LOG rotated and its previous file is gone (compressed?): its last lines are not counted"
     fi
@@ -174,9 +222,9 @@ read_nginx() {
   elif (( size < soff )); then
     soff=0   # truncated in place (copytruncate)
   fi
-  read -r a b c < <(scan "$NGINX_ACCESS_LOG" "$soff" "$size" 0)
-  NG_5XX=$((NG_5XX + a)) NG_TOTAL=$((NG_TOTAL + b))
-  echo "$ino $((soff + c))" >"$cur"
+  scan "$NGINX_ACCESS_LOG" "$soff" "$size" 0
+  NG_5XX=$((NG_5XX + SC_5XX)) NG_TOTAL=$((NG_TOTAL + SC_LINES))
+  [[ "$ino $((soff + SC_BYTES))" == "$sino $soff" ]] || echo "$ino $((soff + SC_BYTES))" >"$cur"
 }
 
 read_journal() {
@@ -185,13 +233,16 @@ read_journal() {
     if [[ ! -s $sf ]]; then
       # First pass: the newest entry only, to get a cursor (its text is history: ignored). No entry at all (no cursor
       # written): the next pass reads from now on (--since).
-      journalctl -u "$JOURNAL_UNITS" -n 1 --cursor-file="$cf" -o cat -q --no-pager >/dev/null 2>&1 || true
+      journalctl "${JOURNAL_ARGS[@]}" -n 1 --cursor-file="$cf" -o cat -q --no-pager >/dev/null 2>&1 || true
       [[ -s $cf ]] || echo "$NOW" >"$sf"
       J_NOTE=first; return
     fi
-    from=(--since "@$(cat "$sf")")
+    local since=''
+    read -r since <"$sf" || true
+    from=(--since "@$since")
   fi
-  out=$(journalctl -u "$JOURNAL_UNITS" "${from[@]}" --cursor-file="$cf" -o cat -q --no-pager 2>&1 \
+  # One journalctl per pass, after the cursor: both journal_errors and the « Started » lines of restarts come from it.
+  out=$(journalctl "${JOURNAL_ARGS[@]}" "${from[@]}" --cursor-file="$cf" -o cat -q --no-pager 2>&1 \
     | awk '
       /Failed to proxy|EPROTO|⨯/ { e++; if (e <= 3) s = s "\n    " substr($0, 1, 240) }
       /^Started onlycase@/ { st++ }
@@ -199,26 +250,43 @@ read_journal() {
   if (( rc != 0 )); then
     log "journalctl failed (exit $rc): cursor reset"; rm -f "$cf" "$sf"; J_NOTE=error; return
   fi
-  [[ -s $cf ]] && rm -f "$sf"
+  if [[ -s $cf && -e $sf ]]; then rm -f "$sf"; fi
   read -r J_ERRORS J_STARTS <<<"${out%%$'\n'*}"
   if [[ $out == *$'\n'* ]]; then J_SAMPLES=${out#*$'\n'}; fi
 }
 
+# The live port: the `server 127.0.0.1:<port>;` line of the upstream file (read by bash, no sed).
 live_port() {
-  sed -nE 's/^[[:space:]]*server[[:space:]]+127\.0\.0\.1:([0-9]+);.*/\1/p' "$UPSTREAM_FILE" 2>/dev/null | head -n 1 || true
+  local l
+  LIVE_PORT=''
+  [[ -r $UPSTREAM_FILE ]] || return 0
+  while IFS= read -r l || [[ -n $l ]]; do
+    if [[ $l =~ ^[[:space:]]*server[[:space:]]+127\.0\.0\.1:([0-9]+)\; ]]; then LIVE_PORT=${BASH_REMATCH[1]}; return 0; fi
+  done <"$UPSTREAM_FILE"
 }
 
-read_restarts() {
-  local f n prev
-  LIVE_PORT=$(live_port)
-  [[ -n $LIVE_PORT ]] || return 0
+# One systemctl call per pass: NRestarts of the live instance and the backup unit's properties (one block per unit, in
+# the order given, separated by an empty line).
+read_units() {
+  local f n='' prev='' k v block=0 units=()
+  live_port
+  [[ -n $LIVE_PORT ]] && units+=("onlycase@$LIVE_PORT.service")
+  units+=("$BACKUP_UNIT")
+  while IFS='=' read -r k v; do
+    if [[ -z $k ]]; then block=$((block + 1)); continue; fi
+    if [[ -n $LIVE_PORT ]] && (( block == 0 )); then
+      [[ $k == NRestarts ]] && n=$v
+    else
+      BACKUP_PROPS[$k]=$v
+    fi
+  done < <(systemctl show --timestamp=unix -p NRestarts -p LoadState -p ActiveState -p Result -p ExecMainStatus \
+    -p ExecMainExitTimestamp -- "${units[@]}" 2>/dev/null || true)
+  [[ -n $LIVE_PORT && $n =~ ^[0-9]+$ ]] || return 0
   f=$STATE_DIR/nrestarts.$LIVE_PORT
-  n=$(systemctl show -p NRestarts --value "onlycase@$LIVE_PORT.service" 2>/dev/null || true)
-  [[ $n =~ ^[0-9]+$ ]] || return 0
-  prev=$(cat "$f" 2>/dev/null || true)
+  if [[ -f $f ]]; then read -r prev <"$f" || true; fi
   # A manual start resets NRestarts: a lower value is a new baseline, not a restart.
   [[ $prev =~ ^[0-9]+$ ]] && (( n > prev )) && RESTART_DELTA=$((n - prev))
-  echo "$n" >"$f"
+  [[ $n == "$prev" ]] || echo "$n" >"$f"
 }
 
 # ---------------------------------------------------------------- checks: each sets RESULT (ok|bad|skip) and DETAIL
@@ -228,7 +296,7 @@ check_nginx_5xx() {
   local sum
   [[ $NG_NOTE == first ]] && { RESULT=skip; return; }
   if [[ -n $NG_NOTE ]]; then RESULT=skip; log "$NG_NOTE"; return; fi
-  sum=$(bucket_add nginx_5xx "$NG_5XX" "$NGINX_5XX_WINDOW_MIN")
+  bucket_add nginx_5xx "$NG_5XX" "$NGINX_5XX_WINDOW_MIN"; sum=$BSUM
   if (( sum >= NGINX_5XX_THRESHOLD )); then
     RESULT=bad DETAIL="$sum réponses 5xx en $NGINX_5XX_WINDOW_MIN min dans $NGINX_ACCESS_LOG (seuil $NGINX_5XX_THRESHOLD)"
   fi
@@ -237,9 +305,9 @@ check_nginx_5xx() {
 check_journal_errors() {
   local sum
   [[ -n $J_NOTE ]] && { RESULT=skip; return; }
-  sum=$(bucket_add journal_errors "$J_ERRORS" "$JOURNAL_WINDOW_MIN")
+  bucket_add journal_errors "$J_ERRORS" "$JOURNAL_WINDOW_MIN"; sum=$BSUM
   if (( sum >= JOURNAL_ERRORS_THRESHOLD )); then
-    RESULT=bad DETAIL="$sum ligne(s) « Failed to proxy », « EPROTO » ou « ⨯ » en $JOURNAL_WINDOW_MIN min (journalctl -u '$JOURNAL_UNITS')"
+    RESULT=bad DETAIL="$sum ligne(s) « Failed to proxy », « EPROTO » ou « ⨯ » en $JOURNAL_WINDOW_MIN min (journalctl ${JOURNAL_ARGS[*]})"
     if [[ -n $J_SAMPLES ]]; then DETAIL+=$'\n'"  dernières :"$'\n'"$J_SAMPLES"; fi
   fi
 }
@@ -248,7 +316,7 @@ check_restarts() {
   local n sum
   n=$RESTART_DELTA
   (( J_STARTS > n )) && n=$J_STARTS
-  sum=$(bucket_add restarts "$n" "$RESTART_WINDOW_MIN")
+  bucket_add restarts "$n" "$RESTART_WINDOW_MIN"; sum=$BSUM
   if (( sum >= RESTART_THRESHOLD )); then
     RESULT=bad DETAIL="$sum (re)démarrages de onlycase@ en $RESTART_WINDOW_MIN min (seuil $RESTART_THRESHOLD ; instance en ligne :${LIVE_PORT:-?})"
   fi
@@ -263,7 +331,7 @@ deploy_tail() {
 # Consecutive failures: bad only from the HTTP_FAILS-th one in a row (a deploy's switch is a single blip).
 consecutive() { # check, failed(0/1), detail
   local fails
-  fails=$(st fails 0)
+  fails=${S[fails]:-0}
   if (( $2 )); then fails=$((fails + 1)); else fails=0; fi
   S[fails]=$fails
   if (( fails >= HTTP_FAILS )); then RESULT=bad DETAIL="$3 ($fails passages de suite)$(deploy_tail)"; fi
@@ -287,32 +355,31 @@ check_site_nginx() {
 }
 
 check_disk() {
-  local m pct bad=
-  for m in $DISK_MOUNTS; do
-    pct=$(df -P -- "$m" 2>/dev/null | awk 'NR == 2 { sub(/%/, "", $5); print $5 }' || true)
+  local m pct bad='' mounts=()
+  read -r -a mounts <<<"$DISK_MOUNTS"
+  (( ${#mounts[@]} )) || return 0
+  # One df for every mount; its "File" column is the path as given, a missing path only gets a line on stderr.
+  while read -r m pct; do
+    pct=${pct%\%}
     [[ $pct =~ ^[0-9]+$ ]] || continue
     (( pct > DISK_MAX_PCT )) && bad+="${bad:+, }$m à $pct %"
-  done
+  done < <(df --output=file,pcent -- "${mounts[@]}" 2>/dev/null || true)
   [[ -z $bad ]] || RESULT=bad DETAIL="$bad (seuil $DISK_MAX_PCT %)"
 }
 
 check_backup() {
-  local k v load='' active='' result='' status='' exit_ts='' last_ok ref
-  while IFS='=' read -r k v; do
-    case $k in
-      LoadState) load=$v ;; ActiveState) active=$v ;; Result) result=$v ;;
-      ExecMainStatus) status=$v ;; ExecMainExitTimestamp) exit_ts=${v#@} ;;
-    esac
-  done < <(systemctl show "$BACKUP_UNIT" --timestamp=unix -p LoadState -p ActiveState -p Result -p ExecMainStatus \
-    -p ExecMainExitTimestamp 2>/dev/null || true)
+  # The properties come from read_units' single systemctl call.
+  local load=${BACKUP_PROPS[LoadState]:-} active=${BACKUP_PROPS[ActiveState]:-} result=${BACKUP_PROPS[Result]:-}
+  local status=${BACKUP_PROPS[ExecMainStatus]:-} exit_ts=${BACKUP_PROPS[ExecMainExitTimestamp]:-} last_ok ref
+  exit_ts=${exit_ts#@}
   if [[ $load != loaded ]]; then RESULT=bad DETAIL="unité $BACKUP_UNIT introuvable (LoadState=${load:-?}) : BACKUP_UNIT dans $CONFIG ?"; return; fi
-  last_ok=$(st last_ok)
+  last_ok=${S[last_ok]:-}
   if [[ $result == success && $exit_ts =~ ^[0-9]+$ && ${status:-0} == 0 ]] && (( exit_ts > ${last_ok:-0} )); then
     last_ok=$exit_ts S[last_ok]=$exit_ts
   fi
   # No success known yet (just installed, or systemd forgot it at a reboot): counted from the first look.
-  [[ -n $(st first_seen) ]] || S[first_seen]=$NOW
-  ref=${last_ok:-$(st first_seen)}
+  [[ -n ${S[first_seen]:-} ]] || S[first_seen]=$NOW
+  ref=${last_ok:-${S[first_seen]}}
   if [[ $active == failed || ( $result != success && $active != activating ) ]]; then
     RESULT=bad DETAIL="$BACKUP_UNIT : Result=$result, code $status${exit_ts:+, fin $(fmt_time "$exit_ts")}"
   elif (( NOW - ref > BACKUP_MAX_AGE_H * 3600 )); then
@@ -331,9 +398,9 @@ queue() { # check kind text
 
 evaluate() { # check
   local c=$1 incident alerted last_sent
-  incident=$(st incident) alerted=$(st alerted 0) last_sent=$(st last_sent 0)
+  incident=${S[incident]:-} alerted=${S[alerted]:-0} last_sent=${S[last_sent]:-0}
   if [[ $RESULT == bad ]]; then
-    if [[ -z $incident ]]; then incident=$NOW alerted=0; S[incident]=$NOW S[alerted]=0; log "$c: bad: $(oneline <<<"$DETAIL")"; fi
+    if [[ -z $incident ]]; then incident=$NOW alerted=0; S[incident]=$NOW S[alerted]=0; oneline "$DETAIL"; log "$c: bad: $ONELINE"; fi
     S[detail]=$DETAIL
     if (( ! alerted )); then
       queue "$c" alert "ALERTE · $(label "$c") (depuis $(fmt_time "$incident"))"$'\n'"  $DETAIL"
@@ -343,9 +410,9 @@ evaluate() { # check
     S[status]=bad
   else
     if [[ -n $incident ]]; then
-      [[ $(st status) == bad ]] && log "$c: rétabli"
+      [[ ${S[status]:-} == bad ]] && log "$c: rétabli"
       local note=""
-      (( alerted )) || note=$'\n'"  (l'alerte n'avait pas pu partir) : $(st detail)"
+      (( alerted )) || note=$'\n'"  (l'alerte n'avait pas pu partir) : ${S[detail]:-}"
       queue "$c" recovery "RÉTABLI · $(label "$c") : incident du $(fmt_time "$incident") au $(fmt_time "$NOW") ($(fmt_dur $((NOW - incident))))$note"
     fi
     S[status]=ok
@@ -358,7 +425,7 @@ mark_sent() { # check kind
     alert | reminder) S[alerted]=1 S[last_sent]=$NOW ;;
     recovery)
       # Bad again since (the « rétabli » waited for the channel): the incident goes on, already reported.
-      if [[ $(st status) == bad ]]; then S[last_sent]=$NOW; else unset 'S[incident]' 'S[detail]'; S[alerted]=0 S[last_sent]=$NOW; fi ;;
+      if [[ ${S[status]:-} == bad ]]; then S[last_sent]=$NOW; else unset 'S[incident]' 'S[detail]'; S[alerted]=0 S[last_sent]=$NOW; fi ;;
   esac
   state_save "$1"
 }
@@ -401,7 +468,7 @@ send_mail() { # subject body
   [[ -n $userinfo ]] && cfg+="user = $(curl_cfg_quote "$user:$pass")"$'\n'
   {
     printf 'From: %s\nTo: %s\nSubject: =?UTF-8?B?%s?=\nDate: %s\nMessage-ID: <onlycase-monitor.%s.%s@%s>\n' \
-      "$from" "$to" "$(b64 "$1")" "$(date -R -d "@$NOW")" "$NOW" "$$" "$HOST"
+      "$from" "$to" "$(b64 "$1")" "$(printf '%(%a, %d %b %Y %H:%M:%S +0000)T' "$NOW")" "$NOW" "$$" "$HOST"
     printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nAuto-Submitted: auto-generated\n\n%s\n' "$2"
   } | curl -sS --max-time 25 --connect-timeout 8 "${tls[@]}" -K <(printf '%s' "$cfg") --crlf \
         --mail-from "$fromaddr" "${args[@]}" -T - 2>&1 >/dev/null | while read -r l; do log "mail: $l"; done
@@ -435,10 +502,10 @@ deliver() { # subject body: 0 when at least one channel took it
 
 # ---------------------------------------------------------------- commands
 cmd_status() {
-  local c
-  local u
+  local c u=''
   if silenced; then
-    u=$(head -c 32 "$SILENCE_FILE" | tr -dc 0-9)
+    read -r -n 32 u <"$SILENCE_FILE" || true
+    u=${u//[!0-9]/}
     if [[ -n $u ]]; then echo "silence: on until $(fmt_time "$u")"; else echo "silence: on (no end: rm $SILENCE_FILE)"; fi
   else echo "silence: off"; fi
   for c in $CHECKS; do
@@ -450,8 +517,8 @@ cmd_status() {
 }
 
 setup_state_dir() {
+  # Created 0700 (the unit's StateDirectoryMode keeps it so): no chmod on every pass.
   [[ -d $STATE_DIR ]] || install -d -m 0700 "$STATE_DIR"
-  chmod 0700 "$STATE_DIR"
 }
 
 test_alert() { # origin
@@ -489,7 +556,7 @@ main() {
   # The cursors move even when silenced: maintenance noise is never read later as news.
   read_nginx
   read_journal
-  read_restarts
+  read_units
   if silenced; then log "silenced ($SILENCE_FILE): no check"; return 0; fi
 
   local c

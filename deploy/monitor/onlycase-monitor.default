@@ -31,7 +31,10 @@ ALERT_EMAIL_TO=
 #NGINX_5XX_WINDOW_MIN=5
 
 # App journal: « Failed to proxy », « EPROTO », « ⨯ »
-#JOURNAL_UNITS='onlycase@*'
+# The blue-green instances; the journal is read for onlycase@<port>.service of each. Name units explicitly: a glob
+# (-u 'onlycase@*') makes journalctl walk every journal file, seconds of CPU per pass ('onlycase@*' itself is mapped).
+#INSTANCE_PORTS="3000 3001"
+#JOURNAL_UNITS="onlycase@3000.service onlycase@3001.service"
 #JOURNAL_ERRORS_THRESHOLD=1
 #JOURNAL_WINDOW_MIN=15
 

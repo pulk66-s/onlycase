@@ -17,7 +17,7 @@ awk, curl, journalctl et systemctl : pas de node, rien de l'app. Il alerte donc 
 | Check | Mauvais quand (valeurs par défaut) |
 | --- | --- |
 | `nginx_5xx` | au moins 20 réponses 5xx en 5 min dans `/var/log/nginx/access.log` (format `combined`) |
-| `journal_errors` | « Failed to proxy », « EPROTO » ou « ⨯ » dans `journalctl -u 'onlycase@*'` dans les 15 dernières min |
+| `journal_errors` | « Failed to proxy », « EPROTO » ou « ⨯ » dans le journal de `onlycase@3000` et `onlycase@3001` dans les 15 dernières min |
 | `restarts` | au moins 3 (re)démarrages en 15 min : `NRestarts` de l'instance en ligne qui monte, ou des lignes « Started onlycase@… » dans le journal (un déploiement en fait un) |
 | `site_app` | `GET /` sur le port en ligne (lu dans `/etc/nginx/onlycase-upstream.conf`) avec `Host: onlycase.fr` et `X-Forwarded-Proto: https`, autre chose que 200 **deux passages de suite** |
 | `site_nginx` | `GET https://onlycase.fr/` à travers le nginx local (`--resolve onlycase.fr:443:127.0.0.1`), autre chose que 200 deux passages de suite |
@@ -101,7 +101,7 @@ mot après la requête entre guillemets, comme dans `combined`.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 87/87 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 96/96 checks passed »
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sudo install -m 0644 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.service ~/mon/deploy/monitor/onlycase-monitor.timer /etc/systemd/system/
 [ -e /etc/default/onlycase-monitor ] || sudo install -m 0600 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.default /etc/default/onlycase-monitor
@@ -202,12 +202,50 @@ sudo rm -f /etc/default/onlycase-monitor                        # configuration 
   - `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `NoNewPrivileges` ;
   - comme seule capacité, `CAP_DAC_READ_SEARCH`, pour lire `access.log` (www-data:adm) et le `.env` de l'app ;
   - familles d'adresses limitées à unix et inet.
-- Un passage normal lance quelques processus courts : deux `curl` locaux, un `journalctl`, deux `systemctl show`, un
-  `df`. Il ne lit que les nouveaux octets du journal nginx.
+- Un passage normal lance 8 à 10 processus courts :
+  - `flock` et `stat` ;
+  - `dd` et `awk` sur les seuls nouveaux octets du journal nginx ;
+  - un `journalctl` et son `awk` ;
+  - un seul `systemctl show` (l'instance en ligne et la sauvegarde ensemble) ;
+  - un seul `df` ;
+  - deux `curl` locaux.
+
+  Tout le reste (dates, état, fenêtres) est fait par bash, et un fichier d'état n'est réécrit que s'il change.
+- Coût mesuré (journal de 1 Go, journal nginx de 200 Mo) : environ 80 ms de CPU et 8 Mo au plus par passage. La première
+  version prenait 5 à 10 s de CPU et remplissait les 64 Mo du service.
+  - Cause : `journalctl -u 'onlycase@*'`. Avec un motif (glob), journalctl parcourt **tous** les fichiers du journal,
+    même après un curseur. Ce sont des secondes de CPU, et le cache de pages de ces fichiers mappés est compté dans le
+    cgroup (mémoire « file », pas « anon »).
+  - Remède : les unités sont nommées explicitement (`-u onlycase@3000.service -u onlycase@3001.service`, d'après
+    `INSTANCE_PORTS`). Une ancienne config qui dit encore `JOURNAL_UNITS='onlycase@*'` est traduite en ces noms.
+  - À surveiller : `systemctl show onlycase-monitor.service -p CPUUsageNSec -p MemoryPeak`, ou la ligne « Consumed … CPU
+    … memory peak » de `journalctl -u onlycase-monitor`.
+
+## Réinstaller le script
+
+Pour une nouvelle version de `onlycase-monitor.sh`, il suffit d'installer le script. Rien d'autre à faire : ni
+`daemon-reload`, ni redémarrage du timer, ni migration d'état (mêmes fichiers d'état, mêmes curseurs). Le timer prend la
+nouvelle version au passage suivant.
+
+```sh
+# sur la machine qui a le dépôt
+git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
+# sur le serveur
+bash ~/mon/deploy/monitor/test-monitor.sh        # « 96/96 checks passed »
+sudo cp -a /usr/local/sbin/onlycase-monitor /root/onlycase-monitor.prev
+sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
+sleep 70; journalctl -u onlycase-monitor -n 5 --no-pager    # « Consumed … CPU …, … memory peak » du dernier passage
+sudo onlycase-monitor --status                              # mêmes états qu'avant
+```
+
+Annuler : `sudo install -m 0755 -o root -g root /root/onlycase-monitor.prev /usr/local/sbin/onlycase-monitor`.
+
+Si `/etc/default/onlycase-monitor` contient `JOURNAL_UNITS='onlycase@*'`, rien à changer : le script le traduit en noms
+explicites. Un autre motif marche encore, mais lentement, et le journal le signale à chaque passage.
 
 ## Tests
 
-`bash deploy/monitor/test-monitor.sh` (87 vérifications) s'exécute en utilisateur normal, sans réseau ni systemd, avec de
+`bash deploy/monitor/test-monitor.sh` (96 vérifications) s'exécute en utilisateur normal, sans réseau ni systemd, avec de
 faux `curl`, `journalctl`, `systemctl` et `df`, et une horloge simulée. Les requêtes SMTP et my_world sont enregistrées,
 jamais envoyées. Il couvre :
 
@@ -222,4 +260,12 @@ jamais envoyées. Il couvre :
 - le silence (durée, sans fin, `--unsilence`, curseurs qui avancent) ;
 - `--test-alert`, le fichier `test-alert`, `--status` ;
 - l'URL SMTP de nodemailer (ports, STARTTLS, identifiants hors ligne de commande) ;
-- le canal my_world.
+- le canal my_world ;
+- le coût d'un passage. Chaque commande externe passe par une cale qui la compte, et le PATH ne contient que ces cales :
+  - un passage sain lance exactement `flock stat dd awk×2 journalctl systemctl df curl×2`, ou 8 processus sans
+    nouvelles lignes nginx ;
+  - un seul `journalctl`, avec des unités explicites (jamais de glob) ;
+  - un seul `systemctl` ;
+  - aucun fichier réécrit quand rien ne change ;
+  - un ancien `JOURNAL_UNITS='onlycase@*'` et `INSTANCE_PORTS` sont traduits ;
+  - sur un journal nginx de 30 Mo, seuls les nouveaux octets sont lus (`dd skip=`).
