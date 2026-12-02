@@ -150,6 +150,11 @@ jobs:
           for d in "$RUNNER_TEMP" "$(dirname "$RUNNER_TEMP")" "$HOME" /home /; do
             if [ -e "$d/node_modules" ]; then echo "::error::$d/node_modules would hide a module missing from the release"; exit 1; fi
           done
+          # The file tracer must not copy the repository into the standalone output (src/server/storage.ts keeps it out
+          # with turbopackIgnore hints; a Next upgrade or a new dynamic file access could silently bring it back).
+          for d in src rust docs e2e prototype test; do
+            if [ -e ".next/standalone/$d" ]; then echo "::error::.next/standalone/$d is in the release: a dynamic file access made Turbopack trace the whole repository (see src/server/storage.ts fileOf)"; exit 1; fi
+          done
           cat MANIFEST
       - name: Migrate a scratch database with the release's prisma CLI
         timeout-minutes: 3
