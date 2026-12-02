@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Packages a built tree (after `npm ci` and `npm run build`) into the release tarball that onlycase-deploy installs as is
+# (`onlycase-deploy release <sha> <sha256> < release.tar.gz`, docs/DEPLOY_BLUE_GREEN.md « Release construite par le CI »):
+# no npm ci and no next build on the server. Run from the repository root:
+#   deploy/systemd/make-release.sh <commit sha> <out.tar.gz>
+# Writes <out.tar.gz> and <out.tar.gz>.sha256. The archive is the release directory itself:
+#   .next/standalone/        the standalone server, with .next/static and public/ copied in (what onlycase@.service runs)
+#   node_modules/            only the prisma CLI (+ its schema engine) and dotenv, for `prisma migrate deploy`
+#   prisma/, prisma.config.ts the schema and the migrations
+#   deploy/                  this folder (smoke-standalone.sh, run by the deploy against the new instance)
+#   REVISION                 the commit
+#   SYMLINKS                 "<link>\t<target>" of each symlink (relative, inside the release; the server accepts no other)
+#   SHA256SUMS               every other regular file's sha256 (the server checks no file is missing or extra)
+#   MANIFEST                 KEY=value lines: the commit, the build's Node (version, ABI), arch, libc and glibc, the
+#                            prisma engine's target, SHA256SUMS's own sha256 (the server refuses a release it can't run)
+set -euo pipefail
+
+SHA=${1:?usage: make-release.sh <commit sha> <out.tar.gz>}
+OUT=${2:?usage: make-release.sh <commit sha> <out.tar.gz>}
+[[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "not a commit sha: $SHA" >&2; exit 2; }
+[[ -f .next/standalone/server.js ]] || { echo "no .next/standalone/server.js: run npm run build first" >&2; exit 1; }
+OUT=$(realpath -m "$OUT")
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+R=$WORK/release
+mkdir -p "$R/.next" "$R/prisma"
+
+# The standalone server laid out as the unit runs it (the copies onlycase-deploy's source mode makes after its build).
+cp -a .next/standalone "$R/.next/standalone"
+cp -a public "$R/.next/standalone/public"
+mkdir -p "$R/.next/standalone/.next"
+cp -a .next/static "$R/.next/standalone/.next/static"
+# Next copies the build machine's .env files next to server.js, where it would load them: production's values come from
+# /srv/onlycase/.env (the unit's EnvironmentFile) and nothing else.
+rm -f "$R/.next/standalone"/.env*
+
+cp -a deploy "$R/deploy"
+cp -a prisma.config.ts "$R/"
+cp -a prisma/schema.prisma prisma/migrations "$R/prisma/"
+
+# `prisma migrate deploy` from the release: the CLI, its schema engine (a native binary, the build's platform, e.g.
+# schema-engine-debian-openssl-3.0.x) and what prisma.config.ts imports, with their dependencies as npm installed them,
+# but not Studio nor the local dev database (prisma dev), which migrate deploy never loads.
+node - "$R/node_modules" <<'EOF'
+const fs = require("fs"), path = require("path");
+const dest = process.argv[2], root = path.resolve("node_modules");
+const skip = new Set(["@prisma/client", "typescript", "better-sqlite3"]);
+const seen = new Set();
+function resolve(from, name) { // Node's lookup: <dir>/node_modules/<name>, then each parent's, up to the root's.
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    const p = path.join(dir, "node_modules", name);
+    if (fs.existsSync(path.join(p, "package.json"))) return p;
+    if (dir === path.dirname(root) || dir === path.dirname(dir)) return null;
+  }
+}
+function add(dir) {
+  if (seen.has(dir)) return;
+  seen.add(dir);
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+  fs.cpSync(dir, path.join(dest, path.relative(root, dir)), {
+    recursive: true, dereference: false, filter: (src) => path.basename(src) !== "node_modules" || src === dir,
+  });
+  for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+    if (skip.has(name)) continue;
+    const p = resolve(dir, name);
+    if (p) add(p);
+    else if (!(pkg.optionalDependencies && name in pkg.optionalDependencies)) throw new Error(`${pkg.name}: ${name} not installed`);
+  }
+}
+for (const name of ["prisma", "dotenv"]) add(path.join(root, name));
+console.log(`node_modules for migrations: ${seen.size} packages`);
+EOF
+ENGINE=$(cd "$R/node_modules/@prisma/engines" && ls schema-engine-* 2>/dev/null | head -n 1)
+[[ -n $ENGINE ]] || { echo "no schema engine in node_modules/@prisma/engines" >&2; exit 1; }
+
+echo "$SHA" >"$R/REVISION"
+# The standalone output links a few packages (.next/standalone/.next/node_modules/<pkg>-<hash> -> ../../node_modules/<pkg>):
+# relative symlinks inside the release, the only ones the server accepts, each listed in SYMLINKS. No other file type.
+RROOT=$(realpath -e "$R")
+while IFS= read -r -d '' link; do
+  target=$(readlink "$link")
+  [[ $target != /* && $(realpath -e "$link") == "$RROOT"/* ]] || { echo "symlink out of the release: $link -> $target" >&2; exit 1; }
+done < <(find "$R" -type l -print0)
+[[ -z $(find "$R" ! -type f ! -type d ! -type l -print -quit) ]] || { echo "the release holds a special file" >&2; exit 1; }
+(cd "$R" && find . -type l -printf '%p\t%l\n' | LC_ALL=C sort) >"$R/SYMLINKS"
+(cd "$R" && find . -type f ! -path ./SHA256SUMS ! -path ./MANIFEST -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) >"$R/SHA256SUMS"
+
+{
+  echo "FORMAT=1"
+  echo "SHA=$SHA"
+  echo "BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  node -e 'console.log(`NODE_VERSION=${process.version}\nNODE_ABI=${process.versions.modules}\nPLATFORM=${process.platform}\nARCH=${process.arch}`)'
+  # glibc only (sharp's @img/*-linux-x64 and the schema engine are glibc builds); a newer one on the server is fine.
+  echo "LIBC=glibc"
+  echo "GLIBC=$(getconf GNU_LIBC_VERSION | awk '{print $2}')"
+  echo "PRISMA_SCHEMA_ENGINE=$ENGINE"
+  echo "SHA256SUMS=$(sha256sum "$R/SHA256SUMS" | cut -d' ' -f1)"
+} >"$R/MANIFEST"
+cat "$R/MANIFEST"
+
+tar -C "$R" -czf "$OUT" .
+sha256sum "$OUT" | cut -d' ' -f1 >"$OUT.sha256"
+echo "$OUT: $(du -h "$OUT" | cut -f1), sha256 $(cat "$OUT.sha256"), $(wc -l <"$R/SHA256SUMS") files"

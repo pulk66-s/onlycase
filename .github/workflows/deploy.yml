@@ -1,11 +1,22 @@
-# Every push to main: checks → deploy to the systemd server (see deploy/systemd/).
+# Every push to main: checks → build the release once (smoke) → deploy it to the systemd server (see deploy/systemd/).
+# The server never builds: it receives the release the smoke job built and tested (docs/DEPLOY_BLUE_GREEN.md,
+# « Release construite par le CI »). Node comes from .nvmrc, the server's version (its major must match: the deploy refuses
+# a release built with another).
 # Repository secrets: SSH_HOST, SSH_USER (deploy), SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS (optional: SSH_PORT).
+# Repository variables (optional, public values baked into the prerendered pages at build time): GOOGLE_SITE_VERIFICATION,
+# BING_SITE_VERIFICATION.
 name: Deploy
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_mode:
+        description: "release: send the release CI built (default). source: the old way, the server builds the commit (fallback)."
+        type: choice
+        options: [release, source]
+        default: release
 
 # One deployment at a time; a newer push waits instead of cancelling a deploy halfway.
 concurrency:
@@ -29,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm run lint
@@ -37,11 +48,15 @@ jobs:
       # Uses .env.test (database onlycase_test on localhost:5432).
       - run: npm test
 
-  # The production build, served the way the server runs it (deploy/systemd/onlycase-deploy.sh + onlycase.service:
-  # `node .next/standalone/server.js` on 127.0.0.1:3000, public/ and .next/static copied next to it), then
-  # deploy/systemd/smoke-standalone.sh, plain and as nginx forwards a visitor (Host onlycase.fr, X-Forwarded-Proto https).
-  # Catches what unit tests can't: a proxy rewrite that leaves the process (#41, 308 loop), a proxy to https://localhost
-  # behind X-Forwarded-Proto (#46, EPROTO 500s). Runs beside `check`, so the pipeline takes the longer of the two.
+  # Builds the production release once (deploy/systemd/make-release.sh: the standalone server with its assets, the prisma
+  # CLI for the migrations, a MANIFEST and SHA256SUMS), then tests exactly that tarball, unpacked in a directory with no
+  # node_modules around, as the server will run it: its own prisma CLI migrates a scratch database, its server.js serves
+  # on 127.0.0.1:3000, and its deploy/systemd/smoke-standalone.sh checks it, plain and as nginx forwards a visitor (Host
+  # onlycase.fr, X-Forwarded-Proto https). Catches what unit tests can't: a proxy rewrite that leaves the process (#41,
+  # 308 loop), a proxy to https://localhost behind X-Forwarded-Proto (#46, EPROTO 500s), a file missing from the release.
+  # Only then is the tarball uploaded for the deploy job. Runs beside `check`, so the pipeline takes the longer of the two.
+  # More checks against the running release go between « Smoke test » and « Upload the release » (server on
+  # http://127.0.0.1:3000, its log in $RUNNER_TEMP/server.log, the release in $RELEASE_DIR).
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -69,7 +84,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
       # Media outside the release, as in production (runner.temp isn't available in a job-level env).
@@ -84,17 +99,42 @@ jobs:
           key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'prisma/schema.prisma') }}
           restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - run: npm run build
-      - name: Lay out the standalone server as onlycase-deploy does
+        env:
+          # Read by the prerendered layout at build time: the release carries them (public values, not secrets).
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+          BING_SITE_VERIFICATION: ${{ vars.BING_SITE_VERIFICATION }}
+      - name: Package the release
+        run: deploy/systemd/make-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar.gz"
+      # From here on, only the tarball: unpacked away from the checkout and its node_modules, as onlycase-deploy does.
+      - name: Unpack the release in a clean directory
         run: |
-          cp -r public .next/standalone/public
-          cp -r .next/static .next/standalone/.next/static
-      - name: Start the standalone server as onlycase.service does
+          echo "RELEASE_DIR=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/release" && cd "$RUNNER_TEMP/release"
+          tar -xzf "$RUNNER_TEMP/release.tar.gz"
+          test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "$(sed -n 's/^SHA256SUMS=//p' MANIFEST)"
+          sha256sum -c --quiet --strict SHA256SUMS
+          test "$(cat REVISION)" = "$GITHUB_SHA"
+          # Nothing above it that Node would resolve a missing module from.
+          for d in "$RUNNER_TEMP" "$(dirname "$RUNNER_TEMP")" "$HOME" /home /; do
+            if [ -e "$d/node_modules" ]; then echo "::error::$d/node_modules would hide a module missing from the release"; exit 1; fi
+          done
+          cat MANIFEST
+      - name: Migrate a scratch database with the release's prisma CLI
+        env:
+          DATABASE_URL: postgresql://onlycase:onlycase@localhost:5432/release_check?schema=public
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U onlycase -c 'CREATE DATABASE release_check'
+          cd "$RELEASE_DIR"
+          CHECKPOINT_DISABLE=1 node node_modules/prisma/build/index.js migrate deploy
+          (cd .next/standalone && node -e 'require("sharp")' && echo "sharp loads")
+      - name: Start the release's server as onlycase@.service does
         env:
           NODE_ENV: production
           PORT: "3000"
           HOSTNAME: 127.0.0.1
         run: |
-          nohup node "$GITHUB_WORKSPACE/.next/standalone/server.js" > "$RUNNER_TEMP/server.log" 2>&1 &
+          cd "$RUNNER_TEMP"
+          nohup node "$RELEASE_DIR/.next/standalone/server.js" > "$RUNNER_TEMP/server.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/server.pid"
           for _ in $(seq 60); do
             curl -s -o /dev/null http://127.0.0.1:3000/ && { echo "up after ${SECONDS}s"; exit 0; }
@@ -106,7 +146,18 @@ jobs:
       - name: Smoke test (plain and behind nginx)
         env:
           SMOKE_LANG_ES: "off"
-        run: SMOKE_LOG="$RUNNER_TEMP/server.log" deploy/systemd/smoke-standalone.sh 3000
+        run: SMOKE_LOG="$RUNNER_TEMP/server.log" "$RELEASE_DIR/deploy/systemd/smoke-standalone.sh" 3000
+      - name: Upload the release
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            ${{ runner.temp }}/release.tar.gz
+            ${{ runner.temp }}/release.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+          # Already gzipped.
+          compression-level: 0
       - name: Server log (on failure)
         if: failure()
         run: tail -n 150 "$RUNNER_TEMP/server.log" || true
@@ -134,8 +185,14 @@ jobs:
             echo "::warning::Deploy skipped: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY and SSH_KNOWN_HOSTS secrets are not all set."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Download the release
+        if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode != 'source'
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
       - uses: actions/checkout@v7
-        if: steps.config.outputs.enabled == 'true'
+        if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode == 'source'
       - name: Set up SSH
         if: steps.config.outputs.enabled == 'true'
         run: |
@@ -151,8 +208,17 @@ jobs:
             StrictHostKeyChecking yes
             ServerAliveInterval 30
           EOF
-      # The deploy user's key is bound to /usr/local/sbin/onlycase-deploy: it gets the commit as its only
-      # argument and the source tree on stdin, then builds, migrates, restarts and rolls back on failure.
-      - name: Build, migrate, restart
-        if: steps.config.outputs.enabled == 'true'
+      # The deploy user's key is bound to /usr/local/sbin/onlycase-deploy, the ssh command line as its only argument:
+      # "release <sha> <sha256>" with the tarball on stdin. It checks the sha256, the MANIFEST against the server (node
+      # major, arch, glibc) and every file before changing anything, then migrates, starts the new instance on the idle
+      # port, checks it and switches nginx (docs/DEPLOY_BLUE_GREEN.md).
+      - name: Send the release, migrate, switch
+        if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode != 'source'
+        run: |
+          sum=$(cat release/release.tar.gz.sha256)
+          test "$(sha256sum < release/release.tar.gz | cut -d' ' -f1)" = "$sum"
+          ssh server "release $GITHUB_SHA $sum" < release/release.tar.gz
+      # Fallback (workflow_dispatch, deploy_mode source): the source tree, built on the server as before.
+      - name: Build on the server, migrate, switch (source mode)
+        if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode == 'source'
         run: git archive --format=tar.gz "$GITHUB_SHA" | ssh server "$GITHUB_SHA"

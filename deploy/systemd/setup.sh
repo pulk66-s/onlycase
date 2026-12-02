@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-time (and after any change to onlycase-deploy.sh or onlycase@.service) server setup for the GitHub Actions deploy. Run as root:
 #   sudo bash deploy/systemd/setup.sh "ssh-ed25519 AAAA... github-actions"
-# Creates a `deploy` user whose only possible ssh command is `sudo onlycase-deploy <sha | rollback | status>`.
+# Creates a `deploy` user whose only possible ssh command is `sudo onlycase-deploy "<ssh command line>"`, the script
+# accepting `release <sha> <sha256>` (a release built by CI on stdin), `<sha>` (source mode), `rollback` and `status`.
 # Installs the blue-green deploy (docs/DEPLOY_BLUE_GREEN.md): the first time, on a server still running the single
 # onlycase.service, follow that document instead (it runs this script at the right step); the new onlycase-deploy refuses
 # to run until the layout (/srv/onlycase/slots, /etc/nginx/onlycase-upstream.conf) exists. Never starts or stops anything.
