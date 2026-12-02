@@ -30,12 +30,16 @@ tarball() { # out, kind
 
 # A release as make-release.sh packs it, for commit $2 ($OUT.sha256: its sha256). M_NODE, M_ABI, M_ARCH, M_GLIBC, M_SHA
 # change what its MANIFEST says; "broken" makes its server answer 502, "tampered" changes a file after SHA256SUMS,
-# "no-manifest" leaves the MANIFEST out.
+# "no-manifest" leaves the MANIFEST out. Like a real build, it holds a relative symlink inside the release (SYMLINKS).
 release_tarball() { # out, sha, kind
   local src
   src=$(mktemp -d)
-  mkdir -p "$src/.next/standalone/.next/static" "$src/deploy/systemd" "$src/node_modules/prisma/build" "$src/prisma/migrations"
+  mkdir -p "$src/.next/standalone/.next/static" "$src/deploy/systemd" "$src/node_modules/prisma/build" "$src/prisma/migrations" \
+    "$src/.next/standalone/node_modules/sharp" "$src/.next/standalone/.next/node_modules"
   echo 'require("http")' >"$src/.next/standalone/server.js"
+  echo '// sharp' >"$src/.next/standalone/node_modules/sharp/index.js"
+  ln -s ../../node_modules/sharp "$src/.next/standalone/.next/node_modules/sharp-20c6a5da84e2135f"
+  printf './.next/standalone/.next/node_modules/sharp-20c6a5da84e2135f\t../../node_modules/sharp\n' >"$src/SYMLINKS"
   echo '// prisma CLI' >"$src/node_modules/prisma/build/index.js"
   printf '#!/usr/bin/env bash\n[[ -z ${FAIL_SMOKE:-} ]]\n' >"$src/deploy/systemd/smoke-standalone.sh"
   echo "$2" >"$src/REVISION"
@@ -48,6 +52,40 @@ release_tarball() { # out, sha, kind
   tar -czf "$1" -C "$src" .
   sha256sum "$1" | cut -d' ' -f1 >"$1.sha256"
   rm -rf "$src"
+}
+
+# Adds one member to the release tarball $1 (and updates $1.sha256), as a hostile or broken build could: kinds below.
+inject() { # tarball, kind
+  python3 -I - "$1" "$2" <<'PY'
+import io, sys, tarfile
+path, kind = sys.argv[1], sys.argv[2]
+src = tarfile.open(path, "r:gz")
+members = [(m, src.extractfile(m).read() if m.isfile() else None) for m in src.getmembers()]
+src.close()
+def info(name, type=tarfile.REGTYPE, **kw):
+    t = tarfile.TarInfo(name); t.type = type; t.mode = kw.pop("mode", 0o644); t.mtime = 1764633600
+    for k, v in kw.items(): setattr(t, k, v)
+    return t
+extra = {
+    "symlink-abs": [(info("./evil", tarfile.SYMTYPE, linkname="/etc/passwd"), None)],
+    "symlink-out": [(info("./deploy/evil", tarfile.SYMTYPE, linkname="../../etc"), None)],
+    "hardlink": [(info("./evil", tarfile.LNKTYPE, linkname="./REVISION"), None)],
+    "fifo": [(info("./evil", tarfile.FIFOTYPE), None)],
+    "device": [(info("./evil", tarfile.CHRTYPE, devmajor=1, devminor=5), None)],
+    "absolute": [(info("/tmp/onlycase-test-evil"), b"x")],
+    "dotdot": [(info("./deploy/../../evil"), b"x")],
+    "setuid": [(info("./evil", mode=0o4755), b"x")],
+    "under-symlink": [(info("./lnk", tarfile.SYMTYPE, linkname="deploy"), None), (info("./lnk/evil"), b"x")],
+    "extra-file": [(info("./deploy/extra.sh"), b"echo not in SHA256SUMS")],
+    "unlisted-symlink": [(info("./deploy/lnk", tarfile.SYMTYPE, linkname="systemd"), None)],
+}[kind]
+out = tarfile.open(path, "w:gz", format=tarfile.GNU_FORMAT)
+for m, data in members + extra:
+    if data is not None: m.size = len(data)
+    out.addfile(m, io.BytesIO(data) if data is not None else None)
+out.close()
+PY
+  sha256sum "$1" | cut -d' ' -f1 >"$1.sha256"
 }
 
 setup() {
@@ -66,6 +104,7 @@ setup() {
       -e "s#^DEFAULTS=.*#DEFAULTS=$T/defaults#" \
       -e "s#^LOG=.*#LOG=$T/deploy.log#" \
       -e "s#^NODE_BIN=.*#NODE_BIN=$T/bin/fakenode#" \
+      -e "s#^INCOMING_DIR=.*#INCOMING_DIR=$T/incoming#" \
       -e "s#^BACKUPS=/var/backups/onlycase#BACKUPS=$T/backups#" "$HERE/onlycase-deploy.sh" >"$T/deploy.sh"
   # NOGUARD=1: the switch is not shielded from signals, to check that the cleanup alone also gets nginx back.
   [[ -n ${NOGUARD:-} ]] && sed -i 's/uninterruptible # the switch/: # unguarded (test)/' "$T/deploy.sh"
@@ -126,6 +165,8 @@ else echo "Bad Gateway"; fi'
   *) exit 1 ;;
 esac'
   stub getconf 'echo "glibc ${SERVER_GLIBC:-2.43}"'
+  # FREE: the bytes df reports free on /srv (plenty by default).
+  stub df 'printf "Filesystem 1-blocks Used Available Capacity Mounted\n/dev/sda1 0 0 %s 1%% /srv\n" "${FREE:-99999999999}"'
   stub pg_dump 'shift 2; touch "$1"'
   stub journalctl 'exit 0'
   stub sleep 'exit 0'
@@ -393,7 +434,8 @@ refused() { # reason (grep -E in the log)
   expect "nginx and the file still on :3000" test "$(serving)-$(upstream)" = "3000-3000"
   expect ":3000 still running $OLD" bash -c "test -e '$T/units/onlycase@3000.service' && test \"\$(cat '$T/srv/slots/3000/REVISION')\" = $OLD"
   expect "no slot 3001" bash -c "! test -e '$T/srv/slots/3001'"
-  expect "no release nor upload left ($(ls -A "$T/srv/releases" | tr '\n' ' '))" test "$(ls -A "$T/srv/releases")" = "$OLD-1"
+  expect "no release nor upload left ($(ls -A "$T/srv/releases" "$T/incoming" 2>/dev/null | tr '\n' ' '))" \
+    test "$(ls -A "$T/srv/releases")-$(ls -A "$T/incoming" 2>/dev/null)" = "$OLD-1-"
   expect "no migration" bash -c "! test -e '$T/migrations.log'"
 }
 
@@ -404,7 +446,9 @@ expect ":3001 running, :3000 kept for the window" bash -c "test -e '$T/units/onl
 expect "migrated with the release's prisma CLI" grep -q "^release $NEW" "$T/migrations.log"
 expect "no npm at all (no npm ci, no build)" bash -c "! test -e '$T/npm.log'"
 expect "the release has the .env link" test -L "$T/srv/slots/3001/.env"
-expect "the upload is gone" bash -c "! ls -A '$T/srv/releases' | grep -q incoming"
+expect "the upload is gone" bash -c "! ls -A '$T/srv/releases' | grep -q incoming && test -z \"\$(ls -A '$T/incoming')\""
+expect "the upload directory is private" test "$(stat -c %a "$T/incoming")" = 700
+expect "the release's symlink is there and inside" test "$(readlink "$T/srv/slots/3001/.next/standalone/.next/node_modules/sharp-20c6a5da84e2135f")" = ../../node_modules/sharp
 expect "the release mode is logged" grep -q "release mode" "$T/deploy.log"
 expect "server node logged" grep -q 'server:  node v22.22.1' "$T/deploy.log"
 finish "release: a good artifact deploys without npm"
@@ -492,6 +536,66 @@ finish "release: the idle instance is only stopped after the migration"
 
 setup; rel "$NEW" broken; untouched
 finish "release: an unhealthy release never gets the traffic"
+
+# ---- Release mode: what the tarball may hold, how big, where it lands.
+if command -v python3 >/dev/null; then
+  for kind in symlink-abs symlink-out hardlink fifo device absolute dotdot setuid under-symlink; do
+    setup; release_tarball "$T/rel.tar.gz" "$NEW"; inject "$T/rel.tar.gz" "$kind"
+    STDIN=$T/rel.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"
+    refused 'unsafe release tarball'
+    expect "nothing written outside" bash -c "! test -e /tmp/onlycase-test-evil && ! test -e '$T/srv/evil' && ! test -e '$T/evil'"
+    finish "release: a member '$kind' is refused before anything changes"
+  done
+  for kind in extra-file unlisted-symlink; do
+    setup; release_tarball "$T/rel.tar.gz" "$NEW"; inject "$T/rel.tar.gz" "$kind"
+    STDIN=$T/rel.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"; untouched
+    expect "says why" grep -qE 'differ \(above\)' "$T/deploy.log"
+    expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+    finish "release: an unpacked tree with '$kind' (not in SHA256SUMS / SYMLINKS) is refused, nothing stopped"
+  done
+else
+  echo "skip (no python3): hostile tarball members"
+fi
+
+setup; echo MAX_RELEASE_BYTES=100 >"$T/defaults"; rel "$NEW"
+refused 'larger than MAX_RELEASE_BYTES=100'
+finish "release: an upload over MAX_RELEASE_BYTES is refused before anything changes"
+
+setup; echo MAX_UNPACKED_BYTES=10 >"$T/defaults"; rel "$NEW"
+refused 'over MAX_UNPACKED_BYTES=10'
+finish "release: a release over MAX_UNPACKED_BYTES unpacked is refused before anything changes"
+
+setup; FREE=3221225000 rel "$NEW"
+refused 'not enough space'
+finish "release: too little free space (MIN_FREE_BYTES left after) is refused before anything changes"
+
+setup; echo UPLOAD_TIMEOUT=1 >"$T/defaults"; mkfifo "$T/fifo"; (exec 3>"$T/fifo"; /bin/sleep 4) & writer=$!
+STDIN=$T/fifo run "release $NEW $(printf '%064d' 0)"; wait "$writer" 2>/dev/null || true
+refused 'not finished after 1s'
+finish "release: a stalled upload is cut after UPLOAD_TIMEOUT and refused"
+
+# A compromised app owns releases/: what it plants there must never be followed by root.
+setup; mkdir "$T/victim"; ln -s "$T/victim" "$T/incoming"; rel "$NEW"
+refused 'is not a directory owned by'
+expect "nothing written through the link" test -z "$(ls -A "$T/victim")"
+finish "release: an upload directory that is a symlink is refused, nothing written through it"
+
+setup; echo secret >"$T/victim"; ln -s "$T/victim" "$T/srv/releases/.incoming-$NEW-1234.tar.gz"; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the planted link removed, not followed" bash -c "! test -L '$T/srv/releases/.incoming-$NEW-1234.tar.gz' && test \"\$(cat '$T/victim')\" = secret"
+expect "deployed" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "release: a symlink planted at the old upload path is removed, never written through"
+
+setup; mkdir -p "$T/incoming"; echo partial >"$T/incoming/release-AbCdEf1234"; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the stale upload swept" bash -c "! test -e '$T/incoming/release-AbCdEf1234'"
+expect "said so" grep -q 'stale upload removed: release-AbCdEf1234' "$T/deploy.log"
+finish "release: an upload a killed run left behind is swept under the lock"
+
+setup; mkdir -p "$T/incoming"; echo partial >"$T/incoming/release-AbCdEf1234"; run "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the stale upload swept by a source-mode deploy too" bash -c "! test -e '$T/incoming/release-AbCdEf1234'"
+finish "source mode: also sweeps stale uploads"
 
 # The source mode stays, as the fallback (`<sha>` or `source <sha>`).
 setup; run "source $NEW"

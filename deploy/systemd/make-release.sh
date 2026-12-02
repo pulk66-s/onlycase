@@ -9,7 +9,8 @@
 #   prisma/, prisma.config.ts the schema and the migrations
 #   deploy/                  this folder (smoke-standalone.sh, run by the deploy against the new instance)
 #   REVISION                 the commit
-#   SHA256SUMS               every other file's sha256 (checked after extraction)
+#   SYMLINKS                 "<link>\t<target>" of each symlink (relative, inside the release; the server accepts no other)
+#   SHA256SUMS               every other regular file's sha256 (the server checks no file is missing or extra)
 #   MANIFEST                 KEY=value lines: the commit, the build's Node (version, ABI), arch, libc and glibc, the
 #                            prisma engine's target, SHA256SUMS's own sha256 (the server refuses a release it can't run)
 set -euo pipefail
@@ -74,6 +75,15 @@ ENGINE=$(cd "$R/node_modules/@prisma/engines" && ls schema-engine-* 2>/dev/null 
 [[ -n $ENGINE ]] || { echo "no schema engine in node_modules/@prisma/engines" >&2; exit 1; }
 
 echo "$SHA" >"$R/REVISION"
+# The standalone output links a few packages (.next/standalone/.next/node_modules/<pkg>-<hash> -> ../../node_modules/<pkg>):
+# relative symlinks inside the release, the only ones the server accepts, each listed in SYMLINKS. No other file type.
+RROOT=$(realpath -e "$R")
+while IFS= read -r -d '' link; do
+  target=$(readlink "$link")
+  [[ $target != /* && $(realpath -e "$link") == "$RROOT"/* ]] || { echo "symlink out of the release: $link -> $target" >&2; exit 1; }
+done < <(find "$R" -type l -print0)
+[[ -z $(find "$R" ! -type f ! -type d ! -type l -print -quit) ]] || { echo "the release holds a special file" >&2; exit 1; }
+(cd "$R" && find . -type l -printf '%p\t%l\n' | LC_ALL=C sort) >"$R/SYMLINKS"
 (cd "$R" && find . -type f ! -path ./SHA256SUMS ! -path ./MANIFEST -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) >"$R/SHA256SUMS"
 
 {

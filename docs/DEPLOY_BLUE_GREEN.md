@@ -206,10 +206,16 @@ pas celle que nomme le fichier (site en 502). Corriger tout de suite :
 ## Tests
 
 `bash deploy/systemd/test-deploy-switch.sh` : le script tourne dans un dossier temporaire avec des faux `systemctl`,
-`nginx`, `systemd-run`, `curl`, `npm`, `node`, `getconf`, `pg_dump`. Mode release : une bonne release se déploie sans npm ;
-somme fausse ou upload tronqué, Node d'un autre major ou d'un autre ABI, autre arch, glibc plus récente que celle du
+`nginx`, `systemd-run`, `curl`, `npm`, `node`, `getconf`, `df`, `pg_dump`. Mode release : une bonne release (avec un lien
+symbolique relatif, comme un vrai build) se déploie sans npm ; somme fausse ou upload tronqué, membre hostile du tarball
+(lien symbolique absolu ou qui sort de la release, lien physique, fifo, périphérique, chemin absolu ou avec `..`, bit
+setuid, membre sous un lien ; construits avec le `tarfile` de python3, sautés sans python3), upload au-delà de
+`MAX_RELEASE_BYTES`, release décompressée au-delà de `MAX_UNPACKED_BYTES`, trop peu de place sur /srv, upload bloqué
+(`UPLOAD_TIMEOUT`), dossier d'upload remplacé par un lien symbolique, Node d'un autre major ou d'un autre ABI, autre arch, glibc plus récente que celle du
 serveur, `EXPECTED_NODE_MAJOR` non respecté, `MANIFEST` d'un autre commit ou absent, ligne de commande invalide : refus
-**avant tout changement** (aucun appel à systemctl, aucune release laissée) ; fichier altéré, sharp qui ne charge pas,
+**avant tout changement** (aucun appel à systemctl, aucune release ni upload laissés) ; un lien planté à l'ancien
+chemin d'upload est supprimé sans être suivi ; un upload laissé par un run tué est balayé (dans les deux modes) ; fichier
+altéré, fichier en trop hors de `SHA256SUMS`, lien hors de `SYMLINKS`, sharp qui ne charge pas,
 migration ratée, release malsaine : l'instance en ligne sert toujours ; l'instance au repos reste dans sa fenêtre jusqu'aux
 migrations ; le mode source marche toujours (`<sha>` et `source <sha>`), y compris après un déploiement en mode release.
 Mode source, scénarios : déploiement sain (bascule, ancienne instance drainée, ou
@@ -235,7 +241,8 @@ C'est le dossier de la release tel que le serveur l'installe dans `/srv/onlycase
 | `prisma/`, `prisma.config.ts` | schéma et migrations |
 | `deploy/` | dont `deploy/systemd/smoke-standalone.sh`, lancé contre la nouvelle instance |
 | `REVISION` | le commit |
-| `SHA256SUMS` | sha256 de chaque autre fichier |
+| `SYMLINKS` | `<lien>\t<cible>` de chaque lien symbolique : le build standalone en fait trois (`.next/standalone/.next/node_modules/<paquet>-<hash>` → `../../node_modules/<paquet>`, pour sharp, pg, @prisma/client), relatifs et dans la release ; `make-release.sh` refuse tout autre lien et tout fichier spécial |
+| `SHA256SUMS` | sha256 de chaque autre fichier ordinaire (y compris `SYMLINKS`) |
 | `MANIFEST` | `FORMAT`, `SHA`, `BUILT_AT`, `NODE_VERSION`, `NODE_ABI`, `PLATFORM`, `ARCH`, `LIBC`, `GLIBC` (celle du runner), `PRISMA_SCHEMA_ENGINE`, `SHA256SUMS` (sha256 du fichier du même nom) |
 
 Plus `<out>.sha256`, la somme du tarball, à côté.
@@ -268,18 +275,36 @@ publiques, déjà dans le HTML ; pas des secrets). Tout le reste (`DATABASE_URL`
 `/srv/onlycase/.env` comme avant : aucune valeur factice du CI ne se retrouve dans la release (vérifié en construisant avec
 des valeurs sentinelles et en les cherchant dans la release).
 
+Les langues à drapeau (`lang_es`) : `offeredLocales()` (menu des langues, `hreflang` des pages publiques prérendues) est
+calculée au build, avec la base du CI, vide : les langues à drapeau y sont donc éteintes, alors qu'avant le build lisait la
+base de production. Sans effet tant que `lang_es` est éteint en production (le cas aujourd'hui). S'il est allumé un jour,
+chaque démarrage d'une release sert pendant environ une minute des pages publiques sans l'espagnol dans le menu ni dans les
+`hreflang`, jusqu'à leur régénération en arrière-plan (`cacheLife` : revalidation à 60 s) ; les adresses `/es/…`
+elles-mêmes marchent tout de suite (le proxy lit les drapeaux à chaque requête). Pour l'éviter le jour venu : poser le
+drapeau dans la base du job `smoke` avant le build.
+
 ### Sur le serveur (mode release)
 
 `onlycase-deploy release <sha> <sha256>`, le tarball sur l'entrée standard :
 
-1. sous le verrou, sans rien changer : enregistre le tarball (`/srv/onlycase/releases/.incoming-*`, supprimé à la fin quoi
-   qu'il arrive), vérifie sa somme sha256, lit son `MANIFEST` et refuse s'il ne correspond pas : autre commit, major ou ABI
+1. sous le verrou, sans rien changer : balaie les uploads laissés par un run tué, puis enregistre le tarball dans un
+   fichier neuf (`mktemp`) du dossier de root `/var/lib/onlycase-deploy/incoming` (0700, sur disque et non en tmpfs ;
+   créé s'il manque, refus s'il n'est pas un vrai dossier de root), jamais dans `releases/` qui appartient à l'application ;
+   supprimé à la fin quoi qu'il arrive. Il lit au plus `MAX_RELEASE_BYTES` + 1 octets en `UPLOAD_TIMEOUT` secondes, refuse
+   au-delà, vérifie la somme sha256, puis la liste du tarball (`tar -tvz`) : seulement des fichiers ordinaires, des
+   dossiers et des liens symboliques relatifs qui restent dans la release, tous sous `./`, sans `..`, sans bit
+   setuid/setgid/sticky, aucun membre sous un lien ; taille décompressée ≤ `MAX_UNPACKED_BYTES` et au moins
+   `MIN_FREE_BYTES` libres sur /srv après. Il lit ensuite son `MANIFEST` et refuse s'il ne correspond pas : autre commit, major ou ABI
    de Node différent de `NODE_BIN -v` (`/usr/bin/node`, celui des instances), autre arch, autre libc, glibc du build **plus
    récente** que celle du serveur (une plus ancienne est normale : runner Ubuntu 24.04, glibc 2.39 ; serveur 26.04, 2.43),
    ou serveur qui ne respecte plus `EXPECTED_NODE_MAJOR` / `EXPECTED_ARCH`. Il affiche les deux versions de Node (mineure
    comprise) ;
-2. décompresse dans `releases/<sha>-<date>`, vérifie `SHA256SUMS` (contre le `MANIFEST`) puis chaque fichier, `REVISION`,
-   lie `.env`, charge sharp et lance `prisma --version` (qui exécute le schema engine) en tant que `onlycase` ;
+2. **en tant que `onlycase`** (root ne fait que lui passer le tarball sur l'entrée standard, il n'écrit rien dans
+   `releases/`) : crée `releases/<sha>-<date>` (refus si le nom existe), décompresse (`--no-same-owner
+   --no-same-permissions`, bits setuid retirés), vérifie `SHA256SUMS` contre le `MANIFEST`, que les fichiers sur disque
+   sont **exactement** ceux de `SHA256SUMS` et les liens exactement ceux de `SYMLINKS` (chacun résolu dans la release),
+   rien d'autre (fifo, périphérique), puis la somme de chaque fichier ; `REVISION`, lie `.env`, charge sharp et lance
+   `prisma --version` (qui exécute le schema engine) ;
 3. `pg_dump`, `prisma migrate deploy` avec le CLI de la release (`node node_modules/prisma/build/index.js`) ;
 4. arrête l'instance au repos (fin de sa fenêtre de retour arrière), démarre la nouvelle, mêmes vérifications, bascule,
    drainage, nettoyage que le mode source.
@@ -293,6 +318,12 @@ Configuration, dans `/etc/default/onlycase-deploy` (facultative ; vides par déf
 EXPECTED_NODE_MAJOR=22   # le major de /usr/bin/node attendu ; s'il change (mise à jour apt), refus jusqu'à alignement
 EXPECTED_ARCH=x64        # process.arch attendu
 # NODE_BIN=/usr/bin/node # le node des instances (ExecStart de onlycase@.service) : ne changer qu'avec l'unité
+# Limites (valeurs par défaut) :
+# MAX_RELEASE_BYTES=419430400     # 400 Mio : taille du tarball reçu (aujourd'hui ~115 Mo)
+# MAX_UNPACKED_BYTES=1610612736   # 1,5 Gio : taille décompressée (aujourd'hui ~370 Mo)
+# MIN_FREE_BYTES=3221225472       # 3 Gio libres sur /srv après décompression
+# UPLOAD_TIMEOUT=600              # secondes pour recevoir le tarball (le verrou est tenu pendant ce temps)
+# INCOMING_DIR=/var/lib/onlycase-deploy/incoming   # dossier d'upload de root (0700)
 ```
 
 Vérifier à la main qu'une release convient au serveur :
@@ -337,7 +368,8 @@ sudo install -m 0755 -o root -g root ~/cirel/deploy/systemd/onlycase-deploy.sh /
 
 Vérifier : `sudo onlycase-deploy status` (inchangé) ; `sudo onlycase-deploy release x; echo $?` → l'usage et `2`, rien
 d'autre ; `bash ~/cirel/deploy/systemd/test-deploy-switch.sh` (en utilisateur normal, sans sudo : tout est simulé) →
-« 60/60 scenarios passed ».
+« 79/79 scenarios passed ». Rien à créer : le script crée `/var/lib/onlycase-deploy/incoming` (root, 0700) au
+premier déploiement en mode release (pour l'enlever en annulant : `sudo rm -rf /var/lib/onlycase-deploy`).
 
 Annuler : `sudo install -m 0755 -o root -g root /root/onlycase-deploy.pre-release /usr/local/sbin/onlycase-deploy`.
 

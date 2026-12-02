@@ -7,10 +7,12 @@
 #   ssh deploy@server status                                       which instance is live, what each one runs
 # (by hand on the server: sudo onlycase-deploy release <sha> <sha256> < release.tar.gz, sudo onlycase-deploy <sha> < src.tar.gz…)
 #
-# Release mode (docs/DEPLOY_BLUE_GREEN.md, « Release construite par le CI »): the tarball is a ready release directory. Its
-# sha256 (the argument) and its MANIFEST (the commit; the Node major and ABI, arch and glibc it was built with, against this
-# server's node and glibc and EXPECTED_* below) are checked before anything changes; then it is extracted, each file checked
-# against its SHA256SUMS, and sharp and its prisma CLI (with the schema engine) loaded once as a dry run. Then the same steps
+# Release mode (docs/DEPLOY_BLUE_GREEN.md, « Release construite par le CI »): the tarball is a ready release directory,
+# received into root's own directory (size and time capped). Its sha256 (the argument), its member list (regular files,
+# directories and relative symlinks inside it only; unpacked size, free space) and its MANIFEST (the commit; the Node major
+# and ABI, arch and glibc it was built with, against this server's node and glibc and EXPECTED_* below) are checked before
+# anything changes; then the app user extracts it, the tree is checked to be exactly its SHA256SUMS and SYMLINKS, and sharp
+# and its prisma CLI (with the schema engine) are loaded once as a dry run. Then the same steps
 # as the source mode, without npm ci nor next build; the idle instance is only stopped right before the new release starts.
 #
 # Blue-green (docs/DEPLOY_BLUE_GREEN.md): two instances of the standalone server, onlycase@3000 and onlycase@3001, each
@@ -49,6 +51,14 @@ SMOKE=1
 NODE_BIN=/usr/bin/node
 EXPECTED_NODE_MAJOR=
 EXPECTED_ARCH=
+# Release mode: where the upload lands (root's own 0700 directory, on disk: not the app-owned releases/, not a tmpfs), and
+# the limits: the upload's size (400 MiB), the release's unpacked size (1.5 GiB), the space left on /srv afterwards (3 GiB),
+# the upload's duration (seconds; the lock is held meanwhile).
+INCOMING_DIR=/var/lib/onlycase-deploy/incoming
+MAX_RELEASE_BYTES=419430400
+MAX_UNPACKED_BYTES=1610612736
+MIN_FREE_BYTES=3221225472
+UPLOAD_TIMEOUT=600
 DEFAULTS=/etc/default/onlycase-deploy
 # shellcheck source=/dev/null
 [[ -r $DEFAULTS ]] && . "$DEFAULTS"
@@ -274,19 +284,107 @@ fi
 
 SHA=$CMD
 REL=$RELEASES/$SHA-$(date -u +%Y%m%d-%H%M%S)
-INCOMING=$RELEASES/.incoming-$SHA-$$.tar.gz
+INCOMING=
 SLOT_WAS=$(readlink "$SLOTS/$IDLE" || true)
+
+# Root's upload directory: created if missing, refused if it is not a real directory of root's. Uploads a run left behind
+# (killed: no cleanup) go, under the lock, at the start of every deploy, as do those of the first release-mode script,
+# which kept them in releases/ (deleted as entries, never followed).
+incoming_dir() {
+  install -d -m 0700 -o root -g root "$INCOMING_DIR"
+  [[ -d $INCOMING_DIR && ! -L $INCOMING_DIR && $(stat -c %u "$INCOMING_DIR") == "$(id -u)" ]] \
+    || die "$INCOMING_DIR is not a directory owned by $(id -un) (a symlink?): refusing to write there"
+  chmod 0700 "$INCOMING_DIR"
+}
+sweep_incoming() {
+  if [[ -d $INCOMING_DIR && ! -L $INCOMING_DIR ]]; then
+    find "$INCOMING_DIR" -mindepth 1 -maxdepth 1 -name 'release-*' -printf '    stale upload removed: %f\n' -delete
+  fi
+  find "$RELEASES" -mindepth 1 -maxdepth 1 -name '.incoming-*' -printf '    stale upload removed: %f\n' -delete 2>/dev/null || true
+}
+
+# Reads `tar -tvz` lines, prints the unpacked size of the regular files. Fails (saying why) on any member that is not a
+# regular file, a directory or a symlink (hard links, devices, fifos), with setuid/setgid/sticky bits, outside ./ or with
+# a .. component, under a symlink, or a symlink that is absolute or leads out of the release from its own directory.
+check_listing() {
+  LC_ALL=C awk '
+    function bad(msg) { print "!! " msg > "/dev/stderr"; err = 1; exit 1 }
+    {
+      type = substr($1, 1, 1); line = $0
+      sub(/^[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +/, "", line) # mode, owner/group, size, date, time
+      name = line; target = ""
+      if (type != "-" && type != "d" && type != "l") bad("member neither a file, a directory nor a symlink: " $0)
+      if ($1 ~ /[sStT]/) bad("setuid, setgid or sticky member: " $0)
+      if (type == "l") {
+        i = index(line, " -> "); if (!i) bad("unreadable symlink: " $0)
+        name = substr(line, 1, i - 1); target = substr(line, i + 4)
+      } else if (index(line, " -> ")) bad("member name with \" -> \": " $0)
+      if (name !~ /^\.(\/|$)/) bad("member outside ./: " name)
+      if (name ~ /(^|\/)\.\.(\/|$)/) bad(".. in a member path: " name)
+      if (type == "l") {
+        if (target == "" || target ~ /^\//) bad("absolute symlink: " name " -> " target)
+        n = split(name, part, "/"); depth = 0
+        for (k = 2; k < n; k++) if (part[k] != "" && part[k] != ".") depth++
+        m = split(target, part, "/")
+        for (k = 1; k <= m; k++) {
+          if (part[k] == "..") { if (--depth < 0) bad("symlink out of the release: " name " -> " target) }
+          else if (part[k] != "" && part[k] != ".") depth++
+        }
+        links[name "/"] = 1
+      }
+      names[NR] = name
+      if (type == "-") total += $3
+    }
+    END {
+      if (err) exit 1
+      for (i in names) for (l in links) if (index(names[i], l) == 1) { print "!! member under a symlink: " names[i] > "/dev/stderr"; exit 1 }
+      printf "%d\n", total
+    }'
+}
+
+# Run as the app in the release directory $1 (SHA256SUMS' sha256 from the MANIFEST in $2): the files on disk are exactly
+# those SHA256SUMS lists, with those sums; the symlinks exactly those SYMLINKS lists, each resolving inside the release;
+# nothing else (no fifo, no device).
+# shellcheck disable=SC2016 # expanded by the inner bash
+VERIFY_TREE='set -euo pipefail; cd "$1"; export LC_ALL=C
+no() { echo "!! $*" >&2; exit 1; }
+[[ -f SHA256SUMS && ! -L SHA256SUMS && -f SYMLINKS && ! -L SYMLINKS ]] || no "no SHA256SUMS or SYMLINKS file in the release"
+[[ $(sha256sum SHA256SUMS | cut -d" " -f1) == "$2" ]] || no "SHA256SUMS does not match the MANIFEST"
+[[ -z $(find . ! -type f ! -type d ! -type l -print -quit) ]] || no "the release holds something else than files, directories and symlinks"
+diff <(find . -type f ! -path ./SHA256SUMS ! -path ./MANIFEST | sort) <(cut -c67- SHA256SUMS | sort) >&2 \
+  || no "files on disk and SHA256SUMS differ (above)"
+diff <(find . -type l -printf "%p\t%l\n" | sort) SYMLINKS >&2 || no "symlinks on disk and SYMLINKS differ (above)"
+root=$(realpath -e .)
+while IFS=$(printf "\t") read -r link _; do
+  t=$(realpath -e "$link") && [[ $t == "$root"/* ]] || no "$link resolves outside the release"
+done <SYMLINKS
+sha256sum -c --quiet --strict SHA256SUMS || no "files of the release do not match its SHA256SUMS"'
 
 # Release mode: the tarball from stdin, its sha256 checked against the argument, then its MANIFEST against this server.
 # Nothing has changed yet when one of them refuses.
 version_le() { [[ $(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1) == "$1" ]]; }
 check_release() {
   local got manifest server node_v node_abi node_arch glibc major m_node m_major m_abi m_arch m_glibc
+  local rc=0 size listing unpacked avail
   echo "==> Receiving the release"
   install -d -o onlycase -g onlycase "$RELEASES"
-  cat >"$INCOMING"
+  incoming_dir
+  # A new file (mktemp: O_EXCL, never an existing one or a symlink) in root's own directory; at most one byte over the cap
+  # is read, within UPLOAD_TIMEOUT.
+  INCOMING=$(mktemp "$INCOMING_DIR/release-XXXXXXXXXX")
+  timeout "$UPLOAD_TIMEOUT" head -c $((MAX_RELEASE_BYTES + 1)) >"$INCOMING" || rc=$?
+  (( rc != 124 )) || die "upload not finished after ${UPLOAD_TIMEOUT}s (UPLOAD_TIMEOUT): refused"
+  (( rc == 0 )) || die "could not receive the upload (exit $rc)"
+  size=$(stat -c %s "$INCOMING")
+  (( size <= MAX_RELEASE_BYTES )) || die "upload larger than MAX_RELEASE_BYTES=$MAX_RELEASE_BYTES ($DEFAULTS): refused"
   got=$(sha256sum <"$INCOMING" | cut -d' ' -f1)
   [[ $got == "$TARBALL_SHA256" ]] || die "checksum mismatch: received $(du -h "$INCOMING" | cut -f1) with sha256 $got, expected $TARBALL_SHA256 (truncated upload?)"
+  listing=$(tar -tvzf "$INCOMING") || die "unreadable tarball"
+  unpacked=$(check_listing <<<"$listing") || die "unsafe release tarball (above): refused"
+  (( unpacked <= MAX_UNPACKED_BYTES )) || die "release of $unpacked bytes unpacked, over MAX_UNPACKED_BYTES=$MAX_UNPACKED_BYTES ($DEFAULTS): refused"
+  avail=$(df -P -B1 "$RELEASES" | awk 'NR == 2 { print $4 }')
+  [[ $avail =~ ^[0-9]+$ ]] && (( avail - unpacked >= MIN_FREE_BYTES )) \
+    || die "not enough space on $RELEASES: ${avail:-?} bytes free, the release takes $unpacked and MIN_FREE_BYTES=$MIN_FREE_BYTES must stay free"
   manifest=$(tar -xzOf "$INCOMING" ./MANIFEST 2>/dev/null) || die "no MANIFEST in the tarball: not a release built by make-release.sh (a source tree? deploy it with <sha> alone)"
   mf() { sed -n "s/^$1=//p" <<<"$manifest" | head -n 1; }
   [[ $(mf FORMAT) == 1 ]] || die "MANIFEST format '$(mf FORMAT)' unknown to this onlycase-deploy (reinstall it from the release's deploy/systemd)"
@@ -313,15 +411,16 @@ check_release() {
 # Extracts the checked release and tries what is native in it (sharp, the prisma CLI and its schema engine), as the app.
 install_release() {
   echo "==> Unpacking into $REL"
-  install -d -o onlycase -g onlycase "$REL"
-  tar -xzf "$INCOMING" -C "$REL" --no-same-owner
+  # Everything in releases/ (the app's) is done as the app: root only hands it the tarball on stdin. mkdir fails if
+  # anything already has that name.
+  as_app mkdir "$REL"
+  as_app tar -xz -C "$REL" --no-same-owner --no-same-permissions <"$INCOMING"
   rm -f "$INCOMING"
-  [[ $(sha256sum "$REL/SHA256SUMS" | cut -d' ' -f1) == "$RELEASE_SUMS" ]] || die "SHA256SUMS does not match the MANIFEST"
-  (cd "$REL" && sha256sum -c --quiet --strict SHA256SUMS) || die "files of the release do not match its SHA256SUMS"
+  as_app find "$REL" -type f -perm /7000 -exec chmod ugo-st {} +
+  as_app bash -c "$VERIFY_TREE" verify-release "$REL" "$RELEASE_SUMS" || die "the unpacked release is not what its MANIFEST describes (above)"
   [[ $(cat "$REL/REVISION") == "$SHA" ]] || die "REVISION of the release is not $SHA"
   [[ -f $REL/.next/standalone/server.js ]] || die "no .next/standalone/server.js in the release"
-  chown -R onlycase:onlycase "$REL"
-  ln -s $ROOT/.env "$REL/.env"
+  as_app ln -s $ROOT/.env "$REL/.env"
   cd "$REL"
   (cd .next/standalone && as_app "$NODE_BIN" -e 'require("sharp")') || die "sharp does not load from the release on this server"
   as_app CHECKPOINT_DISABLE=1 "$NODE_BIN" node_modules/prisma/build/index.js --version >/dev/null \
@@ -333,7 +432,7 @@ install_release() {
 on_exit() {
   local rc=$?
   uninterruptible
-  rm -f "$INCOMING"
+  [[ -z $INCOMING ]] || rm -f "$INCOMING"
   (( rc != 0 && !COMMITTED )) || return 0
   set +e
   echo "!! deploy of $SHA failed before the switch: :$ACTIVE ($(revision "$ACTIVE")) keeps serving" >&2
@@ -360,6 +459,7 @@ stop_idle() {
   systemctl stop "$(unit "$IDLE")"
 }
 
+sweep_incoming
 if [[ $MODE == release ]]; then
   check_release
   install_release
