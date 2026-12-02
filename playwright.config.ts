@@ -17,6 +17,12 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  projects: [
+    // Flags at their defaults, as a fresh install (and production) has them.
+    { name: "journeys", testMatch: "journeys.spec.ts" },
+    // Then the features behind a flag that is off by default, each switched on for its own test (e2e/flags.ts).
+    { name: "flags", testMatch: "flags.spec.ts", dependencies: ["journeys"] },
+  ],
   use: {
     ...devices["Desktop Chrome"],
     baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000",

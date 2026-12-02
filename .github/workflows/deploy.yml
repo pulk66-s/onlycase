@@ -190,7 +190,9 @@ jobs:
 
       # e2e ─ Playwright journeys (e2e/journeys.spec.ts) in headless Chromium against the same server on :3000: sign-up from a
       # beta invitation, explore, buy ×1 + opening, collection, decraft, trade, a legal page. Their global setup seeds the
-      # database first (e2e/seed.ts: network-free, fresh accounts). Only the headless shell is installed, cached per version.
+      # database first (e2e/seed.ts: network-free, fresh accounts). Then e2e/flags.spec.ts: each off-by-default flag (tips, age
+      # gate, private media, combat) switched on in this job's database only, for its own journey, then back off (e2e/flags.ts).
+      # Only the headless shell is installed, cached per version.
       - name: e2e · Playwright version
         id: playwright
         run: |

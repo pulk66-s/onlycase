@@ -23,6 +23,7 @@ import { prisma } from "@/server/db";
 import { hashPassword } from "@/server/password";
 import { sha256 } from "@/server/session";
 import { createUser } from "@/server/users";
+import { E2E_FLAGS } from "./run";
 
 export const E2E = {
   password: "e2e-Collector-2026",
@@ -54,6 +55,10 @@ export type RunData = {
   decrafter: { email: string; username: string; photoTitle: string; spares: number };
   trader: { email: string; username: string; giveTitle: string };
   partner: { email: string; username: string; giveTitle: string };
+  /** Flag journeys (e2e/flags.spec.ts): a member who has seen no tip yet, a photo owner, a combat player. */
+  tipster: { email: string; username: string };
+  viewer: { email: string; username: string; id: string; photoId: string; photoTitle: string };
+  fighter: { email: string; username: string };
 };
 
 const storageRoot = () => path.resolve(process.env.STORAGE_DIR ?? "storage");
@@ -129,6 +134,9 @@ export async function seedE2E(): Promise<RunData> {
   const suffix = Date.now().toString(36);
   const passwordHash = await hashPassword(E2E.password);
 
+  // A run stopped half-way through a flag journey may have left its flag on: back to the defaults (e2e/flags.ts).
+  await prisma.featureFlag.deleteMany({ where: { key: { in: [...E2E_FLAGS] } } });
+
   // Login and sign-up limits are counted per client address, and every run comes from the same one.
   await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: "login" } } });
   await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: "register" } } });
@@ -159,6 +167,14 @@ export async function seedE2E(): Promise<RunData> {
   await give(partner.id, byTitle("Night dune"), 2);
   await give(partner.id, byTitle("Dry oasis"), 1);
 
+  // Flag journeys. Fresh accounts have seen no onboarding tip (User.tipsSeen defaults to none).
+  const tipster = await member(`tipster_${suffix}`, passwordHash);
+  const viewer = await member(`viewer_${suffix}`, passwordHash);
+  const viewed = byTitle("Night dune");
+  await give(viewer.id, viewed, 1);
+  // Combat with training cards only: the collection has not allowed combat (Series.combatAllowedAt stays null).
+  const fighter = await member(`fighter_${suffix}`, passwordHash);
+
   return {
     suffix,
     password: E2E.password,
@@ -170,6 +186,9 @@ export async function seedE2E(): Promise<RunData> {
     decrafter: { email: decrafter.email, username: decrafter.username, photoTitle: decraftPhoto.title, spares: 2 },
     trader: { email: trader.email, username: trader.username, giveTitle: "Sand ripple" },
     partner: { email: partner.email, username: partner.username, giveTitle: "Night dune" },
+    tipster: { email: tipster.email, username: tipster.username },
+    viewer: { email: viewer.email, username: viewer.username, id: viewer.id, photoId: viewed.id, photoTitle: viewed.title },
+    fighter: { email: fighter.email, username: fighter.username },
   };
 }
 

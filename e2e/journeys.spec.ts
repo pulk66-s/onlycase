@@ -1,32 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { openCase, signIn, tab } from "./helpers";
 import { runData } from "./run";
 
 /**
  * Critical member journeys, in the browser, against the production build. Data: e2e/seed.ts (fresh accounts every run).
  * Selectors are roles and labels, in English (the interface's keys); no fixed waits, only Playwright's auto-waiting.
  */
-
-type Who = "buyer" | "decrafter" | "trader" | "partner";
-
-/** Signs in through the API (the login form itself is covered by the sign-up journey), then opens the app. */
-async function signIn(page: Page, who: Who) {
-  const run = runData();
-  const res = await page.request.post("/api/auth/login", { data: { email: run[who].email, password: run.password } });
-  expect(res.ok(), `login of ${who}: ${res.status()}`).toBe(true);
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
-}
-
-/** A tab of the app's side menu. */
-const tab = (page: Page, name: string) => page.getByRole("complementary").getByRole("navigation").getByRole("button", { name, exact: true });
-
-/** From Explore, finds the e2e case with the search box and opens its page. */
-async function openCase(page: Page) {
-  const { caseName } = runData();
-  await page.getByRole("searchbox", { name: "Search for a creator, a series or a case" }).fill(caseName);
-  await page.getByRole("button", { name: `View ${caseName}` }).first().click();
-  await expect(page.getByRole("main").getByRole("heading", { level: 1, name: caseName })).toBeVisible();
-}
 
 test("sign up from a beta invitation, log out, log back in", async ({ page }) => {
   // Closed beta (the `beta` flag's default): sign-up goes through an approved access request's invitation link. The seed
