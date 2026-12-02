@@ -69,7 +69,7 @@ Baisser sa limite de dépense ou s'auto-exclure pourrait être exposé plus tard
 
 ### Où vit le serveur
 
-**Dans l'app Next, en route `/api/mcp`.** C'est Next qui tourne en prod (`deploy/systemd/onlycase.service`), le Rust
+**Dans l'app Next, en route `/api/mcp`.** C'est Next qui tourne en prod (`deploy/systemd/onlycase@.service`), le Rust
 est prêt mais pas encore branché. Le MCP appelle directement les fonctions de `src/server/*` : pas d'appel HTTP vers
 nos propres routes, pas de logique dupliquée.
 

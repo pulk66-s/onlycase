@@ -1,111 +1,277 @@
 #!/usr/bin/env bash
-# Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command:
-#   git archive --format=tar.gz <sha> | ssh deploy@server <sha>
-# Builds the release next to the live one, dumps the database (last $KEEP_BACKUPS kept in $BACKUPS), migrates it, swaps
-# the directories (service stopped in between), starts the service and rolls the code back if the app or its static assets don't answer. Migrations are not rolled back,
-# so they must stay backward compatible; restore a dump with pg_restore --clean if one goes wrong.
+# Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command
+# (its only argument is the ssh command line):
+#   git archive --format=tar.gz <sha> | ssh deploy@server <sha>     deploy that commit
+#   ssh deploy@server rollback                                     send the traffic back to the other instance
+#   ssh deploy@server status                                       which instance is live, what each one runs
+# (by hand on the server: sudo onlycase-deploy <sha> < release.tar.gz, sudo onlycase-deploy rollback…)
+#
+# Blue-green (docs/DEPLOY_BLUE_GREEN.md): two instances of the standalone server, onlycase@3000 and onlycase@3001, each
+# running the release its slot /srv/onlycase/slots/<port> points to (a directory of /srv/onlycase/releases). nginx sends
+# the traffic to the one named in /etc/nginx/onlycase-upstream.conf (the live one); the other is idle.
+# A deploy builds the new release in its own directory, dumps the database (last $KEEP_BACKUPS kept in $BACKUPS), migrates
+# it, starts the new release on the idle port and health-checks it there (its static assets as is, as nginx forwards a
+# visitor and in French, then the release's own deploy/systemd/smoke-standalone.sh). Only then is nginx switched to it
+# (atomic file swap, nginx -t, reload: nginx's old workers finish the requests in flight on the old instance). Any failure
+# before the switch leaves the live instance untouched: it never stops serving; the new instance is stopped, its slot put
+# back, its release deleted.
+# The old instance stays up, idle, for $ROLLBACK_WINDOW (`rollback` sends the traffic back to it at once), then gets a
+# SIGTERM: it drains what it still serves and exits. After the window, `rollback` starts it again first (a few seconds).
+# Migrations are not rolled back, and the old release runs on the new schema (during the deploy, and after a rollback):
+# they must be additive (docs/DEPLOY_BLUE_GREEN.md); restore a dump with pg_restore --clean if one goes wrong.
 set -euo pipefail
 
 ROOT=/srv/onlycase
-APP=$ROOT/app
-NEXT=$ROOT/app.next
-PREV=$ROOT/app.prev
-SERVICE=onlycase.service
-URL=http://127.0.0.1:3000/
+RELEASES=$ROOT/releases
+SLOTS=$ROOT/slots
+# Symlink to the live release, kept for the commands run "in the app" (README) and for its REVISION.
+CURRENT=$ROOT/app
+UPSTREAM=/etc/nginx/onlycase-upstream.conf
+PORTS=(3000 3001)
 BACKUPS=/var/backups/onlycase
 KEEP_BACKUPS=20
+LOCK=/run/onlycase-deploy.lock
+# How long the previous instance stays up after a switch (a systemd time span; 0 stops it right away). Overridable in
+# /etc/default/onlycase-deploy (ROLLBACK_WINDOW=30min, SMOKE=0).
+ROLLBACK_WINDOW=10min
+SMOKE=1
+DEFAULTS=/etc/default/onlycase-deploy
+# shellcheck source=/dev/null
+[[ -r $DEFAULTS ]] && . "$DEFAULTS"
 
-SHA=${1:-}
-[[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "usage: onlycase-deploy <commit sha> < release.tar.gz" >&2; exit 2; }
+CMD=${1:-}
+case $CMD in
+  rollback | status) ;;
+  *) [[ $CMD =~ ^[0-9a-f]{40}$ ]] || { echo "usage: onlycase-deploy <commit sha> < release.tar.gz | rollback | status" >&2; exit 2; } ;;
+esac
 
-exec 9>/run/onlycase-deploy.lock
-flock -n 9 || { echo "another deploy is running" >&2; exit 1; }
-
+die() { echo "!! $*" >&2; exit 1; }
+unit() { echo "onlycase@$1.service"; }
+other() { if [[ $1 == "${PORTS[0]}" ]]; then echo "${PORTS[1]}"; else echo "${PORTS[0]}"; fi; }
+revision() { cat "$SLOTS/$1/REVISION" 2>/dev/null || echo '?'; }
 as_app() { runuser -u onlycase -- env HOME=$ROOT NEXT_TELEMETRY_DISABLED=1 "$@"; }
 
-echo "==> Unpacking $SHA"
-rm -rf "$NEXT"
-install -d -o onlycase -g onlycase "$NEXT"
-tar -xz -C "$NEXT" --no-same-owner
-chown -R onlycase:onlycase "$NEXT"
-ln -s $ROOT/.env "$NEXT/.env"
-echo "$SHA" > "$NEXT/REVISION"
+# The live port is the one nginx sends the traffic to: the upstream file is the only record of it.
+ACTIVE=$(sed -nE 's/^[[:space:]]*server[[:space:]]+127\.0\.0\.1:([0-9]+);.*/\1/p' "$UPSTREAM" 2>/dev/null | head -n 1 || true)
+[[ $ACTIVE == "${PORTS[0]}" || $ACTIVE == "${PORTS[1]}" ]] && [[ -d $SLOTS ]] \
+  || die "no blue-green layout here ($UPSTREAM naming 127.0.0.1:${PORTS[0]} or :${PORTS[1]}, $SLOTS): see docs/DEPLOY_BLUE_GREEN.md"
+IDLE=$(other "$ACTIVE")
+
+if [[ $CMD == status ]]; then
+  echo "live: :$ACTIVE ($(revision "$ACTIVE"))"
+  for p in "${PORTS[@]}"; do
+    echo ":$p  $(systemctl is-active "$(unit "$p")" || true)  $(readlink "$SLOTS/$p" || echo '(no release)')  $(revision "$p")"
+  done
+  systemctl list-timers --all --no-pager 'onlycase-stop-*' || true
+  exit 0
+fi
+
+exec 9>"$LOCK"
+flock -n 9 || die "another deploy is running"
+
+# Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
+# Extra arguments go to every curl (headers).
+assets_ok() {
+  local url=$1 page assets asset code rc; shift
+  page=$(curl -sL --max-redirs 10 "$@" "$url"); rc=$?
+  if (( rc != 0 )); then
+    # Say why: a redirect loop (curl 47), a refused connection (7), a timeout (28)… with the first answer's status and Location.
+    echo "!! curl -sL $* $url failed (curl exit $rc): $(curl -s -o /dev/null -w 'HTTP %{http_code}, Location: %{redirect_url}' "$@" "$url" || true)" >&2
+    return 1
+  fi
+  assets=$(grep -oE '/_next/static/[^"]+\.(css|js)' <<<"$page" | sort -u)
+  [[ -n $assets ]] || { echo "!! $url ($*) links no /_next/static asset" >&2; return 1; }
+  for asset in $assets; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$@" "${url%/}$asset" || true)
+    [[ $code == 200 ]] || { echo "!! $asset ($*) answered $code" >&2; return 1; }
+  done
+  echo "    $(wc -l <<<"$assets") static assets OK${*:+ ($*)}"
+}
+
+# Waits up to a minute for the instance on port $1 to answer, then checks its assets: plain, as nginx forwards a visitor
+# (https + public host), and in French (the Accept-Language rewrite to /fr).
+healthy() {
+  local url="http://127.0.0.1:$1/" code
+  for _ in $(seq 30); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+    if [[ $code =~ ^[23] ]]; then
+      assets_ok "$url" && assets_ok "$url" -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr' \
+        && assets_ok "$url" -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr' -H 'Accept-Language: fr-FR,fr;q=0.9'
+      return
+    fi
+    sleep 2
+  done
+  echo "!! $url is not answering" >&2
+  return 1
+}
+
+# The release's own smoke test (redirect chains, <html lang>, Cache-Control…) against the instance on port $1, for the
+# state the lang_es flag has in the database. Releases older than the script skip it.
+smoke() {
+  local port=$1 script=$2/deploy/systemd/smoke-standalone.sh lang_es=off out hits
+  [[ $SMOKE == 1 ]] || { echo "    smoke test off (SMOKE=$SMOKE)"; return 0; }
+  [[ -f $script ]] || { echo "    no deploy/systemd/smoke-standalone.sh in this release: smoke test skipped"; return 0; }
+  [[ $(curl -s "http://127.0.0.1:$port/api/flags" || true) == *'"lang_es":true'* ]] && lang_es=on
+  if ! out=$(as_app env SMOKE_LANG_ES=$lang_es bash "$script" "$port" 2>&1); then
+    echo "$out" | grep -E 'FAIL|^==' >&2
+    echo "!! smoke-standalone.sh $port failed (lang_es $lang_es)" >&2
+    return 1
+  fi
+  hits=$(journalctl -u "$(unit "$port")" --since "@$STARTED_AT" -o cat --no-pager 2>/dev/null | grep -c 'Failed to proxy' || true)
+  (( ${hits:-0} == 0 )) || { echo "!! onlycase@$port logged « Failed to proxy » $hits times" >&2; return 1; }
+  echo "    smoke-standalone.sh OK (lang_es $lang_es)"
+}
+
+write_upstream() {
+  local tmp
+  tmp=$(mktemp "$UPSTREAM.XXXXXX")
+  printf '# Written by onlycase-deploy: the live instance, onlycase@%s. Included by the upstream block of the site.\nserver 127.0.0.1:%s;\n' "$1" "$1" >"$tmp"
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$UPSTREAM"
+}
+
+# Sends the traffic to port $1: a reload lets nginx's old workers finish their requests on the old instance. On a refusal
+# (nginx -t, reload), the file goes back as it was and nothing changed for visitors.
+switch_to() {
+  write_upstream "$1"
+  if nginx -t -q && systemctl reload nginx; then return 0; fi
+  echo "!! nginx refused the switch to :$1, the traffic stays on :$ACTIVE" >&2
+  write_upstream "$ACTIVE"
+  systemctl reload nginx || true
+  return 1
+}
+
+cancel_stop() { systemctl stop "onlycase-stop-$1.timer" 2>/dev/null || true; }
+
+# After a switch: the new live instance starts at boot (not the other one), the app symlink follows, and the old instance
+# drains and stops, now or after the rollback window.
+after_switch() {
+  local live=$1 old=$2 tmp
+  systemctl enable --quiet "$(unit "$live")" || echo "!! could not enable $(unit "$live")" >&2
+  systemctl disable --quiet "$(unit "$old")" || echo "!! could not disable $(unit "$old")" >&2
+  if [[ -L $CURRENT || ! -e $CURRENT ]]; then
+    tmp=$CURRENT.tmp-$$
+    ln -sfn "$(readlink "$SLOTS/$live")" "$tmp" && mv -fT "$tmp" "$CURRENT" || echo "!! could not point $CURRENT at the live release" >&2
+  else
+    echo "!! $CURRENT is not a symlink: left as is (docs/DEPLOY_BLUE_GREEN.md, step 6)" >&2
+  fi
+  cancel_stop "$old"
+  if [[ $ROLLBACK_WINDOW == 0 ]]; then
+    sleep 2 # nginx's reload is asynchronous: let the new workers take over before the old instance stops accepting
+    echo "==> Stopping :$old (drains the requests in flight)"
+    systemctl stop "$(unit "$old")" || echo "!! could not stop $(unit "$old")" >&2
+  elif systemd-run --quiet --collect --unit="onlycase-stop-$old" --on-active="$ROLLBACK_WINDOW" --timer-property=AccuracySec=1s \
+      /bin/systemctl stop "$(unit "$old")"; then
+    echo "==> :$old ($(revision "$old")) stays up $ROLLBACK_WINDOW for \`onlycase-deploy rollback\`, then drains and stops"
+  else
+    echo "!! could not schedule the stop of :$old: stopping it now" >&2
+    systemctl stop "$(unit "$old")" || true
+  fi
+}
+
+STARTED=0
+COMMITTED=0
+STARTED_AT=$(date +%s)
+trap 'exit 1' INT TERM HUP
+
+if [[ $CMD == rollback ]]; then
+  TARGET=$IDLE
+  [[ -L $SLOTS/$TARGET && -d $SLOTS/$TARGET/ ]] || die "no previous release on :$TARGET to roll back to"
+  on_exit() {
+    local rc=$?
+    if (( rc != 0 && !COMMITTED && STARTED )); then systemctl stop "$(unit "$TARGET")" || true; fi
+    if (( rc != 0 && !COMMITTED )); then echo "!! rollback failed: :$ACTIVE ($(revision "$ACTIVE")) keeps serving" >&2; fi
+  }
+  trap on_exit EXIT
+  echo "==> Rolling back from :$ACTIVE ($(revision "$ACTIVE")) to :$TARGET ($(revision "$TARGET"))"
+  cancel_stop "$TARGET"
+  if ! systemctl is-active --quiet "$(unit "$TARGET")"; then
+    echo "    :$TARGET is stopped (rollback window over): starting it"
+    STARTED=1
+    systemctl start "$(unit "$TARGET")"
+  fi
+  healthy "$TARGET" || exit 1
+  switch_to "$TARGET" || exit 1
+  COMMITTED=1
+  after_switch "$TARGET" "$ACTIVE"
+  echo "==> Live on :$TARGET ($(revision "$TARGET")); \`onlycase-deploy rollback\` again goes forward to $(revision "$ACTIVE")"
+  exit 0
+fi
+
+SHA=$CMD
+REL=$RELEASES/$SHA-$(date -u +%Y%m%d-%H%M%S)
+SLOT_WAS=$(readlink "$SLOTS/$IDLE" || true)
+
+# Before the switch, a failure (any step: set -e) undoes what this deploy did, and only that: the live instance is never
+# touched. Migrations already applied stay (they are additive).
+on_exit() {
+  local rc=$?
+  (( rc != 0 && !COMMITTED )) || return 0
+  set +e
+  echo "!! deploy of $SHA failed before the switch: :$ACTIVE ($(revision "$ACTIVE")) keeps serving" >&2
+  if (( STARTED )); then
+    journalctl -u "$(unit "$IDLE")" -n 40 --no-pager >&2
+    systemctl stop "$(unit "$IDLE")"
+  fi
+  if [[ -n $SLOT_WAS ]]; then ln -sfn "$SLOT_WAS" "$SLOTS/$IDLE"; else rm -f "$SLOTS/$IDLE"; fi
+  rm -rf "$REL"
+}
+trap on_exit EXIT
+
+echo "==> Deploying $SHA on :$IDLE (live: :$ACTIVE, $(revision "$ACTIVE"))"
+# The idle instance is the previous release kept for a rollback: it goes now, before the build needs the memory.
+cancel_stop "$IDLE"
+if systemctl is-active --quiet "$(unit "$IDLE")"; then
+  echo "==> Stopping the idle :$IDLE ($(revision "$IDLE")): its rollback window ends"
+  systemctl stop "$(unit "$IDLE")"
+fi
+
+echo "==> Unpacking into $REL"
+install -d -o onlycase -g onlycase "$RELEASES" "$REL"
+tar -xz -C "$REL" --no-same-owner
+chown -R onlycase:onlycase "$REL"
+ln -s $ROOT/.env "$REL/.env"
+echo "$SHA" >"$REL/REVISION"
 
 echo "==> Installing and building"
-cd "$NEXT"
+cd "$REL"
 as_app npm ci --no-audit --no-fund
 as_app npm run build
-# The standalone server (see onlycase.service) doesn't carry the static assets: they are copied next to it, as in the Dockerfile.
+# The standalone server (see onlycase@.service) doesn't carry the static assets: they are copied next to it, as in the Dockerfile.
 as_app cp -r public .next/standalone/public
 as_app cp -r .next/static .next/standalone/.next/static
 
 echo "==> Backing up the database"
 install -d -m 0700 -o postgres -g root "$BACKUPS"
 runuser -u postgres -- pg_dump -Fc -f "$BACKUPS/onlycase-$(date -u +%Y%m%d-%H%M%S)-predeploy-${SHA:0:7}.dump" onlycase
+# shellcheck disable=SC2012 # names without spaces
 ls -1t "$BACKUPS"/*-predeploy-*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
 
+# From here the live instance (old code) runs on the new schema: additive migrations only.
 echo "==> Migrating the database"
 as_app npx prisma migrate deploy
 
-# Puts the previous release back in $APP and starts it, whatever step the switch stopped at (after the stop, after one
-# rename, after both); the rollback below uses it too. Best effort, without set -e: every step that can be done is done.
-restore_previous() {
-  trap - ERR
-  set +e
-  systemctl stop $SERVICE
-  if [[ -d $PREV ]]; then
-    if [[ -d $APP ]]; then rm -rf "$NEXT"; mv "$APP" "$NEXT"; fi
-    mv "$PREV" "$APP"
-  fi
-  systemctl start $SERVICE
-}
+echo "==> Starting $SHA on :$IDLE"
+ln -sfn "$REL" "$SLOTS/$IDLE"
+STARTED=1
+STARTED_AT=$(date +%s)
+systemctl start "$(unit "$IDLE")"
 
-echo "==> Switching release"
-rm -rf "$PREV"
-# From the stop on, a failing step (a rename, the start) brings the previous release back up instead of leaving the site down.
-trap 'echo "!! switching release failed, restoring the previous one" >&2; restore_previous; exit 1' ERR
-# Stop first: while it drains, the old server still loads chunks lazily from $APP, which must stay its own release.
-systemctl stop $SERVICE
-mv "$APP" "$PREV"
-mv "$NEXT" "$APP"
-systemctl start $SERVICE
-trap - ERR
+echo "==> Checking :$IDLE"
+# Called with `|| exit 1`: errexit stays off inside them, so they report their own failures.
+healthy "$IDLE" || exit 1
+smoke "$IDLE" "$REL" || exit 1
 
-# Every script and stylesheet the home page links must load too: a server missing .next/static still answers / with a 200.
-# Extra arguments go to every curl (headers): run once as is and once as nginx forwards a visitor (Host, https).
-assets_ok() {
-  local page assets asset code rc
-  page=$(curl -sL --max-redirs 10 "$@" "$URL"); rc=$?
-  if (( rc != 0 )); then
-    # Say why: a redirect loop (curl 47), a refused connection (7), a timeout (28)… with the first answer's status and Location.
-    echo "!! curl -sL $* $URL failed (curl exit $rc): $(curl -s -o /dev/null -w 'HTTP %{http_code}, Location: %{redirect_url}' "$@" "$URL" || true)" >&2
-    return 1
-  fi
-  assets=$(grep -oE '/_next/static/[^"]+\.(css|js)' <<<"$page" | sort -u)
-  [[ -n $assets ]] || { echo "!! $URL ($*) links no /_next/static asset" >&2; return 1; }
-  for asset in $assets; do
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$@" "${URL%/}$asset" || true)
-    [[ $code == 200 ]] || { echo "!! $asset ($*) answered $code" >&2; return 1; }
-  done
-  echo "    $(wc -l <<<"$assets") static assets OK${*:+ ($*)}"
-}
+echo "==> Switching nginx to :$IDLE"
+switch_to "$IDLE" || exit 1
+COMMITTED=1
+after_switch "$IDLE" "$ACTIVE"
 
-healthy() {
-  for _ in $(seq 30); do
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$URL" || true)
-    # Plain, as nginx sends it (https + public host), and in French (the Accept-Language rewrite to /fr).
-    [[ $code =~ ^[23] ]] && { assets_ok && assets_ok -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr' \
-      && assets_ok -H 'X-Forwarded-Proto: https' -H 'Host: onlycase.fr' -H 'Accept-Language: fr-FR,fr;q=0.9'; return; }
-    sleep 2
-  done
-  return 1
-}
+# Releases no slot points to (the one before the previous) go; the live one and the rollback one stay.
+for d in "$RELEASES"/*/; do
+  d=${d%/}
+  [[ -d $d ]] || continue
+  [[ $d -ef $SLOTS/${PORTS[0]} || $d -ef $SLOTS/${PORTS[1]} ]] || rm -rf "$d"
+done
 
-if healthy; then
-  echo "==> Deployed $SHA"
-else
-  echo "!! $URL is not answering, rolling back to $(cat "$PREV/REVISION" 2>/dev/null || echo 'the previous release')" >&2
-  journalctl -u $SERVICE -n 40 --no-pager >&2 || true
-  restore_previous
-  exit 1
-fi
+echo "==> Deployed $SHA on :$IDLE"

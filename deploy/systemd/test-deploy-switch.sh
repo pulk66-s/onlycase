@@ -1,61 +1,214 @@
 #!/usr/bin/env bash
-# Dry run of onlycase-deploy.sh's release switch, as a normal user, without systemd, npm or PostgreSQL: a copy of the
-# script runs in a temporary root with stub commands, and each scenario checks which release ends up live and started.
+# Dry run of onlycase-deploy.sh's blue-green switch, as a normal user, without systemd, nginx, npm or PostgreSQL: a copy
+# of the script runs in a temporary root with stub commands. systemctl keeps the state of the units as files (a running
+# instance is one whose file exists), nginx -t checks the upstream file, a reload copies it to what "nginx serves", and
+# curl answers for a port only while its instance runs (502 when its release is marked BROKEN). Each scenario checks
+# which port nginx serves, the release it runs, and what happened to the other instance.
 #   bash deploy/systemd/test-deploy-switch.sh
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 OLD=1111111111111111111111111111111111111111
 NEW=2222222222222222222222222222222222222222
+NEW2=3333333333333333333333333333333333333333
 fails=0
+cases=0
 
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$T/bin/$1"; chmod +x "$T/bin/$1"; }
 
+# A source tree as `git archive` sends it; "broken" makes the built server answer 502, "smoke-fails" its smoke test fail.
+tarball() { # out, kind
+  local src
+  src=$(mktemp -d)
+  mkdir -p "$src/public" "$src/deploy/systemd"
+  printf '#!/usr/bin/env bash\n[[ -z ${FAIL_SMOKE:-} ]]\n' >"$src/deploy/systemd/smoke-standalone.sh"
+  [[ ${2:-} == broken ]] && touch "$src/BROKEN"
+  tar -czf "$1" -C "$src" .
+  rm -rf "$src"
+}
+
 setup() {
   T=$(mktemp -d)
-  mkdir -p "$T/bin" "$T/srv/app" "$T/src/public"
-  echo "$OLD" >"$T/srv/app/REVISION"
-  tar -czf "$T/release.tar.gz" -C "$T/src" .
-  sed -e "s#^ROOT=/srv/onlycase#ROOT=$T/srv#" -e "s#/run/onlycase-deploy.lock#$T/lock#" \
+  mkdir -p "$T/bin" "$T/srv/releases/$OLD-1" "$T/srv/slots" "$T/units" "$T/timers" "$T/nginx"
+  echo "$OLD" >"$T/srv/releases/$OLD-1/REVISION"
+  ln -s "$T/srv/releases/$OLD-1" "$T/srv/slots/3000"
+  ln -s "$T/srv/releases/$OLD-1" "$T/srv/app"
+  printf 'server 127.0.0.1:3000;\n' >"$T/nginx/onlycase-upstream.conf"
+  cp "$T/nginx/onlycase-upstream.conf" "$T/nginx-serves"
+  touch "$T/units/onlycase@3000.service"
+  : >"$T/defaults"
+  tarball "$T/new.tar.gz"
+  sed -e "s#^ROOT=/srv/onlycase#ROOT=$T/srv#" -e "s#^LOCK=.*#LOCK=$T/lock#" \
+      -e "s#^UPSTREAM=.*#UPSTREAM=$T/nginx/onlycase-upstream.conf#" \
+      -e "s#^DEFAULTS=.*#DEFAULTS=$T/defaults#" \
       -e "s#^BACKUPS=/var/backups/onlycase#BACKUPS=$T/backups#" "$HERE/onlycase-deploy.sh" >"$T/deploy.sh"
-  # systemctl logs its calls; FAIL_START=1 makes the first start fail.
-  stub systemctl 'echo "$*" >>"'"$T"'/systemctl.log"
-[[ $1 == start && -n ${FAIL_START:-} && ! -e "'"$T"'/start-failed" ]] && { touch "'"$T"'/start-failed"; exit 1; }
-exit 0'
-  # FAIL_MV=1: the rename of the new release into place fails once.
-  stub mv 'if [[ -n ${FAIL_MV:-} && $1 == *app.next && ! -e "'"$T"'/mv-failed" ]]; then touch "'"$T"'/mv-failed"; exit 1; fi
-exec /bin/mv "$@"'
+
+  # systemctl: units as files in $T/units. FAIL_START=1: starting an instance fails. FAIL_RELOAD=1: nginx's reload fails.
+  stub systemctl 'U='"$T"'/units; echo "$*" >>"'"$T"'/systemctl.log"
+case $1 in
+  start) [[ -n ${FAIL_START:-} ]] && exit 1; touch "$U/$2" ;;
+  stop) [[ -e $U/$2 ]] || exit 5; rm -f "$U/$2" ;;
+  is-active) [[ $2 == --quiet ]] && shift; [[ -e $U/$2 ]] && { echo active; exit 0; }; echo inactive; exit 3 ;;
+  reload) [[ $2 == nginx && -z ${FAIL_RELOAD:-} ]] || exit 1; cp "'"$T"'/nginx/onlycase-upstream.conf" "'"$T"'/nginx-serves" ;;
+  enable|disable|list-timers) ;;
+  *) exit 1 ;;
+esac'
+  # systemd-run: the timer is a unit file, the command it would run is kept to be fired by the test.
+  stub systemd-run 'for a; do [[ $a == --unit=* ]] && name=${a#--unit=}; done
+while [[ $1 == -* ]]; do shift; done
+touch "'"$T"'/units/$name.timer"; echo "$*" >"'"$T"'/timers/$name"'
+  # FAIL_NGINX_T=1: the configuration test fails.
+  stub nginx '[[ -z ${FAIL_NGINX_T:-} ]] && grep -qE "^server 127\.0\.0\.1:300[01];$" "'"$T"'/nginx/onlycase-upstream.conf"'
+  # curl: refused (exit 7) unless the instance of the port runs; 502 from a BROKEN release.
+  stub curl 'url=${*: -1}; port=${url#http://127.0.0.1:}; port=${port%%/*}
+[[ -e "'"$T"'/units/onlycase@$port.service" ]] || exit 7
+code=200; [[ -e "'"$T"'/srv/slots/$port/BROKEN" ]] && code=502
+if [[ " $* " == *" -o /dev/null "* ]]; then echo $code
+elif [[ $url == */api/flags ]]; then echo "{\"lang_es\":false}"
+elif [[ $code == 200 ]]; then echo "<script src=\"/_next/static/app.js\"></script>"
+else echo "Bad Gateway"; fi'
   stub runuser 'shift 3; exec "$@"'
   stub install 'for a; do d=$a; done; mkdir -p "$d"'
   stub chown 'exit 0'
   stub npm '[[ $1 == run ]] && mkdir -p .next/standalone/.next .next/static; exit 0'
-  stub npx 'exit 0'
+  # FAIL_MIGRATE=1: prisma migrate deploy fails (a failure half-way through the deploy).
+  stub npx '[[ -z ${FAIL_MIGRATE:-} ]]'
   stub pg_dump 'shift 2; touch "$1"'
   stub journalctl 'exit 0'
   stub sleep 'exit 0'
-  # HEALTH=down: the new release never answers.
-  stub curl 'if [[ " $* " == *" -o /dev/null "* ]]; then [[ ${HEALTH:-up} == up ]] && echo 200 || echo 502
-else echo "<script src=\"/_next/static/app.js\"></script>"; fi'
 }
 
-check() { # name, expected exit, expected live revision
-  local name=$1 want_exit=$2 want_rev=$3 got_exit=0
-  PATH="$T/bin:$PATH" bash "$T/deploy.sh" "$NEW" <"$T/release.tar.gz" >"$T/out" 2>&1 || got_exit=$?
-  local rev last
-  rev=$(cat "$T/srv/app/REVISION" 2>/dev/null || echo none)
-  last=$(tail -n 1 "$T/systemctl.log" 2>/dev/null || echo none)
-  if [[ $got_exit == "$want_exit" && $rev == "$want_rev" && $last == start* ]]; then
-    echo "ok   $name"
+run() { # command [tarball]: runs the deploy script, sets $code
+  code=0
+  PATH="$T/bin:$PATH" bash "$T/deploy.sh" "$@" <"${STDIN:-$T/new.tar.gz}" >>"$T/out" 2>&1 || code=$?
+}
+
+# Fires the pending stop of port $1 (its rollback window is over).
+fire() { local c; c=$(cat "$T/timers/onlycase-stop-$1"); rm -f "$T/units/onlycase-stop-$1.timer"; PATH="$T/bin:$PATH" ${c#/bin/}; }
+
+serving() { sed -nE 's/^server 127\.0\.0\.1:([0-9]+);/\1/p' "$T/nginx-serves"; }
+upstream() { sed -nE 's/^server 127\.0\.0\.1:([0-9]+);/\1/p' "$T/nginx/onlycase-upstream.conf"; }
+rev() { cat "$T/srv/slots/$1/REVISION" 2>/dev/null || echo none; }
+running() { [[ -e $T/units/onlycase@$1.service ]]; }
+timer() { [[ -e $T/units/onlycase-stop-$1.timer ]]; }
+nreleases() { find "$T/srv/releases" -mindepth 1 -maxdepth 1 -type d | wc -l; }
+
+problems=()
+expect() { # description, condition...
+  local what=$1; shift
+  "$@" || problems+=("$what")
+}
+finish() { # scenario name
+  cases=$((cases + 1))
+  if (( ${#problems[@]} == 0 )); then
+    echo "ok   $1"
   else
-    echo "FAIL $name: exit $got_exit (want $want_exit), live ${rev:0:7} (want ${want_rev:0:7}), last systemctl '$last'"
-    sed 's/^/     /' "$T/out"
+    echo "FAIL $1"
+    printf '     - %s\n' "${problems[@]}"
+    sed 's/^/     | /' "$T/out"
     fails=$((fails + 1))
   fi
+  problems=()
   rm -rf "$T"
 }
 
-setup; check "a healthy release goes live" 0 "$NEW"
-setup; FAIL_MV=1 check "a failing rename brings the previous release back up" 1 "$OLD"
-setup; FAIL_START=1 check "a failing start brings the previous release back up" 1 "$OLD"
-setup; HEALTH=down check "an unhealthy release is rolled back" 1 "$OLD"
-exit $fails
+# The live instance kept serving the old release, untouched; the new one is gone without a trace.
+untouched() {
+  expect "exit 1 (got $code)" test "$code" = 1
+  expect "nginx still serves :3000 (serves :$(serving))" test "$(serving)" = 3000
+  expect "upstream file still :3000 (is :$(upstream))" test "$(upstream)" = 3000
+  expect ":3000 still runs $OLD" test "$(rev 3000)" = "$OLD"
+  expect ":3000 still running" running 3000
+  expect ":3000 never stopped" bash -c "! grep -q '^stop onlycase@3000' '$T/systemctl.log'"
+  expect ":3001 not left running" bash -c "! test -e '$T/units/onlycase@3001.service'"
+  expect "slot 3001 put back (none before)" bash -c "! test -e '$T/srv/slots/3001'"
+  expect "new release deleted ($(nreleases) releases)" test "$(nreleases)" = 1
+  expect "app still the old release" test "$(cat "$T/srv/app/REVISION")" = "$OLD"
+}
+
+setup; echo ROLLBACK_WINDOW=0 >"$T/defaults"; run "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001" test "$(serving)" = 3001
+expect ":3001 runs the new release" test "$(rev 3001)" = "$NEW"
+expect ":3001 running" running 3001
+expect ":3000 drained and stopped" bash -c "! test -e '$T/units/onlycase@3000.service'"
+expect "nginx reloaded before :3000 stopped" bash -c "grep -n '' '$T/systemctl.log' | grep -E 'reload nginx|stop onlycase@3000' | head -1 | grep -q reload"
+expect "onlycase@3001 enabled, @3000 disabled" grep -q 'disable --quiet onlycase@3000' "$T/systemctl.log"
+expect "app points at the new release" test "$(cat "$T/srv/app/REVISION")" = "$NEW"
+finish "a healthy deploy switches nginx and drains the old instance (ROLLBACK_WINDOW=0)"
+
+setup; run "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001" test "$(serving)" = 3001
+expect ":3000 still up for a rollback" running 3000
+expect "its stop scheduled" grep -q 'systemctl stop onlycase@3000.service' "$T/timers/onlycase-stop-3000"
+fire 3000
+expect ":3000 stopped once the window is over" bash -c "! test -e '$T/units/onlycase@3000.service'"
+expect "both releases kept for a rollback" test "$(nreleases)" = 2
+finish "a healthy deploy keeps the old instance up for the rollback window, then stops it"
+
+setup; tarball "$T/new.tar.gz" broken; run "$NEW"; untouched
+expect "nginx never reloaded" bash -c "! grep -q 'reload nginx' '$T/systemctl.log'"
+finish "an unhealthy release never gets the traffic"
+
+setup; FAIL_SMOKE=1 run "$NEW"; untouched
+finish "a release failing its smoke test never gets the traffic"
+
+setup; FAIL_START=1 run "$NEW"; untouched
+finish "a release that does not start never gets the traffic"
+
+setup; FAIL_MIGRATE=1 run "$NEW"; untouched
+expect "new instance never started" bash -c "! grep -q 'start onlycase@3001' '$T/systemctl.log'"
+finish "a failure half-way (migration) leaves the live instance serving"
+
+setup; FAIL_NGINX_T=1 run "$NEW"; untouched
+finish "nginx -t refusing the switch puts the upstream back and stops the new instance"
+
+setup; FAIL_RELOAD=1 run "$NEW"; untouched
+finish "a failing nginx reload puts the upstream back"
+
+setup; run "$NEW"; run rollback
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3000 again" test "$(serving)" = 3000
+expect ":3000 runs the old release" test "$(rev 3000)" = "$OLD"
+expect ":3000 not restarted (instant)" bash -c "! grep -q 'start onlycase@3000' '$T/systemctl.log'"
+expect "its pending stop cancelled" bash -c "! test -e '$T/units/onlycase-stop-3000.timer'"
+expect ":3001 kept up for a roll forward" running 3001
+expect ":3001 stop scheduled" test -e "$T/timers/onlycase-stop-3001"
+expect "app points at the old release" test "$(cat "$T/srv/app/REVISION")" = "$OLD"
+run rollback
+expect "rollback again goes forward to :3001" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "rollback within the window switches back at once (and again forward)"
+
+setup; run "$NEW"; fire 3000; run rollback
+expect "exit 0 (got $code)" test "$code" = 0
+expect ":3000 started again" grep -q 'start onlycase@3000' "$T/systemctl.log"
+expect "nginx serves :3000" test "$(serving)-$(rev 3000)" = "3000-$OLD"
+finish "rollback after the window starts the previous release first"
+
+setup; tarball "$T/new.tar.gz"; run "$NEW"; fire 3000; touch "$T/srv/releases/$OLD-1/BROKEN"; run rollback
+expect "exit 1 (got $code)" test "$code" = 1
+expect "nginx still serves :3001" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect ":3000 stopped again" bash -c "! test -e '$T/units/onlycase@3000.service'"
+finish "a rollback to an instance that does not answer never switches"
+
+setup; run "$NEW"; tarball "$T/new2.tar.gz"; STDIN=$T/new2.tar.gz run "$NEW2"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "second deploy back on :3000" test "$(serving)-$(rev 3000)" = "3000-$NEW2"
+expect ":3001 keeps the first deploy for a rollback" test "$(rev 3001)" = "$NEW"
+expect "the oldest release pruned" test "$(nreleases)" = 2
+STDIN=$T/new.tar.gz run "$OLD"
+expect "third deploy on :3001 again" test "$(serving)-$(rev 3001)" = "3001-$OLD"
+finish "deploys in a row alternate ports"
+
+setup; rm "$T/nginx/onlycase-upstream.conf"; run "$NEW"
+expect "exit 1 (got $code)" test "$code" = 1
+expect "nothing started" bash -c "! test -s '$T/systemctl.log'"
+finish "without the blue-green layout the script refuses before doing anything"
+
+setup; run status
+expect "status names the live port" grep -q '^live: :3000' "$T/out"
+finish "status"
+
+echo "$((cases - fails))/$cases scenarios passed"
+exit $((fails > 0))
