@@ -1,5 +1,5 @@
 //! HTTP routes of moderation, with the same contract as the Next.js routes (`src/app/api/admin/**`, `src/app/api/flags`,
-//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`). Each handler checks in the order of its Next.js twin: session/role first, then
+//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`, `src/app/api/csp-report`). Each handler checks in the order of its Next.js twin: session/role first, then
 //! the body.
 
 use std::collections::HashMap;
@@ -38,6 +38,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/overview", get(overview))
         .route("/api/admin/flags", get(list_flags).put(set_flag))
         .route("/api/flags", get(public_flags))
+        .route("/api/csp-report", post(crate::csp_report::csp_report))
         .route("/api/photos/{id}/report", post(report_photo))
         .route("/api/series/{slug}/report", post(report_series))
         .route("/api/admin/broadcasts", get(list_broadcasts).post(create_broadcast))

@@ -5,7 +5,8 @@
 #   deploy/systemd/smoke-standalone.sh <port>
 #
 # Every check runs twice: as is (the deploy's own health check), and as nginx forwards a visitor (Host, X-Forwarded-*).
-# Checks status codes and redirect chains, <html lang> per cookie / Accept-Language, Cache-Control of pages, that every
+# Checks status codes and redirect chains, <html lang> per cookie / Accept-Language, the security headers (enforced CSP,
+# report-only CSP with its nonce on pages, no X-Powered-By) and the CSP report endpoint, Cache-Control of pages, that every
 # /_next/static asset of the home page loads, and that no redirect points at localhost. With SMOKE_UNIT=<systemd --user
 # unit> or SMOKE_LOG=<file>, also fails if the server logged « Failed to proxy » (a proxy rewrite that left the process).
 # SMOKE_LANG_ES=off (default, the flag's default) or on: the Spanish checks for that state of the `lang_es` flag.
@@ -161,6 +162,43 @@ run() {
     leak=$(curl -s "${extra[@]}" "$BASE/sitemap.xml"; curl -s "${extra[@]}" "$BASE/fr"; curl -s "${extra[@]}" "$BASE/")
     if grep -qE '/es[/"<]|hrefLang="es"|>Español<' <<<"$leak"; then fail "Spanish leaks (sitemap, hreflang or language menu) while lang_es is off"; else echo "  no /es in the sitemap, no es hreflang, no Español in the menu"; fi
   fi
+
+  echo "-- security headers (next.config.ts; report-only CSP with a fresh nonce on pages, src/proxy.ts)"
+  local hdrs want_h ro nonce nonces code body
+  for path in / /aide /fr/aide /demo /api/flags /sitemap.xml; do
+    hdrs=$(curl -s -o /dev/null -D - "${extra[@]}" "$BASE$path" | tr -d '\r' | tr 'A-Z' 'a-z')
+    for want_h in "x-content-type-options: nosniff" "x-frame-options: deny" "referrer-policy: strict-origin-when-cross-origin" \
+      "strict-transport-security: max-age=63072000; includesubdomains" "permissions-policy: camera=(), microphone=(), geolocation=(), payment=()" \
+      "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline'; " 'reporting-endpoints: csp-endpoint="/api/csp-report"'; do
+      grep -qF "$want_h" <<<"$hdrs" || fail "$path: no « $want_h »"
+    done
+    grep -q '^x-powered-by:' <<<"$hdrs" && fail "$path: X-Powered-By is sent"
+    ro=$(grep '^content-security-policy-report-only:' <<<"$hdrs")
+    case $path in
+      /api/*|*.xml) [[ -z $ro ]] || fail "$path: a report-only CSP on a non-page response" ;;
+      *)
+        [[ $ro == *"script-src 'self' 'nonce-"*"' 'sha256-"* && $ro == *"report-to csp-endpoint"* ]] || fail "$path: report-only CSP « ${ro:-none} »"
+        # How many tags of the page carry the nonce of its header: information only, never a failure. The static shell's
+        # tags carry none, and a shell regenerated in the background keeps the nonce of the request that triggered it
+        # (src/lib/csp.ts), so the count varies; only the dynamic part of the page is sure to carry this nonce.
+        body=$(mktemp)
+        nonce=$(curl -s -D - "${extra[@]}" "$BASE$path" -o "$body" | tr -d '\r' | grep -i '^content-security-policy-report-only:' | grep -oE "'nonce-[^']+'" | tr -d "'" | sed 's/^nonce-//')
+        nonces=$(grep -oF "nonce=\"$nonce\"" "$body" | wc -l); rm -f "$body"
+        printf '  %-14s report-only CSP ok, %s tags with its nonce\n' "$path" "$nonces" ;;
+    esac
+  done
+  # An RSC fetch of a prefixed page (the language matchers run the proxy on it) gets no nonce: Next strips the RSC
+  # header before the proxy, which goes by Sec-Fetch-Dest (src/proxy.ts). `_rsc=` is the hash of a bare RSC request.
+  ro=$(curl -s -D - -o /dev/null "${extra[@]}" -H 'RSC: 1' -H 'Sec-Fetch-Dest: empty' "$BASE/fr/aide?_rsc=" | tr -d '\r' | grep -i '^content-security-policy-report-only:' || true)
+  [[ -z $ro ]] || fail "RSC fetch of /fr/aide: report-only CSP « $ro »"
+  printf '  %-14s no report-only CSP\n' "RSC /fr/aide"
+  # A real (not known-noise) report, on purpose: it goes through the whole path, so each run of this smoke test (each
+  # deploy) logs one `[csp] report script-src-elem blocked=inline path=/smoke` line per mode and writes one rate-limit
+  # row per mode in the database (the limiter's own housekeeping drops it after a day). Expected, not an incident.
+  code=$(curl -s -o /dev/null -w '%{http_code}' "${extra[@]}" -X POST -H 'Content-Type: application/csp-report' \
+    --data '{"csp-report":{"document-uri":"https://onlycase.fr/smoke","effective-directive":"script-src-elem","blocked-uri":"inline"}}' "$BASE/api/csp-report")
+  printf '  POST /api/csp-report  %s\n' "$code"
+  [[ $code == 204 || $code == 429 ]] || fail "POST /api/csp-report answered $code"
 
   echo "-- Cache-Control of pages"
   local cc

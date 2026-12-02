@@ -13,6 +13,7 @@ chrono.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 axum.workspace = true
+http-body-util.workspace = true
 url.workspace = true
 economy.workspace = true
 mail.workspace = true

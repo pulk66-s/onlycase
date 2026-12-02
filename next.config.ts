@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { localeRewrites } from "./src/i18n/rewrites";
+import { CSP_REPORT_GROUP, CSP_REPORT_PATH } from "./src/lib/csp-report";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -27,11 +28,15 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  // Where the `report-to` of the report-only strict policy (src/lib/csp.ts, sent by src/proxy.ts on pages) delivers.
+  { key: "Reporting-Endpoints", value: `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"` },
 ];
 
 const nextConfig: NextConfig = {
   // Self-contained server in .next/standalone, used by the Docker image.
   output: "standalone",
+  // No `X-Powered-By: Next.js`: it only tells a scanner which exploits to try.
+  poweredByHeader: false,
   // One address per page for search engines: www.<domain> answers with a permanent redirect to the bare domain.
   // The link preview images moved under each language (app/[lang]/opengraph-image.tsx, image id "card"): their old
   // addresses, still cached by the sites that unfurled a link, answer with a permanent redirect (308) to the new ones.

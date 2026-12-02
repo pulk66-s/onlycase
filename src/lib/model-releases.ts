@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /**
  * People depicted and model releases (flag `modelReleases`, docs/MODEL_RELEASES.md): the rules shared by the studio and the

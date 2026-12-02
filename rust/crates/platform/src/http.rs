@@ -148,8 +148,9 @@ pub fn assert_same_origin(method: &Method, headers: &HeaderMap, app_url: Option<
 }
 
 /// Routes the Next.js app does not wrap in `handle()`: they make their own origin check (and answer in their own
-/// format), so the common layer leaves them alone. Only `access-requests/decide`, which answers with an HTML page.
-pub const ORIGIN_CHECK_EXEMPT: &[&str] = &["/api/access-requests/decide"];
+/// format), so the common layer leaves them alone: `access-requests/decide`, which answers with an HTML page, and
+/// `csp-report`, which browsers post with whatever Origin (none, `null`) and which changes no state.
+pub const ORIGIN_CHECK_EXEMPT: &[&str] = &["/api/access-requests/decide", "/api/csp-report"];
 
 /// Middleware form of [`assert_same_origin`] (`APP_URL` from the settings), skipping [`ORIGIN_CHECK_EXEMPT`].
 pub async fn same_origin(axum::extract::State(p): axum::extract::State<crate::AppState>, req: Request, next: Next) -> Response {
