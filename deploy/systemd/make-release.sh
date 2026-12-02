@@ -39,13 +39,35 @@ cp -a deploy "$R/deploy"
 cp -a prisma.config.ts "$R/"
 cp -a prisma/schema.prisma prisma/migrations "$R/prisma/"
 
+# sharp: only the build's own native build (MANIFEST: glibc, the build's arch), not the musl ones nor the WebAssembly
+# fallback, which glibc never loads (sharp tries @img/sharp-linux-<arch> first; were it unloadable, the CI's and the
+# deploy's `require("sharp")` fail loudly instead of falling back to a slower wasm build). Pruned here rather than with
+# outputFileTracingExcludes: this script is what fixes the release's platform (MANIFEST, glibc only), while a plain
+# standalone build elsewhere (the Dockerfile, a musl machine) keeps what its own platform needs.
+IMG="$R/.next/standalone/node_modules/@img"
+SHARP_NATIVE="sharp-$(node -p 'process.platform + "-" + process.arch')"
+[[ -d $IMG/$SHARP_NATIVE ]] || { echo "no $SHARP_NATIVE in the standalone output: sharp would not load" >&2; exit 1; }
+rm -rf "$IMG"/sharp-wasm32 "$IMG"/sharp-linuxmusl-* "$IMG"/sharp-libvips-linuxmusl-*
+
 # `prisma migrate deploy` from the release: the CLI, its schema engine (a native binary, the build's platform, e.g.
 # schema-engine-debian-openssl-3.0.x) and what prisma.config.ts imports, with their dependencies as npm installed them,
-# but not Studio nor the local dev database (prisma dev), which migrate deploy never loads.
+# minus what migrate deploy never loads (below). A skipped package it does need makes `prisma migrate deploy` fail with
+# « Cannot find module » in the CI's « Migrate a scratch database with the release's prisma CLI » step, which runs it
+# from the unpacked release with no node_modules above it: never silently on the server.
 node - "$R/node_modules" <<'EOF'
 const fs = require("fs"), path = require("path");
 const dest = process.argv[2], root = path.resolve("node_modules");
-const skip = new Set(["@prisma/client", "typescript", "better-sqlite3"]);
+const skip = new Set([
+  "@prisma/client", "typescript", "better-sqlite3", // the app's client is in .next/standalone; peers prisma.config.ts doesn't use
+  // `prisma dev` (a local Postgres in-process, with its HTTP server): the CLI loads @prisma/dev at startup, not these.
+  "@electric-sql/pglite", "@electric-sql/pglite-socket", "@electric-sql/pglite-tools",
+  "@prisma/query-plan-executor", "@prisma/streams-local", "find-my-way", "foreground-child",
+  // Studio's database drivers (migrations go through the schema engine binary).
+  "mysql2", "postgres",
+]);
+// Studio: the CLI loads @prisma/studio-core's server side (data/bff) at startup, none of its dependencies (React, charts,
+// graph layout for the browser UI). Skipping them all, rather than naming them, stays right when Studio adds UI ones.
+const noDependencies = new Set(["@prisma/studio-core"]);
 const seen = new Set();
 function resolve(from, name) { // Node's lookup: <dir>/node_modules/<name>, then each parent's, up to the root's.
   for (let dir = from; ; dir = path.dirname(dir)) {
@@ -61,6 +83,7 @@ function add(dir) {
   fs.cpSync(dir, path.join(dest, path.relative(root, dir)), {
     recursive: true, dereference: false, filter: (src) => path.basename(src) !== "node_modules" || src === dir,
   });
+  if (noDependencies.has(pkg.name)) return;
   for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
     if (skip.has(name)) continue;
     const p = resolve(dir, name);
@@ -98,6 +121,29 @@ done < <(find "$R" -type l -print0)
   echo "SHA256SUMS=$(sha256sum "$R/SHA256SUMS" | cut -d' ' -f1)"
 } >"$R/MANIFEST"
 cat "$R/MANIFEST"
+
+# Guards on the staged tree, which is exactly what the archive unpacks to (the CI's « Package the release » step: CI
+# logic lives in repo scripts, not in the workflow). What is pruned above must not come back, and the release must stay
+# within its budget: 259 MB unpacked on 2026-12-02 (Next 16.4.6, Prisma 7.10.1), +10 %. A dependency upgrade that grows
+# it past the budget fails here: see what grew (du -sh in the staged tree) before raising RELEASE_BUDGET.
+RELEASE_BUDGET=285000000
+back=()
+for p in .next/standalone/node_modules/@img/sharp-wasm32 .next/standalone/node_modules/@img/sharp-linuxmusl-* \
+         .next/standalone/node_modules/@img/sharp-libvips-linuxmusl-* node_modules/@electric-sql node_modules/@visx \
+         node_modules/elkjs node_modules/@prisma/query-plan-executor node_modules/@prisma/streams-local \
+         node_modules/mysql2 node_modules/postgres; do
+  [[ -e $R/$p ]] && back+=("$p")
+done
+if ((${#back[@]})); then
+  echo "::error::pruned from the release but back in it: ${back[*]} (sharp's musl/wasm builds, the migrations tree's skip list: see make-release.sh)" >&2
+  exit 1
+fi
+size=$(du -sb "$R" | cut -f1)
+echo "release: $size bytes unpacked (budget $RELEASE_BUDGET)"
+if ((size > RELEASE_BUDGET)); then
+  echo "::error::the release is $size bytes unpacked, over its budget of $RELEASE_BUDGET (make-release.sh): see what grew with du -sh in the release" >&2
+  exit 1
+fi
 
 tar -C "$R" -czf "$OUT" .
 sha256sum "$OUT" | cut -d' ' -f1 >"$OUT.sha256"
