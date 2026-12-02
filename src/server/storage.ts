@@ -9,7 +9,13 @@ import { stripVideoMetadataIsolated } from "./video-metadata";
  * Private image storage: a folder outside `public/` (STORAGE_DIR, `./storage` by default), never served as is.
  * Images only leave through routes that check access. TODO: replace with private object storage + signed URLs.
  */
-const root = () => path.resolve(process.env.STORAGE_DIR ?? "storage");
+const root = () => path.resolve(/* turbopackIgnore: true */ process.env.STORAGE_DIR ?? "storage");
+/**
+ * STORAGE_DIR/<key>: every file access below goes through here. The hints keep Turbopack's file tracer out of it: the folder
+ * is only known at run time and lives outside the release, so there is nothing to bundle; without them the tracer can't
+ * scope the path and copies the whole repository (src/, rust/, docs/…) into .next/standalone.
+ */
+const fileOf = (key: string) => path.join(/* turbopackIgnore: true */ root(), key);
 export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const KEY_RE = /^(photos|covers)\/[0-9a-f]{32}\.(webp|mp4|webm)$/;
@@ -87,10 +93,10 @@ export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise
     }
   }
   const key = `${kind}s/${randomBytes(16).toString("hex")}.${ext}`;
-  await mkdir(path.join(root(), `${kind}s`), { recursive: true });
-  await writeFile(path.join(root(), key), out, { mode: 0o600 });
+  await mkdir(fileOf(`${kind}s`), { recursive: true });
+  await writeFile(fileOf(key), out, { mode: 0o600 });
   // Miniature pour les grilles (quelques dizaines de Ko au lieu de la photo complète). Static first frame for animations; none for videos.
-  if (kind === "photo" && !video) await writeFile(path.join(root(), thumbKey(key)), await makeThumb(out), { mode: 0o600 });
+  if (kind === "photo" && !video) await writeFile(fileOf(thumbKey(key)), await makeThumb(out), { mode: 0o600 });
   return key;
 }
 
@@ -99,24 +105,24 @@ export async function readImage(key: string, size: "full" | "thumb" | "preview" 
   try {
     if (size === "preview") {
       try {
-        return await readFile(path.join(root(), previewKey(key)));
+        return await readFile(fileOf(previewKey(key)));
       } catch {
-        const preview = await makePreview(await readFile(path.join(root(), key)));
-        await writeFile(path.join(root(), previewKey(key)), preview, { mode: 0o600 }).catch(() => {});
+        const preview = await makePreview(await readFile(fileOf(key)));
+        await writeFile(fileOf(previewKey(key)), preview, { mode: 0o600 }).catch(() => {});
         return preview;
       }
     }
     if (size === "thumb" && key.endsWith(".webp")) {
       try {
-        return await readFile(path.join(root(), thumbKey(key)));
+        return await readFile(fileOf(thumbKey(key)));
       } catch {
         // Photo uploaded before thumbnails existed: generate it once and keep it.
-        const thumb = await makeThumb(await readFile(path.join(root(), key)));
-        await writeFile(path.join(root(), thumbKey(key)), thumb, { mode: 0o600 }).catch(() => {});
+        const thumb = await makeThumb(await readFile(fileOf(key)));
+        await writeFile(fileOf(thumbKey(key)), thumb, { mode: 0o600 }).catch(() => {});
         return thumb;
       }
     }
-    return await readFile(path.join(root(), key));
+    return await readFile(fileOf(key));
   } catch {
     throw new AppError("NOT_FOUND");
   }
@@ -126,7 +132,7 @@ export async function readImage(key: string, size: "full" | "thumb" | "preview" 
 export async function storedSize(key: string): Promise<number> {
   if (!KEY_RE.test(key)) throw new AppError("NOT_FOUND");
   try {
-    return (await stat(path.join(root(), key))).size;
+    return (await stat(fileOf(key))).size;
   } catch {
     throw new AppError("NOT_FOUND");
   }
@@ -137,7 +143,7 @@ export async function readImageRange(key: string, start: number, end: number): P
   if (!KEY_RE.test(key)) throw new AppError("NOT_FOUND");
   let fh;
   try {
-    fh = await open(path.join(root(), key), "r");
+    fh = await open(fileOf(key), "r");
     const buf = Buffer.alloc(end - start + 1);
     const { bytesRead } = await fh.read(buf, 0, buf.length, start);
     return buf.subarray(0, bytesRead);
@@ -184,29 +190,29 @@ export async function saveAttachment(input: Buffer): Promise<{ key: string; size
     ext = "webp";
   }
   const key = `attachments/${randomBytes(16).toString("hex")}.${ext}`;
-  await mkdir(path.join(root(), "attachments"), { recursive: true });
-  await writeFile(path.join(root(), key), out, { mode: 0o600 });
+  await mkdir(fileOf("attachments"), { recursive: true });
+  await writeFile(fileOf(key), out, { mode: 0o600 });
   return { key, size: out.length };
 }
 
 export async function readAttachment(key: string): Promise<Buffer> {
   if (!ATTACHMENT_RE.test(key)) throw new AppError("NOT_FOUND");
   try {
-    return await readFile(path.join(root(), key));
+    return await readFile(fileOf(key));
   } catch {
     throw new AppError("NOT_FOUND");
   }
 }
 
 export async function deleteAttachment(key: string) {
-  if (ATTACHMENT_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+  if (ATTACHMENT_RE.test(key)) await unlink(fileOf(key)).catch(() => {});
 }
 
 export async function deleteImage(key: string | null | undefined) {
   if (key && KEY_RE.test(key)) {
-    await unlink(path.join(root(), key)).catch(() => {});
-    await unlink(path.join(root(), thumbKey(key))).catch(() => {});
-    await unlink(path.join(root(), previewKey(key))).catch(() => {});
+    await unlink(fileOf(key)).catch(() => {});
+    await unlink(fileOf(thumbKey(key))).catch(() => {});
+    await unlink(fileOf(previewKey(key))).catch(() => {});
   }
 }
 
@@ -219,16 +225,16 @@ export const isReleaseKey = (key: string) => RELEASE_RE.test(key);
 /** Stores an already encrypted release (callers never hand plaintext to this function). */
 export async function saveReleaseBlob(ciphertext: Buffer): Promise<string> {
   const key = `releases/${randomBytes(16).toString("hex")}.bin`;
-  await mkdir(path.join(root(), "releases"), { recursive: true, mode: 0o700 });
-  await writeFile(path.join(root(), key), ciphertext, { mode: 0o600, flag: "wx" });
+  await mkdir(fileOf("releases"), { recursive: true, mode: 0o700 });
+  await writeFile(fileOf(key), ciphertext, { mode: 0o600, flag: "wx" });
   return key;
 }
 
 export async function readReleaseBlob(key: string): Promise<Buffer> {
   if (!RELEASE_RE.test(key)) throw new AppError("NOT_FOUND");
-  return readFile(path.join(root(), key));
+  return readFile(fileOf(key));
 }
 
 export async function deleteReleaseBlob(key: string) {
-  if (RELEASE_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+  if (RELEASE_RE.test(key)) await unlink(fileOf(key)).catch(() => {});
 }
