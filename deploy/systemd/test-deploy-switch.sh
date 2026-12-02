@@ -9,6 +9,11 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+# Every scenario runs from a working directory nobody else can use, as the forced ssh command does (the deploy user's
+# 0700 home): the runuser stub below makes the app's commands fail there the way they do on the server.
+LOCKED=$(mktemp -d)
+cd "$LOCKED" && chmod 000 "$LOCKED"
+trap 'chmod 700 "$LOCKED"; rmdir "$LOCKED"' EXIT
 OLD=1111111111111111111111111111111111111111
 NEW=2222222222222222222222222222222222222222
 NEW2=3333333333333333333333333333333333333333
@@ -145,7 +150,19 @@ if [[ " $* " == *" -o /dev/null "* ]]; then echo $code
 elif [[ $url == */api/flags ]]; then echo "{\"lang_es\":false}"
 elif [[ $code == 200 ]]; then echo "<script src=\"/_next/static/app.js\"></script>"
 else echo "Bad Gateway"; fi'
-  stub runuser 'shift 3; exec "$@"'
+  # runuser keeps the caller's working directory. The app user cannot use one it may not read (here: any the test user
+  # may not read): GNU find then fails as on the server, and so does any other command, stricter than the server, so
+  # that no as_app call depends on the caller's directory. FAIL_APP_FIND=1: the app's find fails anyway (a failure right
+  # after the unpack).
+  stub runuser 'shift 3
+cmd=$1; [[ $cmd == env ]] && { shift; while [[ $1 == *=* ]]; do shift; done; cmd=$1; }
+if [[ ! -r . || ! -x . ]]; then
+  if [[ $cmd == find ]]; then echo "find: Failed to restore initial working directory: $PWD: Permission denied" >&2
+  else echo "runuser stub: $cmd run as the app from $PWD, which it cannot use" >&2; fi
+  exit 1
+fi
+[[ $cmd == find && -n ${FAIL_APP_FIND:-} ]] && { echo "find: failed (FAIL_APP_FIND)" >&2; exit 1; }
+exec "$@"'
   stub install 'for a; do d=$a; done; mkdir -p "$d"'
   stub chown 'exit 0'
   # FAIL_MV_UPSTREAM=1: renaming anything onto the upstream file fails (full disk, read-only /etc…).
@@ -186,7 +203,7 @@ upstream() { sed -nE 's/^server 127\.0\.0\.1:([0-9]+);/\1/p' "$T/nginx/onlycase-
 rev() { cat "$T/srv/slots/$1/REVISION" 2>/dev/null || echo none; }
 running() { [[ -e $T/units/onlycase@$1.service ]]; }
 timer() { [[ -e $T/units/onlycase-stop-$1.timer ]]; }
-nreleases() { find "$T/srv/releases" -mindepth 1 -maxdepth 1 -type d | wc -l; }
+nreleases() { (cd / && find "$T/srv/releases" -mindepth 1 -maxdepth 1 -type d) | wc -l; }
 
 problems=()
 expect() { # description, condition...
@@ -635,6 +652,24 @@ SECONDS=0; run status; took=$SECONDS
 expect "status shows ? for :3000" grep -q '^live: :3000 (?)' "$T/out"
 expect "answered at once (${took}s)" test "$took" -lt 10
 finish "a REVISION symlinked to /dev/zero is read 64 bytes at most"
+
+# The server's first release-mode deploy: a failure right after the unpack (there, the app's find in the caller's
+# directory). Nothing may stay behind: not the partial release, not the upload.
+setup; FAIL_APP_FIND=1 rel "$NEW"; untouched
+expect "said why" grep -q 'FAIL_APP_FIND' "$T/deploy.log"
+expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+expect "no upload left" test -z "$(ls -A "$T/incoming")"
+finish "release: a failure right after the unpack removes the partial release"
+
+# A run killed before its cleanup leaves a release no slot points to: the next deploy removes it first (and a symlink
+# planted in releases/ is removed, never followed).
+setup; mkdir -p "$T/srv/releases/$NEW-20261202-105539/.next" "$T/victim"; touch "$T/victim/keep"
+ln -s "$T/victim" "$T/srv/releases/planted"; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the leftover removed" bash -c "! test -e '$T/srv/releases/$NEW-20261202-105539'"
+expect "the planted link removed, its target untouched" bash -c "! test -L '$T/srv/releases/planted' && test -e '$T/victim/keep'"
+expect "deployed" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "a release left by a killed run is removed by the next deploy"
 
 # The source mode stays, as the fallback (`<sha>` or `source <sha>`).
 setup; run "source $NEW"
