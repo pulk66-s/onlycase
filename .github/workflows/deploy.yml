@@ -23,9 +23,20 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+# Time limits: every step that can hang has its own timeout-minutes, a few times its normal duration, so a stuck registry,
+# cache or server fails that step with its name instead of the whole job being cancelled. Each job's limit is its normal
+# duration plus its longest step limit (any one step may hit its limit, the job still ends on that step's error); it is not
+# the sum of all the limits, which would let a broad outage hold the deploy-production queue for over an hour.
+env:
+  # actions/cache and setup-node's cache: a stalled cache download is abandoned after 2 min and counts as a miss (the run
+  # goes on, slower), rather than waiting 10 min (the default) or failing on its step's timeout.
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Normal: ~6 min (npm test ~3–4). Longest step limit 12.
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17-alpine
@@ -38,15 +49,25 @@ jobs:
           --health-cmd "pg_isready -U onlycase" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 2
+      # cache: npm restores ~/.npm keyed on package-lock.json; npm-ci-retry.sh installs from it with --prefer-offline.
       - uses: actions/setup-node@v7
+        timeout-minutes: 3
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+          cache-dependency-path: package-lock.json
+      # 2 attempts of at most 210 s each, then « npm registry unreachable or too slow… » (deploy/ci/npm-ci-retry.sh).
+      - name: npm ci (retried once)
+        run: deploy/ci/npm-ci-retry.sh
+        timeout-minutes: 8
       - run: npm run lint
+        timeout-minutes: 4
       - run: npm run typecheck
+        timeout-minutes: 4
       # Uses .env.test (database onlycase_test on localhost:5432).
       - run: npm test
+        timeout-minutes: 12
 
   # Builds the production release once (deploy/systemd/make-release.sh: the standalone server with its assets, the prisma
   # CLI for the migrations, a MANIFEST and SHA256SUMS), then tests exactly that tarball, unpacked in a directory with no
@@ -59,7 +80,8 @@ jobs:
   # http://127.0.0.1:3000, its log in $RUNNER_TEMP/server.log, the release in $RELEASE_DIR).
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Normal: ~5 min. Longest step limit 10 (build); 25 also covers an npm ci that needed its second attempt (+4) on top.
+    timeout-minutes: 25
     services:
       postgres:
         # Production's major version.
@@ -82,31 +104,41 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 2
       - uses: actions/setup-node@v7
+        timeout-minutes: 3
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - name: npm ci (retried once)
+        run: deploy/ci/npm-ci-retry.sh --no-audit --no-fund
+        timeout-minutes: 8
       # Media outside the release, as in production (runner.temp isn't available in a job-level env).
       - run: mkdir -p "$RUNNER_TEMP/storage" && echo "STORAGE_DIR=$RUNNER_TEMP/storage" >> "$GITHUB_ENV"
       # An empty, migrated database: the smoke checks routing, headers and assets, not data (the demo seed downloads its
       # media from the internet, too slow and flaky for a gate). Migrated before the build, which may prerender from it.
       - run: npx prisma migrate deploy
+        timeout-minutes: 3
       # Turbopack's build cache (.next/cache/turbopack): exact hit on a re-run, warm start from the last build otherwise.
       - uses: actions/cache@v6
+        timeout-minutes: 4
         with:
           path: .next/cache
           key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'prisma/schema.prisma') }}
           restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - run: npm run build
+        timeout-minutes: 10
         env:
           # Read by the prerendered layout at build time: the release carries them (public values, not secrets).
           GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
           BING_SITE_VERIFICATION: ${{ vars.BING_SITE_VERIFICATION }}
       - name: Package the release
+        timeout-minutes: 3
         run: deploy/systemd/make-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/release.tar.gz"
       # From here on, only the tarball: unpacked away from the checkout and its node_modules, as onlycase-deploy does.
       - name: Unpack the release in a clean directory
+        timeout-minutes: 2
         run: |
           echo "RELEASE_DIR=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/release" && cd "$RUNNER_TEMP/release"
@@ -120,6 +152,7 @@ jobs:
           done
           cat MANIFEST
       - name: Migrate a scratch database with the release's prisma CLI
+        timeout-minutes: 3
         env:
           DATABASE_URL: postgresql://onlycase:onlycase@localhost:5432/release_check?schema=public
         run: |
@@ -128,6 +161,7 @@ jobs:
           CHECKPOINT_DISABLE=1 node node_modules/prisma/build/index.js migrate deploy
           (cd .next/standalone && node -e 'require("sharp")' && echo "sharp loads")
       - name: Start the release's server as onlycase@.service does
+        timeout-minutes: 2
         env:
           NODE_ENV: production
           PORT: "3000"
@@ -144,6 +178,7 @@ jobs:
           echo "::error::the server is not answering on 127.0.0.1:3000 after 60 s"; exit 1
       # Both modes (plain, then as nginx forwards), with « Failed to proxy » searched in the server log.
       - name: Smoke test (plain and behind nginx)
+        timeout-minutes: 3
         env:
           SMOKE_LANG_ES: "off"
         run: SMOKE_LOG="$RUNNER_TEMP/server.log" "$RELEASE_DIR/deploy/systemd/smoke-standalone.sh" 3000
@@ -157,14 +192,17 @@ jobs:
           echo "E2E_START=$(date +%s)" >> "$GITHUB_ENV"
           echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: e2e · Browser cache
+        timeout-minutes: 4
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
       # Downloads the browser only on a cache miss; the system libraries are always checked (apt, not cacheable).
       - name: e2e · Install Chromium
+        timeout-minutes: 6
         run: npx playwright install --with-deps --only-shell chromium
       - name: e2e · Journeys
+        timeout-minutes: 8
         env:
           E2E_BASE_URL: http://127.0.0.1:3000
         run: npm run test:e2e
@@ -176,6 +214,7 @@ jobs:
         run: mkdir -p test-results && cp "$RUNNER_TEMP/server.log" test-results/ || true
       - name: e2e · Report, traces and server log (on failure)
         if: failure()
+        timeout-minutes: 3
         uses: actions/upload-artifact@v7
         with:
           name: e2e-report
@@ -186,6 +225,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload the release
+        timeout-minutes: 3
         uses: actions/upload-artifact@v7
         with:
           name: release
@@ -204,6 +244,8 @@ jobs:
     needs: [check, smoke]
     runs-on: ubuntu-latest
     environment: production
+    # Normal: ~1 min. Longest step limit 45 (source mode); release mode ends within ~35.
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -225,12 +267,14 @@ jobs:
           fi
       - name: Download the release
         if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode != 'source'
+        timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
           name: release
           path: release
       - uses: actions/checkout@v7
         if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode == 'source'
+        timeout-minutes: 2
       - name: Set up SSH
         if: steps.config.outputs.enabled == 'true'
         run: |
@@ -250,13 +294,28 @@ jobs:
       # "release <sha> <sha256>" with the tarball on stdin. It checks the sha256, the MANIFEST against the server (node
       # major, arch, glibc) and every file before changing anything, then migrates, starts the new instance on the idle
       # port, checks it and switches nginx (docs/DEPLOY_BLUE_GREEN.md).
+      # Time limit: normally ~1 min. The server bounds its own parts (upload 600 s, tarball listing 120 s, health check
+      # 60 s; the database dump and the migrations are not bounded), so 28 min of ssh is generous on purpose: stopping
+      # early only blinds CI, it never makes a deploy safer. When CI does stop the ssh, the server isn't interrupted (no
+      # tty, so no SIGHUP; its output goes through a tee that ignores the closed pipe): cut during the upload, the
+      # truncated tarball fails its sha256 and nothing changes; later, the run finishes on its own (switch included, which
+      # ignores signals anyway) or its EXIT trap undoes it and the live instance keeps serving. The outcome is then in
+      # /var/log/onlycase-deploy.log and `onlycase-deploy status`; a re-run meanwhile stops at « another deploy is running ».
       - name: Send the release, migrate, switch
         if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode != 'source'
+        timeout-minutes: 30
         run: |
           sum=$(cat release/release.tar.gz.sha256)
           test "$(sha256sum < release/release.tar.gz | cut -d' ' -f1)" = "$sum"
-          ssh server "release $GITHUB_SHA $sum" < release/release.tar.gz
-      # Fallback (workflow_dispatch, deploy_mode source): the source tree, built on the server as before.
+          rc=0
+          timeout 28m ssh server "release $GITHUB_SHA $sum" < release/release.tar.gz || rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::error title=deploy::no end from the server after 28 min; CI stopped watching but the server finishes or undoes the deploy on its own: check /var/log/onlycase-deploy.log and onlycase-deploy status before re-running"
+          fi
+          exit "$rc"
+      # Fallback (workflow_dispatch, deploy_mode source): the source tree, built on the server as before (npm ci and next
+      # build there, unbounded on the server side): 45 min.
       - name: Build on the server, migrate, switch (source mode)
         if: steps.config.outputs.enabled == 'true' && inputs.deploy_mode == 'source'
+        timeout-minutes: 45
         run: git archive --format=tar.gz "$GITHUB_SHA" | ssh server "$GITHUB_SHA"
