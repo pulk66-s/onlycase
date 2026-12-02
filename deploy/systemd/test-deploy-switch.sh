@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Dry run of onlycase-deploy.sh's blue-green switch, as a normal user, without systemd, nginx, npm or PostgreSQL: a copy
+# Dry run of onlycase-deploy.sh's blue-green switch, as a normal user, without systemd, nginx, npm, node or PostgreSQL: a copy
 # of the script runs in a temporary root with stub commands. systemctl keeps the state of the units as files (a running
 # instance is one whose file exists), nginx -t checks the upstream file, a reload copies it to what "nginx serves", and
 # curl answers for a port only while its instance runs (502 when its release is marked BROKEN). Each scenario checks
-# which port nginx serves, the release it runs, and what happened to the other instance.
+# which port nginx serves, the release it runs, and what happened to the other instance. Both modes: source (a git archive,
+# built on the server) and release (a tarball from make-release.sh, checked against the server, no build).
 #   bash deploy/systemd/test-deploy-switch.sh
 set -euo pipefail
 
@@ -27,6 +28,67 @@ tarball() { # out, kind
   rm -rf "$src"
 }
 
+# A release as make-release.sh packs it, for commit $2 ($OUT.sha256: its sha256). M_NODE, M_ABI, M_ARCH, M_GLIBC, M_SHA
+# change what its MANIFEST says; "broken" makes its server answer 502, "tampered" changes a file after SHA256SUMS,
+# "no-manifest" leaves the MANIFEST out. Like a real build, it holds a relative symlink inside the release (SYMLINKS).
+release_tarball() { # out, sha, kind
+  local src
+  src=$(mktemp -d)
+  mkdir -p "$src/.next/standalone/.next/static" "$src/deploy/systemd" "$src/node_modules/prisma/build" "$src/prisma/migrations" \
+    "$src/.next/standalone/node_modules/sharp" "$src/.next/standalone/.next/node_modules"
+  echo 'require("http")' >"$src/.next/standalone/server.js"
+  echo '// sharp' >"$src/.next/standalone/node_modules/sharp/index.js"
+  ln -s ../../node_modules/sharp "$src/.next/standalone/.next/node_modules/sharp-20c6a5da84e2135f"
+  printf './.next/standalone/.next/node_modules/sharp-20c6a5da84e2135f\t../../node_modules/sharp\n' >"$src/SYMLINKS"
+  echo '// prisma CLI' >"$src/node_modules/prisma/build/index.js"
+  printf '#!/usr/bin/env bash\n[[ -z ${FAIL_SMOKE:-} ]]\n' >"$src/deploy/systemd/smoke-standalone.sh"
+  echo "$2" >"$src/REVISION"
+  [[ ${3:-} == broken ]] && touch "$src/BROKEN"
+  (cd "$src" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) >"$src.sums" && mv "$src.sums" "$src/SHA256SUMS"
+  [[ ${3:-} == tampered ]] && echo '// changed' >>"$src/.next/standalone/server.js"
+  [[ ${3:-} == no-manifest ]] || printf '%s\n' FORMAT=1 "SHA=${M_SHA:-$2}" BUILT_AT=2026-12-02T00:00:00Z "NODE_VERSION=${M_NODE:-v22.22.1}" \
+    "NODE_ABI=${M_ABI:-127}" PLATFORM=linux "ARCH=${M_ARCH:-x64}" LIBC=glibc "GLIBC=${M_GLIBC:-2.39}" \
+    PRISMA_SCHEMA_ENGINE=schema-engine-debian-openssl-3.0.x "SHA256SUMS=$(sha256sum "$src/SHA256SUMS" | cut -d' ' -f1)" >"$src/MANIFEST"
+  tar -czf "$1" -C "$src" .
+  sha256sum "$1" | cut -d' ' -f1 >"$1.sha256"
+  rm -rf "$src"
+}
+
+# Adds one member to the release tarball $1 (and updates $1.sha256), as a hostile or broken build could: kinds below.
+inject() { # tarball, kind
+  python3 -I - "$1" "$2" <<'PY'
+import io, sys, tarfile
+path, kind = sys.argv[1], sys.argv[2]
+src = tarfile.open(path, "r:gz")
+members = [(m, src.extractfile(m).read() if m.isfile() else None) for m in src.getmembers()]
+src.close()
+def info(name, type=tarfile.REGTYPE, **kw):
+    t = tarfile.TarInfo(name); t.type = type; t.mode = kw.pop("mode", 0o644); t.mtime = 1764633600
+    for k, v in kw.items(): setattr(t, k, v)
+    return t
+extra = {
+    "symlink-abs": [(info("./evil", tarfile.SYMTYPE, linkname="/etc/passwd"), None)],
+    "symlink-out": [(info("./deploy/evil", tarfile.SYMTYPE, linkname="../../etc"), None)],
+    "hardlink": [(info("./evil", tarfile.LNKTYPE, linkname="./REVISION"), None)],
+    "fifo": [(info("./evil", tarfile.FIFOTYPE), None)],
+    "device": [(info("./evil", tarfile.CHRTYPE, devmajor=1, devminor=5), None)],
+    "absolute": [(info("/tmp/onlycase-test-evil"), b"x")],
+    "dotdot": [(info("./deploy/../../evil"), b"x")],
+    "setuid": [(info("./evil", mode=0o4755), b"x")],
+    "under-symlink": [(info("./lnk", tarfile.SYMTYPE, linkname="deploy"), None), (info("./lnk/evil"), b"x")],
+    "extra-file": [(info("./deploy/extra.sh"), b"echo not in SHA256SUMS")],
+    "unlisted-symlink": [(info("./deploy/lnk", tarfile.SYMTYPE, linkname="systemd"), None)],
+    "double-arrow": [(info("./deploy/a -> b", tarfile.SYMTYPE, linkname="systemd"), None)],
+}[kind]
+out = tarfile.open(path, "w:gz", format=tarfile.GNU_FORMAT)
+for m, data in members + extra:
+    if data is not None: m.size = len(data)
+    out.addfile(m, io.BytesIO(data) if data is not None else None)
+out.close()
+PY
+  sha256sum "$1" | cut -d' ' -f1 >"$1.sha256"
+}
+
 setup() {
   T=$(mktemp -d)
   mkdir -p "$T/bin" "$T/srv/releases/$OLD-1" "$T/srv/slots" "$T/units" "$T/timers" "$T/nginx"
@@ -42,6 +104,8 @@ setup() {
       -e "s#^UPSTREAM=.*#UPSTREAM=$T/nginx/onlycase-upstream.conf#" \
       -e "s#^DEFAULTS=.*#DEFAULTS=$T/defaults#" \
       -e "s#^LOG=.*#LOG=$T/deploy.log#" \
+      -e "s#^NODE_BIN=.*#NODE_BIN=$T/bin/fakenode#" \
+      -e "s#^INCOMING_DIR=.*#INCOMING_DIR=$T/incoming#" \
       -e "s#^BACKUPS=/var/backups/onlycase#BACKUPS=$T/backups#" "$HERE/onlycase-deploy.sh" >"$T/deploy.sh"
   # NOGUARD=1: the switch is not shielded from signals, to check that the cleanup alone also gets nginx back.
   [[ -n ${NOGUARD:-} ]] && sed -i 's/uninterruptible # the switch/: # unguarded (test)/' "$T/deploy.sh"
@@ -86,9 +150,24 @@ else echo "Bad Gateway"; fi'
   stub chown 'exit 0'
   # FAIL_MV_UPSTREAM=1: renaming anything onto the upstream file fails (full disk, read-only /etc…).
   stub mv '[[ -n ${FAIL_MV_UPSTREAM:-} && ${*: -1} == */onlycase-upstream.conf ]] && exit 1; exec /bin/mv "$@"'
-  stub npm '[[ $1 == run ]] && mkdir -p .next/standalone/.next .next/static; exit 0'
+  stub npm 'echo "$*" >>"'"$T"'/npm.log"; [[ $1 == run ]] && mkdir -p .next/standalone/.next .next/static; exit 0'
   # FAIL_MIGRATE=1: prisma migrate deploy fails (a failure half-way through the deploy).
-  stub npx '[[ -z ${FAIL_MIGRATE:-} ]]'
+  stub npx '[[ -z ${FAIL_MIGRATE:-} ]] && echo "npx $*" >>"'"$T"'/migrations.log"'
+  # The server's node (NODE_BIN): SERVER_NODE, SERVER_ABI, SERVER_ARCH; FAIL_SHARP=1: sharp does not load. Runs the
+  # release's prisma CLI (FAIL_MIGRATE as above), logging the migration and whether the idle instance was still up then.
+  stub fakenode 'case $1 in
+  -p) echo "${SERVER_NODE:-v22.22.1} ${SERVER_ABI:-127} ${SERVER_ARCH:-x64}" ;;
+  -e) [[ -z ${FAIL_SHARP:-} ]] ;;
+  node_modules/prisma/build/index.js) [[ -f $1 ]] || exit 1
+    if [[ $2 == migrate ]]; then
+      [[ -z ${FAIL_MIGRATE:-} ]] || exit 1
+      echo "release $(cat REVISION) idle-up:$(ls "'"$T"'/units" | grep -c "onlycase@300[01].service")" >>"'"$T"'/migrations.log"
+    fi ;;
+  *) exit 1 ;;
+esac'
+  stub getconf 'echo "glibc ${SERVER_GLIBC:-2.43}"'
+  # FREE: the bytes df reports free on /srv (plenty by default).
+  stub df 'printf "Filesystem 1-blocks Used Available Capacity Mounted\n/dev/sda1 0 0 %s 1%% /srv\n" "${FREE:-99999999999}"'
   stub pg_dump 'shift 2; touch "$1"'
   stub journalctl 'exit 0'
   stub sleep 'exit 0'
@@ -135,7 +214,7 @@ untouched() {
   expect "upstream file still :3000 (is :$(upstream))" test "$(upstream)" = 3000
   expect ":3000 still runs $OLD" test "$(rev 3000)" = "$OLD"
   expect ":3000 still running" running 3000
-  expect ":3000 never stopped" bash -c "! grep -q '^stop onlycase@3000' '$T/systemctl.log'"
+  expect ":3000 never stopped" bash -c "! grep -qs '^stop onlycase@3000' '$T/systemctl.log'"
   expect ":3001 not left running" bash -c "! test -e '$T/units/onlycase@3001.service'"
   expect "slot 3001 put back (none before)" bash -c "! test -e '$T/srv/slots/3001'"
   expect "new release deleted ($(nreleases) releases)" test "$(nreleases)" = 1
@@ -174,7 +253,7 @@ setup; FAIL_START=1 run "$NEW"; untouched
 finish "a release that does not start never gets the traffic"
 
 setup; FAIL_MIGRATE=1 run "$NEW"; untouched
-expect "new instance never started" bash -c "! grep -q 'start onlycase@3001' '$T/systemctl.log'"
+expect "new instance never started" bash -c "! grep -qs 'start onlycase@3001' '$T/systemctl.log'"
 finish "a failure half-way (migration) leaves the live instance serving"
 
 setup; FAIL_NGINX_T=1 run "$NEW"; untouched
@@ -187,7 +266,7 @@ setup; run "$NEW"; run rollback
 expect "exit 0 (got $code)" test "$code" = 0
 expect "nginx serves :3000 again" test "$(serving)" = 3000
 expect ":3000 runs the old release" test "$(rev 3000)" = "$OLD"
-expect ":3000 never stopped (instant: its start is a no-op)" bash -c "! grep -q '^stop onlycase@3000' '$T/systemctl.log'"
+expect ":3000 never stopped (instant: its start is a no-op)" bash -c "! grep -qs '^stop onlycase@3000' '$T/systemctl.log'"
 expect "its pending stop cancelled" bash -c "! test -e '$T/units/onlycase-stop-3000.timer'"
 expect ":3001 kept up for a roll forward" running 3001
 expect ":3001 stop scheduled" test -e "$T/timers/onlycase-stop-3001"
@@ -342,6 +421,235 @@ for cmd in "$NEW" rollback; do
   expect "releases untouched" test "$(nreleases)" = 2
   finish "${cmd/$NEW/deploy} refuses when the upstream file names a port that does not answer and the other does"
 done
+
+# ---- Release mode: a tarball built by CI (make-release.sh), nothing built here.
+rel() { # sha [kind]: packs $T/rel.tar.gz and runs `release <sha> <its sha256>` as the forced ssh command passes it (one argument)
+  release_tarball "$T/rel.tar.gz" "$@"
+  STDIN=$T/rel.tar.gz run "release $1 $(cat "$T/rel.tar.gz.sha256")"
+}
+# Refused before anything changed: nothing stopped, started or reloaded, no release left, nginx on :3000.
+refused() { # reason (grep -E in the log)
+  expect "exit 1 (got $code)" test "$code" = 1
+  expect "says why ($1)" grep -qE "$1" "$T/deploy.log"
+  expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+  expect "nginx and the file still on :3000" test "$(serving)-$(upstream)" = "3000-3000"
+  expect ":3000 still running $OLD" bash -c "test -e '$T/units/onlycase@3000.service' && test \"\$(cat '$T/srv/slots/3000/REVISION')\" = $OLD"
+  expect "no slot 3001" bash -c "! test -e '$T/srv/slots/3001'"
+  expect "no release nor upload left ($(ls -A "$T/srv/releases" "$T/incoming" 2>/dev/null | tr '\n' ' '))" \
+    test "$(ls -A "$T/srv/releases")-$(ls -A "$T/incoming" 2>/dev/null)" = "$OLD-1-"
+  expect "no migration" bash -c "! test -e '$T/migrations.log'"
+}
+
+setup; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect ":3001 running, :3000 kept for the window" bash -c "test -e '$T/units/onlycase@3001.service' && test -e '$T/units/onlycase@3000.service'"
+expect "migrated with the release's prisma CLI" grep -q "^release $NEW" "$T/migrations.log"
+expect "no npm at all (no npm ci, no build)" bash -c "! test -e '$T/npm.log'"
+expect "the release has the .env link" test -L "$T/srv/slots/3001/.env"
+expect "the upload is gone" bash -c "! ls -A '$T/srv/releases' | grep -q incoming && test -z \"\$(ls -A '$T/incoming')\""
+expect "the upload directory is private" test "$(stat -c %a "$T/incoming")" = 700
+expect "the release's symlink is there and inside" test "$(readlink "$T/srv/slots/3001/.next/standalone/.next/node_modules/sharp-20c6a5da84e2135f")" = ../../node_modules/sharp
+expect "the release mode is logged" grep -q "release mode" "$T/deploy.log"
+expect "server node logged" grep -q 'server:  node v22.22.1' "$T/deploy.log"
+finish "release: a good artifact deploys without npm"
+
+setup; release_tarball "$T/rel.tar.gz" "$NEW"; STDIN=$T/rel.tar.gz run release "$NEW" "$(cat "$T/rel.tar.gz.sha256")"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "release: the by-hand form (three arguments) works too"
+
+setup; release_tarball "$T/rel.tar.gz" "$NEW"; STDIN=$T/rel.tar.gz run "release $NEW $(sha256sum <"$T/new.tar.gz" | cut -d' ' -f1)"
+refused 'checksum mismatch'
+finish "release: a bad checksum is refused before anything changes"
+
+setup; release_tarball "$T/rel.tar.gz" "$NEW"; head -c 200 "$T/rel.tar.gz" >"$T/cut.tar.gz"
+STDIN=$T/cut.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"
+refused 'checksum mismatch'
+finish "release: a truncated upload is refused before anything changes"
+
+setup; M_NODE=v24.11.0 M_ABI=137 rel "$NEW"
+refused 'built with node v24.11.0, this server runs v22.22.1'
+finish "release: a wrong node major is refused before anything changes"
+
+setup; M_ABI=131 rel "$NEW"
+refused 'ABI 131'
+finish "release: a wrong node ABI is refused before anything changes"
+
+setup; M_ARCH=arm64 rel "$NEW"
+refused 'built for linux-arm64, this server is linux-x64'
+finish "release: a wrong arch is refused before anything changes"
+
+setup; M_GLIBC=2.45 rel "$NEW"
+refused 'glibc 2.45, newer than this server.s 2.43'
+finish "release: a glibc newer than the server's is refused before anything changes"
+
+setup; echo EXPECTED_NODE_MAJOR=24 >"$T/defaults"; rel "$NEW"
+refused 'EXPECTED_NODE_MAJOR=24'
+finish "release: a server node that is not EXPECTED_NODE_MAJOR is refused before anything changes"
+
+setup; echo 'EXPECTED_NODE_MAJOR=22 EXPECTED_ARCH=x64' >"$T/defaults"; SERVER_GLIBC=2.39 rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "release: matching EXPECTED_* and the same glibc deploy"
+
+setup; M_SHA=$NEW2 rel "$NEW"
+refused "MANIFEST is for commit '$NEW2'"
+finish "release: a MANIFEST for another commit is refused before anything changes"
+
+setup; rel "$NEW" no-manifest
+refused 'no MANIFEST'
+finish "release: a tarball without MANIFEST (a source tree) is refused before anything changes"
+
+for bad in "release $NEW" "release $NEW abc" "release ${NEW}0 $(printf '%064d' 0)" "release $NEW $(printf '%064d' 0) x" "$NEW extra" "source"; do
+  setup; run "$bad"
+  expect "exit 2 (got $code)" test "$code" = 2
+  expect "nothing at all" bash -c "! test -s '$T/systemctl.log' && ! test -e '$T/deploy.log'"
+  finish "release: the command line '${bad//$NEW/<sha>}' is refused"
+done
+
+setup; rel "$NEW" tampered
+untouched
+expect "says why" grep -q 'do not match its SHA256SUMS' "$T/deploy.log"
+expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+finish "release: a file that does not match SHA256SUMS is refused, nothing stopped"
+
+setup; FAIL_SHARP=1 rel "$NEW"; untouched
+expect "says why" grep -q 'sharp does not load' "$T/deploy.log"
+expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+finish "release: sharp that does not load on the server is refused, nothing stopped"
+
+setup; FAIL_MIGRATE=1 rel "$NEW"; untouched
+expect "new instance never started" bash -c "! grep -qs 'start onlycase@3001' '$T/systemctl.log'"
+finish "release: a migration failure leaves the live instance serving"
+
+# The previous release (here :3000, in its rollback window) stays up through the checks and the migration.
+setup; rel "$NEW"; FAIL_MIGRATE=1 rel "$NEW2"
+expect "exit 1 (got $code)" test "$code" = 1
+expect "nginx still on :3001 with $NEW" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect ":3000 still up, its stop still armed" bash -c "test -e '$T/units/onlycase@3000.service' && test -e '$T/units/onlycase-stop-3000.timer'"
+finish "release: a failed migration keeps the rollback instance in its window"
+setup; rel "$NEW"; rel "$NEW2"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the rollback instance was still up during the migration" grep -q "^release $NEW2 idle-up:2" "$T/migrations.log"
+expect "back on :3000 with $NEW2" test "$(serving)-$(rev 3000)" = "3000-$NEW2"
+finish "release: the idle instance is only stopped after the migration"
+
+setup; rel "$NEW" broken; untouched
+finish "release: an unhealthy release never gets the traffic"
+
+# ---- Release mode: what the tarball may hold, how big, where it lands.
+if command -v python3 >/dev/null; then
+  for kind in symlink-abs symlink-out hardlink fifo device absolute dotdot setuid under-symlink double-arrow; do
+    setup; release_tarball "$T/rel.tar.gz" "$NEW"; inject "$T/rel.tar.gz" "$kind"
+    STDIN=$T/rel.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"
+    refused 'unsafe or unreadable release tarball'
+    expect "nothing written outside" bash -c "! test -e /tmp/onlycase-test-evil && ! test -e '$T/srv/evil' && ! test -e '$T/evil'"
+    finish "release: a member '$kind' is refused before anything changes"
+  done
+  for kind in extra-file unlisted-symlink; do
+    setup; release_tarball "$T/rel.tar.gz" "$NEW"; inject "$T/rel.tar.gz" "$kind"
+    STDIN=$T/rel.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"; untouched
+    expect "says why" grep -qE 'differ \(above\)' "$T/deploy.log"
+    expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+    finish "release: an unpacked tree with '$kind' (not in SHA256SUMS / SYMLINKS) is refused, nothing stopped"
+  done
+else
+  echo "skip (no python3): hostile tarball members"
+fi
+
+setup; echo MAX_RELEASE_BYTES=100 >"$T/defaults"; rel "$NEW"
+refused 'larger than MAX_RELEASE_BYTES=100'
+finish "release: an upload over MAX_RELEASE_BYTES is refused before anything changes"
+
+setup; echo MAX_UNPACKED_BYTES=10 >"$T/defaults"; rel "$NEW"
+refused 'over MAX_UNPACKED_BYTES=10'
+finish "release: a release over MAX_UNPACKED_BYTES unpacked is refused before anything changes"
+
+setup; FREE=3221225000 rel "$NEW"
+refused 'not enough space'
+finish "release: too little free space (MIN_FREE_BYTES left after) is refused before anything changes"
+
+setup; echo UPLOAD_TIMEOUT=1 >"$T/defaults"; mkfifo "$T/fifo"; (exec 3>"$T/fifo"; /bin/sleep 4) & writer=$!
+STDIN=$T/fifo run "release $NEW $(printf '%064d' 0)"; wait "$writer" 2>/dev/null || true
+refused 'not finished after 1s'
+finish "release: a stalled upload is cut after UPLOAD_TIMEOUT and refused"
+
+# A compromised app owns releases/: what it plants there must never be followed by root.
+setup; mkdir "$T/victim"; ln -s "$T/victim" "$T/incoming"; rel "$NEW"
+refused 'is not a directory owned by'
+expect "nothing written through the link" test -z "$(ls -A "$T/victim")"
+finish "release: an upload directory that is a symlink is refused, nothing written through it"
+
+setup; echo secret >"$T/victim"; ln -s "$T/victim" "$T/srv/releases/.incoming-$NEW-1234.tar.gz"; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the planted link removed, not followed" bash -c "! test -L '$T/srv/releases/.incoming-$NEW-1234.tar.gz' && test \"\$(cat '$T/victim')\" = secret"
+expect "deployed" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "release: a symlink planted at the old upload path is removed, never written through"
+
+setup; mkdir -p "$T/incoming"; echo partial >"$T/incoming/release-AbCdEf1234"; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the stale upload swept" bash -c "! test -e '$T/incoming/release-AbCdEf1234'"
+expect "said so" grep -q 'stale upload removed: release-AbCdEf1234' "$T/deploy.log"
+finish "release: an upload a killed run left behind is swept under the lock"
+
+setup; mkdir -p "$T/incoming"; echo partial >"$T/incoming/release-AbCdEf1234"; run "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the stale upload swept by a source-mode deploy too" bash -c "! test -e '$T/incoming/release-AbCdEf1234'"
+finish "source mode: also sweeps stale uploads"
+
+setup; echo MAX_MEMBERS=5 >"$T/defaults"; rel "$NEW"
+refused 'more than MAX_MEMBERS=5 members'
+finish "release: more members than MAX_MEMBERS is refused before anything changes"
+
+# A member-count bomb: 200k empty members (a few hundred KB gzipped), against the default MAX_MEMBERS (50000). The listing
+# streams through awk, which stops at the cap: refused quickly, without holding the listing in memory.
+if command -v python3 >/dev/null; then
+  setup
+  python3 -I - "$T/bomb.tar.gz" <<'PY'
+import sys, tarfile
+out = tarfile.open(sys.argv[1], "w:gz", format=tarfile.GNU_FORMAT)
+for i in range(200000):
+    t = tarfile.TarInfo("./f%d" % i); t.mtime = 1764633600; out.addfile(t)
+out.close()
+PY
+  SECONDS=0; STDIN=$T/bomb.tar.gz run "release $NEW $(sha256sum <"$T/bomb.tar.gz" | cut -d' ' -f1)"; took=$SECONDS
+  refused 'more than MAX_MEMBERS=50000 members'
+  expect "refused quickly (${took}s)" test "$took" -lt 30
+  finish "release: a member-count bomb is cut at MAX_MEMBERS while streaming"
+fi
+
+# Releases belong to the app: a REVISION it swapped for a symlink is read by the app, 64 bytes at most, and only a commit
+# sha is shown. Never the target's content (here a shadow-like line), never an endless read.
+setup; printf 'root:$6$SECRETHASHxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:19000:0:99999:7:::\n' >"$T/shadow"
+rm "$T/srv/releases/$OLD-1/REVISION"; ln -s "$T/shadow" "$T/srv/releases/$OLD-1/REVISION"
+run status
+expect "status shows ? for :3000" grep -q '^live: :3000 (?)' "$T/out"
+rel "$NEW"
+expect "the deploy still works (exit $code)" test "$code" = 0
+expect "the target never printed" bash -c "! grep -q SECRETHASH '$T/out' '$T/deploy.log'"
+finish "a REVISION symlinked to a root-only file is never printed"
+
+setup; rm "$T/srv/releases/$OLD-1/REVISION"; ln -s /dev/zero "$T/srv/releases/$OLD-1/REVISION"
+SECONDS=0; run status; took=$SECONDS
+expect "status shows ? for :3000" grep -q '^live: :3000 (?)' "$T/out"
+expect "answered at once (${took}s)" test "$took" -lt 10
+finish "a REVISION symlinked to /dev/zero is read 64 bytes at most"
+
+# The source mode stays, as the fallback (`<sha>` or `source <sha>`).
+setup; run "source $NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect "built here (npm ci + build)" bash -c "grep -q '^ci' '$T/npm.log' && grep -q '^run build' '$T/npm.log'"
+expect "migrated with npx" grep -q '^npx prisma migrate deploy' "$T/migrations.log"
+finish "source mode: 'source <sha>' still builds and deploys"
+
+setup; rel "$NEW"; run "$NEW2" <"$T/new.tar.gz"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "back on :3000 with $NEW2" test "$(serving)-$(rev 3000)" = "3000-$NEW2"
+run rollback
+expect "rollback to the release-mode deploy" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "source mode after a release-mode deploy, then rollback"
 
 echo "$((cases - fails))/$cases scenarios passed"
 exit $((fails > 0))
