@@ -18,11 +18,29 @@ awk, curl, journalctl et systemctl : pas de node, rien de l'app. Il alerte donc 
 | --- | --- |
 | `nginx_5xx` | au moins 20 réponses 5xx en 5 min dans `/var/log/nginx/access.log` (format `combined`) |
 | `journal_errors` | « Failed to proxy », « EPROTO » ou « ⨯ » dans le journal de `onlycase@3000` et `onlycase@3001` dans les 15 dernières min |
-| `restarts` | au moins 3 (re)démarrages en 15 min : `NRestarts` de l'instance en ligne qui monte, ou des lignes « Started onlycase@… » dans le journal (un déploiement en fait un) |
+| `restarts` | au moins 3 **redémarrages automatiques après un crash** en 15 min, sur l'une ou l'autre instance (voir ci-dessous) |
 | `site_app` | `GET /` sur le port en ligne (lu dans `/etc/nginx/onlycase-upstream.conf`) avec `Host: onlycase.fr` et `X-Forwarded-Proto: https`, autre chose que 200 **deux passages de suite** |
 | `site_nginx` | `GET https://onlycase.fr/` à travers le nginx local (`--resolve onlycase.fr:443:127.0.0.1`), autre chose que 200 deux passages de suite |
 | `disk` | `/` ou `/srv` au-dessus de 85 % |
 | `backup` | l'unité de sauvegarde (`BACKUP_UNIT`, par défaut `onlycase-backup.service`) a un `Result` autre que `success`, ou aucune exécution réussie depuis 26 h |
+
+**Ce que compte `restarts`.** Seuls les redémarrages que systemd fait de lui-même (`Restart=always`) quand le processus
+meurt sont comptés.
+
+- **Signal principal : la ligne de systemd** « onlycase@3001.service: Scheduled restart job, restart counter is at N. ».
+  - systemd ne l'écrit que pour un redémarrage automatique, jamais pour un `systemctl start`, `stop` ou `restart`. Les
+    démarrages et arrêts de `onlycase-deploy` (nouvelle instance, ancienne arrêtée après la fenêtre, retour arrière) ne
+    comptent donc jamais.
+  - Elle arrive par le même et unique `journalctl` du passage : `-u onlycase@<port>.service` inclut les lignes de
+    systemd sur l'unité.
+- **Second signal :** la hausse de `NRestarts` de l'instance en ligne, qui compte les mêmes redémarrages.
+- **Pas de double compte :** par passage, c'est le plus grand des deux signaux qui compte, jamais leur somme. Un crash
+  (« Main process exited, code=… », « Failed with result », « Scheduled restart job », « Started ») compte donc **une**
+  fois.
+- **Pas de surveillance des déploiements :** sans cette ligne, un déploiement est invisible pour ce check. Il n'y a rien
+  à lire dans le journal des déploiements ni de verrou à surveiller.
+- **Historique :** les premières versions comptaient aussi les lignes « Started onlycase@… ». Trois déploiements en
+  15 min donnaient donc une fausse alerte (2 décembre, #65 à #67).
 
 La règle des deux échecs de suite (timeouts de 8 s) absorbe la bascule d'un déploiement blue-green. Quand le site ne
 répond pas, l'alerte cite aussi les trois dernières lignes de `/var/log/onlycase-deploy.log`.
@@ -101,7 +119,7 @@ mot après la requête entre guillemets, comme dans `combined`.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 96/96 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 102/102 checks passed »
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sudo install -m 0644 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.service ~/mon/deploy/monitor/onlycase-monitor.timer /etc/systemd/system/
 [ -e /etc/default/onlycase-monitor ] || sudo install -m 0600 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.default /etc/default/onlycase-monitor
@@ -231,7 +249,7 @@ nouvelle version au passage suivant.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh        # « 96/96 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh        # « 102/102 checks passed »
 sudo cp -a /usr/local/sbin/onlycase-monitor /root/onlycase-monitor.prev
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sleep 70; journalctl -u onlycase-monitor -n 5 --no-pager    # « Consumed … CPU …, … memory peak » du dernier passage
@@ -240,12 +258,20 @@ sudo onlycase-monitor --status                              # mêmes états qu'a
 
 Annuler : `sudo install -m 0755 -o root -g root /root/onlycase-monitor.prev /usr/local/sbin/onlycase-monitor`.
 
+**Version qui ne compte plus que les crashs.** Le script trouve l'ancienne fenêtre `restarts.buckets` (les « Started »
+des déploiements) et la supprime une fois ; la nouvelle s'appelle `crash_restarts.buckets`. Un incident « Redémarrages en
+boucle » encore ouvert (la fausse alerte des déploiements) se ferme dès le premier passage, avec **un** e-mail :
+« [OnlyCase] rétabli (1) : Redémarrages en boucle », dont le corps est
+« RÉTABLI · Redémarrages en boucle : incident du 2026-12-02 14:11 UTC au <maintenant> (<durée>) ». Si l'incident s'était
+déjà refermé tout seul (fenêtre de 15 min écoulée), aucun e-mail. Vérifier :
+`sudo onlycase-monitor --status | grep restarts` donne `restarts ok`.
+
 Si `/etc/default/onlycase-monitor` contient `JOURNAL_UNITS='onlycase@*'`, rien à changer : le script le traduit en noms
 explicites. Un autre motif marche encore, mais lentement, et le journal le signale à chaque passage.
 
 ## Tests
 
-`bash deploy/monitor/test-monitor.sh` (96 vérifications) s'exécute en utilisateur normal, sans réseau ni systemd, avec de
+`bash deploy/monitor/test-monitor.sh` (102 vérifications) s'exécute en utilisateur normal, sans réseau ni systemd, avec de
 faux `curl`, `journalctl`, `systemctl` et `df`, et une horloge simulée. Les requêtes SMTP et my_world sont enregistrées,
 jamais envoyées. Il couvre :
 
@@ -255,6 +281,13 @@ jamais envoyées. Il couvre :
 - plusieurs checks dans un seul e-mail ;
 - le journal nginx : ligne incomplète, rotation, `.1` compressé, `copytruncate` ;
 - le premier passage sans avalanche (journald avec ou sans entrée) ;
+- `restarts`, avec les vraies lignes de systemd :
+  - 3 déploiements en 15 min : rien ;
+  - 2 crashs : rien ;
+  - le 3e crash : une alerte, chaque crash compté une fois (ligne du journal et `NRestarts` ensemble) ;
+  - le « rétabli » ;
+  - l'instance au repos qui boucle ;
+  - la réinstallation sur un incident ouvert par l'ancienne version ;
 - la règle des deux échecs de suite ;
 - un canal en panne, puis le nouvel essai (alerte et « rétabli », incident terminé avant l'envoi) ;
 - le silence (durée, sans fin, `--unsilence`, curseurs qui avancent) ;

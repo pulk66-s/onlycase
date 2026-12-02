@@ -213,10 +213,43 @@ fresh; run
 check "empty journal on the first pass: no cursor, a --since mark instead" '[[ ! -e $T/state/journal.cursor && $(cat $T/state/journal.since) == $NOW ]]'
 printf 'Started onlycase@3000.service - OnlyCase\nStopped onlycase@3000.service\n' >>"$T/journal"; tick
 check "next pass reads --since that mark, then keeps the cursor" 'grep -q -- "--since @$((NOW - 60))" $T/journalctl.calls && [[ -s $T/state/journal.cursor && ! -e $T/state/journal.since ]]'
-printf 'Started onlycase@3000.service - OnlyCase\n' >>"$T/journal"; tick
-check "a deploy's starts: no alert" '[[ $(mails) == 0 ]]'
-printf 'Started onlycase@3000.service - OnlyCase\n' >>"$T/journal"; tick
-check "3 starts in the journal within the window: alert" '[[ $(mails) == 1 ]] && [[ $(subject) == *"Redémarrages"* ]]'
+
+# What systemd writes (journalctl -o cat -u onlycase@N.service, its own lines included) for a deploy and for a crash.
+deploy_lines() { # port started, port stopped
+  printf 'Starting onlycase@%s.service - OnlyCase (Next.js) on port %s...\nStarted onlycase@%s.service - OnlyCase (Next.js) on port %s.\n' "$1" "$1" "$1" "$1"
+  printf 'Stopping onlycase@%s.service - OnlyCase (Next.js) on port %s...\nonlycase@%s.service: Deactivated successfully.\nStopped onlycase@%s.service - OnlyCase (Next.js) on port %s.\n' "$2" "$2" "$2" "$2" "$2"
+}
+crash_lines() { # port, restart counter
+  printf 'onlycase@%s.service: Main process exited, code=exited, status=1/FAILURE\nonlycase@%s.service: Failed with result '"'"'exit-code'"'"'.\n' "$1" "$1"
+  printf 'onlycase@%s.service: Scheduled restart job, restart counter is at %s.\nStopped onlycase@%s.service - OnlyCase (Next.js) on port %s.\n' "$1" "$2" "$1" "$1"
+  printf 'Starting onlycase@%s.service - OnlyCase (Next.js) on port %s...\nStarted onlycase@%s.service - OnlyCase (Next.js) on port %s.\n' "$1" "$1" "$1" "$1"
+}
+fresh; printf 'boot\n' >"$T/journal"; run
+deploy_lines 3000 3001 >>"$T/journal"; printf 'server 127.0.0.1:3000;\n' >"$T/upstream"; tick
+deploy_lines 3001 3000 >>"$T/journal"; printf 'server 127.0.0.1:3001;\n' >"$T/upstream"; tick
+# a rollback-style restart of the live one: systemctl restart (NRestarts flushed to 0 by the explicit start)
+deploy_lines 3001 3001 >>"$T/journal"; echo 0 >"$T/nrestarts"; tick
+check "3 deploys in 15 min (Started/Stopped lines, NRestarts not up): no alert" '[[ $(mails) == 0 ]] && ! grep -q "status=bad" $T/state/restarts.state'
+crash_lines 3001 1 >>"$T/journal"; echo 1 >"$T/nrestarts"; tick
+crash_lines 3001 2 >>"$T/journal"; echo 2 >"$T/nrestarts"; tick
+check "2 crashes (Main process exited + Scheduled restart job, NRestarts +1 each): no alert" '[[ $(mails) == 0 ]]'
+crash_lines 3001 3 >>"$T/journal"; echo 3 >"$T/nrestarts"; tick
+check "3rd crash in 15 min: alert" '[[ $(mails) == 1 ]] && [[ $(subject) == *"Redémarrages en boucle"* ]] && body | grep -q "redémarrages automatiques après un crash"'
+check "…a crash counts once (journal line and NRestarts are the same restart): 3, not 6" 'body | grep -q "^  3 redémarrages automatiques"'
+tick 960
+check "15 min without a crash: one « rétabli »" '[[ $(mails) == 2 ]] && [[ $(subject) == *"rétabli (1)"*"Redémarrages en boucle"* ]]'
+fresh; printf 'boot\n' >"$T/journal"; run
+{ crash_lines 3000 1; crash_lines 3000 2; crash_lines 3000 3; } >>"$T/journal"; tick
+check "the idle instance crash-looping (journal only, live NRestarts unchanged): alert" '[[ $(mails) == 1 ]] && body | grep -q "^  3 redémarrages automatiques"'
+# Reinstall over the first versions' state: an incident opened by three deploys' « Started » lines (the false positive).
+fresh; printf 'boot\n' >"$T/journal"; run
+printf '%s 1\n%s 1\n%s 1\n' $((NOW - 120)) $((NOW - 60)) "$NOW" >"$T/state/restarts.buckets"
+printf 'alerted=1\nincident=%s\ndetail=3 (re)démarrages de onlycase@ en 15 min (seuil 3 ; instance en ligne :3001)\nstatus=bad\nlast_sent=%s\n' $((NOW - 60)) $((NOW - 60)) >"$T/state/restarts.state"
+deploy_lines 3000 3001 >>"$T/journal"; tick
+check "reinstall: the old window is dropped and the open incident closes with one « rétabli »" \
+  '[[ $(mails) == 1 ]] && [[ $(subject) == *"rétabli (1)"*"Redémarrages en boucle"* ]] && body | grep -q "RÉTABLI · Redémarrages en boucle : incident du" && [[ ! -e $T/state/restarts.buckets ]] && grep -q "^status=ok" $T/state/restarts.state'
+tick
+check "…then nothing" '[[ $(mails) == 1 ]]'
 
 echo "== site: 2 consecutive failures"
 fresh; run

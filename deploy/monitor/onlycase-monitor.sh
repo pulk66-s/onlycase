@@ -14,7 +14,9 @@
 #   nginx_5xx       5xx answers in the nginx access log (combined format) over the last NGINX_5XX_WINDOW_MIN minutes,
 #                   read from a byte-offset cursor (inode + offset), following a rotation to <log>.1;
 #   journal_errors  « Failed to proxy », « EPROTO » or « ⨯ » in journalctl -u 'onlycase@*', read after a journald cursor;
-#   restarts        NRestarts of the live instance going up, or « Started onlycase@… » lines, over RESTART_WINDOW_MIN;
+#   restarts        automatic restarts after a crash only, over RESTART_WINDOW_MIN: « <unit>: Scheduled restart job »
+#                   lines (systemd logs them for Restart= only, never for a systemctl start/stop/restart, so never for
+#                   onlycase-deploy), or NRestarts of the live instance going up (same restarts: max of the two per pass);
 #   site_app        GET / on the live port (from /etc/nginx/onlycase-upstream.conf) with nginx's headers: 200 expected;
 #   site_nginx      GET https://onlycase.fr/ through the local nginx (--resolve to 127.0.0.1): 200 expected;
 #                   both site checks only count as bad after HTTP_FAILS consecutive failures (a deploy's switch);
@@ -173,7 +175,7 @@ silenced() {
 # ---------------------------------------------------------------- readers (cursors), run even when silenced
 # Results land in these globals.
 NG_5XX=0 NG_TOTAL=0 NG_NOTE=''
-J_ERRORS=0 J_STARTS=0 J_SAMPLES='' J_NOTE=''
+J_ERRORS=0 J_RESTARTS=0 J_SAMPLES='' J_NOTE=''
 RESTART_DELTA=0 LIVE_PORT=
 declare -A BACKUP_PROPS=()
 
@@ -241,17 +243,20 @@ read_journal() {
     read -r since <"$sf" || true
     from=(--since "@$since")
   fi
-  # One journalctl per pass, after the cursor: both journal_errors and the « Started » lines of restarts come from it.
+  # One journalctl per pass, after the cursor: both journal_errors and the automatic restarts come from it. -u <unit>
+  # includes systemd's own lines about the unit (_PID=1, UNIT=<unit>): « onlycase@3001.service: Scheduled restart job,
+  # restart counter is at N. », one per automatic restart. « Main process exited », « Failed with result », « Started »
+  # and « Stopped » are not counted: a crash counts once, a deploy's start or stop never.
   out=$(journalctl "${JOURNAL_ARGS[@]}" "${from[@]}" --cursor-file="$cf" -o cat -q --no-pager 2>&1 \
     | awk '
       /Failed to proxy|EPROTO|⨯/ { e++; if (e <= 3) s = s "\n    " substr($0, 1, 240) }
-      /^Started onlycase@/ { st++ }
+      /: Scheduled restart job/ { st++ }
       END { printf "%d %d%s\n", e, st, s }') || rc=$?
   if (( rc != 0 )); then
     log "journalctl failed (exit $rc): cursor reset"; rm -f "$cf" "$sf"; J_NOTE=error; return
   fi
   if [[ -s $cf && -e $sf ]]; then rm -f "$sf"; fi
-  read -r J_ERRORS J_STARTS <<<"${out%%$'\n'*}"
+  read -r J_ERRORS J_RESTARTS <<<"${out%%$'\n'*}"
   if [[ $out == *$'\n'* ]]; then J_SAMPLES=${out#*$'\n'}; fi
 }
 
@@ -314,11 +319,15 @@ check_journal_errors() {
 
 check_restarts() {
   local n sum
+  # NRestarts and the « Scheduled restart job » lines see the same restarts: the larger of the two, never their sum.
   n=$RESTART_DELTA
-  (( J_STARTS > n )) && n=$J_STARTS
-  bucket_add restarts "$n" "$RESTART_WINDOW_MIN"; sum=$BSUM
+  (( J_RESTARTS > n )) && n=$J_RESTARTS
+  # The window of the first versions (restarts.buckets) counted every « Started » line, a deploy's included: dropped once,
+  # so an incident it opened closes on the next pass.
+  if [[ -e $STATE_DIR/restarts.buckets ]]; then rm -f "$STATE_DIR/restarts.buckets"; fi
+  bucket_add crash_restarts "$n" "$RESTART_WINDOW_MIN"; sum=$BSUM
   if (( sum >= RESTART_THRESHOLD )); then
-    RESULT=bad DETAIL="$sum (re)démarrages de onlycase@ en $RESTART_WINDOW_MIN min (seuil $RESTART_THRESHOLD ; instance en ligne :${LIVE_PORT:-?})"
+    RESULT=bad DETAIL="$sum redémarrages automatiques après un crash de onlycase@ en $RESTART_WINDOW_MIN min (« Scheduled restart job », seuil $RESTART_THRESHOLD ; instance en ligne :${LIVE_PORT:-?})"
   fi
 }
 
