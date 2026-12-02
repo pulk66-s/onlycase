@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openCase, signIn, tab } from "./helpers";
+import { checkA11y, openCase, signIn, tab } from "./helpers";
 import { runData } from "./run";
 
 /**
@@ -18,6 +18,9 @@ test("sign up from a beta invitation, log out, log back in", async ({ page }) =>
   await page.getByLabel("Password").fill(password);
   const create = page.getByRole("button", { name: "Create my account" });
   await expect(create).toBeDisabled(); // both consents are required
+  // The signed-out home page: the sign-up form over the public landing.
+  await expect(page.getByRole("heading", { level: 1, name: "Open photo cases from your favourite creators" })).toBeVisible();
+  await checkA11y(page, "home-signup");
   await page.getByRole("checkbox", { name: "I certify that I am 18 or older." }).check();
   await page.getByRole("checkbox", { name: /I accept the terms of use/ }).check();
   await create.click();
@@ -41,6 +44,7 @@ test("explore: the case is listed, its page shows the odds", async ({ page }) =>
   const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: caseName }) }).last();
   await expect(card).toContainText(`${seriesTitle} · 6 photos`);
   await expect(card).toContainText("€1.99 per case");
+  await checkA11y(page, "explore");
   await openCase(page);
 
   const odds = page.locator("section").filter({ has: page.getByRole("heading", { name: "Your odds" }) });
@@ -48,6 +52,7 @@ test("explore: the case is listed, its page shows the odds", async ({ page }) =>
     await expect(odds).toContainText(new RegExp(`${rarity}\\s*\\d+(\\.\\d+)?%`));
   }
   await expect(page.getByRole("button", { name: /^Open · €1\.99/ })).toBeEnabled();
+  await checkA11y(page, "case");
 });
 
 test("buy ×1 (mock payment) after the withdrawal waiver: the drawn photo is shown, then in the collection", async ({ page }) => {
@@ -78,6 +83,7 @@ test("buy ×1 (mock payment) after the withdrawal waiver: the drawn photo is sho
   await tab(page, "Collection").click();
   await expect(page.getByRole("main").getByRole("button", { name: new RegExp(`^#\\d+ ${title}, `) })).toBeVisible();
   await expect(page.getByRole("main").getByRole("img", { name: "Progress: 1 photos of 6" })).toBeVisible();
+  await checkA11y(page, "collection");
 });
 
 test("decraft the spare copies: the éclats (shards) balance goes up", async ({ page }) => {
@@ -136,6 +142,7 @@ test("legal pages render (French text, which prevails, and English)", async ({ p
   await page.goto("/fr/legal/cgu");
   await expect(page.getByRole("heading", { level: 1, name: "Conditions générales d'utilisation" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+  await checkA11y(page, "legal-cgu-fr");
   await page.goto("/legal/cgu");
   await expect(page.getByRole("heading", { level: 1, name: "Terms of Use" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "2. Adults only" })).toBeVisible();
