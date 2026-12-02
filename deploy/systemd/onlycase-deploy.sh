@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Installed as /usr/local/sbin/onlycase-deploy by setup.sh; run as root through the deploy user's forced ssh command
 # (its only argument is the ssh command line):
-#   git archive --format=tar.gz <sha> | ssh deploy@server <sha>     deploy that commit
+#   ssh deploy@server "release <sha> <sha256>" < release.tar.gz    deploy the release CI built (make-release.sh): no build here
+#   git archive --format=tar.gz <sha> | ssh deploy@server <sha>     source mode (fallback): deploy that commit, built here
 #   ssh deploy@server rollback                                     send the traffic back to the other instance
 #   ssh deploy@server status                                       which instance is live, what each one runs
-# (by hand on the server: sudo onlycase-deploy <sha> < release.tar.gz, sudo onlycase-deploy rollback…)
+# (by hand on the server: sudo onlycase-deploy release <sha> <sha256> < release.tar.gz, sudo onlycase-deploy <sha> < src.tar.gz…)
+#
+# Release mode (docs/DEPLOY_BLUE_GREEN.md, « Release construite par le CI »): the tarball is a ready release directory. Its
+# sha256 (the argument) and its MANIFEST (the commit; the Node major and ABI, arch and glibc it was built with, against this
+# server's node and glibc and EXPECTED_* below) are checked before anything changes; then it is extracted, each file checked
+# against its SHA256SUMS, and sharp and its prisma CLI (with the schema engine) loaded once as a dry run. Then the same steps
+# as the source mode, without npm ci nor next build; the idle instance is only stopped right before the new release starts.
 #
 # Blue-green (docs/DEPLOY_BLUE_GREEN.md): two instances of the standalone server, onlycase@3000 and onlycase@3001, each
 # running the release its slot /srv/onlycase/slots/<port> points to (a directory of /srv/onlycase/releases). nginx sends
@@ -36,15 +43,30 @@ LOG=/var/log/onlycase-deploy.log
 # /etc/default/onlycase-deploy (ROLLBACK_WINDOW=30min, SMOKE=0).
 ROLLBACK_WINDOW=10min
 SMOKE=1
+# The node every instance runs (onlycase@.service's ExecStart), which a release built by CI must match (release mode).
+# EXPECTED_* empty: whatever that node is. Set (EXPECTED_NODE_MAJOR=22, EXPECTED_ARCH=x64): a server whose node drifted
+# from them (an apt upgrade to another major…) refuses every release until the config and CI's .nvmrc follow.
+NODE_BIN=/usr/bin/node
+EXPECTED_NODE_MAJOR=
+EXPECTED_ARCH=
 DEFAULTS=/etc/default/onlycase-deploy
 # shellcheck source=/dev/null
 [[ -r $DEFAULTS ]] && . "$DEFAULTS"
 
-CMD=${1:-}
-case $CMD in
-  rollback | status) ;;
-  *) [[ $CMD =~ ^[0-9a-f]{40}$ ]] || { echo "usage: onlycase-deploy <commit sha> < release.tar.gz | rollback | status" >&2; exit 2; } ;;
-esac
+# The forced ssh command passes the whole command line as one argument ("release <sha> <sha256>"); by hand, it may come as
+# several. Either way the line must match one form exactly.
+ARGS="$*"
+MODE=
+if [[ $ARGS == rollback || $ARGS == status ]]; then
+  CMD=$ARGS
+elif [[ $ARGS =~ ^release\ ([0-9a-f]{40})\ ([0-9a-f]{64})$ ]]; then
+  MODE=release CMD=${BASH_REMATCH[1]} TARBALL_SHA256=${BASH_REMATCH[2]}
+elif [[ $ARGS =~ ^(source\ )?([0-9a-f]{40})$ ]]; then
+  MODE=source CMD=${BASH_REMATCH[2]}
+else
+  echo "usage: onlycase-deploy release <commit sha> <sha256> < release.tar.gz | [source] <commit sha> < source.tar.gz | rollback | status" >&2
+  exit 2
+fi
 
 die() { echo "!! $*" >&2; exit 1; }
 unit() { echo "onlycase@$1.service"; }
@@ -252,13 +274,66 @@ fi
 
 SHA=$CMD
 REL=$RELEASES/$SHA-$(date -u +%Y%m%d-%H%M%S)
+INCOMING=$RELEASES/.incoming-$SHA-$$.tar.gz
 SLOT_WAS=$(readlink "$SLOTS/$IDLE" || true)
+
+# Release mode: the tarball from stdin, its sha256 checked against the argument, then its MANIFEST against this server.
+# Nothing has changed yet when one of them refuses.
+version_le() { [[ $(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1) == "$1" ]]; }
+check_release() {
+  local got manifest server node_v node_abi node_arch glibc major m_node m_major m_abi m_arch m_glibc
+  echo "==> Receiving the release"
+  install -d -o onlycase -g onlycase "$RELEASES"
+  cat >"$INCOMING"
+  got=$(sha256sum <"$INCOMING" | cut -d' ' -f1)
+  [[ $got == "$TARBALL_SHA256" ]] || die "checksum mismatch: received $(du -h "$INCOMING" | cut -f1) with sha256 $got, expected $TARBALL_SHA256 (truncated upload?)"
+  manifest=$(tar -xzOf "$INCOMING" ./MANIFEST 2>/dev/null) || die "no MANIFEST in the tarball: not a release built by make-release.sh (a source tree? deploy it with <sha> alone)"
+  mf() { sed -n "s/^$1=//p" <<<"$manifest" | head -n 1; }
+  [[ $(mf FORMAT) == 1 ]] || die "MANIFEST format '$(mf FORMAT)' unknown to this onlycase-deploy (reinstall it from the release's deploy/systemd)"
+  [[ $(mf SHA) == "$SHA" ]] || die "MANIFEST is for commit '$(mf SHA)', not $SHA"
+  server=$("$NODE_BIN" -p '[process.version, process.versions.modules, process.arch].join(" ")') || die "$NODE_BIN does not run"
+  read -r node_v node_abi node_arch <<<"$server"
+  glibc=$(getconf GNU_LIBC_VERSION | awk '{print $2}')
+  m_node=$(mf NODE_VERSION) m_abi=$(mf NODE_ABI) m_arch=$(mf ARCH) m_glibc=$(mf GLIBC)
+  echo "    release: node $m_node (ABI $m_abi), $(mf PLATFORM)-$m_arch, glibc $m_glibc, built $(mf BUILT_AT)"
+  echo "    server:  node $node_v (ABI $node_abi), linux-$node_arch, glibc $glibc"
+  major=${node_v#v} m_major=${m_node#v}
+  major=${major%%.*} m_major=${m_major%%.*}
+  [[ -z $EXPECTED_NODE_MAJOR || $major == "$EXPECTED_NODE_MAJOR" ]] \
+    || die "$NODE_BIN is $node_v but EXPECTED_NODE_MAJOR=$EXPECTED_NODE_MAJOR ($DEFAULTS): the server's node changed; align it, .nvmrc and the config"
+  [[ -z $EXPECTED_ARCH || $node_arch == "$EXPECTED_ARCH" ]] || die "this server is $node_arch but EXPECTED_ARCH=$EXPECTED_ARCH ($DEFAULTS)"
+  [[ -n $m_major && $m_major == "$major" ]] || die "release built with node $m_node, this server runs $node_v: another major (.nvmrc must name the server's)"
+  [[ $m_abi == "$node_abi" ]] || die "release built for node ABI $m_abi, this server's node has ABI $node_abi"
+  [[ $(mf PLATFORM) == linux && $m_arch == "$node_arch" ]] || die "release built for $(mf PLATFORM)-$m_arch, this server is linux-$node_arch"
+  [[ $(mf LIBC) == glibc && -n $m_glibc && -n $glibc ]] || die "release built for libc '$(mf LIBC)' $m_glibc, this server has glibc '$glibc'"
+  version_le "$m_glibc" "$glibc" || die "release built against glibc $m_glibc, newer than this server's $glibc: its native modules may not load"
+  RELEASE_SUMS=$(mf SHA256SUMS)
+}
+
+# Extracts the checked release and tries what is native in it (sharp, the prisma CLI and its schema engine), as the app.
+install_release() {
+  echo "==> Unpacking into $REL"
+  install -d -o onlycase -g onlycase "$REL"
+  tar -xzf "$INCOMING" -C "$REL" --no-same-owner
+  rm -f "$INCOMING"
+  [[ $(sha256sum "$REL/SHA256SUMS" | cut -d' ' -f1) == "$RELEASE_SUMS" ]] || die "SHA256SUMS does not match the MANIFEST"
+  (cd "$REL" && sha256sum -c --quiet --strict SHA256SUMS) || die "files of the release do not match its SHA256SUMS"
+  [[ $(cat "$REL/REVISION") == "$SHA" ]] || die "REVISION of the release is not $SHA"
+  [[ -f $REL/.next/standalone/server.js ]] || die "no .next/standalone/server.js in the release"
+  chown -R onlycase:onlycase "$REL"
+  ln -s $ROOT/.env "$REL/.env"
+  cd "$REL"
+  (cd .next/standalone && as_app "$NODE_BIN" -e 'require("sharp")') || die "sharp does not load from the release on this server"
+  as_app CHECKPOINT_DISABLE=1 "$NODE_BIN" node_modules/prisma/build/index.js --version >/dev/null \
+    || die "the release's prisma CLI (or its schema engine) does not run on this server"
+}
 
 # Before the switch, a failure (any step: set -e) undoes what this deploy did, and only that: the live instance is never
 # touched. Migrations already applied stay (they are additive).
 on_exit() {
   local rc=$?
   uninterruptible
+  rm -f "$INCOMING"
   (( rc != 0 && !COMMITTED )) || return 0
   set +e
   echo "!! deploy of $SHA failed before the switch: :$ACTIVE ($(revision "$ACTIVE")) keeps serving" >&2
@@ -275,28 +350,37 @@ on_exit() {
 }
 trap on_exit EXIT
 
-echo "==> Deploying $SHA on :$IDLE (live: :$ACTIVE, $(revision "$ACTIVE"))"
-# The idle instance is the previous release kept for a rollback: it goes now, before the build needs the memory.
-cancel_stop "$IDLE"
-if systemctl is-active --quiet "$(unit "$IDLE")"; then
-  echo "==> Stopping the idle :$IDLE ($(revision "$IDLE")): its rollback window ends"
+echo "==> Deploying $SHA ($MODE mode) on :$IDLE (live: :$ACTIVE, $(revision "$ACTIVE"))"
+# The idle instance is the previous release kept for a rollback: its window ends here.
+stop_idle() {
+  cancel_stop "$IDLE"
+  if systemctl is-active --quiet "$(unit "$IDLE")"; then
+    echo "==> Stopping the idle :$IDLE ($(revision "$IDLE")): its rollback window ends"
+  fi
+  systemctl stop "$(unit "$IDLE")"
+}
+
+if [[ $MODE == release ]]; then
+  check_release
+  install_release
+else
+  # Source mode: now, before the build needs the memory.
+  stop_idle
+  echo "==> Unpacking into $REL"
+  install -d -o onlycase -g onlycase "$RELEASES" "$REL"
+  tar -xz -C "$REL" --no-same-owner
+  chown -R onlycase:onlycase "$REL"
+  ln -s $ROOT/.env "$REL/.env"
+  echo "$SHA" >"$REL/REVISION"
+
+  echo "==> Installing and building"
+  cd "$REL"
+  as_app npm ci --no-audit --no-fund
+  as_app npm run build
+  # The standalone server (see onlycase@.service) doesn't carry the static assets: they are copied next to it, as in the Dockerfile.
+  as_app cp -r public .next/standalone/public
+  as_app cp -r .next/static .next/standalone/.next/static
 fi
-systemctl stop "$(unit "$IDLE")"
-
-echo "==> Unpacking into $REL"
-install -d -o onlycase -g onlycase "$RELEASES" "$REL"
-tar -xz -C "$REL" --no-same-owner
-chown -R onlycase:onlycase "$REL"
-ln -s $ROOT/.env "$REL/.env"
-echo "$SHA" >"$REL/REVISION"
-
-echo "==> Installing and building"
-cd "$REL"
-as_app npm ci --no-audit --no-fund
-as_app npm run build
-# The standalone server (see onlycase@.service) doesn't carry the static assets: they are copied next to it, as in the Dockerfile.
-as_app cp -r public .next/standalone/public
-as_app cp -r .next/static .next/standalone/.next/static
 
 echo "==> Backing up the database"
 install -d -m 0700 -o postgres -g root "$BACKUPS"
@@ -306,7 +390,13 @@ ls -1t "$BACKUPS"/*-predeploy-*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r
 
 # From here the live instance (old code) runs on the new schema: additive migrations only.
 echo "==> Migrating the database"
-as_app npx prisma migrate deploy
+if [[ $MODE == release ]]; then
+  as_app CHECKPOINT_DISABLE=1 "$NODE_BIN" node_modules/prisma/build/index.js migrate deploy
+  # No build here: the previous release keeps its rollback window until its port is needed.
+  stop_idle
+else
+  as_app npx prisma migrate deploy
+fi
 
 echo "==> Starting $SHA on :$IDLE"
 ln -sfn "$REL" "$SLOTS/$IDLE"

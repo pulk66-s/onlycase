@@ -7,8 +7,10 @@ trace de « qui est en ligne ». L'autre est au repos.
 
 ## Ce que fait un déploiement
 
-[`deploy/systemd/onlycase-deploy.sh`](../deploy/systemd/onlycase-deploy.sh) (installé en `/usr/local/sbin/onlycase-deploy`,
-appelé par la CI exactement comme avant : `git archive … | ssh deploy@serveur <sha>`) :
+[`deploy/systemd/onlycase-deploy.sh`](../deploy/systemd/onlycase-deploy.sh) (installé en `/usr/local/sbin/onlycase-deploy`).
+La CI lui envoie la release qu'elle a construite et testée : `ssh deploy@serveur "release <sha> <sha256>" < release.tar.gz`
+(mode release, section « Release construite par le CI »). L'ancien mode, où le serveur construit lui-même
+(`git archive … | ssh deploy@serveur <sha>`, mode source), reste en secours. En mode source :
 
 1. arrête l'instance au repos si elle tourne encore (c'est la release précédente gardée pour un retour arrière : elle libère
    la mémoire avant le build) ;
@@ -30,6 +32,11 @@ appelé par la CI exactement comme avant : `git archive … | ssh deploy@serveur
    `src/lib/shutdown.ts`) et s'arrête ;
 9. supprime les releases qu'aucun slot ne référence (il en reste deux : l'en-ligne et celle du retour arrière).
 
+En mode release, les étapes 1 et 2 deviennent : vérifier la somme sha256 du tarball et son `MANIFEST` face au serveur, le
+décompresser, vérifier chaque fichier (`SHA256SUMS`), charger sharp et le CLI prisma de la release (sans rien changer) ;
+**ni `npm ci` ni `next build`**. L'instance au repos n'est arrêtée qu'après les migrations, juste avant que la nouvelle
+release prenne son port. Les étapes 3 à 9 sont les mêmes.
+
 **Tout échec avant la bascule (étapes 1 à 6) ne touche jamais l'instance en ligne** : elle n'est ni arrêtée ni modifiée.
 Le script arrête la nouvelle instance si elle a démarré, remet le slot comme avant et supprime la release. Le fichier
 upstream fait foi : si un échec survient alors qu'il nomme déjà la nouvelle instance, le nettoyage remet d'abord l'ancienne
@@ -45,7 +52,8 @@ migration déjà appliquée reste (d'où la règle ci-dessous). Un déploiement 
 ```sh
 sudo onlycase-deploy status      # port en ligne, état et release de chaque instance, arrêt programmé
 sudo onlycase-deploy rollback    # renvoie le trafic sur l'autre instance (la release précédente)
-sudo onlycase-deploy <sha> < release.tar.gz   # déploiement manuel (secours), comme avant
+sudo onlycase-deploy release <sha> <sha256> < release.tar.gz   # une release construite par le CI (artefact « release »)
+sudo onlycase-deploy <sha> < source.tar.gz                     # mode source (secours) : le serveur construit, comme avant
 ```
 
 Avec la clé de la CI : `ssh deploy@serveur rollback` / `ssh deploy@serveur status` (la commande forcée passe la ligne ssh
@@ -64,8 +72,11 @@ qui tournait déjà son arrêt programmé, et arrête celle qu'il avait démarr�
 L'unité `onlycase.service` actuelle n'a **pas** de `MemoryMax` (le modèle non plus) ; la machine est petite. Choix :
 **10 minutes**, puis arrêt.
 
-- Le pic de mémoire d'un déploiement reste celui d'aujourd'hui : le build (`npm ci` + `next build`, le plus gros) tourne
-  avec une seule instance Node en marche, car l'instance au repos est arrêtée avant (étape 1).
+- En mode release, plus de build sur le serveur : le pic d'un déploiement est le `pg_dump` puis `prisma migrate deploy`
+  (un CLI Node de ~200 Mo) pendant que l'instance en ligne et, le cas échéant, l'ancienne dans sa fenêtre tournent ; puis
+  l'ancienne s'arrête avant que la nouvelle démarre : jamais plus de deux instances.
+- En mode source (secours), le build (`npm ci` + `next build`, le plus gros) tourne avec une seule instance Node en marche,
+  car l'instance au repos est arrêtée avant (étape 1).
 - Deux instances ne coexistent que pendant la vérification (≈ 30 s à 1 min) et la fenêtre de retour arrière.
 - Garder l'ancienne jusqu'au déploiement suivant doublerait la mémoire du serveur en permanence pour un gain faible : un
   problème qui justifie un retour arrière se voit presque toujours dans les minutes qui suivent, et après la fenêtre le
@@ -129,7 +140,8 @@ deploy ALL=(root) NOPASSWD: /usr/local/sbin/onlycase-deploy
 ```
 
 et `~deploy/.ssh/authorized_keys` reste `restrict,command="sudo /usr/local/sbin/onlycase-deploy \"$SSH_ORIGINAL_COMMAND\"" <clé>`
-(le script valide son argument : un sha de 40 caractères, `rollback` ou `status`, rien d'autre).
+(le script valide son argument, la ligne ssh entière : `release <sha de 40> <sha256 de 64>`, `[source ]<sha de 40>`,
+`rollback` ou `status`, rien d'autre ; toute autre ligne sort en 2 sans rien toucher).
 
 Pour mémoire, des droits fins sans le script ressembleraient à ceci, **à ne pas installer** : écrire le fichier upstream
 reviendrait à donner au compte `deploy` la main sur la configuration nginx (n'importe quelle directive dans le bloc
@@ -194,11 +206,174 @@ pas celle que nomme le fichier (site en 502). Corriger tout de suite :
 ## Tests
 
 `bash deploy/systemd/test-deploy-switch.sh` : le script tourne dans un dossier temporaire avec des faux `systemctl`,
-`nginx`, `systemd-run`, `curl`, `npm`, `pg_dump`. Scénarios : déploiement sain (bascule, ancienne instance drainée, ou
+`nginx`, `systemd-run`, `curl`, `npm`, `node`, `getconf`, `pg_dump`. Mode release : une bonne release se déploie sans npm ;
+somme fausse ou upload tronqué, Node d'un autre major ou d'un autre ABI, autre arch, glibc plus récente que celle du
+serveur, `EXPECTED_NODE_MAJOR` non respecté, `MANIFEST` d'un autre commit ou absent, ligne de commande invalide : refus
+**avant tout changement** (aucun appel à systemctl, aucune release laissée) ; fichier altéré, sharp qui ne charge pas,
+migration ratée, release malsaine : l'instance en ligne sert toujours ; l'instance au repos reste dans sa fenêtre jusqu'aux
+migrations ; le mode source marche toujours (`<sha>` et `source <sha>`), y compris après un déploiement en mode release.
+Mode source, scénarios : déploiement sain (bascule, ancienne instance drainée, ou
 gardée pendant la fenêtre puis arrêtée) ; release malsaine, smoke test en échec, démarrage raté, migration ratée,
 `nginx -t` ou reload refusés (jamais de bascule, l'instance en ligne intacte) ; `rollback` pendant et après la fenêtre,
 vers une instance qui ne répond pas ; fichier upstream impossible à écrire ; fichier et nginx en désaccord (refus) ; deux déploiements de suite qui alternent les ports ; refus sans la structure
 blue-green ; `status`.
+
+## Release construite par le CI
+
+Le serveur (3,8 Go de RAM, sans swap) ne construit plus rien : `npm ci` + `next build` y étaient le principal risque
+mémoire. Le job `smoke` de [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) construit la release **une
+fois**, la teste telle quelle, et le job `deploy` envoie ce même fichier.
+
+### Le tarball (`deploy/systemd/make-release.sh <sha> <out.tar.gz>`)
+
+C'est le dossier de la release tel que le serveur l'installe dans `/srv/onlycase/releases/<sha>-<date>` :
+
+| Chemin | Contenu |
+|---|---|
+| `.next/standalone/` | le serveur standalone, avec `.next/static` et `public/` copiés dedans (ce que lance `onlycase@.service`) ; ses `.env*` retirés |
+| `node_modules/` | seulement le CLI `prisma` (et ses dépendances, dont le schema engine natif `schema-engine-debian-openssl-3.0.x`) et `dotenv` : de quoi lancer `prisma migrate deploy` |
+| `prisma/`, `prisma.config.ts` | schéma et migrations |
+| `deploy/` | dont `deploy/systemd/smoke-standalone.sh`, lancé contre la nouvelle instance |
+| `REVISION` | le commit |
+| `SHA256SUMS` | sha256 de chaque autre fichier |
+| `MANIFEST` | `FORMAT`, `SHA`, `BUILT_AT`, `NODE_VERSION`, `NODE_ABI`, `PLATFORM`, `ARCH`, `LIBC`, `GLIBC` (celle du runner), `PRISMA_SCHEMA_ENGINE`, `SHA256SUMS` (sha256 du fichier du même nom) |
+
+Plus `<out>.sha256`, la somme du tarball, à côté.
+
+Le client Prisma 7 de l'application (générateur `prisma-client`, `@prisma/adapter-pg`) est sans moteur natif : le query
+compiler est en WebAssembly dans le bundle, il n'y a pas de `libquery_engine*.so.node` ni de `binaryTargets` à fixer. Le
+seul binaire Prisma est le schema engine du CLI, pour les migrations : celui du runner (`debian-openssl-3.0.x`), qui
+convient à l'OpenSSL 3.5 du serveur (même `libssl.so.3`). sharp vient de ses paquets précompilés
+`@img/sharp-linux-x64` et `@img/sharp-libvips-linux-x64` (glibc), que la trace du build standalone embarque.
+
+### Dans le CI
+
+1. `smoke` : `npm ci`, `prisma migrate deploy` sur la base du job (le build prérend depuis elle), `npm run build`, puis
+   `make-release.sh`. Le tarball est ensuite décompressé dans `$RUNNER_TEMP/release`, **hors du checkout et sans aucun
+   `node_modules` au-dessus** : vérification de `SHA256SUMS`, migration d'une base vide (`release_check`) par le CLI prisma
+   **de la release**, chargement de sharp, démarrage de **son** `server.js` sur 127.0.0.1:3000, puis **son**
+   `smoke-standalone.sh`. Seulement alors l'artefact `release` (tarball + `.sha256`, gardé 7 jours) est publié.
+2. `deploy` : télécharge l'artefact, revérifie la somme, puis
+   `ssh server "release $GITHUB_SHA $sum" < release/release.tar.gz`, par la clé et la commande forcée existantes.
+   `workflow_dispatch` avec `deploy_mode: source` repasse à l'ancien envoi (`git archive | ssh server <sha>`).
+
+Node : `.nvmrc` (`22.22.1`, la version du serveur) est la seule source de la version ; les trois jobs le lisent
+(`setup-node` `node-version-file`). Le jour où le serveur change de major (paquet `nodejs` d'Ubuntu), changer `.nvmrc` et
+`EXPECTED_NODE_MAJOR` ensemble ; d'ici là, le déploiement refuse toute release d'un autre major.
+
+Ce que le build fige : les pages prérendues lisent `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` (balises
+`<meta>` du layout) et `APP_URL` au moment du build. Avant, le build tournait sur le serveur avec `/srv/onlycase/.env` ;
+maintenant il prend `APP_URL=https://onlycase.fr` (env du job) et les deux autres dans les **variables** du dépôt (valeurs
+publiques, déjà dans le HTML ; pas des secrets). Tout le reste (`DATABASE_URL`, clés, mail…) est lu à l'exécution, dans
+`/srv/onlycase/.env` comme avant : aucune valeur factice du CI ne se retrouve dans la release (vérifié en construisant avec
+des valeurs sentinelles et en les cherchant dans la release).
+
+### Sur le serveur (mode release)
+
+`onlycase-deploy release <sha> <sha256>`, le tarball sur l'entrée standard :
+
+1. sous le verrou, sans rien changer : enregistre le tarball (`/srv/onlycase/releases/.incoming-*`, supprimé à la fin quoi
+   qu'il arrive), vérifie sa somme sha256, lit son `MANIFEST` et refuse s'il ne correspond pas : autre commit, major ou ABI
+   de Node différent de `NODE_BIN -v` (`/usr/bin/node`, celui des instances), autre arch, autre libc, glibc du build **plus
+   récente** que celle du serveur (une plus ancienne est normale : runner Ubuntu 24.04, glibc 2.39 ; serveur 26.04, 2.43),
+   ou serveur qui ne respecte plus `EXPECTED_NODE_MAJOR` / `EXPECTED_ARCH`. Il affiche les deux versions de Node (mineure
+   comprise) ;
+2. décompresse dans `releases/<sha>-<date>`, vérifie `SHA256SUMS` (contre le `MANIFEST`) puis chaque fichier, `REVISION`,
+   lie `.env`, charge sharp et lance `prisma --version` (qui exécute le schema engine) en tant que `onlycase` ;
+3. `pg_dump`, `prisma migrate deploy` avec le CLI de la release (`node node_modules/prisma/build/index.js`) ;
+4. arrête l'instance au repos (fin de sa fenêtre de retour arrière), démarre la nouvelle, mêmes vérifications, bascule,
+   drainage, nettoyage que le mode source.
+
+Un refus à l'étape 1 ne touche à rien (ni systemctl, ni slot, ni release). Un échec ensuite est nettoyé comme en mode
+source (instance en ligne intacte, release supprimée).
+
+Configuration, dans `/etc/default/onlycase-deploy` (facultative ; vides par défaut = « ce que dit le serveur ») :
+
+```sh
+EXPECTED_NODE_MAJOR=22   # le major de /usr/bin/node attendu ; s'il change (mise à jour apt), refus jusqu'à alignement
+EXPECTED_ARCH=x64        # process.arch attendu
+# NODE_BIN=/usr/bin/node # le node des instances (ExecStart de onlycase@.service) : ne changer qu'avec l'unité
+```
+
+Vérifier à la main qu'une release convient au serveur :
+
+```sh
+node -v; node -p 'process.versions.modules + " " + process.arch'; getconf GNU_LIBC_VERSION; openssl version
+tar -xzOf release.tar.gz ./MANIFEST          # NODE_VERSION (même major), NODE_ABI, ARCH, GLIBC (≤ celle du serveur)
+```
+
+L'artefact `release` d'un run se télécharge depuis la page du run (ou `gh run download <id> -n release`) ; le déployer à la
+main : `sudo onlycase-deploy release <sha> "$(cat release.tar.gz.sha256)" < release.tar.gz`.
+
+### Mise en place (pour la session [TASKS])
+
+Le compte `deploy`, sa clé, sa commande forcée et la règle sudo **ne changent pas** : seul le script installé change. Le
+nouveau script accepte encore l'envoi actuel de la CI (`<sha>` seul, mode source) : l'installer **avant** de fusionner la
+branche. Dans l'autre ordre, le premier déploiement échouerait sans rien toucher (« usage », sortie 2) et il suffirait
+d'installer le script puis de relancer le workflow.
+
+**1. Vérifier le serveur** (lecture seule, à noter dans le compte rendu) :
+
+```sh
+node -v                                  # v22.x : le major de .nvmrc
+node -p 'process.versions.modules'       # 127 pour Node 22
+node -p 'process.arch'                   # x64
+getconf GNU_LIBC_VERSION                 # ≥ 2.39 (celle du runner)
+openssl version                          # 3.x (libssl.so.3, pour le schema engine debian-openssl-3.0.x)
+readlink -f "$(command -v node)"         # /usr/bin/node, celui de onlycase@.service
+df -h /srv                               # une release ≈ 0,5 Go décompressée + le tarball pendant le déploiement
+sudo grep -E '^(GOOGLE|BING)_SITE_VERIFICATION=' /srv/onlycase/.env   # valeurs à recopier à l'étape 3
+```
+
+**2. Installer le script** (après la fusion de la branche dans une copie locale, ou depuis la branche) :
+
+```sh
+# sur la machine qui a le dépôt
+git archive --format=tar.gz <sha de la branche> deploy | ssh ubuntu@serveur 'rm -rf ~/cirel && mkdir ~/cirel && tar -xz -C ~/cirel'
+# sur le serveur
+sudo cp -a /usr/local/sbin/onlycase-deploy /root/onlycase-deploy.pre-release
+sudo install -m 0755 -o root -g root ~/cirel/deploy/systemd/onlycase-deploy.sh /usr/local/sbin/onlycase-deploy
+```
+
+Vérifier : `sudo onlycase-deploy status` (inchangé) ; `sudo onlycase-deploy release x; echo $?` → l'usage et `2`, rien
+d'autre ; `bash ~/cirel/deploy/systemd/test-deploy-switch.sh` (en utilisateur normal, sans sudo : tout est simulé) →
+« 60/60 scenarios passed ».
+
+Annuler : `sudo install -m 0755 -o root -g root /root/onlycase-deploy.pre-release /usr/local/sbin/onlycase-deploy`.
+
+**3. Variables du dépôt** pour les balises de vérification (seulement celles que l'étape 1 a trouvées) :
+
+```sh
+gh variable set GOOGLE_SITE_VERIFICATION -R pulk66-s/onlycase --body '<valeur>'
+gh variable set BING_SITE_VERIFICATION -R pulk66-s/onlycase --body '<valeur>'
+```
+
+Vérifier : `gh variable list -R pulk66-s/onlycase`. Annuler : `gh variable delete <NOM> -R pulk66-s/onlycase`.
+
+**4. Configurer les attentes** (`/etc/default/onlycase-deploy` peut déjà exister, pour `ROLLBACK_WINDOW`) :
+
+```sh
+sudo cp -a /etc/default/onlycase-deploy /root/onlycase-deploy.default.pre-release 2>/dev/null || true
+printf 'EXPECTED_NODE_MAJOR=22\nEXPECTED_ARCH=x64\n' | sudo tee -a /etc/default/onlycase-deploy >/dev/null
+```
+
+Vérifier : `cat /etc/default/onlycase-deploy` ; `sudo onlycase-deploy status` marche toujours (le fichier est lu par bash).
+
+Annuler : `sudo sed -i '/^EXPECTED_\(NODE_MAJOR\|ARCH\)=/d' /etc/default/onlycase-deploy` (ou remettre la copie de
+`/root`, ou supprimer le fichier s'il n'existait pas).
+
+**5. Fusionner, puis suivre le premier déploiement** :
+
+```sh
+sudo tail -f /var/log/onlycase-deploy.log     # « (release mode) », « release: node v22.22.1 … server: node v22.22.1 … », pas de « Installing and building »
+sudo onlycase-deploy status
+ls /srv/onlycase/releases/*/                  # la nouvelle : .next MANIFEST REVISION SHA256SUMS deploy node_modules prisma … (pas de src/)
+curl -s https://onlycase.fr/ | grep -o '<meta name="google-site-verification"[^>]*>'   # si la variable est posée
+free -m                                       # plus de pic de build
+```
+
+Annuler (revenir au build sur le serveur) : lancer le workflow « Deploy » à la main avec `deploy_mode: source`, ou
+revenir sur le commit de la CI ; le nouveau script sert les deux modes, il peut rester.
 
 ---
 

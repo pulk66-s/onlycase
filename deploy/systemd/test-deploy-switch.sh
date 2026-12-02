@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Dry run of onlycase-deploy.sh's blue-green switch, as a normal user, without systemd, nginx, npm or PostgreSQL: a copy
+# Dry run of onlycase-deploy.sh's blue-green switch, as a normal user, without systemd, nginx, npm, node or PostgreSQL: a copy
 # of the script runs in a temporary root with stub commands. systemctl keeps the state of the units as files (a running
 # instance is one whose file exists), nginx -t checks the upstream file, a reload copies it to what "nginx serves", and
 # curl answers for a port only while its instance runs (502 when its release is marked BROKEN). Each scenario checks
-# which port nginx serves, the release it runs, and what happened to the other instance.
+# which port nginx serves, the release it runs, and what happened to the other instance. Both modes: source (a git archive,
+# built on the server) and release (a tarball from make-release.sh, checked against the server, no build).
 #   bash deploy/systemd/test-deploy-switch.sh
 set -euo pipefail
 
@@ -27,6 +28,28 @@ tarball() { # out, kind
   rm -rf "$src"
 }
 
+# A release as make-release.sh packs it, for commit $2 ($OUT.sha256: its sha256). M_NODE, M_ABI, M_ARCH, M_GLIBC, M_SHA
+# change what its MANIFEST says; "broken" makes its server answer 502, "tampered" changes a file after SHA256SUMS,
+# "no-manifest" leaves the MANIFEST out.
+release_tarball() { # out, sha, kind
+  local src
+  src=$(mktemp -d)
+  mkdir -p "$src/.next/standalone/.next/static" "$src/deploy/systemd" "$src/node_modules/prisma/build" "$src/prisma/migrations"
+  echo 'require("http")' >"$src/.next/standalone/server.js"
+  echo '// prisma CLI' >"$src/node_modules/prisma/build/index.js"
+  printf '#!/usr/bin/env bash\n[[ -z ${FAIL_SMOKE:-} ]]\n' >"$src/deploy/systemd/smoke-standalone.sh"
+  echo "$2" >"$src/REVISION"
+  [[ ${3:-} == broken ]] && touch "$src/BROKEN"
+  (cd "$src" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) >"$src.sums" && mv "$src.sums" "$src/SHA256SUMS"
+  [[ ${3:-} == tampered ]] && echo '// changed' >>"$src/.next/standalone/server.js"
+  [[ ${3:-} == no-manifest ]] || printf '%s\n' FORMAT=1 "SHA=${M_SHA:-$2}" BUILT_AT=2026-12-02T00:00:00Z "NODE_VERSION=${M_NODE:-v22.22.1}" \
+    "NODE_ABI=${M_ABI:-127}" PLATFORM=linux "ARCH=${M_ARCH:-x64}" LIBC=glibc "GLIBC=${M_GLIBC:-2.39}" \
+    PRISMA_SCHEMA_ENGINE=schema-engine-debian-openssl-3.0.x "SHA256SUMS=$(sha256sum "$src/SHA256SUMS" | cut -d' ' -f1)" >"$src/MANIFEST"
+  tar -czf "$1" -C "$src" .
+  sha256sum "$1" | cut -d' ' -f1 >"$1.sha256"
+  rm -rf "$src"
+}
+
 setup() {
   T=$(mktemp -d)
   mkdir -p "$T/bin" "$T/srv/releases/$OLD-1" "$T/srv/slots" "$T/units" "$T/timers" "$T/nginx"
@@ -42,6 +65,7 @@ setup() {
       -e "s#^UPSTREAM=.*#UPSTREAM=$T/nginx/onlycase-upstream.conf#" \
       -e "s#^DEFAULTS=.*#DEFAULTS=$T/defaults#" \
       -e "s#^LOG=.*#LOG=$T/deploy.log#" \
+      -e "s#^NODE_BIN=.*#NODE_BIN=$T/bin/fakenode#" \
       -e "s#^BACKUPS=/var/backups/onlycase#BACKUPS=$T/backups#" "$HERE/onlycase-deploy.sh" >"$T/deploy.sh"
   # NOGUARD=1: the switch is not shielded from signals, to check that the cleanup alone also gets nginx back.
   [[ -n ${NOGUARD:-} ]] && sed -i 's/uninterruptible # the switch/: # unguarded (test)/' "$T/deploy.sh"
@@ -86,9 +110,22 @@ else echo "Bad Gateway"; fi'
   stub chown 'exit 0'
   # FAIL_MV_UPSTREAM=1: renaming anything onto the upstream file fails (full disk, read-only /etc…).
   stub mv '[[ -n ${FAIL_MV_UPSTREAM:-} && ${*: -1} == */onlycase-upstream.conf ]] && exit 1; exec /bin/mv "$@"'
-  stub npm '[[ $1 == run ]] && mkdir -p .next/standalone/.next .next/static; exit 0'
+  stub npm 'echo "$*" >>"'"$T"'/npm.log"; [[ $1 == run ]] && mkdir -p .next/standalone/.next .next/static; exit 0'
   # FAIL_MIGRATE=1: prisma migrate deploy fails (a failure half-way through the deploy).
-  stub npx '[[ -z ${FAIL_MIGRATE:-} ]]'
+  stub npx '[[ -z ${FAIL_MIGRATE:-} ]] && echo "npx $*" >>"'"$T"'/migrations.log"'
+  # The server's node (NODE_BIN): SERVER_NODE, SERVER_ABI, SERVER_ARCH; FAIL_SHARP=1: sharp does not load. Runs the
+  # release's prisma CLI (FAIL_MIGRATE as above), logging the migration and whether the idle instance was still up then.
+  stub fakenode 'case $1 in
+  -p) echo "${SERVER_NODE:-v22.22.1} ${SERVER_ABI:-127} ${SERVER_ARCH:-x64}" ;;
+  -e) [[ -z ${FAIL_SHARP:-} ]] ;;
+  node_modules/prisma/build/index.js) [[ -f $1 ]] || exit 1
+    if [[ $2 == migrate ]]; then
+      [[ -z ${FAIL_MIGRATE:-} ]] || exit 1
+      echo "release $(cat REVISION) idle-up:$(ls "'"$T"'/units" | grep -c "onlycase@300[01].service")" >>"'"$T"'/migrations.log"
+    fi ;;
+  *) exit 1 ;;
+esac'
+  stub getconf 'echo "glibc ${SERVER_GLIBC:-2.43}"'
   stub pg_dump 'shift 2; touch "$1"'
   stub journalctl 'exit 0'
   stub sleep 'exit 0'
@@ -135,7 +172,7 @@ untouched() {
   expect "upstream file still :3000 (is :$(upstream))" test "$(upstream)" = 3000
   expect ":3000 still runs $OLD" test "$(rev 3000)" = "$OLD"
   expect ":3000 still running" running 3000
-  expect ":3000 never stopped" bash -c "! grep -q '^stop onlycase@3000' '$T/systemctl.log'"
+  expect ":3000 never stopped" bash -c "! grep -qs '^stop onlycase@3000' '$T/systemctl.log'"
   expect ":3001 not left running" bash -c "! test -e '$T/units/onlycase@3001.service'"
   expect "slot 3001 put back (none before)" bash -c "! test -e '$T/srv/slots/3001'"
   expect "new release deleted ($(nreleases) releases)" test "$(nreleases)" = 1
@@ -174,7 +211,7 @@ setup; FAIL_START=1 run "$NEW"; untouched
 finish "a release that does not start never gets the traffic"
 
 setup; FAIL_MIGRATE=1 run "$NEW"; untouched
-expect "new instance never started" bash -c "! grep -q 'start onlycase@3001' '$T/systemctl.log'"
+expect "new instance never started" bash -c "! grep -qs 'start onlycase@3001' '$T/systemctl.log'"
 finish "a failure half-way (migration) leaves the live instance serving"
 
 setup; FAIL_NGINX_T=1 run "$NEW"; untouched
@@ -187,7 +224,7 @@ setup; run "$NEW"; run rollback
 expect "exit 0 (got $code)" test "$code" = 0
 expect "nginx serves :3000 again" test "$(serving)" = 3000
 expect ":3000 runs the old release" test "$(rev 3000)" = "$OLD"
-expect ":3000 never stopped (instant: its start is a no-op)" bash -c "! grep -q '^stop onlycase@3000' '$T/systemctl.log'"
+expect ":3000 never stopped (instant: its start is a no-op)" bash -c "! grep -qs '^stop onlycase@3000' '$T/systemctl.log'"
 expect "its pending stop cancelled" bash -c "! test -e '$T/units/onlycase-stop-3000.timer'"
 expect ":3001 kept up for a roll forward" running 3001
 expect ":3001 stop scheduled" test -e "$T/timers/onlycase-stop-3001"
@@ -342,6 +379,134 @@ for cmd in "$NEW" rollback; do
   expect "releases untouched" test "$(nreleases)" = 2
   finish "${cmd/$NEW/deploy} refuses when the upstream file names a port that does not answer and the other does"
 done
+
+# ---- Release mode: a tarball built by CI (make-release.sh), nothing built here.
+rel() { # sha [kind]: packs $T/rel.tar.gz and runs `release <sha> <its sha256>` as the forced ssh command passes it (one argument)
+  release_tarball "$T/rel.tar.gz" "$@"
+  STDIN=$T/rel.tar.gz run "release $1 $(cat "$T/rel.tar.gz.sha256")"
+}
+# Refused before anything changed: nothing stopped, started or reloaded, no release left, nginx on :3000.
+refused() { # reason (grep -E in the log)
+  expect "exit 1 (got $code)" test "$code" = 1
+  expect "says why ($1)" grep -qE "$1" "$T/deploy.log"
+  expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+  expect "nginx and the file still on :3000" test "$(serving)-$(upstream)" = "3000-3000"
+  expect ":3000 still running $OLD" bash -c "test -e '$T/units/onlycase@3000.service' && test \"\$(cat '$T/srv/slots/3000/REVISION')\" = $OLD"
+  expect "no slot 3001" bash -c "! test -e '$T/srv/slots/3001'"
+  expect "no release nor upload left ($(ls -A "$T/srv/releases" | tr '\n' ' '))" test "$(ls -A "$T/srv/releases")" = "$OLD-1"
+  expect "no migration" bash -c "! test -e '$T/migrations.log'"
+}
+
+setup; rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect ":3001 running, :3000 kept for the window" bash -c "test -e '$T/units/onlycase@3001.service' && test -e '$T/units/onlycase@3000.service'"
+expect "migrated with the release's prisma CLI" grep -q "^release $NEW" "$T/migrations.log"
+expect "no npm at all (no npm ci, no build)" bash -c "! test -e '$T/npm.log'"
+expect "the release has the .env link" test -L "$T/srv/slots/3001/.env"
+expect "the upload is gone" bash -c "! ls -A '$T/srv/releases' | grep -q incoming"
+expect "the release mode is logged" grep -q "release mode" "$T/deploy.log"
+expect "server node logged" grep -q 'server:  node v22.22.1' "$T/deploy.log"
+finish "release: a good artifact deploys without npm"
+
+setup; release_tarball "$T/rel.tar.gz" "$NEW"; STDIN=$T/rel.tar.gz run release "$NEW" "$(cat "$T/rel.tar.gz.sha256")"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "release: the by-hand form (three arguments) works too"
+
+setup; release_tarball "$T/rel.tar.gz" "$NEW"; STDIN=$T/rel.tar.gz run "release $NEW $(sha256sum <"$T/new.tar.gz" | cut -d' ' -f1)"
+refused 'checksum mismatch'
+finish "release: a bad checksum is refused before anything changes"
+
+setup; release_tarball "$T/rel.tar.gz" "$NEW"; head -c 200 "$T/rel.tar.gz" >"$T/cut.tar.gz"
+STDIN=$T/cut.tar.gz run "release $NEW $(cat "$T/rel.tar.gz.sha256")"
+refused 'checksum mismatch'
+finish "release: a truncated upload is refused before anything changes"
+
+setup; M_NODE=v24.11.0 M_ABI=137 rel "$NEW"
+refused 'built with node v24.11.0, this server runs v22.22.1'
+finish "release: a wrong node major is refused before anything changes"
+
+setup; M_ABI=131 rel "$NEW"
+refused 'ABI 131'
+finish "release: a wrong node ABI is refused before anything changes"
+
+setup; M_ARCH=arm64 rel "$NEW"
+refused 'built for linux-arm64, this server is linux-x64'
+finish "release: a wrong arch is refused before anything changes"
+
+setup; M_GLIBC=2.45 rel "$NEW"
+refused 'glibc 2.45, newer than this server.s 2.43'
+finish "release: a glibc newer than the server's is refused before anything changes"
+
+setup; echo EXPECTED_NODE_MAJOR=24 >"$T/defaults"; rel "$NEW"
+refused 'EXPECTED_NODE_MAJOR=24'
+finish "release: a server node that is not EXPECTED_NODE_MAJOR is refused before anything changes"
+
+setup; echo 'EXPECTED_NODE_MAJOR=22 EXPECTED_ARCH=x64' >"$T/defaults"; SERVER_GLIBC=2.39 rel "$NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "release: matching EXPECTED_* and the same glibc deploy"
+
+setup; M_SHA=$NEW2 rel "$NEW"
+refused "MANIFEST is for commit '$NEW2'"
+finish "release: a MANIFEST for another commit is refused before anything changes"
+
+setup; rel "$NEW" no-manifest
+refused 'no MANIFEST'
+finish "release: a tarball without MANIFEST (a source tree) is refused before anything changes"
+
+for bad in "release $NEW" "release $NEW abc" "release ${NEW}0 $(printf '%064d' 0)" "release $NEW $(printf '%064d' 0) x" "$NEW extra" "source"; do
+  setup; run "$bad"
+  expect "exit 2 (got $code)" test "$code" = 2
+  expect "nothing at all" bash -c "! test -s '$T/systemctl.log' && ! test -e '$T/deploy.log'"
+  finish "release: the command line '${bad//$NEW/<sha>}' is refused"
+done
+
+setup; rel "$NEW" tampered
+untouched
+expect "says why" grep -q 'do not match its SHA256SUMS' "$T/deploy.log"
+expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+finish "release: a file that does not match SHA256SUMS is refused, nothing stopped"
+
+setup; FAIL_SHARP=1 rel "$NEW"; untouched
+expect "says why" grep -q 'sharp does not load' "$T/deploy.log"
+expect "no systemctl call at all" bash -c "! test -s '$T/systemctl.log'"
+finish "release: sharp that does not load on the server is refused, nothing stopped"
+
+setup; FAIL_MIGRATE=1 rel "$NEW"; untouched
+expect "new instance never started" bash -c "! grep -qs 'start onlycase@3001' '$T/systemctl.log'"
+finish "release: a migration failure leaves the live instance serving"
+
+# The previous release (here :3000, in its rollback window) stays up through the checks and the migration.
+setup; rel "$NEW"; FAIL_MIGRATE=1 rel "$NEW2"
+expect "exit 1 (got $code)" test "$code" = 1
+expect "nginx still on :3001 with $NEW" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect ":3000 still up, its stop still armed" bash -c "test -e '$T/units/onlycase@3000.service' && test -e '$T/units/onlycase-stop-3000.timer'"
+finish "release: a failed migration keeps the rollback instance in its window"
+setup; rel "$NEW"; rel "$NEW2"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "the rollback instance was still up during the migration" grep -q "^release $NEW2 idle-up:2" "$T/migrations.log"
+expect "back on :3000 with $NEW2" test "$(serving)-$(rev 3000)" = "3000-$NEW2"
+finish "release: the idle instance is only stopped after the migration"
+
+setup; rel "$NEW" broken; untouched
+finish "release: an unhealthy release never gets the traffic"
+
+# The source mode stays, as the fallback (`<sha>` or `source <sha>`).
+setup; run "source $NEW"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "nginx serves :3001 with the new release" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+expect "built here (npm ci + build)" bash -c "grep -q '^ci' '$T/npm.log' && grep -q '^run build' '$T/npm.log'"
+expect "migrated with npx" grep -q '^npx prisma migrate deploy' "$T/migrations.log"
+finish "source mode: 'source <sha>' still builds and deploys"
+
+setup; rel "$NEW"; run "$NEW2" <"$T/new.tar.gz"
+expect "exit 0 (got $code)" test "$code" = 0
+expect "back on :3000 with $NEW2" test "$(serving)-$(rev 3000)" = "3000-$NEW2"
+run rollback
+expect "rollback to the release-mode deploy" test "$(serving)-$(rev 3001)" = "3001-$NEW"
+finish "source mode after a release-mode deploy, then rollback"
 
 echo "$((cases - fails))/$cases scenarios passed"
 exit $((fails > 0))
