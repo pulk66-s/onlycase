@@ -284,29 +284,34 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         opening_ids.push(id);
     }
 
-    // Copies (and foil copies) per photo, in draw order.
-    let mut per_photo: Vec<(&str, i32, i32)> = Vec::new();
+    // Copies, foil copies and copies credited although `shardsOnDecraftOnly` is on (decraft can never take them, so it
+    // must never pay them again, even once traded: see `credited_left`) per photo, in draw order.
+    let mut per_photo: Vec<(&str, i32, i32, i32)> = Vec::new();
     for d in &draws {
         let f = i32::from(d.foil);
-        match per_photo.iter_mut().find(|(id, _, _)| *id == d.photo.id) {
-            Some((_, n, foils)) => {
+        let c = i32::from(shards_on_decraft_only && d.shards_gained > 0);
+        match per_photo.iter_mut().find(|(id, _, _, _)| *id == d.photo.id) {
+            Some((_, n, foils, credited)) => {
                 *n += 1;
                 *foils += f;
+                *credited += c;
             }
-            None => per_photo.push((&d.photo.id, 1, f)),
+            None => per_photo.push((&d.photo.id, 1, f, c)),
         }
     }
-    for (photo_id, count, foils) in per_photo {
+    for (photo_id, count, foils, credited) in per_photo {
         sqlx::query(
-            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "source", "firstObtainedAt") VALUES ($1, $2, $3, $4, 'DRAW', $5)
+            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "creditedCopies", "source", "firstObtainedAt") VALUES ($1, $2, $3, $4, $6, 'DRAW', $5)
                ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + EXCLUDED."quantity",
-                                                               "foils" = "InventoryItem"."foils" + EXCLUDED."foils""#,
+                                                               "foils" = "InventoryItem"."foils" + EXCLUDED."foils",
+                                                               "creditedCopies" = "InventoryItem"."creditedCopies" + EXCLUDED."creditedCopies""#,
         )
         .bind(user_id)
         .bind(photo_id)
         .bind(count)
         .bind(foils)
         .bind(now)
+        .bind(credited)
         .execute(&mut *conn)
         .await?;
     }

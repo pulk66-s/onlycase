@@ -176,16 +176,18 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   });
   const openingIdByIndex = new Map(created.map((o) => [o.index, o.id]));
 
-  const perPhoto = new Map<string, { count: number; foils: number }>();
+  // `credited`: copies whose shards this draw credited although `shardsOnDecraftOnly` is on (decraft can never take
+  // them), so that decraft never pays them again, even once traded (see creditedLeft in decraft.ts).
+  const perPhoto = new Map<string, { count: number; foils: number; credited: number }>();
   for (const d of draws) {
-    const c = perPhoto.get(d.photo.id) ?? { count: 0, foils: 0 };
-    perPhoto.set(d.photo.id, { count: c.count + 1, foils: c.foils + (d.foil ? 1 : 0) });
+    const c = perPhoto.get(d.photo.id) ?? { count: 0, foils: 0, credited: 0 };
+    perPhoto.set(d.photo.id, { count: c.count + 1, foils: c.foils + (d.foil ? 1 : 0), credited: c.credited + (shardsOnDecraftOnly && d.shardsGained > 0 ? 1 : 0) });
   }
-  for (const [photoId, { count, foils }] of perPhoto) {
+  for (const [photoId, { count, foils, credited }] of perPhoto) {
     await tx.inventoryItem.upsert({
       where: { userId_photoId: { userId, photoId } },
-      create: { userId, photoId, quantity: count, foils, source: "DRAW", firstObtainedAt: now },
-      update: { quantity: { increment: count }, foils: { increment: foils } },
+      create: { userId, photoId, quantity: count, foils, creditedCopies: credited, source: "DRAW", firstObtainedAt: now },
+      update: { quantity: { increment: count }, foils: { increment: foils }, creditedCopies: { increment: credited } },
     });
   }
 

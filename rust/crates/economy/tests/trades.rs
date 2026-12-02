@@ -6,7 +6,9 @@
 //! (while the `ageVerification` flag is on), not be banned or deleted, and not have blocked each other. An offer
 //! expires after 7 days, a member can't have more than 10 offers waiting, and everything is checked again atomically
 //! when the offer is accepted: either every copy changes hands or none does (the offer is then closed as
-//! UNAVAILABLE). A received photo can complete a collection.
+//! UNAVAILABLE). A received photo can complete a collection. With `shardsOnDecraftOnly` on, a foil whose shards were
+//! credited at draw time carries that credit (`InventoryItem.creditedCopies`) to its new owner, so decrafting never
+//! pays it a second time, however often it changes hands.
 //!
 //! ## What is tested
 //! `set_trading_opt_in`, `close_open_trades`, `find_partners`, `create_offer`, `accept_offer`, `close_offer`,
@@ -22,6 +24,7 @@
 mod common;
 
 use common::{code, setup, Ctx};
+use economy::decraft::DecraftItem;
 use economy::trades::*;
 use economy::ErrorCode;
 use platform::Platform;
@@ -647,4 +650,214 @@ fn usernames_sort_like_locale_compare() {
     let mut names = vec!["bob", "Anna", "_x", "9lives", "alice", "Bob"];
     names.sort_by(|a, b| locale_compare(a, b));
     assert_eq!(names, vec!["_x", "9lives", "alice", "Anna", "bob", "Bob"]);
+}
+
+/* ---------- shardsOnDecraftOnly: a copy credited at draw time is paid once, even traded ---------- */
+
+impl T {
+    /// Sets a holding: copies, foils, and copies already credited at draw time.
+    async fn hold(&self, user: &str, photo: &str, quantity: i32, foils: i32, credited: i32) {
+        sqlx::query(
+            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "creditedCopies", "source") VALUES ($1, $2, $3, $4, $5, 'DRAW')
+               ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = $3, "foils" = $4, "creditedCopies" = $5"#,
+        )
+        .bind(user)
+        .bind(photo)
+        .bind(quantity)
+        .bind(foils)
+        .bind(credited)
+        .execute(self.ctx.pool())
+        .await
+        .unwrap();
+    }
+    /// (copies, foils, credited copies) of a holding.
+    async fn holding(&self, user: &str, photo: &str) -> (i32, i32, i32) {
+        sqlx::query_as(r#"SELECT "quantity", "foils", "creditedCopies" FROM "InventoryItem" WHERE "userId" = $1 AND "photoId" = $2"#)
+            .bind(user)
+            .bind(photo)
+            .fetch_one(self.ctx.pool())
+            .await
+            .unwrap()
+    }
+    /// What a duplicate of this photo is worth.
+    async fn value_of(&self, photo: &str) -> i64 {
+        let (rarity, rarities, shard_config): (String, serde_json::Value, serde_json::Value) = sqlx::query_as(
+            r#"SELECT p."rarity", s."rarities", s."shardConfig" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" WHERE p."id" = $1"#,
+        )
+        .bind(photo)
+        .fetch_one(self.ctx.pool())
+        .await
+        .unwrap();
+        let tier = draw_engine::rarity::parse_tiers(&rarities).unwrap().iter().position(|t| t.key == rarity).unwrap();
+        i64::from(draw_engine::ShardConfig::parse(&shard_config).unwrap().shards(tier))
+    }
+    /// What a draw writes for a foil duplicate credited at once (a foil already held): its value, in a DUPLICATE line.
+    async fn credit_at_draw(&self, user: &str, delta: i64) {
+        let series = &self.ctx.demo.series_id;
+        self.ctx
+            .exec(&format!(
+                r#"INSERT INTO "ShardBalance" ("userId", "seriesId", "balance") VALUES ('{user}', '{series}', {delta})
+                   ON CONFLICT ("userId", "seriesId") DO UPDATE SET "balance" = "ShardBalance"."balance" + {delta}"#
+            ))
+            .await;
+        self.ctx
+            .exec(&format!(
+                r#"INSERT INTO "ShardTransaction" ("id", "userId", "seriesId", "delta", "reason", "createdAt") VALUES ('dup-{user}', '{user}', '{series}', {delta}, 'DUPLICATE', now())"#
+            ))
+            .await;
+    }
+    /// Decrafts every spare copy of a photo; what it gave.
+    async fn decraft_spares(&self, user: &str, photo: &str) -> i64 {
+        let (quantity, foils, _) = self.holding(user, photo).await;
+        let n = draw_engine::spare_regular(quantity, foils);
+        if n == 0 {
+            return 0;
+        }
+        self.ctx.eco.decraft(user, &[DecraftItem { photo_id: photo.into(), count: i64::from(n) }]).await.unwrap().gained
+    }
+    /// Shards ever paid for copies of a photo, at draw time (`credit_at_draw`) and on decraft, all members together.
+    async fn paid_for(&self, photo: &str) -> i64 {
+        sqlx::query_scalar(
+            r#"SELECT COALESCE(SUM("delta"), 0)::bigint FROM "ShardTransaction" WHERE ("reason" = 'DECRAFT' AND "photoId" = $1) OR "reason" = 'DUPLICATE'"#,
+        )
+        .bind(photo)
+        .fetch_one(self.ctx.pool())
+        .await
+        .unwrap()
+    }
+    async fn assert_ledger_is_balance(&self, user: &str) {
+        let series = &self.ctx.demo.series_id;
+        let sum: i64 = sqlx::query_scalar(r#"SELECT COALESCE(SUM("delta"), 0)::bigint FROM "ShardTransaction" WHERE "userId" = $1 AND "seriesId" = $2"#)
+            .bind(user)
+            .bind(series)
+            .fetch_one(self.ctx.pool())
+            .await
+            .unwrap();
+        let balance: Option<i32> = sqlx::query_scalar(r#"SELECT "balance" FROM "ShardBalance" WHERE "userId" = $1 AND "seriesId" = $2"#)
+            .bind(user)
+            .bind(series)
+            .fetch_optional(self.ctx.pool())
+            .await
+            .unwrap();
+        assert_eq!(sum, i64::from(balance.unwrap_or(0)));
+    }
+    async fn trade(&self, from: &str, to: &str, to_name: &str, give: &str, take: &str) {
+        let input = OfferInput { to: to_name.into(), give: vec![give.into()], take: vec![take.into()] };
+        let created = create_offer(self.pf(), from, &input).await.unwrap();
+        accept_offer(self.pf(), to, &created.id).await.unwrap();
+    }
+    /// The collection's JSON entry of a photo, as the member sees it.
+    async fn photo_of(&self, user: &str, photo: &str) -> serde_json::Value {
+        let coll = serde_json::to_value(self.ctx.eco.get_collection(user, &self.ctx.demo.series_slug).await.unwrap()).unwrap();
+        coll["photos"].as_array().unwrap().iter().find(|p| p["id"] == json!(photo)).unwrap().clone()
+    }
+    /// Alice holds 2 foils of photo 3, one of them credited at draw time; Bob holds one regular copy of it.
+    async fn credited_foil_scenario(&self) {
+        self.hold(&self.alice, &self.p[3], 2, 2, 1).await;
+        self.credit_at_draw(&self.alice, self.value_of(&self.p[3]).await).await;
+        self.hold(&self.bob, &self.p[3], 1, 0, 0).await;
+    }
+}
+
+const PAID_ON_DECRAFT: &str = "shardsOnDecraftOnly";
+
+/// On: a credited foil given to a member holding no foil is paid exactly once across both members (Bob keeps the foil,
+/// his regular copy turns spare, already paid: `paidSpares` 1, decrafting it gives nothing).
+#[tokio::test]
+async fn on_a_credited_foil_traded_to_a_member_without_a_foil_is_paid_once() {
+    let t = t().await;
+    let p = &t.p;
+    t.credited_foil_scenario().await;
+    let value = t.value_of(&p[3]).await;
+    t.ctx.set_flag(PAID_ON_DECRAFT, true).await;
+    t.trade(&t.alice, &t.bob, "bob", &format!("{}:foil", p[3]), &p[1]).await;
+    assert_eq!(t.holding(&t.alice, &p[3]).await, (1, 1, 0));
+    assert_eq!(t.holding(&t.bob, &p[3]).await, (2, 1, 1));
+    assert_eq!(t.photo_of(&t.bob, &p[3]).await["paidSpares"], json!(1));
+    assert_eq!(t.decraft_spares(&t.bob, &p[3]).await, 0);
+    assert_eq!(t.decraft_spares(&t.alice, &p[3]).await, 0);
+    assert_eq!(t.paid_for(&p[3]).await, value);
+    assert_eq!(t.ctx.count("ShardTransaction", r#""reason" = 'DECRAFT'"#).await, 0);
+    t.assert_ledger_is_balance(&t.alice).await;
+    t.assert_ledger_is_balance(&t.bob).await;
+}
+
+/// Off: the same trade and decraft pay exactly as today (no `paidSpares`, Bob's decraft pays the value again).
+#[tokio::test]
+async fn off_the_same_trade_and_decraft_pay_as_today() {
+    let t = t().await;
+    let p = &t.p;
+    t.credited_foil_scenario().await;
+    let value = t.value_of(&p[3]).await;
+    t.trade(&t.alice, &t.bob, "bob", &format!("{}:foil", p[3]), &p[1]).await;
+    let (quantity, foils, _) = t.holding(&t.bob, &p[3]).await;
+    assert_eq!((quantity, foils), (2, 1));
+    assert!(t.photo_of(&t.bob, &p[3]).await.get("paidSpares").is_none());
+    assert_eq!(t.decraft_spares(&t.bob, &p[3]).await, value);
+    assert_eq!(t.paid_for(&p[3]).await, 2 * value);
+    t.assert_ledger_is_balance(&t.alice).await;
+    t.assert_ledger_is_balance(&t.bob).await;
+}
+
+/// On: a regular copy, and a foil never credited, keep paying on decraft once traded.
+#[tokio::test]
+async fn on_regular_copies_and_uncredited_foils_keep_paying_once_traded() {
+    let t = t().await;
+    let p = &t.p;
+    let (v3, v4) = (t.value_of(&p[3]).await, t.value_of(&p[4]).await);
+    t.hold(&t.alice, &p[3], 3, 2, 1).await; // one regular spare (paid on decraft) and one credited foil
+    t.hold(&t.bob, &p[3], 1, 0, 0).await;
+    t.hold(&t.bob, &p[4], 2, 1, 0).await; // a foil drawn while no foil was held: never credited
+    t.hold(&t.alice, &p[4], 1, 0, 0).await;
+    t.ctx.set_flag(PAID_ON_DECRAFT, true).await;
+    t.trade(&t.alice, &t.bob, "bob", &p[3], &p[1]).await;
+    assert_eq!(t.holding(&t.alice, &p[3]).await, (2, 2, 1));
+    assert_eq!(t.holding(&t.bob, &p[3]).await, (2, 0, 0));
+    assert!(t.photo_of(&t.bob, &p[3]).await.get("paidSpares").is_none());
+    assert_eq!(t.decraft_spares(&t.bob, &p[3]).await, v3);
+    t.trade(&t.alice, &t.bob, "bob", &p[0], &format!("{}:foil", p[4])).await;
+    assert_eq!(t.holding(&t.alice, &p[4]).await, (2, 1, 0));
+    assert_eq!(t.decraft_spares(&t.alice, &p[4]).await, v4);
+    t.assert_ledger_is_balance(&t.alice).await;
+    t.assert_ledger_is_balance(&t.bob).await;
+}
+
+/// On: trading a credited foil back and forth three times, then once more, never pays it again.
+#[tokio::test]
+async fn on_trading_a_credited_foil_back_and_forth_never_pays_it_again() {
+    let t = t().await;
+    let p = &t.p;
+    t.credited_foil_scenario().await;
+    t.hold(&t.alice, &p[0], 20, 0, 0).await;
+    t.hold(&t.bob, &p[1], 20, 0, 0).await;
+    let value = t.value_of(&p[3]).await;
+    t.ctx.set_flag(PAID_ON_DECRAFT, true).await;
+    let foil = format!("{}:foil", p[3]);
+    for _ in 0..3 {
+        t.trade(&t.alice, &t.bob, "bob", &foil, &p[1]).await;
+        t.trade(&t.bob, &t.alice, "alice", &foil, &p[0]).await;
+    }
+    assert_eq!(t.holding(&t.alice, &p[3]).await, (2, 2, 1));
+    assert_eq!(t.holding(&t.bob, &p[3]).await, (1, 0, 0));
+    t.trade(&t.alice, &t.bob, "bob", &foil, &p[1]).await;
+    assert_eq!(t.decraft_spares(&t.alice, &p[3]).await, 0);
+    assert_eq!(t.decraft_spares(&t.bob, &p[3]).await, 0);
+    assert_eq!(t.paid_for(&p[3]).await, value);
+    t.assert_ledger_is_balance(&t.alice).await;
+    t.assert_ledger_is_balance(&t.bob).await;
+}
+
+/// How the credited copies follow the copies that leave a holding (`credited_left`, `paid_spares`).
+#[test]
+fn how_the_credited_copies_follow_the_copies_that_leave_a_holding() {
+    use draw_engine::{credited_left, paid_spares};
+    assert_eq!(credited_left(1, 1, true), 0); // a traded foil takes a credited copy first
+    assert_eq!(credited_left(0, 2, true), 0);
+    assert_eq!(credited_left(1, 2, false), 1); // a regular copy leaving takes an unpaid one first…
+    assert_eq!(credited_left(2, 2, false), 1); // …unless nothing unpaid is left
+    assert_eq!(credited_left(3, 1, false), 0); // a single copy left is the kept one
+    assert_eq!(paid_spares(2, 1, 1), 1);
+    assert_eq!(paid_spares(3, 2, 1), 0); // the credited copy is the spare foil; the regular spare is unpaid
+    assert_eq!(paid_spares(3, 1, 1), 1); // two regular spares, one already paid
+    assert_eq!(paid_spares(3, 0, 0), 0);
 }
