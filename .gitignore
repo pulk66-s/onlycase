@@ -44,3 +44,8 @@ next-env.d.ts
 !.env.example
 !.env.test
 /storage
+
+# end-to-end tests (Playwright)
+/e2e/.run.json
+/test-results/
+/playwright-report/

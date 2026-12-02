@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "mail:start": "docker start onlycase-mail 2>/dev/null || docker run -d --name onlycase-mail -p 1025:1025 -p 8025:8025 axllent/mailpit",
     "db:start": "docker start onlycase-db 2>/dev/null || docker run -d --name onlycase-db -e POSTGRES_USER=onlycase -e POSTGRES_PASSWORD=onlycase -e POSTGRES_DB=onlycase -p 5432:5432 -v onlycase-pgdata:/var/lib/postgresql/data postgres:17-alpine",
     "db:create-test": "docker exec onlycase-db psql -U onlycase -tc \"SELECT 1 FROM pg_database WHERE datname='onlycase_test'\" | grep -q 1 || docker exec onlycase-db psql -U onlycase -c 'CREATE DATABASE onlycase_test'",
@@ -42,6 +43,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^22.20.5",
     "@types/nodemailer": "^8.0.2",

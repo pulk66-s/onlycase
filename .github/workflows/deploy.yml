@@ -111,6 +111,43 @@ jobs:
         if: failure()
         run: tail -n 150 "$RUNNER_TEMP/server.log" || true
 
+      # e2e ─ Playwright journeys (e2e/journeys.spec.ts) in headless Chromium against the same server on :3000: sign-up from a
+      # beta invitation, explore, buy ×1 + opening, collection, decraft, trade, a legal page. Their global setup seeds the
+      # database first (e2e/seed.ts: network-free, fresh accounts). Only the headless shell is installed, cached per version.
+      - name: e2e · Playwright version
+        id: playwright
+        run: |
+          echo "E2E_START=$(date +%s)" >> "$GITHUB_ENV"
+          echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: e2e · Browser cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-headless-shell
+      # Downloads the browser only on a cache miss; the system libraries are always checked (apt, not cacheable).
+      - name: e2e · Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: e2e · Journeys
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3000
+        run: npm run test:e2e
+      - name: e2e · Time
+        if: always() && env.E2E_START != ''
+        run: echo "::notice title=e2e::the e2e steps took $(( $(date +%s) - E2E_START )) s (browser install included)"
+      - name: e2e · Server log next to the traces (on failure)
+        if: failure()
+        run: mkdir -p test-results && cp "$RUNNER_TEMP/server.log" test-results/ || true
+      - name: e2e · Report, traces and server log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   deploy:
     needs: [check, smoke]
     runs-on: ubuntu-latest
