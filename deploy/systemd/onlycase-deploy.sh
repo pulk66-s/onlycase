@@ -28,6 +28,12 @@
 # SIGTERM: it drains what it still serves and exits. After the window, `rollback` starts it again first (a few seconds).
 # Migrations are not rolled back, and the old release runs on the new schema (during the deploy, and after a rollback):
 # they must be additive (docs/DEPLOY_BLUE_GREEN.md); restore a dump with pg_restore --clean if one goes wrong.
+#
+# Working directory: the forced ssh command starts in the deploy user's home (0700), and runuser keeps it for the commands
+# run as the app (as_app) or postgres, which cannot use it: GNU find -exec then fails ("Failed to restore initial working
+# directory"). So the script starts from /, works with absolute paths, and cds into the release where a tool needs it
+# (npm, prisma, node -e, the smoke test). HOME for the app's commands is $ROOT (as_app), never the caller's.
+cd /
 set -euo pipefail
 
 ROOT=/srv/onlycase
@@ -313,6 +319,18 @@ sweep_incoming() {
   find "$RELEASES" -mindepth 1 -maxdepth 1 -name '.incoming-*' -printf '    stale upload removed: %f\n' -delete 2>/dev/null || true
 }
 
+# Removes the releases no slot points to (under the lock: no other deploy is building one). Directories only, by their
+# entry: a symlink in releases/ is removed, never followed.
+prune_releases() {
+  local d
+  for d in "$RELEASES"/*; do
+    [[ -e $d || -L $d ]] || continue
+    [[ ! -L $d && ( $d -ef $SLOTS/${PORTS[0]} || $d -ef $SLOTS/${PORTS[1]} ) ]] && continue
+    echo "    removing $d (no slot points to it)"
+    rm -rf -- "$d"
+  done
+}
+
 # Reads `tar -tvz` lines as they stream (never the whole listing in memory), prints the unpacked size of the regular files.
 # Fails (saying why) as soon as there are more than MAX_MEMBERS members, or on any member that is not a regular file, a
 # directory or a symlink (hard links, devices, fifos), with setuid/setgid/sticky bits, outside ./ or with a .. component,
@@ -481,6 +499,8 @@ stop_idle() {
 }
 
 sweep_incoming
+# What a run killed before its cleanup (SIGKILL, power loss) left in releases/ goes too.
+prune_releases
 if [[ $MODE == release ]]; then
   check_release
   install_release
@@ -505,7 +525,8 @@ fi
 
 echo "==> Backing up the database"
 install -d -m 0700 -o postgres -g root "$BACKUPS"
-runuser -u postgres -- pg_dump -Fc -f "$BACKUPS/onlycase-$(date -u +%Y%m%d-%H%M%S)-predeploy-${SHA:0:7}.dump" onlycase
+# From /: the working directory here is the release, the app's, which postgres need not be able to read.
+(cd / && runuser -u postgres -- pg_dump -Fc -f "$BACKUPS/onlycase-$(date -u +%Y%m%d-%H%M%S)-predeploy-${SHA:0:7}.dump" onlycase)
 # shellcheck disable=SC2012 # names without spaces
 ls -1t "$BACKUPS"/*-predeploy-*.dump | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f --
 
@@ -538,10 +559,6 @@ set +e
 after_switch "$IDLE" "$ACTIVE"
 
 # Releases no slot points to (the one before the previous) go; the live one and the rollback one stay.
-for d in "$RELEASES"/*/; do
-  d=${d%/}
-  [[ -d $d ]] || continue
-  [[ $d -ef $SLOTS/${PORTS[0]} || $d -ef $SLOTS/${PORTS[1]} ]] || rm -rf "$d"
-done
+prune_releases
 
 echo "==> Deployed $SHA on :$IDLE"

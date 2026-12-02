@@ -205,7 +205,9 @@ pas celle que nomme le fichier (site en 502). Corriger tout de suite :
 
 ## Tests
 
-`bash deploy/systemd/test-deploy-switch.sh` : le script tourne dans un dossier temporaire avec des faux `systemctl`,
+`bash deploy/systemd/test-deploy-switch.sh` : tout le banc tourne depuis un dossier de travail illisible (comme la
+commande forcée, lancée dans le home 0700 de `deploy`), et le faux `runuser` fait échouer toute commande de l'application
+lancée depuis un dossier qu'elle ne peut pas lire (`find` avec le message exact du serveur). Le script tourne dans un dossier temporaire avec des faux `systemctl`,
 `nginx`, `systemd-run`, `curl`, `npm`, `node`, `getconf`, `df`, `pg_dump`. Mode release : une bonne release (avec un lien
 symbolique relatif, comme un vrai build) se déploie sans npm ; somme fausse ou upload tronqué, membre hostile du tarball
 (lien symbolique absolu ou qui sort de la release, lien physique, fifo, périphérique, chemin absolu ou avec `..`, bit
@@ -318,6 +320,13 @@ vérification, est lu par `onlycase`, 64 octets au plus en 5 s, et seul un sha d
 reste (`SHA256SUMS`, `SYMLINKS`, les fichiers) n'est lu que par `onlycase`. Le `MANIFEST` est lu avant décompression,
 depuis l'upload de root, 4 Kio au plus.
 
+Dossier de travail : la commande forcée démarre dans le home de `deploy` (0700) et `runuser` le garde ; l'application
+ne peut pas l'utiliser (`find -exec` y échouait : « Failed to restore initial working directory », premier déploiement en
+mode release). Le script commence donc par `cd /`, travaille en chemins absolus et ne se place dans la release que pour
+les outils qui en ont besoin (npm, prisma, `node -e`, le smoke test) ; `pg_dump` part de `/`. Au début de chaque
+déploiement, sous le verrou, les releases qu'aucun slot ne référence (laissées par un run tué) sont supprimées, comme
+après une bascule (un lien symbolique planté dans `releases/` est supprimé, jamais suivi).
+
 Un refus à l'étape 1 ne touche à rien (ni systemctl, ni slot, ni release). Un échec ensuite est nettoyé comme en mode
 source (instance en ligne intacte, release supprimée).
 
@@ -379,7 +388,7 @@ sudo install -m 0755 -o root -g root ~/cirel/deploy/systemd/onlycase-deploy.sh /
 
 Vérifier : `sudo onlycase-deploy status` (inchangé) ; `sudo onlycase-deploy release x; echo $?` → l'usage et `2`, rien
 d'autre ; `bash ~/cirel/deploy/systemd/test-deploy-switch.sh` (en utilisateur normal, sans sudo : tout est simulé) →
-« 84/84 scenarios passed ». Rien à créer : le script crée `/var/lib/onlycase-deploy/incoming` (root, 0700) au
+« 86/86 scenarios passed ». Rien à créer : le script crée `/var/lib/onlycase-deploy/incoming` (root, 0700) au
 premier déploiement en mode release (pour l'enlever en annulant : `sudo rm -rf /var/lib/onlycase-deploy`).
 
 Annuler : `sudo install -m 0755 -o root -g root /root/onlycase-deploy.pre-release /usr/local/sbin/onlycase-deploy`.
