@@ -75,7 +75,7 @@ export function Root({ signedOut = false, landing }: { signedOut?: boolean; land
   if (state === "loading") return <div className="auth-loading" aria-busy="true" />;
   if (state === "anon") return (
     <>
-      <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />
+      <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} onLoggedIn={() => { setNotice(null); setInviteToken(null); setSignup(false); setState("user"); }} onResetDone={() => setResetToken(null)} />
       {landing}
     </>
   );
