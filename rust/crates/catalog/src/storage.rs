@@ -349,15 +349,29 @@ pub async fn save_image(p: &Platform, input: Vec<u8>, kind: Kind) -> Result<Stri
         };
         let key = format!("{dir}/{}.{ext}", random_name());
         std::fs::create_dir_all(root.join(dir)).map_err(|e| Error::internal(e.to_string()))?;
-        write_private(&root.join(&key), &out).map_err(|e| Error::internal(e.to_string()))?;
         // Thumbnail for the grids (static first frame for animations; none for videos).
-        if kind == Kind::Photo && video.is_none() {
-            let thumb = make_thumb(&out).map_err(Error::internal)?;
-            write_private(&root.join(thumb_key(&key)), &thumb).map_err(|e| Error::internal(e.to_string()))?;
-        }
+        store_files(&root, &key, &out, kind == Kind::Photo && video.is_none())?;
         Ok(key)
     })
     .await
+}
+
+/// Writes a processed upload under `key`, and its grid thumbnail when `thumb`. A thumbnail that can't be made or
+/// written takes the original (and any partial thumbnail) with it: nothing points at the key yet, so no orphan file
+/// is left behind. Public for the tests only.
+#[doc(hidden)]
+pub fn store_files(root: &Path, key: &str, out: &[u8], thumb: bool) -> Result<()> {
+    write_private(&root.join(key), out).map_err(|e| Error::internal(e.to_string()))?;
+    if thumb {
+        let written = make_thumb(out).and_then(|t| write_private(&root.join(thumb_key(key)), &t).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            for k in [key.to_string(), thumb_key(key)] {
+                let _ = std::fs::remove_file(root.join(k));
+            }
+            return Err(Error::internal(e));
+        }
+    }
+    Ok(())
 }
 
 /// `readImage(key, size)`: the original, its thumbnail or its teaser (derived files are built once if missing).

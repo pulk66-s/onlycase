@@ -8,7 +8,7 @@ import { resetDb } from "../../test/db";
 import { POST as coverRoute } from "@/app/api/creator/series/[id]/cover/route";
 import { POST as photoRoute } from "@/app/api/creator/series/[id]/photos/route";
 import { POST as featureRequestRoute } from "@/app/api/feature-requests/route";
-import { createSeries, enableCreator, setCover } from "./creator";
+import { addPhoto, createSeries, deletePhoto, deleteSeries, enableCreator, setCover, updatePhoto, updateSeries } from "./creator";
 import { prisma } from "./db";
 import { MAX_TOTAL_BYTES } from "./feature-requests";
 import { setFlag } from "./flags";
@@ -21,13 +21,28 @@ import { createUser } from "./users";
  * Upload audit (2026-12): what a member sends is refused before it costs memory or disk.
  * - an upload body larger than the route's largest file is refused before it is buffered (declared or streamed);
  * - an animation is limited in total pixels, every frame counted (a tiny GIF can declare thousands of full-size frames);
- * - a cover whose database write fails leaves no file behind.
+ * - a cover whose database write fails leaves no file behind;
+ * - a photo whose thumbnail can't be written leaves no original behind;
+ * - a collection or photo deleted by a concurrent request answers NOT_FOUND (Prisma's P2025), not a 500.
  * Mirrored in rust/crates/catalog/tests/api_studio.rs, catalog/tests/storage.rs and engagement/tests/api_feature_requests.rs.
  */
 
 let sessionToken: string | undefined;
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (sessionToken ? { value: sessionToken } : undefined) }) }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
+/** Set to make the next thumbnail write (`*.t.webp`) fail; every other write goes through. */
+const failThumb = vi.hoisted(() => ({ on: false }));
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const writeFile: typeof fs.writeFile = async (file, ...rest) => {
+    if (failThumb.on && String(file).endsWith(".t.webp")) {
+      failThumb.on = false;
+      throw new Error("disk full");
+    }
+    return fs.writeFile(file, ...rest);
+  };
+  return { ...fs, default: { ...fs, writeFile }, writeFile };
+});
 vi.mock("./mail", () => ({
   appUrl: () => "http://app.test",
   mails: { featureRequested: (to: string) => ({ to, subject: "request", text: "" }) },
@@ -155,5 +170,62 @@ describe("no file is left behind when the database write fails", () => {
       spy.mockRestore();
     }
     expect(await files("covers")).toBe(before);
+  });
+
+  it("photo: a thumbnail that can't be written takes the original with it", async () => {
+    const before = await files("photos");
+    failThumb.on = true;
+    await expect(saveImage(await png(), "photo")).rejects.toThrow("disk full");
+    expect(failThumb.on).toBe(false);
+    expect(await files("photos")).toBe(before);
+  });
+});
+
+describe("a collection or photo deleted meanwhile answers NOT_FOUND", () => {
+  /** The row goes just before the write, as if a concurrent request had deleted it after the ownership check. */
+  function deletedBefore<M extends object, K extends keyof M>(delegate: M, method: K, remove: () => Promise<unknown>): { mockRestore: () => void } {
+    const real = (delegate[method] as (...a: unknown[]) => Promise<unknown>).bind(delegate);
+    return vi.spyOn(delegate, method as never).mockImplementationOnce((async (...args: unknown[]) => {
+      await remove();
+      return real(...args);
+    }) as never);
+  }
+  const removeSeries = () => prisma.series.delete({ where: { id: seriesId } });
+
+  it("cover: NOT_FOUND, and the new file goes too", async () => {
+    const before = await files("covers");
+    const spy = deletedBefore(prisma.series, "update", removeSeries);
+    await expect(setCover(creatorId, seriesId, await png())).rejects.toMatchObject({ code: "NOT_FOUND" });
+    spy.mockRestore();
+    expect(await files("covers")).toBe(before);
+  });
+
+  it("collection: renamed, consent switched or deleted", async () => {
+    let spy = deletedBefore(prisma.series, "update", removeSeries);
+    await expect(updateSeries(creatorId, seriesId, { title: "Dawns" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    spy.mockRestore();
+
+    seriesId = (await createSeries(creatorId, { title: "Sunsets", description: null })).id;
+    spy = deletedBefore(prisma, "$transaction", removeSeries);
+    await expect(updateSeries(creatorId, seriesId, { combatAllowed: true })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    spy.mockRestore();
+
+    seriesId = (await createSeries(creatorId, { title: "Sunsets", description: null })).id;
+    spy = deletedBefore(prisma, "$transaction", removeSeries);
+    await expect(deleteSeries(creatorId, seriesId)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    spy.mockRestore();
+  });
+
+  it("photo: updated or deleted", async () => {
+    const photo = await addPhoto(creatorId, seriesId, await png(), {});
+    const removePhoto = () => prisma.photo.delete({ where: { id: photo.id } });
+    let spy = deletedBefore(prisma.photo, "update", removePhoto);
+    await expect(updatePhoto(creatorId, photo.id, { title: "Late" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    spy.mockRestore();
+
+    const again = await addPhoto(creatorId, seriesId, await png(), {});
+    spy = deletedBefore(prisma.photo, "delete", () => prisma.photo.deleteMany({ where: { id: again.id } }));
+    await expect(deletePhoto(creatorId, again.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    spy.mockRestore();
   });
 });

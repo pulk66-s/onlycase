@@ -284,3 +284,16 @@ async fn animations_are_limited_in_total_pixels() {
     let key = storage::save_image(&ctx.p, image_fixture("anim-3.gif"), Kind::Photo).await.unwrap();
     assert_eq!(frames(&storage::read_image(&ctx.p, &key, Size::Full).await.unwrap()), 3);
 }
+
+/// A photo whose thumbnail can't be written (here a folder stands in its way) takes the original with it: no orphan
+/// file. Without a thumbnail to write, the same file is stored.
+#[test]
+fn a_thumbnail_that_cannot_be_written_takes_the_original_with_it() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("photos/0123456789abcdef0123456789abcdef.t.webp")).unwrap();
+    let key = "photos/0123456789abcdef0123456789abcdef.webp";
+    assert!(storage::store_files(root.path(), key, &png(1), true).is_err());
+    assert!(!root.path().join(key).exists());
+    storage::store_files(root.path(), key, &png(1), false).unwrap();
+    assert!(root.path().join(key).is_file());
+}
