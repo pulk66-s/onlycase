@@ -28,6 +28,7 @@ use crate::access_requests::{decide_access_request, invitation, invite_only, lis
 use crate::accounts::{create_dev_account, login, login_with_google, normalize_email, register, request_password_reset, resend_verification, reset_password, verify_email, SignUp};
 use crate::cookies::{next_cookie, CookieOptions};
 use crate::google::{fetch_google_profile, google_configured, start_google_flow};
+use crate::login_alerts::alert_if_new_device;
 use crate::profile::{
     accept_current_terms, change_password, change_username, export_user_data, get_profile, search_history, self_exclude, set_weekly_limit, waive_withdrawal, HistoryQuery,
 };
@@ -425,7 +426,8 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
     Ok(match outcome {
         Ok(GoogleOutcome::SecondFactor(pending)) => with_cookies(see_other(&format!("{}/?twofactor=1", app_url(&p))), [clear.clone(), pending]),
         Ok(GoogleOutcome::Session(session, user_id)) => {
-            connection_log::record(&p, &client, "google", true, Some(&user_id), None).await;
+            // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+            alert_if_new_device(&p, connection_log::record(&p, &client, "google", true, Some(&user_id), None).await, false);
             with_cookies(back(None), std::iter::once(clear.clone()).chain(session))
         }
         Err(e) => {
@@ -491,7 +493,8 @@ async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Capped
         return Ok(with_cookies(Json(json!({ "twoFactor": true })).into_response(), [pending]));
     }
     let session = session_cookies(&p, &headers, &user.id).await?;
-    connection_log::record(&p, &client, "password", true, Some(&user.id), None).await;
+    // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+    alert_if_new_device(&p, connection_log::record(&p, &client, "password", true, Some(&user.id), None).await, false);
     Ok(with_cookies(ok(), session))
 }
 
@@ -918,7 +921,8 @@ async fn two_factor_route(State(p): State<AppState>, headers: HeaderMap, body: C
     consume_challenge(&p, &challenge.id, &challenge.user_id).await?;
     let mut cookies = vec![two_factor_cookie(&p, "", 0)];
     cookies.extend(session_cookies_with(&p, &headers, &challenge.user_id, true).await?);
-    connection_log::record(&p, &client, method, true, Some(&challenge.user_id), None).await;
+    // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+    alert_if_new_device(&p, connection_log::record(&p, &client, method, true, Some(&challenge.user_id), None).await, true);
     Ok(with_cookies(ok(), cookies))
 }
 

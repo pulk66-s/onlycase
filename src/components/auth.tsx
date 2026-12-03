@@ -15,12 +15,14 @@ export type Notice = { kind: "ok" | "error"; text: string };
  */
 type Mode = "login" | "register" | "request" | "requested" | "invite" | "forgot" | "reset" | "sent" | "code";
 
-export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, twoFactor, onLoggedIn, onResetDone }: {
+export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, twoFactor, forgot, onLoggedIn, onResetDone }: {
   notice: Notice | null; resetToken: string | null; inviteToken: string | null; signup?: boolean; onLoggedIn: () => void; onResetDone: () => void;
   /** Back from Google for an account with two-factor authentication: straight to the code step. */
   twoFactor?: boolean;
   /** Username of the member whose referral link brought the visitor. */
   referrer?: string | null;
+  /** Link of the new sign-in alert email (`?forgot=1`): straight to the forgotten-password form. */
+  forgot?: boolean;
 }) {
   const t = useT();
   const flags = useFlags();
@@ -54,6 +56,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
     if (referrer) queueMicrotask(() => setMode((m) => (m === "login" || m === "register" || m === "request" ? (inviteOnly ? "request" : "register") : m)));
   }, [referrer, inviteOnly]);
   useEffect(() => { queueMicrotask(() => { if (resetToken) setMode("reset"); if (notice) setMsg(notice); }); }, [resetToken, notice]);
+  useEffect(() => { if (forgot) queueMicrotask(() => setMode("forgot")); }, [forgot]);
   useEffect(() => {
     if (!inviteToken) return;
     api<{ email: string; firstName: string; username: string | null }>(`/api/beta/invite?token=${encodeURIComponent(inviteToken)}`)

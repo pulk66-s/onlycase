@@ -5,6 +5,7 @@ import { clientOf, failureReason, recordConnection } from "@/server/connection-l
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { fetchGoogleProfile, googleConfigured } from "@/server/google";
+import { alertIfNewDevice } from "@/server/login-alerts";
 import { appUrl } from "@/server/mail";
 import { limitIp, rateLimit } from "@/server/ratelimit";
 import { REFERRAL_COOKIE } from "@/server/referrals";
@@ -39,7 +40,8 @@ export async function GET(req: Request) {
       return new Response(null, { status: 303, headers: { Location: `${appUrl()}/?twofactor=1` } });
     }
     await startSession(user.id, req);
-    await recordConnection(client, { method: "google", success: true, userId: user.id });
+    // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+    alertIfNewDevice(await recordConnection(client, { method: "google", success: true, userId: user.id }));
     return back();
   } catch (e) {
     // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.

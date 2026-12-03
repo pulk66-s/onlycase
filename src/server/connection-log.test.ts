@@ -138,7 +138,7 @@ describe("connection log", () => {
     await recordConnection(clientOf(new Request("http://app.test", { headers: { "user-agent": "x".repeat(1000) } })), { method: "password", success: true, userId: memberId });
     expect((await rows())[0]).toMatchObject({ ip: "local", userAgent: "x".repeat(MAX_USER_AGENT) });
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
-    await expect(recordConnection({ ip: IP, userAgent: null }, { method: "password", success: true, userId: "no-such-user" })).resolves.toBeUndefined();
+    await expect(recordConnection({ ip: IP, userAgent: null }, { method: "password", success: true, userId: "no-such-user" })).resolves.toBeNull();
   });
 
   it("is kept through account deletion (pseudonymised account) and purged after a year", async () => {

@@ -24,10 +24,10 @@ export const failureReason = (e: unknown) => (e instanceof AppError ? e.code : "
 
 type Entry = { method: ConnectionMethod; success: boolean; userId?: string | null; reason?: string | null };
 
-/** Records one attempt. Never throws: a broken log must not stop a sign-in. */
-export async function recordConnection(client: Client, entry: Entry) {
+/** Records one attempt and gives its row id (null when it could not be written). Never throws: a broken log must not stop a sign-in. */
+export async function recordConnection(client: Client, entry: Entry): Promise<string | null> {
   try {
-    await prisma.connectionLog.create({
+    const row = await prisma.connectionLog.create({
       data: {
         ip: client.ip.slice(0, 100),
         userAgent: client.userAgent?.slice(0, MAX_USER_AGENT) || null,
@@ -36,9 +36,12 @@ export async function recordConnection(client: Client, entry: Entry) {
         userId: entry.userId ?? null,
         reason: entry.success ? null : (entry.reason ?? "ERROR").slice(0, 60),
       },
+      select: { id: true },
     });
+    return row.id;
   } catch (e) {
     console.error("[connection log]", (e as Error).message);
+    return null;
   }
 }
 

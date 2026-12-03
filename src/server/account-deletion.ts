@@ -53,6 +53,7 @@ export async function deleteAccount(userId: string, password: string | undefined
     await tx.twoFactorRecoveryCode.deleteMany({ where: { userId } });
     await tx.twoFactor.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });
+    await tx.rateLimitHit.deleteMany({ where: { key: `login-alert:${userId}` } }); // the new sign-in alert's hourly counter
     await tx.emailLog.deleteMany({ where: { to: user.email.toLowerCase() } });
     // No more renewals; the billing history stays for accounting.
     await tx.subscription.updateMany({ where: { userId, status: { not: "ENDED" } }, data: { status: "ENDED", endedAt: now, endReason: "ACCOUNT_CLOSED" } });

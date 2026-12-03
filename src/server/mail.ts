@@ -250,6 +250,27 @@ export const mails = {
       : t("You have spent {spent} over the last 7 days and you have not set a spending limit.", vars);
     return { to, kind: "SPEND_ALERT", subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
   },
+  /**
+   * A sign-in from a device the account hasn't used for 90 days (flag loginAlerts, src/server/login-alerts.ts). Plain text
+   * (no tracking pixel); the date in Paris time, the browser and system, the method; never the address, not even part of
+   * it: the member can't act on it, and the mail is a copy that may be forwarded or read over a shoulder.
+   */
+  loginAlert: (to: string, a: { at: Date; browser: string | null; os: string | null; method: "password" | "google"; twoFactor: boolean }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(a.at);
+    const device = t("{browser} on {os}", { browser: a.browser ?? t("Unknown browser"), os: a.os ?? t("unknown system") });
+    const first = a.method === "google" ? t("Google account") : t("Email and password");
+    const method = a.twoFactor ? t("{method}, then a two-factor code", { method: first }) : first;
+    return {
+      to,
+      kind: "LOGIN_ALERT",
+      subject: t("New sign-in to your OnlyCase account"),
+      text: t(
+        "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: {date} (Paris time)\nDevice (approximate): {device}\nMethod: {method}\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\n{link}\nChanging it signs out every open session.",
+        { date, device, method, link: `${appUrl()}/?forgot=1` },
+      ),
+    };
+  },
 };
 
 /** Why a subscription ended, as told to the member; keys are `Subscription.endReason` (src/server/subscriptions.ts, endReasonOf). */

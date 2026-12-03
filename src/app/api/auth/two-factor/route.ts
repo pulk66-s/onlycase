@@ -4,6 +4,7 @@ import { clientOf, failureReason, recordConnection } from "@/server/connection-l
 import { AppError } from "@/server/errors";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
+import { alertIfNewDevice } from "@/server/login-alerts";
 import { limitIp, rateLimit } from "@/server/ratelimit";
 import { checkSecondFactor, CODE_ATTEMPTS_PER_IP, consumeChallenge, findChallenge, limitAccountCodeAttempts } from "@/server/two-factor";
 import { readJson } from "@/server/request-body";
@@ -33,6 +34,7 @@ export const POST = handle(async (req) => {
   await consumeChallenge(challenge.id, challenge.userId);
   await clearTwoFactorChallenge();
   await startSession(challenge.userId, req, { twoFactor: true });
-  await recordConnection(client, { method, success: true, userId: challenge.userId });
+  // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+  alertIfNewDevice(await recordConnection(client, { method, success: true, userId: challenge.userId }), { twoFactor: true });
   return Response.json({ ok: true });
 });
