@@ -3,9 +3,9 @@ import { cookieLocale, isOfferedLocale, LOCALE_COOKIE, memberLocale, type Locale
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { enabledLocales } from "./locales";
-import { createSession, deleteSession, findSessionUser, SESSION_DAYS } from "./session";
+import { createSession, deleteSession, findSessionUser, SESSION_DAYS, sha256 } from "./session";
 import { isSuperAdmin, mayModerate, promoteIfSuperAdmin } from "./super-admin";
-import { assertModeratorTwoFactor, CHALLENGE_TTL_MS, createChallenge } from "./two-factor";
+import { CHALLENGE_TTL_MS, createChallenge, moderationLocked, twoFactorRequired } from "./two-factor";
 
 export const SESSION_COOKIE = "oc_session";
 /** A sign-in waiting for its two-factor code (flag twoFactor): only sent to the code step. */
@@ -17,8 +17,8 @@ const cookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: pr
  * Opens a session for this user and sets the cookie (httpOnly, SameSite=Lax). A browser without a usable language
  * cookie gets one (see `settleMemberLocale`), so a member signing in on a new device finds the interface in their language.
  */
-export async function startSession(userId: string, req?: Request) {
-  const { token, expiresAt } = await createSession(userId);
+export async function startSession(userId: string, req?: Request, { twoFactor = false }: { twoFactor?: boolean } = {}) {
+  const { token, expiresAt } = await createSession(userId, twoFactor ? new Date() : undefined);
   (await cookies()).set(SESSION_COOKIE, token, { ...cookieBase(), expires: expiresAt, maxAge: SESSION_DAYS * 86_400 });
   if (req) await settleMemberLocale(userId, req);
 }
@@ -35,6 +35,13 @@ export async function twoFactorChallengeToken() {
 
 export async function clearTwoFactorChallenge() {
   (await cookies()).set(TWO_FACTOR_COOKIE, "", { ...cookieBase(), path: TWO_FACTOR_PATH, maxAge: 0 });
+}
+
+/** The current session (cookie): its id, when it was opened and whether it passed two-factor authentication; null without one. */
+export async function currentSession() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  return prisma.session.findUnique({ where: { tokenHash: sha256(token) }, select: { id: true, createdAt: true, twoFactorAt: true } });
 }
 
 /** The one-year `oc_locale` cookie. */
@@ -84,7 +91,11 @@ export async function getCurrentUser({ clearStaleCookie = false }: { clearStaleC
     if (clearStaleCookie) jar.set(SESSION_COOKIE, "", { ...cookieBase(), maxAge: 0 });
     return null;
   }
-  return user.emailVerifiedAt && !user.bannedAt ? promoteIfSuperAdmin(user) : null;
+  if (!user.emailVerifiedAt || user.bannedAt) return null;
+  const member = await promoteIfSuperAdmin(user);
+  // Flag twoFactor: a moderator whose session did not pass 2FA has member rights only (every `mayModerate` sees a member).
+  if (mayModerate(member) && (await moderationLocked(member.id, sha256(token)))) return { ...member, twoFactorLocked: true as boolean };
+  return member as typeof member & { twoFactorLocked?: boolean };
 }
 
 export async function requireUser(options?: { clearStaleCookie?: boolean }) {
@@ -95,12 +106,13 @@ export async function requireUser(options?: { clearStaleCookie?: boolean }) {
 
 /**
  * Moderator-only endpoints. Anyone else gets the same answer as for a route that does not exist. While the `twoFactor` flag is
- * on, a moderator without two-factor authentication gets TWO_FACTOR_REQUIRED (403), which sends them to set it up.
+ * on, a moderator whose current session did not pass two-factor authentication gets TWO_FACTOR_REQUIRED (403), which sends
+ * them to set it up (or to sign in again with their code).
  */
 export async function requireAdmin() {
   const user = await requireUser();
-  if (!mayModerate(user)) throw new AppError("NOT_FOUND");
-  await assertModeratorTwoFactor(user);
+  if (!mayModerate({ email: user.email, role: user.role })) throw new AppError("NOT_FOUND");
+  if (user.twoFactorLocked) throw await twoFactorRequired(user.id);
   return user;
 }
 
@@ -108,6 +120,6 @@ export async function requireAdmin() {
 export async function requireSuperAdmin() {
   const user = await requireUser();
   if (!isSuperAdmin(user.email)) throw new AppError("NOT_FOUND");
-  await assertModeratorTwoFactor(user);
+  if (user.twoFactorLocked) throw await twoFactorRequired(user.id);
   return user;
 }

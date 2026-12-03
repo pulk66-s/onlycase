@@ -11,10 +11,11 @@ export function sameSecret(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export async function createSession(userId: string) {
+/** `twoFactorAt`: the sign-in passed two-factor authentication (its code step). */
+export async function createSession(userId: string, twoFactorAt?: Date) {
   const token = newToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await prisma.session.create({ data: { tokenHash: sha256(token), userId, expiresAt } });
+  await prisma.session.create({ data: { tokenHash: sha256(token), userId, expiresAt, ...(twoFactorAt ? { twoFactorAt } : {}) } });
   return { token, expiresAt };
 }
 

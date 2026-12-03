@@ -1,7 +1,11 @@
--- Two-factor authentication (flag twoFactor, src/server/two-factor.ts). Additive: three new tables and one new value of the
--- journal's action enum, nothing else changes, so the previous release runs unchanged on this schema (blue/green).
+-- Two-factor authentication (flag twoFactor, src/server/two-factor.ts). Additive: three new tables, one nullable column of
+-- Session and one new value of the journal's action enum, nothing else changes, so the previous release runs unchanged on
+-- this schema (blue/green).
 -- AlterEnum
 ALTER TYPE "ModerationActionType" ADD VALUE 'RESET_TWO_FACTOR';
+
+-- AlterTable
+ALTER TABLE "Session" ADD COLUMN "twoFactorAt" TIMESTAMP(3);
 
 -- CreateTable
 CREATE TABLE "TwoFactor" (

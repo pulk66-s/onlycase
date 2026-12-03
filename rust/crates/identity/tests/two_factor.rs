@@ -7,8 +7,11 @@
 //! - Sign-in: after the password (or Google), an account with 2FA gets `{ twoFactor: true }` and the `oc_2fa` cookie
 //!   (path `/api/auth/two-factor`, 10 minutes) instead of a session; `POST /api/auth/two-factor` with a code opens it.
 //!   Current step ±1, never a step already used (replay), recovery codes once; limited per account and per address.
-//! - `requireAdmin` / `requireSuperAdmin`: with the flag on, a moderator without 2FA gets TWO_FACTOR_REQUIRED (403);
-//!   their member routes keep working. The super admin resets a member's 2FA, journaled (RESET_TWO_FACTOR).
+//! - `requireAdmin` / `requireSuperAdmin`: with the flag on, a moderator whose SESSION did not pass 2FA gets
+//!   TWO_FACTOR_REQUIRED (403) and member visibility everywhere (`may_moderate`); their member routes keep working. The
+//!   super admin resets a member's 2FA, journaled (RESET_TWO_FACTOR).
+//! - Turning it on or off needs the password again (or a fresh session without one); turning it on signs out the other
+//!   sessions; the setup never overwrites an enabled secret; 30 code attempts per account and per day.
 //! - Flag off (the default): sign-in answers byte for byte as before, the 2FA routes answer FEATURE_DISABLED.
 //!
 //! ## How
@@ -20,7 +23,7 @@ mod common;
 use axum::http::StatusCode;
 use common::{req, settings, setup_with, Ctx, PASSWORD};
 use identity::totp::{base32_decode, base32_encode, hotp, hotp_with, is_recovery_code, match_step, new_recovery_code, normalize_code, otpauth_uri, recovery_hash, time_step, totp, totp_with, Algorithm};
-use identity::two_factor::{check_second_factor_at, decrypt_secret, two_factor_keyring, CODE_ATTEMPTS_PER_ACCOUNT};
+use identity::two_factor::{check_second_factor_at, confirm_enrolment, decrypt_secret, start_enrolment, two_factor_keyring, CODE_ATTEMPTS_PER_ACCOUNT, CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY, REAUTH_WINDOW_MS};
 use serde_json::{json, Value};
 
 const KEY: &str = "q2Xh3QeH4Yb2m1kU7Qz8cS0pV9wL6nR5tA3dF1gJ8kE=";
@@ -148,15 +151,35 @@ async fn forget_step(c: &Ctx, user_id: &str) {
     sqlx::query(r#"UPDATE "TwoFactor" SET "lastStep" = NULL WHERE "userId" = $1"#).bind(user_id).execute(c.pool()).await.unwrap();
 }
 
-/// Full enrolment through the routes; the recovery codes.
-async fn enrol(c: &Ctx, user_id: &str) -> Vec<String> {
+fn with_password() -> Value {
+    json!({ "password": PASSWORD })
+}
+
+/// Full enrolment through the routes (with the password); the recovery codes and the enrolling session (the only one left).
+async fn enrol_session(c: &Ctx, user_id: &str) -> (Vec<String>, String) {
     let session = c.session_for(user_id).await;
-    let setup = c.call(req("POST", "/api/me/two-factor/setup").session(&session)).await;
+    let setup = c.call(req("POST", "/api/me/two-factor/setup").json(with_password()).session(&session)).await;
     assert_eq!(setup.status, StatusCode::OK, "{}", setup.text());
     let secret = base32_decode(setup.json()["secret"].as_str().unwrap()).unwrap();
-    let res = c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": totp(&secret, c.p.clock.now_millis()) })).session(&session)).await;
+    let body = json!({ "code": totp(&secret, c.p.clock.now_millis()), "password": PASSWORD });
+    let res = c.call(req("POST", "/api/me/two-factor/enable").json(body).session(&session)).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.text());
-    res.json()["recoveryCodes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
+    (res.json()["recoveryCodes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect(), session)
+}
+
+async fn enrol(c: &Ctx, user_id: &str) -> Vec<String> {
+    enrol_session(c, user_id).await.0
+}
+
+/// A session that passed the code step (as `POST /api/auth/two-factor` opens it).
+async fn passed_session(c: &Ctx, user_id: &str) -> String {
+    let token = c.session_for(user_id).await;
+    sqlx::query(r#"UPDATE "Session" SET "twoFactorAt" = now() WHERE "tokenHash" = $1"#).bind(platform::session::sha256(&token)).execute(c.pool()).await.unwrap();
+    token
+}
+
+async fn make_admin(c: &Ctx, id: &str) {
+    c.exec(&format!(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = '{id}'"#)).await;
 }
 
 /// Flag off: sign-in answers exactly as before (same body, same cookies), even for an account that turned 2FA on; the
@@ -193,7 +216,7 @@ async fn enrolment_shows_the_secret_once_and_activates_on_a_first_code() {
     let s = c.session_for(&member.id).await;
     let status = c.call(req("GET", "/api/me/two-factor").session(&s)).await.json();
     assert_eq!(status, json!({ "enabled": false, "enabledAt": null, "recoveryCodesLeft": 0, "available": true, "required": false }));
-    let setup = c.call(req("POST", "/api/me/two-factor/setup").session(&s)).await.json();
+    let setup = c.call(req("POST", "/api/me/two-factor/setup").json(with_password()).session(&s)).await.json();
     let text = setup["secret"].as_str().unwrap();
     assert!(regex::Regex::new("^[A-Z2-7]{32}$").unwrap().is_match(text));
     assert_eq!(setup["uri"], format!("otpauth://totp/OnlyCase:member%40test.local?secret={text}&issuer=OnlyCase&algorithm=SHA1&digits=6&period=30"));
@@ -202,9 +225,9 @@ async fn enrolment_shows_the_secret_once_and_activates_on_a_first_code() {
     assert!(!stored.windows(secret.len()).any(|w| w == secret.as_slice()));
     assert_eq!(secret_of(&c, &member.id).await, secret);
 
-    let bad = c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": "000000" })).session(&s)).await;
+    let bad = c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": "000000", "password": PASSWORD })).session(&s)).await;
     assert_eq!((bad.status, bad.code()), (StatusCode::BAD_REQUEST, json!("INVALID_CODE")));
-    let ok = c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": totp(&secret, c.p.clock.now_millis()) })).session(&s)).await;
+    let ok = c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": totp(&secret, c.p.clock.now_millis()), "password": PASSWORD })).session(&s)).await;
     assert_eq!(ok.status, StatusCode::OK);
     let codes: Vec<String> = ok.json()["recoveryCodes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
     assert_eq!(codes.len(), 10);
@@ -215,7 +238,7 @@ async fn enrolment_shows_the_secret_once_and_activates_on_a_first_code() {
     assert_eq!(hashes, expected);
     let status = c.call(req("GET", "/api/me/two-factor").session(&s)).await.json();
     assert_eq!((status["enabled"].clone(), status["recoveryCodesLeft"].clone()), (json!(true), json!(10)));
-    assert_eq!(c.call(req("POST", "/api/me/two-factor/setup").session(&s)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(c.call(req("POST", "/api/me/two-factor/setup").json(with_password()).session(&s)).await.status, StatusCode::BAD_REQUEST);
 }
 
 /// Without TWO_FACTOR_KEY: enrolment refused with a clear error; the rest works.
@@ -226,7 +249,7 @@ async fn without_the_key_enrolment_is_refused() {
     let member = c.member("member", Some(PASSWORD)).await;
     let s = c.session_for(&member.id).await;
     assert_eq!(c.call(req("GET", "/api/me/two-factor").session(&s)).await.json()["available"], json!(false));
-    let res = c.call(req("POST", "/api/me/two-factor/setup").session(&s)).await;
+    let res = c.call(req("POST", "/api/me/two-factor/setup").json(with_password()).session(&s)).await;
     assert_eq!((res.status, res.code()), (StatusCode::SERVICE_UNAVAILABLE, json!("TWO_FACTOR_UNAVAILABLE")));
     assert!(res.json()["error"]["message"].as_str().unwrap().contains("no encryption key"));
     assert_eq!(c.call(req("GET", "/api/me").session(&s)).await.status, StatusCode::OK);
@@ -350,9 +373,12 @@ async fn a_member_turns_it_off_with_a_code() {
     let member = c.member("member", Some(PASSWORD)).await;
     enrol(&c, &member.id).await;
     let s = c.session_for(&member.id).await;
-    assert_eq!(c.call(req("POST", "/api/me/two-factor/disable").json(json!({ "code": "000000" })).session(&s)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(c.call(req("POST", "/api/me/two-factor/disable").json(json!({ "code": "000000", "password": PASSWORD })).session(&s)).await.status, StatusCode::BAD_REQUEST);
     let code = next_code(&c, &member.id).await;
-    assert_eq!(c.call(req("POST", "/api/me/two-factor/disable").json(json!({ "code": code })).session(&s)).await.json(), json!({ "ok": true }));
+    // A valid code alone is not enough: the password too.
+    let alone = c.call(req("POST", "/api/me/two-factor/disable").json(json!({ "code": code })).session(&s)).await;
+    assert_eq!((alone.status, alone.code()), (StatusCode::FORBIDDEN, json!("REAUTHENTICATION_REQUIRED")));
+    assert_eq!(c.call(req("POST", "/api/me/two-factor/disable").json(json!({ "code": code, "password": PASSWORD })).session(&s)).await.json(), json!({ "ok": true }));
     assert_eq!(c.count("TwoFactor", "TRUE").await, 0);
     assert_eq!(c.count("TwoFactorRecoveryCode", "TRUE").await, 0);
     assert_eq!(login(&c, "member@test.local").await.json(), json!({ "ok": true }));
@@ -374,8 +400,8 @@ async fn moderators_must_turn_it_on_to_moderate() {
     let member = c.member("member", Some(PASSWORD)).await;
     let m = c.session_for(&member.id).await;
     assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&m)).await.status, StatusCode::NOT_FOUND);
-    enrol(&c, &admin.id).await;
-    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&s)).await.status, StatusCode::OK);
+    let (_, enrolled) = enrol_session(&c, &admin.id).await;
+    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&enrolled)).await.status, StatusCode::OK);
 }
 
 /// The super admin resets a member's 2FA (needs 2FA themself), journaled; anyone else gets a 404.
@@ -390,7 +416,7 @@ async fn the_super_admin_resets_a_members_two_factor() {
     let s = c.session_for(&admin.id).await;
     let reset = |id: String| req("DELETE", format!("/api/admin/users/{id}/two-factor"));
     assert_eq!(c.call(reset(member.id.clone()).session(&s)).await.status, StatusCode::FORBIDDEN);
-    enrol(&c, &admin.id).await;
+    let (_, s) = enrol_session(&c, &admin.id).await;
     assert_eq!(c.call(reset(member.id.clone()).session(&s)).await.json(), json!({ "reset": true }));
     assert_eq!(c.call(reset(member.id.clone()).session(&s)).await.json(), json!({ "reset": false }));
     assert_eq!(c.count("TwoFactor", &format!(r#""userId" = '{}'"#, member.id)).await, 0);
@@ -399,4 +425,132 @@ async fn the_super_admin_resets_a_members_two_factor() {
     assert_eq!(rows, [(Some(admin.id.clone()), "user".to_string(), member.id.clone(), "member".to_string())]);
     let m = c.session_for(&member.id).await;
     assert_eq!(c.call(reset(admin.id.clone()).session(&m)).await.status, StatusCode::NOT_FOUND);
+}
+
+/// The gate is per session: a session opened before the enrolment (stolen) is signed out by it; a session that did not
+/// pass the code step gets « Log in again »; the code step's session moderates; a reset locks every session again.
+#[tokio::test]
+async fn the_moderation_gate_is_per_session() {
+    let c = ctx().await;
+    let admin = c.member("boss", Some(PASSWORD)).await;
+    make_admin(&c, &admin.id).await;
+    let stolen = c.session_for(&admin.id).await;
+    let (_, enrolled) = enrol_session(&c, &admin.id).await;
+    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&enrolled)).await.status, StatusCode::OK);
+    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&stolen)).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(c.count("Session", &format!(r#""userId" = '{}'"#, admin.id)).await, 1);
+
+    let plain = c.session_for(&admin.id).await;
+    let res = c.call(req("GET", "/api/admin/access-requests").session(&plain)).await;
+    assert_eq!((res.status, res.code()), (StatusCode::FORBIDDEN, json!("TWO_FACTOR_REQUIRED")));
+    assert_eq!(res.json()["error"]["message"], json!("Log in again with your two-factor code to use the moderation tools."));
+
+    let t = pending_token(&login(&c, "boss@test.local").await).unwrap();
+    let opened = send_code(&c, &t, &next_code(&c, &admin.id).await, IP).await;
+    let token = opened.session_token().unwrap();
+    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&token)).await.status, StatusCode::OK);
+
+    c.exec(&format!(r#"DELETE FROM "TwoFactor" WHERE "userId" = '{}'"#, admin.id)).await;
+    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&token)).await.code(), json!("TWO_FACTOR_REQUIRED"));
+}
+
+/// A moderator session that did not pass 2FA sees what a member sees: `may_moderate` is false for it (review visibility,
+/// photos, feature requests…); flag off, nothing is read.
+#[tokio::test]
+async fn a_locked_moderator_session_has_member_visibility() {
+    let c = ctx().await;
+    let admin = c.member("boss", Some(PASSWORD)).await;
+    make_admin(&c, &admin.id).await;
+    let cookie = |t: &str| {
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("cookie", format!("oc_session={t}").parse().unwrap());
+        h
+    };
+    let locked = platform::auth::current_user(&c.p, &cookie(&c.session_for(&admin.id).await)).await.unwrap().unwrap();
+    assert!(locked.two_factor_locked);
+    assert!(!platform::auth::may_moderate(&c.p, &locked));
+    assert!(platform::auth::hidden_in_review(&c.p, "IN_REVIEW", "someone", Some(&locked)));
+    enrol(&c, &admin.id).await;
+    let verified = platform::auth::current_user(&c.p, &cookie(&passed_session(&c, &admin.id).await)).await.unwrap().unwrap();
+    assert!(platform::auth::may_moderate(&c.p, &verified));
+    assert!(!platform::auth::hidden_in_review(&c.p, "IN_REVIEW", "someone", Some(&verified)));
+    c.set_flag("twoFactor", false).await;
+    let off = platform::auth::current_user(&c.p, &cookie(&c.session_for(&admin.id).await)).await.unwrap().unwrap();
+    assert!(platform::auth::may_moderate(&c.p, &off));
+}
+
+/// Someone holding a moderator's session but not the password can't enrol their own authenticator.
+#[tokio::test]
+async fn enrolment_needs_the_password_again() {
+    let c = ctx().await;
+    let admin = c.member("boss", Some(PASSWORD)).await;
+    make_admin(&c, &admin.id).await;
+    let s = c.session_for(&admin.id).await;
+    for body in [json!({}), json!({ "password": "wrong-password-0" })] {
+        let res = c.call(req("POST", "/api/me/two-factor/setup").json(body).session(&s)).await;
+        assert_eq!((res.status, res.code()), (StatusCode::FORBIDDEN, json!("REAUTHENTICATION_REQUIRED")));
+        assert_eq!(res.json()["error"]["message"], json!("Incorrect password."));
+    }
+    let setup = c.call(req("POST", "/api/me/two-factor/setup").json(with_password()).session(&s)).await.json();
+    let code = totp(&base32_decode(setup["secret"].as_str().unwrap()).unwrap(), c.p.clock.now_millis());
+    let res = c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": code })).session(&s)).await;
+    assert_eq!(res.code(), json!("REAUTHENTICATION_REQUIRED"));
+    assert_eq!(c.count("TwoFactor", r#""enabledAt" IS NOT NULL"#).await, 0);
+}
+
+/// An account without a password (Google) needs a session opened less than 10 minutes ago.
+#[tokio::test]
+async fn a_google_account_needs_a_fresh_session() {
+    let c = ctx().await;
+    let member = c.member("member", None).await;
+    let old = c.session_for(&member.id).await;
+    sqlx::query(r#"UPDATE "Session" SET "createdAt" = $1"#).bind(c.p.now() - chrono::Duration::milliseconds(REAUTH_WINDOW_MS + 1000)).execute(c.pool()).await.unwrap();
+    let res = c.call(req("POST", "/api/me/two-factor/setup").json(json!({})).session(&old)).await;
+    assert_eq!((res.status, res.code()), (StatusCode::FORBIDDEN, json!("REAUTHENTICATION_REQUIRED")));
+    assert!(res.json()["error"]["message"].as_str().unwrap().contains("log in again"));
+    let fresh = c.session_for(&member.id).await;
+    let setup = c.call(req("POST", "/api/me/two-factor/setup").json(json!({})).session(&fresh)).await;
+    assert_eq!(setup.status, StatusCode::OK, "{}", setup.text());
+    let code = totp(&base32_decode(setup.json()["secret"].as_str().unwrap()).unwrap(), c.p.clock.now_millis());
+    assert_eq!(c.call(req("POST", "/api/me/two-factor/enable").json(json!({ "code": code })).session(&fresh)).await.status, StatusCode::OK);
+}
+
+/// The setup never overwrites an enabled secret; two activations racing with the same code: exactly one wins.
+#[tokio::test]
+async fn enrolment_is_atomic() {
+    let c = ctx().await;
+    let member = c.member("member", Some(PASSWORD)).await;
+    enrol(&c, &member.id).await;
+    let before: (Vec<u8>, Option<chrono::NaiveDateTime>) =
+        sqlx::query_as(r#"SELECT "secret", "enabledAt" FROM "TwoFactor" WHERE "userId" = $1"#).bind(&member.id).fetch_one(c.pool()).await.unwrap();
+    let user = c.user("member@test.local").await;
+    assert_eq!(common::code(start_enrolment(&c.p, &user).await), platform::ErrorCode::INVALID_INPUT);
+    let after: (Vec<u8>, Option<chrono::NaiveDateTime>) =
+        sqlx::query_as(r#"SELECT "secret", "enabledAt" FROM "TwoFactor" WHERE "userId" = $1"#).bind(&member.id).fetch_one(c.pool()).await.unwrap();
+    assert_eq!(before, after);
+
+    let other = c.member("other", Some(PASSWORD)).await;
+    let user = c.user("other@test.local").await;
+    let setup = start_enrolment(&c.p, &user).await.unwrap();
+    let code = totp(&base32_decode(setup["secret"].as_str().unwrap()).unwrap(), c.p.clock.now_millis());
+    let (a, b) = tokio::join!(confirm_enrolment(&c.p, &other.id, &code, None), confirm_enrolment(&c.p, &other.id, &code, None));
+    assert_eq!([a.is_ok(), b.is_ok()].iter().filter(|ok| **ok).count(), 1);
+    assert_eq!(c.count("TwoFactorRecoveryCode", &format!(r#""userId" = '{}'"#, other.id)).await, 10);
+}
+
+/// On top of the 8 per 15 minutes: 30 code attempts per account and per day, with the same error.
+#[tokio::test]
+async fn code_attempts_are_capped_per_day() {
+    let c = ctx().await;
+    let member = c.member("member", Some(PASSWORD)).await;
+    enrol(&c, &member.id).await;
+    c.exec(r#"DELETE FROM "RateLimitHit""#).await;
+    c.exec(&format!(
+        r#"INSERT INTO "RateLimitHit" ("key", "at") SELECT '2fa-day:{}', now() - interval '1 hour' FROM generate_series(1, {CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY})"#,
+        member.id
+    ))
+    .await;
+    let t = pending_token(&login(&c, "member@test.local").await).unwrap();
+    let res = send_code(&c, &t, &next_code(&c, &member.id).await, "198.51.100.7").await;
+    assert_eq!((res.status, res.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
 }

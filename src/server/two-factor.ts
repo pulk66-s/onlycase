@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { isEnabled } from "./flags";
 import { log } from "./moderation";
+import { verifyPassword } from "./password";
 import { limitIp, rateLimit } from "./ratelimit";
 import { newToken, sha256 } from "./session";
 import { mayModerate } from "./super-admin";
@@ -20,7 +21,12 @@ import { mayModerate } from "./super-admin";
  *   `oc_2fa` cookie, 10 minutes) instead of a session; POST /api/auth/two-factor with a code opens the session.
  * - A code is accepted for the current 30-second step or its neighbours (clock drift), and only for a step later than the
  *   last one accepted (`lastStep`): the same code never works twice. Attempts are limited per account and per address.
- * - Moderators (`mayModerate`) must have it on to use the moderation routes while the flag is on (`requireAdmin`).
+ * - The session opened by the code step (or the one the enrolment was made from) is marked `Session.twoFactorAt`. While the
+ *   flag is on, a moderator's session without it (or an account without 2FA) has member rights only: `requireAdmin` answers
+ *   TWO_FACTOR_REQUIRED and every `mayModerate` check sees a member (`twoFactorLocked`, set by `getCurrentUser`). Bearer API
+ *   tokens are not sessions: their admin scopes are unchanged.
+ * - Turning it on or off needs a fresh proof of identity: the password, or for an account without one (Google) a session
+ *   opened less than 10 minutes ago. Turning it on signs out every other session of the account.
  * - While the flag is off nothing here is read: sign-in, sessions and the moderation routes are exactly as before.
  *
  * The Rust twin is rust/crates/identity/src/two_factor.rs.
@@ -28,7 +34,11 @@ import { mayModerate } from "./super-admin";
 
 export const CHALLENGE_TTL_MS = 10 * 60_000;
 export const CODE_ATTEMPTS_PER_ACCOUNT = 8;
+/** On top of the 8 per 15 minutes: at most 30 code attempts per account and per day. */
+export const CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY = 30;
 export const CODE_ATTEMPTS_PER_IP = 30;
+/** Turning 2FA on or off without a password (Google account): the session must be this recent. */
+export const REAUTH_WINDOW_MS = 10 * 60_000;
 const WINDOW_MS = 900_000;
 
 export const twoFactorKeyring = (env: Record<string, string | undefined> = process.env): Keyring =>
@@ -61,48 +71,77 @@ export async function needsSecondFactor(userId: string) {
   return (await isEnabled("twoFactor")) && (await hasTwoFactor(userId));
 }
 
-/** `requireAdmin`: while the flag is on, a moderator without 2FA is sent to set it up (their member routes keep working). */
-export async function assertModeratorTwoFactor(user: { id: string }) {
-  if ((await isEnabled("twoFactor")) && !(await hasTwoFactor(user.id))) {
-    throw new AppError("TWO_FACTOR_REQUIRED", "Moderators must turn on two-factor authentication first: Profile → Account settings → Two-factor authentication.");
-  }
+/**
+ * `getCurrentUser`: does this moderator's session lack two-factor authentication while the flag is on (session not marked,
+ * or the account has no 2FA any more)? Then they have member rights only. `tokenHash`: the session's.
+ */
+export async function moderationLocked(userId: string, tokenHash: string) {
+  if (!(await isEnabled("twoFactor"))) return false;
+  const session = await prisma.session.findUnique({ where: { tokenHash }, select: { twoFactorAt: true } });
+  return !session?.twoFactorAt || !(await hasTwoFactor(userId));
 }
 
-/** Code attempts: per account and per address (sign-in, activation, deactivation). */
+/** `requireAdmin` for a moderator whose session is locked: set 2FA up, or sign in again with the code. */
+export async function twoFactorRequired(userId: string) {
+  return (await hasTwoFactor(userId))
+    ? new AppError("TWO_FACTOR_REQUIRED", "Log in again with your two-factor code to use the moderation tools.")
+    : new AppError("TWO_FACTOR_REQUIRED", "Moderators must turn on two-factor authentication first: Profile → Account settings → Two-factor authentication.");
+}
+
+/** Code attempts of an account: 8 per 15 minutes and 30 per day. */
+export async function limitAccountCodeAttempts(userId: string) {
+  await rateLimit(`2fa:${userId}`, CODE_ATTEMPTS_PER_ACCOUNT, WINDOW_MS);
+  await rateLimit(`2fa-day:${userId}`, CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY, 86_400_000);
+}
+
+/** Code attempts: per address, then per account (sign-in, activation, deactivation). */
 export async function limitCodeAttempts(req: Request, userId: string) {
   await rateLimit(`2fa-ip:${limitIp(req)}`, CODE_ATTEMPTS_PER_IP, WINDOW_MS);
-  await rateLimit(`2fa:${userId}`, CODE_ATTEMPTS_PER_ACCOUNT, WINDOW_MS);
+  await limitAccountCodeAttempts(userId);
+}
+
+/**
+ * Turning 2FA on or off: the account's password again, or, for an account without one (Google sign-in), a session opened
+ * less than 10 minutes ago. A stolen session alone can't change it. REAUTHENTICATION_REQUIRED (403) otherwise.
+ */
+export async function assertReauthenticated(userId: string, password: string | undefined, session: { createdAt: Date } | null, now = Date.now()) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+  if (user?.passwordHash) {
+    if (!password || !(await verifyPassword(password, user.passwordHash))) throw new AppError("REAUTHENTICATION_REQUIRED", "Incorrect password.");
+    return;
+  }
+  if (!session || now - session.createdAt.getTime() > REAUTH_WINDOW_MS) {
+    throw new AppError("REAUTHENTICATION_REQUIRED", "For your security, log in again, then change two-factor authentication within 10 minutes.");
+  }
 }
 
 /** Settings: the account's state. `available`: the server has a key (enrolment possible); `required`: the member moderates. */
 export async function twoFactorStatus(user: { id: string; email: string; role: string }) {
   const row = await prisma.twoFactor.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
   const recoveryCodesLeft = row?.enabledAt ? await prisma.twoFactorRecoveryCode.count({ where: { userId: user.id, usedAt: null } }) : 0;
-  return { enabled: !!row?.enabledAt, enabledAt: row?.enabledAt ?? null, recoveryCodesLeft, available: twoFactorKeyring().current !== null, required: mayModerate(user) };
-}
-
-/** Starts (or restarts) an enrolment: a new secret, waiting for its first code. */
-export async function startEnrolment(user: { id: string; email: string }, keyring = twoFactorKeyring()) {
-  if (!keyring.current) throw unavailable();
-  const existing = await prisma.twoFactor.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
-  if (existing?.enabledAt) throw new AppError("INVALID_INPUT", "Two-factor authentication is already on.");
-  const secret = newSecret();
-  const sealed = encryptSecret(secret, user.id, keyring);
-  await prisma.twoFactor.upsert({
-    where: { userId: user.id },
-    create: { userId: user.id, ...sealed },
-    update: { ...sealed, enabledAt: null, lastStep: null, createdAt: new Date() },
-  });
-  return { secret: base32Encode(secret), uri: otpauthUri(secret, user.email) };
+  // `required`: the account's role, even while its session is locked (mayModerate of the bare role).
+  return { enabled: !!row?.enabledAt, enabledAt: row?.enabledAt ?? null, recoveryCodesLeft, available: twoFactorKeyring().current !== null, required: mayModerate({ email: user.email, role: user.role }) };
 }
 
 /**
- * Checks a TOTP code against the stored secret and burns its time step (a code of that step or an earlier one is refused
- * from now on). `pending`: the enrolment's row (not enabled yet) instead of an active one.
+ * Starts (or restarts) an enrolment: a new secret, waiting for its first code. One statement: an enabled secret is never
+ * overwritten, even by a setup racing the activation (the upsert only updates a row that is still pending).
  */
-async function acceptTotp(userId: string, code: string, pending: boolean, keyring: Keyring, now: number) {
-  const row = await prisma.twoFactor.findUnique({ where: { userId } });
-  if (!row || (pending ? row.enabledAt !== null : row.enabledAt === null)) return false;
+export async function startEnrolment(user: { id: string; email: string }, keyring = twoFactorKeyring()) {
+  if (!keyring.current) throw unavailable();
+  const secret = newSecret();
+  const sealed = encryptSecret(secret, user.id, keyring);
+  const rows = await prisma.$queryRaw<{ userId: string }[]>`
+    INSERT INTO "TwoFactor" ("userId", "secret", "keyId") VALUES (${user.id}, ${sealed.secret}, ${sealed.keyId})
+    ON CONFLICT ("userId") DO UPDATE SET "secret" = EXCLUDED."secret", "keyId" = EXCLUDED."keyId", "lastStep" = NULL, "createdAt" = CURRENT_TIMESTAMP
+    WHERE "TwoFactor"."enabledAt" IS NULL
+    RETURNING "userId"`;
+  if (rows.length !== 1) throw new AppError("INVALID_INPUT", "Two-factor authentication is already on.");
+  return { secret: base32Encode(secret), uri: otpauthUri(secret, user.email) };
+}
+
+/** The time step a TOTP code matches for this row's secret (current ±1), or null. */
+function stepOf(row: { keyId: string; secret: Uint8Array; userId: string }, code: string, keyring: Keyring, now: number) {
   let secret: Buffer;
   try {
     secret = decryptSecret(row, keyring);
@@ -111,9 +150,17 @@ async function acceptTotp(userId: string, code: string, pending: boolean, keyrin
   }
   const step = matchStep(secret, code, now);
   secret.fill(0);
+  return step;
+}
+
+/** Checks a TOTP code of an active 2FA and burns its time step (a code of that step or an earlier one is refused from now on). */
+async function acceptTotp(userId: string, code: string, keyring: Keyring, now: number) {
+  const row = await prisma.twoFactor.findUnique({ where: { userId } });
+  if (!row || row.enabledAt === null) return false;
+  const step = stepOf(row, code, keyring, now);
   if (step === null) return false;
   const { count } = await prisma.twoFactor.updateMany({
-    where: { userId, enabledAt: pending ? null : { not: null }, OR: [{ lastStep: null }, { lastStep: { lt: step } }] },
+    where: { userId, enabledAt: { not: null }, OR: [{ lastStep: null }, { lastStep: { lt: step } }] },
     data: { lastStep: step },
   });
   return count === 1;
@@ -128,24 +175,37 @@ async function acceptRecoveryCode(userId: string, code: string) {
 /** A code of an active 2FA: a 6-digit TOTP code or a recovery code. Throws INVALID_CODE otherwise. */
 export async function checkSecondFactor(userId: string, raw: string, keyring = twoFactorKeyring(), now = Date.now()) {
   const code = normalizeCode(raw);
-  const ok = isTotpCode(code) ? await acceptTotp(userId, code, false, keyring, now) : isRecoveryCode(code) ? await acceptRecoveryCode(userId, code) : false;
+  const ok = isTotpCode(code) ? await acceptTotp(userId, code, keyring, now) : isRecoveryCode(code) ? await acceptRecoveryCode(userId, code) : false;
   if (!ok) throw invalidCode();
 }
 
-/** Confirms the enrolment with a first code: 2FA is on, and the 10 recovery codes are returned (the only time they are shown). */
-export async function confirmEnrolment(userId: string, raw: string, keyring = twoFactorKeyring(), now = Date.now()) {
+/**
+ * Confirms the enrolment with a first code: 2FA is on, and the 10 recovery codes are returned (the only time they are shown).
+ * The code's step is burnt and `enabledAt` set by one conditional update on the very secret the code was checked against (a
+ * setup restarted meanwhile makes it fail). `sessionId`: the session it is done from, marked as passed 2FA; every other
+ * session of the account is signed out (bearer API tokens are kept).
+ */
+export async function confirmEnrolment(userId: string, raw: string, sessionId: string | null, keyring = twoFactorKeyring(), now = Date.now()) {
   const code = normalizeCode(raw);
   if (!isTotpCode(code)) throw invalidCode();
-  const pending = await prisma.twoFactor.findUnique({ where: { userId }, select: { enabledAt: true } });
-  if (!pending) throw new AppError("INVALID_INPUT", "Start the setup again: no two-factor setup is in progress.");
-  if (pending.enabledAt) throw new AppError("INVALID_INPUT", "Two-factor authentication is already on.");
-  if (!(await acceptTotp(userId, code, true, keyring, now))) throw invalidCode();
+  const row = await prisma.twoFactor.findUnique({ where: { userId } });
+  if (!row) throw new AppError("INVALID_INPUT", "Start the setup again: no two-factor setup is in progress.");
+  if (row.enabledAt) throw new AppError("INVALID_INPUT", "Two-factor authentication is already on.");
+  const step = stepOf(row, code, keyring, now);
+  if (step === null) throw invalidCode();
   const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
-  await prisma.$transaction([
-    prisma.twoFactor.update({ where: { userId }, data: { enabledAt: new Date() } }),
-    prisma.twoFactorRecoveryCode.deleteMany({ where: { userId } }),
-    prisma.twoFactorRecoveryCode.createMany({ data: codes.map((c) => ({ userId, codeHash: recoveryHash(c) })) }),
-  ]);
+  const at = new Date();
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.twoFactor.updateMany({
+      where: { userId, enabledAt: null, keyId: row.keyId, secret: { equals: row.secret }, OR: [{ lastStep: null }, { lastStep: { lt: step } }] },
+      data: { lastStep: step, enabledAt: at },
+    });
+    if (count !== 1) throw invalidCode();
+    await tx.twoFactorRecoveryCode.deleteMany({ where: { userId } });
+    await tx.twoFactorRecoveryCode.createMany({ data: codes.map((c) => ({ userId, codeHash: recoveryHash(c) })) });
+    await tx.session.deleteMany({ where: { userId, ...(sessionId ? { id: { not: sessionId } } : {}) } });
+    if (sessionId) await tx.session.updateMany({ where: { id: sessionId, userId }, data: { twoFactorAt: at } });
+  });
   return codes;
 }
 

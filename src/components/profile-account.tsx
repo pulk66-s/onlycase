@@ -104,7 +104,7 @@ export function AccountSection({ p, toast, onChanged }: { p: Profile; toast: (m:
           )}
         </Row>
 
-        {flags.twoFactor && <TwoFactorRow toast={toast} />}
+        {flags.twoFactor && <TwoFactorRow toast={toast} hasPassword={p.hasPassword} />}
 
         <Row icon="globe" title={t("Language")} value={t("Also the language of the emails we send you.")} action={<LocaleSwitcher />} />
 
@@ -127,9 +127,12 @@ type TwoFactorStatus = { enabled: boolean; recoveryCodesLeft: number; available:
  * Two-factor authentication (flag twoFactor): set up with an authenticator app (link or key typed by hand), confirmed by a
  * first code, which shows the 10 recovery codes once; turned off with a current code. Moderators must have it on.
  */
-function TwoFactorRow({ toast }: { toast: (m: string) => void }) {
+function TwoFactorRow({ toast, hasPassword }: { toast: (m: string) => void; hasPassword: boolean }) {
   const t = useT();
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
+  // Turning it on or off asks for the password again (an account without one: a recent sign-in, checked by the server).
+  const [asking, setAsking] = useState(false);
+  const [password, setPassword] = useState("");
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [disabling, setDisabling] = useState(false);
@@ -143,12 +146,17 @@ function TwoFactorRow({ toast }: { toast: (m: string) => void }) {
     try { await fn(); } catch (err) { toast((err as Error).message); }
     setBusy(false);
   }
-  const start = () => act(async () => { setSetup(await api<{ secret: string; uri: string }>("/api/me/two-factor/setup", { method: "POST" })); setCode(""); setDisabling(false); });
+  const proof = hasPassword ? { password } : {};
+  const start = () => act(async () => {
+    setSetup(await api<{ secret: string; uri: string }>("/api/me/two-factor/setup", json("POST", proof)));
+    setAsking(false); setCode(""); setDisabling(false);
+  });
+  const cancel = () => { setSetup(null); setAsking(false); setPassword(""); };
   const confirm = (e: FormEvent) => {
     e.preventDefault();
     void act(async () => {
-      const r = await api<{ recoveryCodes: string[] }>("/api/me/two-factor/enable", json("POST", { code }));
-      setSetup(null); setCode(""); setCodes(r.recoveryCodes);
+      const r = await api<{ recoveryCodes: string[] }>("/api/me/two-factor/enable", json("POST", { code, ...proof }));
+      setSetup(null); setCode(""); setPassword(""); setCodes(r.recoveryCodes);
       toast(t("Two-factor authentication is on ✓"));
       load();
     });
@@ -156,8 +164,8 @@ function TwoFactorRow({ toast }: { toast: (m: string) => void }) {
   const disable = (e: FormEvent) => {
     e.preventDefault();
     void act(async () => {
-      await api("/api/me/two-factor/disable", json("POST", { code }));
-      setDisabling(false); setCode("");
+      await api("/api/me/two-factor/disable", json("POST", { code, ...proof }));
+      setDisabling(false); setCode(""); setPassword("");
       toast(t("Two-factor authentication is off."));
       load();
     });
@@ -169,12 +177,21 @@ function TwoFactorRow({ toast }: { toast: (m: string) => void }) {
     : status.required ? t("Off: required to use the moderation tools.")
     : t("Off: add a code from an authenticator app to your sign-in.");
   const action = codes ? undefined : status.enabled
-    ? <button type="button" className="btn btn-outline btn-sm" aria-expanded={disabling} onClick={() => { setDisabling((d) => !d); setCode(""); }}>{disabling ? t("Cancel") : t("Turn off")}</button>
-    : status.available ? <button type="button" className="btn btn-outline btn-sm" aria-expanded={setup !== null} disabled={busy} onClick={() => (setup ? setSetup(null) : void start())}>{setup ? t("Cancel") : t("Turn on")}</button>
+    ? <button type="button" className="btn btn-outline btn-sm" aria-expanded={disabling} onClick={() => { setDisabling((d) => !d); setCode(""); setPassword(""); }}>{disabling ? t("Cancel") : t("Turn off")}</button>
+    : status.available ? <button type="button" className="btn btn-outline btn-sm" aria-expanded={setup !== null || asking} disabled={busy} onClick={() => (setup || asking ? cancel() : hasPassword ? setAsking(true) : void start())}>{setup || asking ? t("Cancel") : t("Turn on")}</button>
     : undefined;
   const digits = code.replace(/\s/g, "");
+  const passwordInput = (autoFocus: boolean) => hasPassword && (
+    <input type="password" autoFocus={autoFocus} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("Current password")} autoComplete="current-password" aria-label={t("Current password")} />
+  );
   return (
     <Row icon="shield" title={t("Two-factor authentication")} value={value} action={action}>
+      {asking && !setup && (
+        <form onSubmit={(e) => { e.preventDefault(); void start(); }} className="set-form">
+          {passwordInput(true)}
+          <button className="btn btn-primary btn-sm" disabled={busy || !password}>{t("Continue")}</button>
+        </form>
+      )}
       {setup && (
         <form onSubmit={confirm} className="set-form stack">
           <small>{t("Add OnlyCase to your authenticator app (Google Authenticator, Aegis, 1Password…): open the link on this device, or type the key by hand.")}</small>
@@ -190,7 +207,8 @@ function TwoFactorRow({ toast }: { toast: (m: string) => void }) {
       {disabling && (
         <form onSubmit={disable} className="set-form">
           <input type="text" autoFocus autoComplete="one-time-code" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("Code or recovery code")} aria-label={t("Code or recovery code")} />
-          <button className="btn btn-primary btn-sm" disabled={busy || !code.trim()}>{t("Turn off")}</button>
+          {passwordInput(false)}
+          <button className="btn btn-primary btn-sm" disabled={busy || !code.trim() || (hasPassword && !password)}>{t("Turn off")}</button>
         </form>
       )}
       {codes && (

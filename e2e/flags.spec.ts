@@ -165,7 +165,10 @@ test("twoFactor: a member turns it on, then signs in with a code; a recovery cod
   }
 
   // Setup: the key typed by hand (here read from the page), then a first code.
+  // The password again first (someone holding the session alone can't turn it on).
   await row.getByRole("button", { name: "Turn on" }).click();
+  await row.getByLabel("Current password").fill(password);
+  await row.getByRole("button", { name: "Continue" }).click();
   const key = (await row.getByLabel("Setup key").textContent())!.replace(/\s/g, "");
   expect(key).toMatch(/^[A-Z2-7]{32}$/);
   await expect(row.getByRole("link", { name: "Open in my authenticator app" })).toHaveAttribute("href", new RegExp(`^otpauth://totp/OnlyCase:.+\\?secret=${key}&issuer=OnlyCase`));

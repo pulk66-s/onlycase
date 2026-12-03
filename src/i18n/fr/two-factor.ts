@@ -9,6 +9,10 @@ const twoFactor: Record<string, string> = {
   "Two-factor authentication is already on.": "La double authentification est déjà activée.",
   "Start the setup again: no two-factor setup is in progress.": "Recommence la configuration : aucune configuration de double authentification n'est en cours.",
   "Two-factor authentication is not on.": "La double authentification n'est pas activée.",
+  "Log in again with your two-factor code to use the moderation tools.": "Reconnecte-toi avec ton code de double authentification pour utiliser les outils de modération.",
+  "Incorrect password.": "Mot de passe incorrect.",
+  "For your security, log in again, then change two-factor authentication within 10 minutes.":
+    "Par sécurité, reconnecte-toi, puis modifie la double authentification dans les 10 minutes.",
   "Your sign-in has expired. Log in again.": "Ta connexion a expiré. Connecte-toi à nouveau.",
 
   // Connexion

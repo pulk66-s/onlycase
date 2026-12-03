@@ -273,9 +273,11 @@ Mot de passe réinitialisé ou changé, compte effacé : les jetons d'API parten
 stocké chiffré par `TWO_FACTOR_KEY` (AES-256-GCM, le `seal` des autorisations signées), activé par un premier code qui
 donne 10 codes de secours à usage unique (hachés). À la connexion (mot de passe ou Google), un compte avec 2FA reçoit
 `{ twoFactor: true }` et le cookie `oc_2fa` (10 minutes) au lieu d'une session ; `POST /api/auth/two-factor` ouvre la
-session. Pas ±1, jamais un pas déjà utilisé ; 8 essais par compte et 30 par adresse en 15 minutes. Flag actif : un
-modérateur sans 2FA reçoit TWO_FACTOR_REQUIRED sur les routes de modération ; le super admin réinitialise la 2FA d'un
-membre (journalisé). Flag coupé : la connexion répond exactement comme avant. Reprend `two-factor.test.ts` et `totp.test.ts`.
+session, marquée `Session.twoFactorAt`. Pas ±1, jamais un pas déjà utilisé ; 8 essais par compte et 30 par adresse en
+15 minutes, 30 par compte et par jour. Activer ou désactiver demande le mot de passe (sans mot de passe : une session de
+moins de 10 minutes) ; l'activation déconnecte les autres sessions. Flag actif : une session de modérateur qui n'est pas
+passée par la 2FA reçoit TWO_FACTOR_REQUIRED sur les routes de modération et ne voit que ce que voit un membre
+(`may_moderate`) ; le super admin réinitialise la 2FA d'un membre (journalisé). Flag coupé : la connexion répond exactement comme avant. Reprend `two-factor.test.ts` et `totp.test.ts`.
 
 | Test | Comportement attendu |
 |---|---|
@@ -295,6 +297,12 @@ membre (journalisé). Flag coupé : la connexion répond exactement comme avant.
 | `a_member_turns_it_off_with_a_code` | Désactivation avec un code valide ; connexion au mot de passe seul ensuite |
 | `moderators_must_turn_it_on_to_moderate` | TWO_FACTOR_REQUIRED (403) pour un modérateur sans 2FA, routes membre intactes, 404 pour un membre |
 | `the_super_admin_resets_a_members_two_factor` | Réinitialisation journalisée (RESET_TWO_FACTOR), 2FA exigée du super admin, 404 pour les autres |
+| `the_moderation_gate_is_per_session` | Session volée avant l'activation : déconnectée ; session sans le code : « reconnecte-toi » ; session du code : modère ; 2FA supprimée : plus aucune |
+| `a_locked_moderator_session_has_member_visibility` | Session de modérateur sans 2FA : `may_moderate` faux (revue, photos…) ; flag coupé : rien n'est lu |
+| `enrolment_needs_the_password_again` | Sans le mot de passe (absent ou faux) : REAUTHENTICATION_REQUIRED à la configuration et à l'activation |
+| `a_google_account_needs_a_fresh_session` | Compte sans mot de passe : session de plus de 10 minutes refusée, session récente acceptée |
+| `enrolment_is_atomic` | La configuration n'écrase jamais un secret actif ; deux activations simultanées du même code : une seule réussit |
+| `code_attempts_are_capped_per_day` | 30 essais par compte et par jour, même erreur RATE_LIMITED |
 
 ## `connection_log.rs`, le journal des connexions (LCEN)
 

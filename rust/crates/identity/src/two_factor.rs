@@ -2,15 +2,18 @@
 //! with `TWO_FACTOR_KEY` (AES-256-GCM, the model releases' `seal`), activation by a first code with 10 single-use
 //! recovery codes, the pending sign-in (`TwoFactorChallenge`, token in the `oc_2fa` cookie), codes accepted for the
 //! current 30-second step ±1 and only after the last accepted step (no replay), and the super admin's reset.
-//! The moderators' gate is `platform::auth::assert_moderator_two_factor`.
+//! The moderators' gate is per session (`Session.twoFactorAt`, `platform::auth::moderation_locked`). Turning it on or off
+//! needs the password again (or, without one, a session opened less than 10 minutes ago); turning it on signs out the
+//! account's other sessions.
 
 use std::time::Duration;
 
 use catalog::release_crypto::{load_named_keyring, open, seal, Keyring};
 use chrono::NaiveDateTime;
 use platform::db::new_id;
+use platform::password::verify_password;
 use platform::ratelimit::rate_limit;
-use platform::session::{new_token, sha256};
+use platform::session::{new_token, sha256, SessionInfo};
 use platform::users::User;
 use platform::{Error, ErrorCode, Flag, Platform, Result};
 use serde_json::{json, Value};
@@ -21,8 +24,13 @@ use crate::totp::{
 
 pub const CHALLENGE_TTL_MS: i64 = 10 * 60_000;
 pub const CODE_ATTEMPTS_PER_ACCOUNT: i64 = 8;
+/// On top of the 8 per 15 minutes: at most 30 code attempts per account and per day.
+pub const CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY: i64 = 30;
 pub const CODE_ATTEMPTS_PER_IP: i64 = 30;
+/// Turning 2FA on or off without a password (Google account): the session must be this recent.
+pub const REAUTH_WINDOW_MS: i64 = 10 * 60_000;
 pub const WINDOW: Duration = Duration::from_secs(900);
+const DAY: Duration = Duration::from_secs(86_400);
 
 /// `twoFactorKeyring()`: TWO_FACTOR_KEY, and TWO_FACTOR_KEYS_PREVIOUS for reading only.
 pub fn two_factor_keyring(p: &Platform) -> Keyring {
@@ -65,10 +73,36 @@ pub async fn needs_second_factor(p: &Platform, user_id: &str) -> Result<bool> {
     Ok(p.flags.is_enabled(Flag::TwoFactor).await? && platform::auth::has_two_factor(p, user_id).await?)
 }
 
+/// `limitAccountCodeAttempts(userId)`: 8 per 15 minutes and 30 per day.
+pub async fn limit_account_code_attempts(p: &Platform, user_id: &str) -> Result<()> {
+    rate_limit(p, &format!("2fa:{user_id}"), CODE_ATTEMPTS_PER_ACCOUNT, WINDOW).await?;
+    rate_limit(p, &format!("2fa-day:{user_id}"), CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY, DAY).await
+}
+
 /// `limitCodeAttempts(req, userId)`: per address, then per account.
 pub async fn limit_code_attempts(p: &Platform, ip: &str, user_id: &str) -> Result<()> {
     rate_limit(p, &format!("2fa-ip:{ip}"), CODE_ATTEMPTS_PER_IP, WINDOW).await?;
-    rate_limit(p, &format!("2fa:{user_id}"), CODE_ATTEMPTS_PER_ACCOUNT, WINDOW).await
+    limit_account_code_attempts(p, user_id).await
+}
+
+/// `assertReauthenticated(userId, password, session)`: the password again, or, for an account without one (Google), a
+/// session opened less than 10 minutes ago; REAUTHENTICATION_REQUIRED (403) otherwise.
+pub async fn assert_reauthenticated(p: &Platform, user_id: &str, password: Option<&str>, session: Option<&SessionInfo>) -> Result<()> {
+    let hash: Option<Option<String>> = sqlx::query_scalar(r#"SELECT "passwordHash" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
+    if let Some(hash) = hash.flatten() {
+        if !verify_password(password.unwrap_or(""), Some(&hash)).await {
+            return Err(Error::msg(ErrorCode::REAUTHENTICATION_REQUIRED, "Incorrect password."));
+        }
+        return Ok(());
+    }
+    let fresh = session.is_some_and(|s| (p.now() - s.created_at).num_milliseconds() <= REAUTH_WINDOW_MS);
+    if !fresh {
+        return Err(Error::msg(
+            ErrorCode::REAUTHENTICATION_REQUIRED,
+            "For your security, log in again, then change two-factor authentication within 10 minutes.",
+        ));
+    }
+    Ok(())
 }
 
 /// `twoFactorStatus(user)`.
@@ -86,52 +120,54 @@ pub async fn two_factor_status(p: &Platform, user: &User) -> Result<Value> {
         "enabledAt": enabled_at.as_ref().map(platform::time::iso::format),
         "recoveryCodesLeft": left,
         "available": two_factor_keyring(p).current.is_some(),
-        "required": platform::auth::may_moderate(p, user),
+        "required": platform::auth::may_moderate_role(p, user),
     }))
 }
 
-/// `startEnrolment(user)`: a new secret, waiting for its first code; `{ secret, uri }`.
+/// `startEnrolment(user)`: a new secret, waiting for its first code; `{ secret, uri }`. One statement: an enabled secret
+/// is never overwritten (the upsert only updates a row that is still pending).
 pub async fn start_enrolment(p: &Platform, user: &User) -> Result<Value> {
     let keyring = two_factor_keyring(p);
     if keyring.current.is_none() {
         return Err(unavailable());
     }
-    let existing: Option<Option<NaiveDateTime>> =
-        sqlx::query_scalar(r#"SELECT "enabledAt" FROM "TwoFactor" WHERE "userId" = $1"#).bind(&user.id).fetch_optional(&p.pool).await?;
-    if existing.flatten().is_some() {
-        return Err(invalid_input("Two-factor authentication is already on."));
-    }
     let secret = new_secret();
     let (key_id, sealed) = encrypt_secret(&secret, &user.id, &keyring)?;
-    sqlx::query(
+    let written = sqlx::query(
         r#"INSERT INTO "TwoFactor" ("userId", "secret", "keyId", "enabledAt", "lastStep", "createdAt") VALUES ($1, $2, $3, NULL, NULL, $4)
-           ON CONFLICT ("userId") DO UPDATE SET "secret" = $2, "keyId" = $3, "enabledAt" = NULL, "lastStep" = NULL, "createdAt" = $4"#,
+           ON CONFLICT ("userId") DO UPDATE SET "secret" = EXCLUDED."secret", "keyId" = EXCLUDED."keyId", "lastStep" = NULL, "createdAt" = EXCLUDED."createdAt"
+           WHERE "TwoFactor"."enabledAt" IS NULL"#,
     )
     .bind(&user.id)
     .bind(&sealed)
     .bind(&key_id)
     .bind(p.now())
     .execute(&p.pool)
-    .await?;
+    .await?
+    .rows_affected();
+    if written != 1 {
+        return Err(invalid_input("Two-factor authentication is already on."));
+    }
     Ok(json!({ "secret": base32_encode(&secret), "uri": otpauth_uri(&secret, &user.email) }))
 }
 
-/// `acceptTotp`: checks a code against the stored secret and burns its step. `pending`: the enrolment's row.
-async fn accept_totp(p: &Platform, user_id: &str, code: &str, pending: bool, keyring: &Keyring, now_ms: i64) -> Result<bool> {
-    let row: Option<(Vec<u8>, String, Option<NaiveDateTime>)> =
-        sqlx::query_as(r#"SELECT "secret", "keyId", "enabledAt" FROM "TwoFactor" WHERE "userId" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
-    let Some((sealed, key_id, enabled_at)) = row else { return Ok(false) };
-    if pending == enabled_at.is_some() {
-        return Ok(false);
-    }
-    let Some(mut secret) = decrypt_secret(&key_id, &sealed, user_id, keyring) else { return Err(unavailable()) };
+/// `stepOf`: the time step a TOTP code matches for this sealed secret (current ±1).
+fn step_of(user_id: &str, key_id: &str, sealed: &[u8], code: &str, keyring: &Keyring, now_ms: i64) -> Result<Option<i64>> {
+    let Some(mut secret) = decrypt_secret(key_id, sealed, user_id, keyring) else { return Err(unavailable()) };
     let step = match_step(&secret, code, now_ms);
     secret.fill(0);
-    let Some(step) = step else { return Ok(false) };
-    let enabled_filter = if pending { r#""enabledAt" IS NULL"# } else { r#""enabledAt" IS NOT NULL"# };
-    let updated = sqlx::query(&format!(
-        r#"UPDATE "TwoFactor" SET "lastStep" = $2 WHERE "userId" = $1 AND {enabled_filter} AND ("lastStep" IS NULL OR "lastStep" < $2)"#
-    ))
+    Ok(step)
+}
+
+/// `acceptTotp`: checks a code of an active 2FA and burns its step.
+async fn accept_totp(p: &Platform, user_id: &str, code: &str, keyring: &Keyring, now_ms: i64) -> Result<bool> {
+    let row: Option<(Vec<u8>, String)> =
+        sqlx::query_as(r#"SELECT "secret", "keyId" FROM "TwoFactor" WHERE "userId" = $1 AND "enabledAt" IS NOT NULL"#).bind(user_id).fetch_optional(&p.pool).await?;
+    let Some((sealed, key_id)) = row else { return Ok(false) };
+    let Some(step) = step_of(user_id, &key_id, &sealed, code, keyring, now_ms)? else { return Ok(false) };
+    let updated = sqlx::query(
+        r#"UPDATE "TwoFactor" SET "lastStep" = $2 WHERE "userId" = $1 AND "enabledAt" IS NOT NULL AND ("lastStep" IS NULL OR "lastStep" < $2)"#,
+    )
     .bind(user_id)
     .bind(step)
     .execute(&p.pool)
@@ -160,7 +196,7 @@ pub async fn check_second_factor(p: &Platform, user_id: &str, raw: &str) -> Resu
 pub async fn check_second_factor_at(p: &Platform, user_id: &str, raw: &str, keyring: &Keyring, now_ms: i64) -> Result<()> {
     let code = normalize_code(raw);
     let ok = if is_totp_code(&code) {
-        accept_totp(p, user_id, &code, false, keyring, now_ms).await?
+        accept_totp(p, user_id, &code, keyring, now_ms).await?
     } else if is_recovery_code(&code) {
         accept_recovery_code(p, user_id, &code).await?
     } else {
@@ -173,26 +209,40 @@ pub async fn check_second_factor_at(p: &Platform, user_id: &str, raw: &str, keyr
     }
 }
 
-/// `confirmEnrolment(userId, code)`: 2FA on; the 10 recovery codes (the only time they are shown).
-pub async fn confirm_enrolment(p: &Platform, user_id: &str, raw: &str) -> Result<Vec<String>> {
+/// `confirmEnrolment(userId, code, sessionId)`: 2FA on; the 10 recovery codes (the only time they are shown). The step is
+/// burnt and `enabledAt` set by one conditional update on the very secret the code was checked against. `session_id`:
+/// the session it is done from, marked as passed 2FA; the account's other sessions are signed out (API tokens are kept).
+pub async fn confirm_enrolment(p: &Platform, user_id: &str, raw: &str, session_id: Option<&str>) -> Result<Vec<String>> {
     let code = normalize_code(raw);
     if !is_totp_code(&code) {
         return Err(invalid_code());
     }
-    let pending: Option<Option<NaiveDateTime>> =
-        sqlx::query_scalar(r#"SELECT "enabledAt" FROM "TwoFactor" WHERE "userId" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
-    match pending {
+    let row: Option<(Vec<u8>, String, Option<NaiveDateTime>)> =
+        sqlx::query_as(r#"SELECT "secret", "keyId", "enabledAt" FROM "TwoFactor" WHERE "userId" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
+    let (sealed, key_id) = match row {
         None => return Err(invalid_input("Start the setup again: no two-factor setup is in progress.")),
-        Some(Some(_)) => return Err(invalid_input("Two-factor authentication is already on.")),
-        Some(None) => {}
-    }
-    if !accept_totp(p, user_id, &code, true, &two_factor_keyring(p), p.clock.now_millis()).await? {
-        return Err(invalid_code());
-    }
+        Some((_, _, Some(_))) => return Err(invalid_input("Two-factor authentication is already on.")),
+        Some((sealed, key_id, None)) => (sealed, key_id),
+    };
+    let Some(step) = step_of(user_id, &key_id, &sealed, &code, &two_factor_keyring(p), p.clock.now_millis())? else { return Err(invalid_code()) };
     let codes: Vec<String> = (0..RECOVERY_CODES).map(|_| new_recovery_code()).collect();
     let now = p.now();
     let mut tx = p.pool.begin().await?;
-    sqlx::query(r#"UPDATE "TwoFactor" SET "enabledAt" = $2 WHERE "userId" = $1"#).bind(user_id).bind(now).execute(&mut *tx).await?;
+    let enabled = sqlx::query(
+        r#"UPDATE "TwoFactor" SET "lastStep" = $2, "enabledAt" = $3
+           WHERE "userId" = $1 AND "enabledAt" IS NULL AND "keyId" = $4 AND "secret" = $5 AND ("lastStep" IS NULL OR "lastStep" < $2)"#,
+    )
+    .bind(user_id)
+    .bind(step)
+    .bind(now)
+    .bind(&key_id)
+    .bind(&sealed)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if enabled != 1 {
+        return Err(invalid_code());
+    }
     sqlx::query(r#"DELETE FROM "TwoFactorRecoveryCode" WHERE "userId" = $1"#).bind(user_id).execute(&mut *tx).await?;
     for c in &codes {
         sqlx::query(r#"INSERT INTO "TwoFactorRecoveryCode" ("id", "userId", "codeHash", "createdAt") VALUES ($1, $2, $3, $4)"#)
@@ -202,6 +252,10 @@ pub async fn confirm_enrolment(p: &Platform, user_id: &str, raw: &str) -> Result
             .bind(now)
             .execute(&mut *tx)
             .await?;
+    }
+    sqlx::query(r#"DELETE FROM "Session" WHERE "userId" = $1 AND "id" IS DISTINCT FROM $2"#).bind(user_id).bind(session_id).execute(&mut *tx).await?;
+    if let Some(id) = session_id {
+        sqlx::query(r#"UPDATE "Session" SET "twoFactorAt" = $3 WHERE "id" = $1 AND "userId" = $2"#).bind(id).bind(user_id).bind(now).execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok(codes)

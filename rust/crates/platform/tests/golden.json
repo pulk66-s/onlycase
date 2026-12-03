@@ -324,6 +324,11 @@
    "code": "TWO_FACTOR_UNAVAILABLE",
    "status": 503,
    "message": "TWO_FACTOR_UNAVAILABLE"
+  },
+  {
+   "code": "REAUTHENTICATION_REQUIRED",
+   "status": 403,
+   "message": "REAUTHENTICATION_REQUIRED"
   }
  ],
  "interpolations": [

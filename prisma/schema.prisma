@@ -232,6 +232,9 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+  /// When the sign-in passed two-factor authentication (flag twoFactor): its code step, or the enrolment made from this
+  /// session. While the flag is on, the moderation tools need it on the current session.
+  twoFactorAt DateTime?
 
   @@index([userId])
   /// Retention purge (expired sessions).
