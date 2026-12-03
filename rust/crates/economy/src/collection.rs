@@ -188,7 +188,9 @@ impl Economy {
         .bind(series_slug)
         .fetch_optional(&self.p.pool)
         .await?;
-        let series = series.filter(|s| s.status != "DRAFT").ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+        let series = series
+            .filter(|s| s.status != "DRAFT" && !platform::auth::hidden_in_review_for(&s.status, &s.creator_user_id, user_id))
+            .ok_or(Error::app(ErrorCode::NOT_FOUND))?;
 
         let photos: Vec<PhotoRow> = sqlx::query_as(
             r#"SELECT "id", "number", "title", "rarity", "isBonus", "hiddenAt", "storageKey" FROM "Photo" WHERE "seriesId" = $1 AND "pendingAt" IS NULL ORDER BY "number" ASC"#,

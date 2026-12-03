@@ -33,7 +33,7 @@ async fn case_config(ctx: &common::Ctx) -> Value {
 async fn aggregates_draws_without_personal_data() {
     let ctx = setup().await;
     ctx.buy_and_open(10).await;
-    let stats = get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug).await.unwrap();
+    let stats = get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug, None).await.unwrap();
     assert_eq!(stats.total_openings, 10);
     assert_eq!(stats.rarities.iter().map(|r| r.observed_count).sum::<i64>(), 10);
     let legendary = stats.rarities.iter().find(|r| r.key == "LEGENDARY").unwrap();
@@ -46,7 +46,7 @@ async fn aggregates_draws_without_personal_data() {
 #[tokio::test]
 async fn the_stats_have_the_shape_of_the_case_page() {
     let ctx = setup().await;
-    let stats = serde_json::to_value(get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug).await.unwrap()).unwrap();
+    let stats = serde_json::to_value(get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug, None).await.unwrap()).unwrap();
     assert_eq!(stats["case"], json!({ "slug": ctx.demo.case_slug, "name": "Case Golden Hour" }));
     assert_eq!(stats["pity"], json!({ "softStart": 75, "softStep": 0.06, "hard": 90, "rareEvery": 10 }));
     assert_eq!(stats["rarities"][0]["key"], "COMMON");
@@ -71,7 +71,7 @@ async fn observed_legendaries_fill_the_histogram_and_the_highlights() {
     let ctx = setup().await;
     ctx.set_pity(89, 0).await;
     ctx.buy_and_open(1).await;
-    let stats = serde_json::to_value(get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug).await.unwrap()).unwrap();
+    let stats = serde_json::to_value(get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug, None).await.unwrap()).unwrap();
     let observed = stats["legendary"]["observedHistogram"].as_array().unwrap();
     // Integral numbers are written like JavaScript writes them: `1` and `0`, not `1.0` and `0.0`.
     assert_eq!(observed.last().unwrap(), &json!({ "from": 86, "to": 90, "share": 1 }));
@@ -93,7 +93,7 @@ async fn highlights_keep_the_two_rarest_tiers_newest_first_ten_at_most() {
     }
     let all: Vec<(String, chrono::NaiveDateTime)> =
         sqlx::query_as(r#"SELECT "rarity", "createdAt" FROM "Opening" WHERE "rarity" IN ('EPIC', 'LEGENDARY') ORDER BY "createdAt" DESC"#).fetch_all(ctx.pool()).await.unwrap();
-    let stats = get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug).await.unwrap();
+    let stats = get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug, None).await.unwrap();
     assert_eq!(stats.recent_highlights.len(), all.len().min(10));
     assert!(stats.recent_highlights.iter().all(|h| h.rarity == "EPIC" || h.rarity == "LEGENDARY"));
     assert!(stats.recent_highlights.windows(2).all(|w| w[0].created_at >= w[1].created_at));
@@ -108,7 +108,7 @@ async fn without_pity_there_is_no_maximum_nor_histogram() {
         pity: PityConfig { soft_start: 40, soft_step: 0.1, hard: 1_000_000, rare_every: 1_000_000, rare_from: None },
     };
     let demo = test_support::create_demo_series(ctx.pool(), "-np", Some(&cfg)).await;
-    let stats = serde_json::to_value(get_case_stats(ctx.eco.platform(), &demo.case_slug).await.unwrap()).unwrap();
+    let stats = serde_json::to_value(get_case_stats(ctx.eco.platform(), &demo.case_slug, None).await.unwrap()).unwrap();
     assert_eq!(stats["legendary"], json!({ "meanDraws": null, "maxDraws": null, "expectedHistogram": [], "observedHistogram": null }));
 }
 
@@ -116,7 +116,7 @@ async fn without_pity_there_is_no_maximum_nor_histogram() {
 #[tokio::test]
 async fn an_unknown_case_is_not_found() {
     let ctx = setup().await;
-    assert_eq!(code(get_case_stats(ctx.eco.platform(), "nope").await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(get_case_stats(ctx.eco.platform(), "nope", None).await), ErrorCode::NOT_FOUND);
 }
 
 /// Buckets of 5 up to `max` (the last one shorter), weighted shares, and a gap beyond `max` in the last bucket.
@@ -172,4 +172,26 @@ async fn spending_limit_alert_and_exclusion_show_in_the_member_state() {
     .await;
     let s = get_user_case_state(p, &ctx.user, &ctx.demo.case_id, &cfg).await.unwrap();
     assert_eq!((s.weekly_spend_limit_cents, s.spend_alert, s.self_excluded_until), (Some(50000), None, None));
+}
+
+async fn user_row(ctx: &common::Ctx, id: &str) -> platform::users::User {
+    sqlx::query_as(&format!(r#"SELECT {} FROM "User" u WHERE u."id" = $1"#, platform::users::USER_COLUMNS)).bind(id).fetch_one(ctx.pool()).await.unwrap()
+}
+
+/// Authorization audit: a draft's odds are a 404 for everyone (like its case page); a case in review answers only its
+/// creator and the moderators.
+#[tokio::test]
+async fn drafts_and_cases_in_review_are_not_public() {
+    let ctx = setup().await;
+    let p = ctx.eco.platform();
+    let slug = &ctx.demo.case_slug;
+    let (member, creator) = (user_row(&ctx, &ctx.user).await, user_row(&ctx, &ctx.demo.creator_user_id).await);
+    ctx.exec(r#"UPDATE "Series" SET "status" = 'IN_REVIEW'"#).await;
+    assert_eq!(code(get_case_stats(p, slug, None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(get_case_stats(p, slug, Some(&member)).await), ErrorCode::NOT_FOUND);
+    assert!(get_case_stats(p, slug, Some(&creator)).await.is_ok());
+    ctx.exec(&format!(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = '{}'"#, ctx.user)).await;
+    assert!(get_case_stats(p, slug, Some(&user_row(&ctx, &ctx.user).await)).await.is_ok());
+    ctx.exec(r#"UPDATE "Series" SET "status" = 'DRAFT'"#).await;
+    assert_eq!(code(get_case_stats(p, slug, Some(&creator)).await), ErrorCode::NOT_FOUND);
 }

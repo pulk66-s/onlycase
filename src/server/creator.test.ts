@@ -563,7 +563,8 @@ describe("buying cases from the collection", () => {
 
   it("is empty once the series is no longer live", async () => {
     const { s } = await liveWithCases();
-    for (const status of ["ARCHIVED", "SUSPENDED", "IN_REVIEW"] as const) {
+    // In review: the collection itself is a 404 for another member (see authz.test.ts).
+    for (const status of ["ARCHIVED", "SUSPENDED"] as const) {
       await prisma.series.update({ where: { id: s.id }, data: { status } });
       const coll = await getCollection(buyerId, s.slug);
       expect(coll.buyCases).toEqual([]);

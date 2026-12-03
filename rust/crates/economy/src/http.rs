@@ -227,9 +227,10 @@ async fn trade_settings(State(p): State<AppState>, headers: HeaderMap, body: Byt
 
 /* ---------- Stats ---------- */
 
-/// Public stats of a case (no session needed).
-async fn case_stats(State(p): State<AppState>, Path(slug): Path<String>) -> ApiResult {
-    Ok(Json(crate::stats::get_case_stats(&p, &slug).await?).into_response())
+/// Public stats of a case (no session needed); a case in review only for its creator and the moderators.
+async fn case_stats(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
+    let viewer = platform::auth::current_user(&p, &headers).await?;
+    Ok(Json(crate::stats::get_case_stats(&p, &slug, viewer.as_ref()).await?).into_response())
 }
 
 /* ---------- Invoices ---------- */

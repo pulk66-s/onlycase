@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
+import { hiddenInReview } from "@/server/review-visibility";
 import { photoPreviewUrl, seriesCoverUrl } from "@/server/media-url";
 import { getUserCaseState, rarityRates } from "@/server/stats";
 import { streakCreditsFor } from "@/server/streaks";
@@ -25,7 +26,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     }),
     getCurrentUser(),
   ]);
-  if (!kase || kase.series.status === "DRAFT") throw new AppError("NOT_FOUND");
+  if (!kase || kase.series.status === "DRAFT" || hiddenInReview(kase.series.status, kase.series.creator.userId, user)) throw new AppError("NOT_FOUND");
 
   const cfg = parseDrawConfig(kase.drawConfig);
   const tiers = parseTiers(kase.series.rarities);

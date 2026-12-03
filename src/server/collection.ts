@@ -7,6 +7,7 @@ import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { isEnabled } from "./flags";
 import { mediaUrls } from "./media-url";
+import { hiddenInReview } from "./review-visibility";
 import { rarityRates } from "./stats";
 
 /** Photos members can see and draw: not those added after publication that a moderator hasn't approved yet. */
@@ -49,7 +50,7 @@ export async function getCollection(userId: string, seriesSlug: string) {
       creator: { select: { active: true, userId: true } },
     },
   });
-  if (!series || series.status === "DRAFT") throw new AppError("NOT_FOUND");
+  if (!series || series.status === "DRAFT" || hiddenInReview(series.status, series.creator.userId, userId)) throw new AppError("NOT_FOUND");
 
   const [items, balance, completion, urls] = await Promise.all([
     prisma.inventoryItem.findMany({ where: { userId, photo: { seriesId: series.id } } }),

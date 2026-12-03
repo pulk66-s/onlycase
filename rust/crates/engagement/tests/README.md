@@ -18,7 +18,7 @@ Ils couvrent aussi chaque branche du TypeScript que ces fichiers n'atteignaient 
 
 ```bash
 npm run db:start                                  # le Postgres de dev
-cargo test -p engagement                          # tout (186 tests)
+cargo test -p engagement                          # tout (187 tests)
 cargo test -p engagement --test subscriptions     # un seul fichier
 npx tsx rust/tools/engagement-golden.ts           # régénérer golden.json (depuis la racine du dépôt)
 npx tsx rust/tools/combat-golden.ts               # régénérer combat_golden.json
@@ -320,6 +320,7 @@ série et de parrainage (0 sur sa propre caisse).
 | `signed_out_the_page_shows_the_drop_and_its_odds` | Champs exacts de la caisse, de la collection, des raretés, de la pity ; rien de personnel |
 | `signed_in_the_page_adds_the_viewer_state` | Dépense, pity, collection, crédits de parrainage (0 sur sa caisse), `series.canReport` (faux sur sa collection ou une collection suspendue) |
 | `teasers_availability_effects_and_drafts` | Aperçus masqués exclus ; caisse indisponible signalée ; effets normalisés (invalides → null) ; brouillon : `NOT_FOUND` |
+| `a_collection_in_review_is_only_for_its_creator_and_moderators` | Audit d'autorisation : collection en revue → `NOT_FOUND` pour un visiteur et un autre membre ; visible pour son créateur et un modérateur |
 | `photos_waiting_for_review_are_left_out` | Une photo ajoutée à la collection publiée et en attente de validation n'apparaît pas : ni dans les comptes de photos, ni comme aperçu |
 
 ## `combat.rs`, le moteur du combat de cartes
