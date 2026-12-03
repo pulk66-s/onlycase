@@ -85,6 +85,19 @@ pub async fn limit_code_attempts(p: &Platform, ip: &str, user_id: &str) -> Resul
     limit_account_code_attempts(p, user_id).await
 }
 
+/// `assertFirstPasswordAllowed(userId, session)`: flag on and no password yet (Google account): the first password needs
+/// a session opened less than 10 minutes ago, as turning 2FA on does. Flag off, or a password already set: nothing.
+pub async fn assert_first_password_allowed(p: &Platform, user_id: &str, session: Option<&SessionInfo>) -> Result<()> {
+    if !p.flags.is_enabled(Flag::TwoFactor).await? {
+        return Ok(());
+    }
+    let hash: Option<Option<String>> = sqlx::query_scalar(r#"SELECT "passwordHash" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
+    if matches!(hash, Some(None)) {
+        assert_reauthenticated(p, user_id, None, session).await?;
+    }
+    Ok(())
+}
+
 /// `assertReauthenticated(userId, password, session)`: the password again, or, for an account without one (Google), a
 /// session opened less than 10 minutes ago; REAUTHENTICATION_REQUIRED (403) otherwise.
 pub async fn assert_reauthenticated(p: &Platform, user_id: &str, password: Option<&str>, session: Option<&SessionInfo>) -> Result<()> {

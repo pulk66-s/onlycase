@@ -554,3 +554,48 @@ async fn code_attempts_are_capped_per_day() {
     let res = send_code(&c, &t, &next_code(&c, &member.id).await, "198.51.100.7").await;
     assert_eq!((res.status, res.code()), (StatusCode::TOO_MANY_REQUESTS, json!("RATE_LIMITED")));
 }
+
+/// The first password of a Google account: flag off, as before (any session); flag on, a session opened less than 10
+/// minutes ago (else a stolen session could set a password, then turn 2FA on with it).
+#[tokio::test]
+async fn the_first_password_of_a_google_account_needs_a_recent_sign_in() {
+    let c = ctx_with(&[]).await;
+    let set = |s: &str| req("PUT", "/api/me/password").json(json!({ "password": "another-strong-pass-77" })).session(s);
+    let early = c.member("early", None).await;
+    let old = aged_session(&c, &early.id).await;
+    assert_eq!(c.call(set(&old)).await.status, StatusCode::OK);
+
+    c.set_flag("twoFactor", true).await;
+    let member = c.member("member", None).await;
+    let old = aged_session(&c, &member.id).await;
+    let res = c.call(set(&old)).await;
+    assert_eq!((res.status, res.code()), (StatusCode::FORBIDDEN, json!("REAUTHENTICATION_REQUIRED")));
+    assert_eq!(c.count("User", r#""username" = 'member' AND "passwordHash" IS NULL"#).await, 1);
+    let fresh = c.session_for(&member.id).await;
+    assert_eq!(c.call(set(&fresh)).await.status, StatusCode::OK);
+}
+
+/// A password change keeps the session's two-factor mark: the moderator keeps moderating on this device.
+#[tokio::test]
+async fn a_password_change_keeps_the_two_factor_mark() {
+    let c = ctx().await;
+    let admin = c.member("boss", Some(PASSWORD)).await;
+    make_admin(&c, &admin.id).await;
+    let (_, s) = enrol_session(&c, &admin.id).await;
+    let res = c.call(req("PUT", "/api/me/password").json(json!({ "current": PASSWORD, "password": "another-strong-pass-77" })).session(&s)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text());
+    let token = res.session_token().unwrap();
+    assert_eq!(c.call(req("GET", "/api/admin/access-requests").session(&token)).await.status, StatusCode::OK);
+}
+
+/// A session opened just over 10 minutes ago.
+async fn aged_session(c: &Ctx, user_id: &str) -> String {
+    let token = c.session_for(user_id).await;
+    sqlx::query(r#"UPDATE "Session" SET "createdAt" = $2 WHERE "tokenHash" = $1"#)
+        .bind(platform::session::sha256(&token))
+        .bind(c.p.now() - chrono::Duration::milliseconds(REAUTH_WINDOW_MS + 1000))
+        .execute(c.pool())
+        .await
+        .unwrap();
+    token
+}

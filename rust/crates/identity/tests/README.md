@@ -303,6 +303,8 @@ passée par la 2FA reçoit TWO_FACTOR_REQUIRED sur les routes de modération et 
 | `a_google_account_needs_a_fresh_session` | Compte sans mot de passe : session de plus de 10 minutes refusée, session récente acceptée |
 | `enrolment_is_atomic` | La configuration n'écrase jamais un secret actif ; deux activations simultanées du même code : une seule réussit |
 | `code_attempts_are_capped_per_day` | 30 essais par compte et par jour, même erreur RATE_LIMITED |
+| `the_first_password_of_a_google_account_needs_a_recent_sign_in` | Flag coupé : comme avant ; flag actif : premier mot de passe refusé depuis une session de plus de 10 minutes, accepté depuis une session récente |
+| `a_password_change_keeps_the_two_factor_mark` | Après un changement de mot de passe, la nouvelle session garde la marque 2FA : le modérateur modère toujours |
 
 ## `connection_log.rs`, le journal des connexions (LCEN)
 

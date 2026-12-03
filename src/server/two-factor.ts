@@ -101,6 +101,17 @@ export async function limitCodeAttempts(req: Request, userId: string) {
 }
 
 /**
+ * Setting the FIRST password of an account without one (Google), while the flag is on: a password would then be enough to
+ * turn 2FA on, so it needs the same proof as turning it on (a session opened less than 10 minutes ago). Flag off, or an
+ * account that already has a password (checked by `changePassword`): nothing.
+ */
+export async function assertFirstPasswordAllowed(userId: string, session: { createdAt: Date } | null, now = Date.now()) {
+  if (!(await isEnabled("twoFactor"))) return;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+  if (user && !user.passwordHash) await assertReauthenticated(userId, undefined, session, now);
+}
+
+/**
  * Turning 2FA on or off: the account's password again, or, for an account without one (Google sign-in), a session opened
  * less than 10 minutes ago. A stolen session alone can't change it. REAUTHENTICATION_REQUIRED (403) otherwise.
  */

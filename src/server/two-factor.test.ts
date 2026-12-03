@@ -9,6 +9,7 @@ import { GET as statusRoute } from "@/app/api/me/two-factor/route";
 import { POST as disableRoute } from "@/app/api/me/two-factor/disable/route";
 import { POST as enableRoute } from "@/app/api/me/two-factor/enable/route";
 import { POST as setupRoute } from "@/app/api/me/two-factor/setup/route";
+import { PUT as passwordRoute } from "@/app/api/me/password/route";
 import { base32Decode, recoveryHash, timeStep, totp } from "@/lib/totp";
 import { resetDb } from "../../test/db";
 import type { GoogleProfile } from "./accounts";
@@ -114,6 +115,14 @@ describe("flag off (the default): nothing changes", () => {
     }
     await as(admin);
     expect((await get(overviewRoute as Route, "/api/admin/overview")).status).toBe(200);
+  });
+
+  it("a Google account sets its first password from an old session, as before", async () => {
+    await prisma.user.update({ where: { id: member }, data: { passwordHash: null } });
+    await as(member);
+    await prisma.session.updateMany({ data: { createdAt: new Date(Date.now() - 86_400_000) } });
+    const res = await passwordRoute(new Request("http://app.test/api/me/password", { method: "PUT", headers, body: JSON.stringify({ password: "another-strong-pass-77" }) }), undefined as never);
+    expect(res.status).toBe(200);
   });
 });
 
@@ -385,5 +394,25 @@ describe("flag on", () => {
     await prisma.rateLimitHit.createMany({ data: Array.from({ length: CODE_ATTEMPTS_PER_ACCOUNT_PER_DAY }, () => ({ key: `2fa-day:${member}`, at: new Date(Date.now() - 3_600_000) })) });
     await login();
     expect(await answer(await sendCode(await nextCode(member), "198.51.100.7"))).toMatchObject({ status: 429, body: { error: { code: "RATE_LIMITED" } } });
+  });
+
+  it("the first password of a Google account needs a recent sign-in (else it would unlock the 2FA settings)", async () => {
+    await prisma.user.update({ where: { id: member }, data: { passwordHash: null } });
+    const setPassword = () => passwordRoute(new Request("http://app.test/api/me/password", { method: "PUT", headers, body: JSON.stringify({ password: "another-strong-pass-77" }) }), undefined as never);
+    await as(member);
+    await prisma.session.updateMany({ data: { createdAt: new Date(Date.now() - REAUTH_WINDOW_MS - 1000) } });
+    expect(await answer(await setPassword())).toMatchObject({ status: 403, body: { error: { code: "REAUTHENTICATION_REQUIRED" } } });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member } })).passwordHash).toBeNull();
+    await as(member);
+    expect((await setPassword()).status).toBe(200);
+  });
+
+  it("a password change keeps the session's two-factor mark: the moderator keeps moderating", async () => {
+    await enrol(admin);
+    await as(admin, true);
+    const res = await passwordRoute(new Request("http://app.test/api/me/password", { method: "PUT", headers, body: JSON.stringify({ current: PASSWORD, password: "another-strong-pass-77" }) }), undefined as never);
+    expect(res.status).toBe(200);
+    expect((await prisma.session.findFirstOrThrow({ where: { userId: admin } })).twoFactorAt).not.toBeNull();
+    expect((await get(overviewRoute as Route, "/api/admin/overview")).status).toBe(200);
   });
 });

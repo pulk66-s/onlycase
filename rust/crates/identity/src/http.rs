@@ -33,7 +33,7 @@ use crate::profile::{
 };
 use crate::tips::{update_tips, TipsAction, TIP_IDS};
 use crate::two_factor::{
-    assert_reauthenticated, check_second_factor, confirm_enrolment, consume_challenge, create_challenge, disable_two_factor, find_challenge,
+    assert_first_password_allowed, assert_reauthenticated, check_second_factor, confirm_enrolment, consume_challenge, create_challenge, disable_two_factor, find_challenge,
     limit_account_code_attempts, limit_code_attempts, needs_second_factor, reset_two_factor, start_enrolment, two_factor_status, CODE_ATTEMPTS_PER_IP,
     WINDOW as TWO_FACTOR_WINDOW,
 };
@@ -793,10 +793,14 @@ async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Capped
     }
     let password = string(&b, "password")?;
     len_between("password", password, 1, 200)?;
+    let session = current_session(&p, &headers).await?;
+    // Flag twoFactor: the first password of a Google account needs a recent sign-in (it would unlock the 2FA settings).
+    assert_first_password_allowed(&p, &user.id, session.as_ref()).await?;
     change_password(&p, &user.id, current, password).await?;
-    // Every session was revoked: keep this device signed in.
-    let session = session_cookies(&p, &headers, &user.id).await?;
-    Ok(with_cookies(ok(), session))
+    // Every session was revoked: keep this device signed in, with its two-factor mark (a moderator keeps moderating).
+    let passed = session.is_some_and(|s| s.two_factor_at.is_some());
+    let cookies = session_cookies_with(&p, &headers, &user.id, passed).await?;
+    Ok(with_cookies(ok(), cookies))
 }
 
 async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
