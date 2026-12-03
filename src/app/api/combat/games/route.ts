@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth";
 import { startGame } from "@/server/combat";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({ trainer: z.number().int().min(1).max(3), deck: z.array(z.string().min(3).max(60)).length(5) });
 
@@ -10,5 +11,5 @@ const body = z.object({ trainer: z.number().int().min(1).max(3), deck: z.array(z
 export const POST = handle(async (req) => {
   await requireFlag("combat");
   const user = await requireUser();
-  return Response.json(await startGame(user.id, body.parse(await req.json())));
+  return Response.json(await startGame(user.id, body.parse(await readJson(req))));
 });

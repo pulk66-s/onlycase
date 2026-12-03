@@ -16,7 +16,8 @@ use mail::{app_url, dev_links_enabled};
 use platform::auth::{cookie, current_user, current_user_or_stale, end_session, require_admin, require_user, start_session};
 use platform::i18n::{enabled_locales, member_locale, offered_cookie_locale, request_locale};
 use platform::connection_log::{self, client_of, failure_reason};
-use platform::http::{assert_same_origin, json_body};
+use platform::http::{assert_same_origin, json_body, optional_json_body};
+use platform::request_body::{BodyBytes, CappedBody};
 use platform::i18n::{locale_of, t, translate, Locale, LOCALE_COOKIE};
 use platform::list_query::{end_of_day, list_params, query_of};
 use platform::ratelimit::{limit_ip, rate_limit};
@@ -142,7 +143,7 @@ fn referral_code(headers: &HeaderMap) -> Option<String> {
 }
 
 /// `body.parse(await req.json())` of an object schema.
-fn parse_object(body: &Bytes) -> Result<serde_json::Map<String, Value>> {
+fn parse_object(body: &impl BodyBytes) -> Result<serde_json::Map<String, Value>> {
     Ok(object(&json_body(body)?)?.clone())
 }
 
@@ -261,8 +262,12 @@ async fn form_token(headers: &HeaderMap, body: Bytes) -> Option<String> {
     None
 }
 
-async fn decide_post(State(p): State<AppState>, method: Method, headers: HeaderMap, body: Bytes) -> Response {
-    let token = form_token(&headers, body).await;
+async fn decide_post(State(p): State<AppState>, method: Method, headers: HeaderMap, body: CappedBody) -> Response {
+    // `readForm(req).catch(() => null)`: a body over the cap reads as no form.
+    let token = match body.bytes() {
+        Ok(b) => form_token(&headers, b.clone()).await,
+        Err(_) => None,
+    };
     decide_respond(&p, &method, &headers, token, true).await
 }
 
@@ -276,7 +281,7 @@ async fn admin_list(State(p): State<AppState>, headers: HeaderMap, RawQuery(quer
     Ok(Json(json!({ "requests": list_access_requests(&p, &status).await? })).into_response())
 }
 
-async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let b = parse_object(&body)?;
     let approve = match b.get("action").and_then(Value::as_str) {
@@ -303,7 +308,7 @@ async fn dev_bypass(State(p): State<AppState>, headers: HeaderMap) -> ApiResult 
     Ok(with_cookies(Json(json!({ "ok": true, "email": user.email })).into_response(), session))
 }
 
-async fn forgot_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn forgot_password(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
     rate_limit(&p, &format!("forgot-ip:{}", limit_ip(&headers)), 10, HOUR).await?;
@@ -438,7 +443,7 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
     })
 }
 
-async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
     let password = string(&b, "password")?;
@@ -472,7 +477,7 @@ fn username_field(b: &serde_json::Map<String, Value>) -> Result<String> {
     Ok(username.to_string())
 }
 
-async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Signups).await?;
     rate_limit(&p, &format!("register:{}", limit_ip(&headers)), 10, HOUR).await?;
     let referral = referral_code(&headers);
@@ -520,7 +525,7 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
     })
 }
 
-async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     rate_limit(&p, &format!("request-access:{}", limit_ip(&headers)), 5, HOUR).await?;
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
@@ -550,7 +555,7 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
     Ok(ok())
 }
 
-async fn resend_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn resend_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
     rate_limit(&p, &format!("resend-ip:{}", limit_ip(&headers)), 10, HOUR).await?;
@@ -559,7 +564,7 @@ async fn resend_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes
     Ok(ok())
 }
 
-async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     rate_limit(&p, &format!("reset-ip:{}", limit_ip(&headers)), 20, HOUR).await?;
     let b = parse_object(&body)?;
     let token = string(&b, "token")?;
@@ -621,7 +626,7 @@ async fn dev_accounts(State(p): State<AppState>, headers: HeaderMap) -> ApiResul
 }
 
 /// Development only (MAIL_DEV_LINKS=1): signs in as one of the local test accounts without a password.
-async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     if !dev_links_enabled(&p) {
         return Ok(not_found_empty());
     }
@@ -644,7 +649,7 @@ async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: Bytes) 
 /* ---------- language ---------- */
 
 /// Chooses the interface language: a cookie for everyone, plus the account (used for emails) when signed in.
-async fn set_locale(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_locale(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let locale = b.get("locale").and_then(Value::as_str).and_then(Locale::parse).ok_or_else(|| Error::invalid(&["locale"], &invalid_locale_message()))?;
     // A language still behind its flag cannot be chosen yet.
@@ -688,11 +693,11 @@ async fn me(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
 }
 
 /// Erases the signed-in account (POST, so the confirmation password travels in a body).
-async fn me_delete(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_delete(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("delete-account:{}", user.id), 5, HOUR).await?;
     // `await req.json().catch(() => ({}))`: a body that is not JSON reads as `{}`.
-    let parsed = serde_json::from_slice::<Value>(&body).unwrap_or_else(|_| json!({}));
+    let parsed = optional_json_body(&body)?;
     let b = object(&parsed)?;
     let password = optional_string(b, "password")?;
     if let Some(pw) = password {
@@ -736,7 +741,7 @@ async fn me_history(State(p): State<AppState>, headers: HeaderMap, RawQuery(quer
     Ok(Json(search_history(&p, &user.id, &history).await?).into_response())
 }
 
-async fn me_limit(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_limit(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let b = parse_object(&body)?;
     let cents = int(&b, "weeklySpendLimitCents")?;
@@ -746,7 +751,7 @@ async fn me_limit(State(p): State<AppState>, headers: HeaderMap, body: Bytes) ->
     Ok(Json(set_weekly_limit(&p, &user.id, Some(cents)).await?).into_response())
 }
 
-async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("password:{}", user.id), 10, HOUR).await?;
     let b = parse_object(&body)?;
@@ -762,7 +767,7 @@ async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     Ok(with_cookies(ok(), session))
 }
 
-async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let b = parse_object(&body)?;
     let days = int(&b, "days")?;
@@ -777,7 +782,7 @@ async fn me_terms(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
 
 /// The member's onboarding tips (`PUT /api/me/tips`): `{ seen?: TipId, off?: boolean, reset?: true }`, behind the
 /// `onboardingTips` flag, 120 per hour; answers `{ tipsSeen, tipsOff }` once stored.
-async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     p.flags.require(Flag::OnboardingTips).await?;
     rate_limit(&p, &format!("tips:{}", user.id), 120, HOUR).await?;
@@ -802,7 +807,7 @@ async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> 
     Ok(Json(update_tips(&p, &user.id, &TipsAction { seen, off, reset }).await?).into_response())
 }
 
-async fn me_username(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_username(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let b = parse_object(&body)?;
     let username = string(&b, "username")?;

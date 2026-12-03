@@ -2,6 +2,7 @@ import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import { deleteCase, updateCase } from "@/server/creator";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 
 const pity = z.object({ topHard: z.number().int().nullable(), guaranteeEvery: z.number().int().nullable(), guaranteeFrom: z.number().int() });
 const body = z.object({
@@ -17,7 +18,7 @@ const body = z.object({
 
 export const PATCH = handle(async (req, ctx: RouteContext<"/api/creator/cases/[id]">) => {
   const user = await requireUser();
-  await updateCase(user.id, (await ctx.params).id, body.parse(await req.json()));
+  await updateCase(user.id, (await ctx.params).id, body.parse(await readJson(req)));
   return Response.json({ ok: true });
 });
 

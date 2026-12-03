@@ -8,6 +8,7 @@ import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { limitIp, rateLimit } from "@/server/ratelimit";
 import { REFERRAL_COOKIE } from "@/server/referrals";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({
   // With an invitation, the invited address is used and this field is ignored.
@@ -26,7 +27,7 @@ const body = z.object({
 export const POST = handle(async (req) => {
   await requireFlag("signups");
   await rateLimit(`register:${limitIp(req)}`, 10, 3_600_000);
-  const input = body.parse(await req.json());
+  const input = body.parse(await readJson(req));
   // Per address too (a typed address only: an invitation brings its own), before anything tells whether it is known.
   if (!input.inviteToken && input.email) await rateLimit(`register-email:${normalizeEmail(input.email)}`, 5, 3_600_000);
   const referralCode = (await cookies()).get(REFERRAL_COOKIE)?.value ?? null;

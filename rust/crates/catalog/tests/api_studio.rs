@@ -3,7 +3,7 @@
 //! Same paths, bodies, statuses and JSON as the Next.js routes: `{ ok: true }` for most writes, `{ id, slug }` for a new
 //! collection or drop, `{ id, number }` for a new photo, `{ ratesReset }` for rarities. Check order: the `studio` flag
 //! (for enabling creator mode and creating a collection), then the session, then the upload rate limit (120 per hour),
-//! then the body (zod: 400 `INVALID_BODY`; a body that is not JSON / not multipart: 500 as in Node), then the rules.
+//! then the body (zod: 400 `INVALID_BODY`; a body that is not JSON: 400 `INVALID_JSON`; not multipart: 500 as in Node), then the rules.
 //! Error messages come back in the member's language (`oc_locale` cookie).
 //!
 //! ## What is tested
@@ -83,7 +83,7 @@ async fn enabling_creator_mode() {
         assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, json!("INVALID_BODY")), "{bad}");
     }
     let r = send(&ctx, "POST", "/api/creator/enable", Some(&cookie), Some("application/json"), b"{nope".to_vec(), &[]).await;
-    assert_eq!((r.status, r.json()), (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": { "code": "INTERNAL" } })));
+    assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, json!("INVALID_JSON")));
 
     let fr = format!("{cookie}; oc_locale=fr");
     let r = json_req(&ctx, "POST", "/api/creator/enable", Some(&fr), json!({ "handle": "lea_x", "displayName": "Bob", "bio": null, "acceptTerms": true })).await;

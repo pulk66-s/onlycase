@@ -216,5 +216,9 @@ const dict: Record<string, string> = {
   "Daily upload limit reached: you have uploaded {used} MB of your {limit} MB in the last 24 hours. This file will fit from {freesAt}.": "Limite d'envoi quotidienne atteinte : tu as envoyé {used} Mo sur tes {limit} Mo des dernières 24 heures. Ce fichier passera à partir du {freesAt}.",
   "Storage limit reached: your files take up {used} MB of your {limit} MB. Delete photos, videos or draft collections to make room.": "Limite de stockage atteinte : tes fichiers occupent {used} Mo sur tes {limit} Mo. Supprime des photos, des vidéos ou des collections en brouillon pour faire de la place.",
   "Draft limit reached: you already have {count} draft collections (maximum {max}). Submit or delete a draft to create a new one.": "Limite de brouillons atteinte : tu as déjà {count} collections en brouillon (maximum {max}). Soumets ou supprime un brouillon pour en créer un nouveau.",
+
+  // request bodies (src/server/request-body.ts)
+  "The request is too large.": "La requête est trop volumineuse.",
+  "The request body is not valid JSON.": "Le corps de la requête n’est pas du JSON valide.",
 };
 export default dict;

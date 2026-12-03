@@ -5,6 +5,7 @@ import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
 import { mayModerate } from "@/server/super-admin";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({ body: z.string().max(MAX_COMMENT), parentId: z.string().max(64).nullish() });
 
@@ -20,5 +21,5 @@ export const POST = handle(async (req, ctx: RouteContext<"/api/feature-requests/
   const user = await requireUser();
   if (!mayModerate(user)) await requireFlag("featureRequests");
   await rateLimit(`feature-comment:${user.id}`, 30, 3_600_000);
-  return Response.json(await addFeatureComment(user.id, (await ctx.params).id, body.parse(await req.json())));
+  return Response.json(await addFeatureComment(user.id, (await ctx.params).id, body.parse(await readJson(req))));
 });

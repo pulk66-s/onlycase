@@ -212,8 +212,8 @@ describe("combat: never any spending, draw or value", () => {
       "node:crypto", "@/generated/prisma/client", "@/lib/combat/engine", "@/lib/media", "@/lib/rarity", "./db", "./errors", "./flags", "./media-url", "./ratelimit", "./seeds",
     ],
     "../../app/api/combat/route.ts": ["@/server/auth", "@/server/combat", "@/server/flags", "@/server/http"],
-    "../../app/api/combat/games/route.ts": ["zod", "@/server/auth", "@/server/combat", "@/server/flags", "@/server/http"],
-    "../../app/api/combat/games/[id]/route.ts": ["zod", "@/server/auth", "@/server/combat", "@/server/flags", "@/server/http"],
+    "../../app/api/combat/games/route.ts": ["zod", "@/server/auth", "@/server/combat", "@/server/flags", "@/server/http", "@/server/request-body"],
+    "../../app/api/combat/games/[id]/route.ts": ["zod", "@/server/auth", "@/server/combat", "@/server/flags", "@/server/http", "@/server/request-body"],
   };
   for (const [path, allowed] of Object.entries(SERVER)) {
     it(`${path} neither imports nor queries purchases, openings, éclats, subscriptions, invoices or amounts`, () => {

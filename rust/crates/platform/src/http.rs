@@ -4,10 +4,9 @@
 //! - [`localize`] (middleware) translates that message into the request's language (`oc_locale` cookie), like
 //!   `errorResponse(e, req)`.
 //! - [`same_origin`] (middleware) is the CSRF check of `handle()`.
-//! - Request bodies are read like `await req.json()`: a body that is not JSON is an uncaught exception in Node, so a
-//!   500 `INTERNAL` here as well.
+//! - Request bodies are read capped, like `readJson(req)` (src/server/request-body.ts, [`crate::request_body`]): over the
+//!   cap 413 `PAYLOAD_TOO_LARGE`, a body that is not JSON 400 `INVALID_JSON`.
 
-use axum::body::Bytes;
 use axum::extract::Request;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
@@ -16,6 +15,7 @@ use axum::Json;
 use serde_json::{json, Value};
 
 use crate::error::{Error, Issue, Vars};
+use crate::request_body::BodyBytes;
 use crate::i18n::{locale_of, translate};
 
 /// What [`localize`] needs to translate an error response.
@@ -168,9 +168,24 @@ pub fn with_common_layers(router: axum::Router<crate::AppState>, state: crate::A
     router.layer(axum::middleware::from_fn_with_state(state.clone(), same_origin)).layer(axum::middleware::from_fn_with_state(state.clone(), localize_offered)).with_state(state)
 }
 
-/// `await req.json()`: the parsed body; anything that is not JSON is a 500, as in Node.
-pub fn json_body(body: &Bytes) -> Result<Value, Error> {
-    serde_json::from_slice(body).map_err(|e| Error::internal(format!("request body is not JSON: {e}")))
+/// `readJson(req)` (src/server/request-body.ts): the parsed body; 413 `PAYLOAD_TOO_LARGE` when a [`CappedBody`] was over
+/// its cap, 400 `INVALID_JSON` when the body is not JSON. A leading UTF-8 BOM is dropped, as `TextDecoder` does.
+///
+/// [`CappedBody`]: crate::request_body::CappedBody
+pub fn json_body(body: &impl BodyBytes) -> Result<Value, Error> {
+    let bytes = body.body_bytes()?;
+    serde_json::from_slice(strip_bom(bytes)).map_err(|_| Error::msg(crate::ErrorCode::INVALID_JSON, "The request body is not valid JSON."))
+}
+
+/// `readOptionalJson(req)`: for a route whose body is optional, anything that is not JSON reads as `{}`; an oversized body
+/// is still refused.
+pub fn optional_json_body(body: &impl BodyBytes) -> Result<Value, Error> {
+    let bytes = body.body_bytes()?;
+    Ok(serde_json::from_slice(strip_bom(bytes)).unwrap_or_else(|_| serde_json::json!({})))
+}
+
+fn strip_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(bytes)
 }
 
 /// `Number(s)` for a string (`z.coerce.number()`): `None` stands for `NaN`. Trimmed like `String.prototype.trim`; empty
