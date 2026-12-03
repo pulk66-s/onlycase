@@ -108,6 +108,26 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `a_collection_in_review_can_be_withdrawn` | Une collection en relecture refuse les ajouts, peut être retirée en brouillon puis modifiée ; la retirer une seconde fois est refusé (« This collection is not being reviewed. ») |
 | `submissions_email_the_moderators` | Soumettre une collection prévient les modérateurs (SERIES_SUBMITTED, lien vers l'onglet de relecture) ; ajouter des photos à une collection publiée les prévient une fois par lot (PHOTOS_SUBMITTED) et efface le motif d'un refus précédent |
 
+## `storage_quota.rs`, le quota de stockage (flag `storageQuota`)
+
+**Fonctionnalité.** Flag `storageQuota` (coupé par défaut) : par compte, octets stockés sur 24 heures glissantes (2048 Mo),
+octets stockés en tout (20480 Mo : photos, vidéos, couvertures, autorisations signées, pièces jointes des demandes de
+fonctionnalités) et collections en brouillon à la fois (10), réglables par `STORAGE_QUOTA_DAILY_MB`,
+`STORAGE_QUOTA_TOTAL_MB`, `STORAGE_QUOTA_DRAFTS`. Au-delà : 409 `STORAGE_QUOTA_REACHED`, un message qui dit quelle limite,
+l'usage et quand ça se libère, rien n'est stocké. Les modérateurs sont exemptés. Flag coupé : rien ne change. Tests
+unitaires de l'arithmétique dans `src/storage_quota.rs` (défauts et surcharges, Mo arrondis, heure UTC, libération).
+
+| Test | Comportement attendu |
+|---|---|
+| `flag_off_uploads_behave_as_before` | Flag coupé : photo, couverture, collections passent au-delà de toutes les limites, mêmes réponses, rien n'est compté |
+| `each_file_is_counted_with_its_size_on_disk` | Une ligne `StorageUpload` par fichier, avec sa taille sur disque ; lignes de plus de 24 h oubliées ; total = disque + colonnes |
+| `daily_limit_with_no_room_left` | Plus de place sur 24 h : refusé avant traitement, message français avec l'usage et l'heure UTC où le fichier passera |
+| `daily_limit_once_the_file_is_stored` | Un fichier stocké qui dépasse est supprimé ; les envois de plus de 24 h ne comptent plus |
+| `total_limit` | Total atteint : photo et couverture refusées (français, anglais), rien de stocké ; un fichier qui ferait dépasser est supprimé |
+| `draft_limit` | Au plus `STORAGE_QUOTA_DRAFTS` brouillons (10 par défaut) ; une collection sortie du brouillon libère une place |
+| `moderators_are_exempt` | Modérateur exempté et non compté ; avec `SUPER_ADMIN_EMAIL`, seul ce compte l'est |
+| `model_releases_count` | Une autorisation signée compte (taille chiffrée) ; au-delà du total, refusée sans fichier chiffré laissé |
+
 ## `storage.rs`, le stockage privé des médias
 
 **Fonctionnalité.** Les fichiers sont rangés hors de tout dossier servi, sous des clés imprévisibles. Les images sont

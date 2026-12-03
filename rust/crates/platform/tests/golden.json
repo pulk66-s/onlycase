@@ -294,6 +294,11 @@
    "code": "RELEASE_UNREADABLE",
    "status": 500,
    "message": "RELEASE_UNREADABLE"
+  },
+  {
+   "code": "STORAGE_QUOTA_REACHED",
+   "status": 409,
+   "message": "STORAGE_QUOTA_REACHED"
   }
  ],
  "interpolations": [

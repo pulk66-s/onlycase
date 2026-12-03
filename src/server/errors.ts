@@ -59,7 +59,8 @@ export type ErrorCode =
   | "KYC_ALREADY_VERIFIED"
   | "INVALID_SIGNATURE"
   | "RELEASE_KEY_UNAVAILABLE"
-  | "RELEASE_UNREADABLE";
+  | "RELEASE_UNREADABLE"
+  | "STORAGE_QUOTA_REACHED";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -121,6 +122,7 @@ const STATUS: Record<ErrorCode, number> = {
   INVALID_SIGNATURE: 401,
   RELEASE_KEY_UNAVAILABLE: 503,
   RELEASE_UNREADABLE: 500,
+  STORAGE_QUOTA_REACHED: 409,
 };
 
 export class AppError extends Error {

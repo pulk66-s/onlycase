@@ -21,6 +21,7 @@ pub mod recommendations;
 pub mod release_crypto;
 pub mod search;
 pub mod storage;
+pub mod storage_quota;
 pub mod top_creators;
 pub mod upload_body;
 pub mod util;

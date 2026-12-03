@@ -50,11 +50,11 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 27 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases and clientErrors", async () => {
+  it("lists the 28 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors and storageQuota", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(27);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors"]);
-    expect(list.at(-1)).toMatchObject({ key: "clientErrors", label: "Browser error reports", enabled: false });
+    expect(list).toHaveLength(28);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota"]);
+    expect(list.at(-1)).toMatchObject({ key: "storageQuota", label: "Storage quota", enabled: false });
   });
 
   it("journals only real changes", async () => {

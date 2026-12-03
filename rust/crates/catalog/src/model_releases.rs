@@ -310,12 +310,20 @@ pub async fn upload_release(p: &Platform, user_id: &str, series_id: &str, person
     let Some(mime) = mime else {
         return Err(Error::msg(ErrorCode::INVALID_IMAGE, "Upload the signed release as a PDF, JPEG or PNG file (10 MB maximum)."));
     };
+    let quota = crate::storage_quota::open_upload(p, user_id, "release", file.len() as i64).await?;
     let id = new_id();
     let binding = Binding { release_id: id.clone(), series_id: series_id.to_string(), person_id: person_id.to_string() };
     let sealed = encrypt_release(&file, &binding, &keys).ok_or_else(|| Error::internal("no current model release key"))?;
     let size = file.len() as i32;
     drop(file);
+    let blob_len = sealed.blob.len() as i64;
     let storage_key = save_release_blob(p, sealed.blob).await?;
+    if let Some(gate) = &quota {
+        if let Err(e) = gate.commit(p, blob_len).await {
+            delete_release_blob(p, &storage_key).await;
+            return Err(e);
+        }
+    }
     let inserted = sqlx::query(
         r#"INSERT INTO "ModelRelease" ("id", "depictedPersonId", "seriesId", "storageKey", "mimeType", "sizeBytes", "keyId", "wrappedKey", "uploadedById", "createdAt")
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"#,

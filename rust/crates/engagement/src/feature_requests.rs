@@ -73,11 +73,15 @@ pub async fn create_feature_request(p: &AppState, user_id: &str, title: &str, de
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "Attachments are too large (50 MB in total)."));
     }
 
+    let quota = if files.is_empty() { None } else { catalog::storage_quota::open_upload(p, user_id, "attachment", files.iter().map(|f| f.data.len() as i64).sum()).await? };
     let mut saved: Vec<(String, String, usize)> = Vec::new();
     let result = async {
         for f in &files {
             let (key, size) = catalog::storage::save_attachment(p, f.data.clone()).await?;
             saved.push((clean_name(&f.name), key, size));
+        }
+        if let Some(gate) = &quota {
+            gate.commit(p, saved.iter().map(|s| s.2 as i64).sum()).await?;
         }
         let now = p.now();
         let id = new_id();

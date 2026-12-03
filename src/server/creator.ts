@@ -17,7 +17,8 @@ import { checkDepicted, deleteReleaseFiles, depictedForStudio, saveDepicted } fr
 import type { DepictedInput } from "@/lib/model-releases";
 import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { notifyReview } from "./review-alerts";
-import { deleteImage, saveImage } from "./storage";
+import { deleteImage, saveImage, storedSize } from "./storage";
+import { assertDraftRoom, openUpload } from "./storage-quota";
 
 /**
  * Creator KYC: KYC_VERIFICATION=mock (development only) verifies identity immediately; otherwise the creator verifies at the
@@ -96,6 +97,7 @@ export async function createSeries(userId: string, input: { title: string; descr
   const creator = await requireCreator(userId);
   const title = input.title.trim();
   if (title.length < 2 || title.length > 60) throw new AppError("INVALID_INPUT", "Title: 2 to 60 characters.");
+  await assertDraftRoom(userId, creator.id);
   return prisma.series.create({
     data: {
       creatorId: creator.id, slug: uniqueSlug(title), title, description: input.description?.trim().slice(0, 500) || null,
@@ -151,8 +153,10 @@ export async function deleteSeries(userId: string, seriesId: string) {
 
 export async function setCover(userId: string, seriesId: string, image: Buffer) {
   const { series } = await ownedSeries(userId, seriesId);
+  const quota = await openUpload(userId, "cover", image.length);
   const key = await saveImage(image, "cover");
   try {
+    if (quota) await quota.commit(await storedSize(key));
     await prisma.series.update({ where: { id: seriesId }, data: { coverKey: key } });
   } catch (e) {
     // Never leave an orphan file behind: the new cover goes if the collection can't point at it.
@@ -196,8 +200,17 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   if (meta.rarity !== undefined && !tiers.some((t) => t.key === meta.rarity)) throw new AppError("INVALID_INPUT", "Unknown rarity for this collection.");
   if (afterPublication) await assertAddableRarity(seriesId, meta.rarity ?? tiers[0].key);
   const alreadyPending = afterPublication && (await prisma.photo.count({ where: { seriesId, pendingAt: { not: null } } })) > 0;
+  const quota = await openUpload(userId, "photo", image.length);
   // The image is checked (and stored) first: a refused file never records an attestation.
   const key = await saveImage(image, "photo");
+  if (quota) {
+    try {
+      await quota.commit(await storedSize(key));
+    } catch (e) {
+      await deleteImage(key);
+      throw e;
+    }
+  }
   if (depicted) {
     try {
       await prisma.$transaction((tx) => saveDepicted(tx, seriesId, depicted, userId));

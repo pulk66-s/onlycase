@@ -123,6 +123,29 @@ async fn a_body_over_the_total_is_refused_unread() {
     assert_eq!(ctx.count("FeatureRequestAttachment", "").await, 1);
 }
 
+/// Storage quota (flag `storageQuota`, src/server/storage-quota.test.ts): attachments count toward the member's daily
+/// upload limit; over it, 409 `STORAGE_QUOTA_REACHED` with the message, nothing created; a request without files is
+/// never refused. Flag off: the same request goes through and nothing is counted.
+#[tokio::test]
+async fn attachments_count_toward_the_storage_quota() {
+    let ctx = common::setup_with(platform::Settings::development().with("STORAGE_QUOTA_DAILY_MB", "1")).await;
+    let fan = ctx.cookie(&ctx.fan).await;
+    ctx.exec(&format!(r#"INSERT INTO "StorageUpload" ("id", "userId", "kind", "bytes", "createdAt") VALUES ('u1', '{}', 'photo', 1048576, now() - interval '1 hour')"#, ctx.fan)).await;
+    let with_file = || multipart(&[("title", "Dark mode"), ("description", "Please.")], &[("files", "mockup.png", png(40, 30))]);
+    let (status, res) = post(&ctx, &fan, with_file()).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+    assert_eq!(ctx.count("StorageUpload", "").await, 1);
+
+    ctx.set_flag("storageQuota", true).await;
+    let (status, res) = post(&ctx, &fan, with_file()).await;
+    assert_eq!((status, err_code(&res)), (StatusCode::CONFLICT, "STORAGE_QUOTA_REACHED"));
+    assert!(res["error"]["message"].as_str().unwrap().starts_with("Daily upload limit reached: you have uploaded 1 MB of your 1 MB in the last 24 hours."), "{res}");
+    assert_eq!(ctx.count("FeatureRequest", "").await, 1);
+    assert_eq!(ctx.count("FeatureRequestAttachment", "").await, 1);
+    let (status, res) = post(&ctx, &fan, multipart(&[("title", "Dark mode"), ("description", "Please.")], &[])).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+}
+
 /// The flag: members are refused while it is off (posting even before the session), admins still see the board;
 /// admins move and delete requests; members get 404 on admin routes.
 #[tokio::test]

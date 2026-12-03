@@ -213,6 +213,7 @@ model User {
   favourites        Favourite[]
   connectionLogs    ConnectionLog[]
   combatGames       CombatGame[]
+  storageUploads    StorageUpload[]
   combatProgress    CombatProgress?
 }
 
@@ -1457,4 +1458,20 @@ model ClientError {
 
   @@unique([fingerprint, day])
   @@index([lastSeen])
+}
+
+/// One file a member stored (flag storageQuota, src/server/storage-quota.ts): the rolling 24-hour upload quota sums the
+/// `bytes` of the member's rows of the last 24 hours. Written only while the flag is on and only for members it applies to
+/// (moderators are exempt). A row older than 24 hours no longer counts: the member's next upload deletes it.
+model StorageUpload {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// photo, cover, release or attachment.
+  kind      String
+  /// Bytes written to the disk (the stored file, after re-encoding or encryption).
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
