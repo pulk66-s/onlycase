@@ -10,7 +10,7 @@ le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (185 tests, +1 ignoré)
+cargo test -p catalog                    # tout (189 tests, +1 ignoré)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -129,6 +129,7 @@ sont des images (réencodées) ou des zips (gardés tels quels, jamais ouverts).
 | `missing_thumbnails_are_rebuilt` | Une miniature manquante est reconstruite et gardée |
 | `files_are_private_and_deleted_with_their_derivatives` | Mode 0600 ; la suppression retire original, miniature et teaser ; clés inconnues ignorées |
 | `feature_request_attachments` | Zip gardé (50 Mo max, archive vide acceptée) ; image réencodée dans 2400×2400 ; autre fichier refusé ; GIF animé gardé animé ; suppression |
+| `animations_are_limited_in_total_pixels` | Une animation compte toutes ses images dans la limite de 50 millions de pixels (comme sharp) : 15 images de 2000×2000 en 56 Ko refusées en photo et en pièce jointe, sans tout décoder ; un GIF ordinaire de 3 images reste animé |
 
 ## `video_metadata.rs`, les vidéos sans métadonnées
 
@@ -295,6 +296,9 @@ corps, puis règles. Les messages d'erreur sont dans la langue du membre.
 | `uploads_are_rate_limited` | Photos et couvertures partagent 120 envois par heure : le 121ᵉ reçoit 429 |
 | `drops_over_http` | Création avec ou sans cotes et pity, validation de l'objet pity, prix invalide (400), effets puis `openingFx: null`, suppression |
 | `rarities_publication_public_page_and_dashboard_over_http` | `{ ratesReset }`, validation des raretés, publication (`attestRights`), page publique, tableau de bord (30 jours), 403 pour un non-créateur |
+| `photo_bodies_are_capped_before_they_are_buffered` | Taille annoncée au-delà de 50 Mo + l'enveloppe multipart : 400 `INVALID_IMAGE` sans lecture du corps, rien de stocké ; une photo honnête de 3 Mo passe (au-delà des 2 Mo par défaut d'axum) |
+| `a_streamed_cover_stops_being_read_past_the_limit` | Corps sans taille (chunked) et sans fin : la lecture s'arrête après 12 Mo + l'enveloppe, 400 `INVALID_IMAGE` |
+| `a_cover_the_database_refuses_leaves_no_file` | Si l'écriture en base échoue, la nouvelle couverture est supprimée du disque |
 | `withdrawing_from_review_over_http` | `DELETE /api/creator/series/{id}/publish` : `{ ok: true }`, puis 400 avec le motif si la collection n'est plus en relecture ; un non-créateur reçoit 403 |
 
 ## `api_catalog.rs`, catalogue et médias en HTTP

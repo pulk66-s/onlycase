@@ -153,14 +153,16 @@ fn decode(input: &[u8], keep_animation: bool) -> std::result::Result<Decoded, St
         let frames: Option<Vec<image::Frame>> = match format {
             ImageFormat::Gif => {
                 let d = GifDecoder::new(Cursor::new(input)).map_err(|e| e.to_string())?;
-                check_pixels(d.dimensions())?;
-                Some(d.into_frames().collect_frames().map_err(|e| e.to_string())?)
+                let dims = d.dimensions();
+                check_pixels(dims)?;
+                Some(collect_frames_capped(d.into_frames(), dims)?)
             }
             _ => {
                 let d = WebPDecoder::new(Cursor::new(input)).map_err(|e| e.to_string())?;
-                check_pixels(d.dimensions())?;
+                let dims = d.dimensions();
+                check_pixels(dims)?;
                 if d.has_animation() {
-                    Some(d.into_frames().collect_frames().map_err(|e| e.to_string())?)
+                    Some(collect_frames_capped(d.into_frames(), dims)?)
                 } else {
                     None
                 }
@@ -188,6 +190,22 @@ fn decode(input: &[u8], keep_animation: bool) -> std::result::Result<Decoded, St
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
     Ok(Decoded::Still(img))
+}
+
+/// The frames of an animation, refused as soon as they add up past [`LIMIT_INPUT_PIXELS`]: sharp loads an animation as
+/// one image of all its frames stacked, so its `limitInputPixels` counts every frame. Each frame decodes to the whole
+/// canvas, however few bytes it takes in the file (a 56 KB GIF can hold 15 frames of 2000×2000): without this cap, a
+/// small upload could make the server allocate gigabytes. At most one frame past the limit is ever decoded.
+fn collect_frames_capped(frames: image::Frames, (w, h): (u32, u32)) -> std::result::Result<Vec<image::Frame>, String> {
+    let per_frame = u64::from(w) * u64::from(h);
+    let mut out = Vec::new();
+    for frame in frames {
+        out.push(frame.map_err(|e| e.to_string())?);
+        if per_frame.saturating_mul(out.len() as u64) > LIMIT_INPUT_PIXELS {
+            return Err("Input image exceeds pixel limit".into());
+        }
+    }
+    Ok(out)
 }
 
 fn check_pixels((w, h): (u32, u32)) -> std::result::Result<(), String> {

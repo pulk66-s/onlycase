@@ -9,6 +9,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
+use catalog::upload_body::{read_upload, MULTIPART_ENVELOPE_BYTES};
 use platform::auth::{current_user, may_moderate, require_admin, require_user};
 use platform::http::{as_int, json_body};
 use platform::ratelimit::{limit_ip, limit_openings, rate_limit};
@@ -16,7 +17,7 @@ use platform::{vars, AppState, Error, ErrorCode, Flag, Result};
 use serde_json::{json, Value};
 
 use crate::body::{is_word_1_32, object};
-use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_COMMENT, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE};
+use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_COMMENT, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE, MAX_TOTAL_BYTES};
 use crate::rules::quests::QuestPeriod;
 use crate::util::to_json;
 use crate::{beta, beta_score, case_page, combat, feature_requests, quests, referrals, streaks, subscriptions};
@@ -499,10 +500,13 @@ fn form_text(fields: &[FormField], name: &str, max: usize) -> Result<String> {
 }
 
 /// A member suggests a feature (multipart: `title`, `description`, up to 8 `files`). The admin is emailed.
-async fn create_feature_request(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// A body larger than every file together may weigh (50 MB) is refused before it is buffered.
+async fn create_feature_request(State(p): State<AppState>, headers: HeaderMap, body: Body) -> ApiResult {
     p.flags.require(Flag::FeatureRequests).await?;
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("feature-request:{}", user.id), 10, Duration::from_secs(3600)).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_INPUT, "Attachments are too large (50 MB in total).");
+    let body = read_upload(&headers, body, MAX_TOTAL_BYTES + MULTIPART_ENVELOPE_BYTES, too_big).await?;
     let fields = form_data(&headers, body).await?;
     let title = form_text(&fields, "title", MAX_TITLE)?;
     let description = form_text(&fields, "description", MAX_DESCRIPTION)?;
