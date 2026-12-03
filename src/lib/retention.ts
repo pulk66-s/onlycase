@@ -46,6 +46,8 @@ export const RETENTION_DAYS = {
   finishedCombatGame: 365,
   /** Card-combat games left in progress with no move for this long (deleted: nothing is lost, no progress counted). */
   idleCombatGame: 30,
+  /** Browser error reports (flag `clientErrors`), counted from the last report of the error that day. */
+  clientError: 30,
   /** Moderation journal (evidence for disputes: 5-year civil limitation period, art. 2224 Code civil). */
   moderationLog: 5 * 365,
 } as const;

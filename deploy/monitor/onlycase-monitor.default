@@ -21,7 +21,7 @@ ALERT_EMAIL_TO=
 #REMIND_HOURS=6
 
 # --- Checks --------------------------------------------------------------------------------------------------------------
-#CHECKS="nginx_5xx journal_errors restarts site_app site_nginx disk backup"
+#CHECKS="nginx_5xx journal_errors restarts client_errors site_app site_nginx disk backup"
 #STATE_DIR=/var/lib/onlycase-monitor   # keep in line with the unit's StateDirectory/ReadWritePaths
 
 # nginx 5xx (combined format): at least THRESHOLD 5xx over the last WINDOW_MIN minutes
@@ -42,6 +42,12 @@ ALERT_EMAIL_TO=
 # instance); the starts and stops of onlycase-deploy never count
 #RESTART_THRESHOLD=3
 #RESTART_WINDOW_MIN=15
+
+# Browser errors (flag clientErrors): « [client-error] » lines in the same journal read, one per browser error new for
+# the day and one more at its 10th, 100th… report of the day. Nothing while the flag is off. A deploy renames the chunks,
+# so the errors that recur come back as new ones over the next hour: keep the threshold above that background.
+#CLIENT_ERRORS_THRESHOLD=10
+#CLIENT_ERRORS_WINDOW_MIN=15
 
 # Site: the live port (from UPSTREAM_FILE) with nginx's headers, and https://SITE_HOST through the local nginx
 #UPSTREAM_FILE=/etc/nginx/onlycase-upstream.conf

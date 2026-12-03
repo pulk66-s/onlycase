@@ -106,6 +106,14 @@ run() {
     fi
   done
 
+  echo "-- POST /api/client-errors (browser error reports): 204, another site 403, a body over 8 KiB 413"
+  local ce_body='{"kind":"error","message":"smoke","frames":[],"path":"/"}' ce_got
+  ce_got=$(curl -s -o /dev/null -w '%{http_code}' "${extra[@]}" -X POST -H 'Content-Type: text/plain;charset=UTF-8' --data "$ce_body" "$BASE/api/client-errors")
+  ce_got+=" $(curl -s -o /dev/null -w '%{http_code}' "${extra[@]}" -X POST -H 'Origin: https://evil.example' --data "$ce_body" "$BASE/api/client-errors")"
+  ce_got+=" $(head -c 9000 /dev/zero | tr '\0' x | curl -s -o /dev/null -w '%{http_code}' "${extra[@]}" -X POST --data-binary @- "$BASE/api/client-errors")"
+  printf '  %s\n' "$ce_got"
+  [[ $ce_got == "204 403 413" ]] || fail "/api/client-errors: expected « 204 403 413 », got « $ce_got »"
+
   echo "-- Spanish (flag lang_es ${SMOKE_LANG_ES:-off}): bare paths only ever redirected to /es, never rewritten"
   local es_cases spec2 p want2 got2
   if [[ ${SMOKE_LANG_ES:-off} == on ]]; then
