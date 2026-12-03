@@ -22,5 +22,6 @@ pub mod release_crypto;
 pub mod search;
 pub mod storage;
 pub mod top_creators;
+pub mod upload_body;
 pub mod util;
 pub mod video_metadata;

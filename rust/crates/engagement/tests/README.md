@@ -18,7 +18,7 @@ Ils couvrent aussi chaque branche du TypeScript que ces fichiers n'atteignaient 
 
 ```bash
 npm run db:start                                  # le Postgres de dev
-cargo test -p engagement                          # tout (187 tests)
+cargo test -p engagement                          # tout (188 tests)
 cargo test -p engagement --test subscriptions     # un seul fichier
 npx tsx rust/tools/engagement-golden.ts           # régénérer golden.json (depuis la racine du dépôt)
 npx tsx rust/tools/combat-golden.ts               # régénérer combat_golden.json
@@ -377,7 +377,7 @@ traduction.
 | `api_subscriptions.rs` | Formules du créateur (entiers exigés, champs inconnus ignorés, `null` interdit sur un champ optionnel) ; souscrire, rejouer, lister, ouvrir, annuler, reprendre ; ordre flag → session → clé → corps ; 503 sans fournisseur de paiement |
 | `api_streaks_referrals.rs` | Objectifs, check-ins, profil, ouverture de récompense ; flag avant session ; 60 check-ins par minute ; visite de parrainage (cookie `oc_ref` exact, Secure en prod, 404, 30 par heure et par IP) ; `GET /api/me/referrals` ; ouverture avec crédits |
 | `api_beta.rs` | Quêtes et score (flags, sauf admins) ; variantes du corps de réclamation et corps invalides ; retours (navigateur enregistré, enum) ; routes admin (`status` par défaut OPEN, invalide → 400, 404 pour les membres) ; messages traduits avec `oc_locale=fr` |
-| `api_feature_requests.rs` | Multipart (fichiers vides ignorés, fichier à la place du titre, > 8 fichiers, corps non multipart → 500) ; en-têtes de téléchargement (inline WebP, zip nommé en ASCII et UTF-8, cache privé, nosniff) ; flag sauf admins ; routes admin |
+| `api_feature_requests.rs` | Multipart (fichiers vides ignorés, fichier à la place du titre, > 8 fichiers, corps non multipart → 500 ; taille annoncée au-delà de 50 Mo + l'enveloppe → 400 `INVALID_INPUT` sans lecture du corps) ; en-têtes de téléchargement (inline WebP, zip nommé en ASCII et UTF-8, cache privé, nosniff) ; flag sauf admins ; routes admin |
 | `api_feature_discussion.rs` | Vote, suivi, fil et suppression de commentaire : 401 sans session (avant le flag), 503 flag coupé pour un membre mais pas pour un admin ; corps invalides (vote hors -1/0/1 ou en chaîne, booléen manquant, commentaire > 2 000, `parentId` > 64) → 400, corps non JSON → 500 ; JSON exact (`{ score, myVote }`, `{ following }`, commentaire, `{ comments }`, `{ ok: true }`) ; 403 / 404 ; 300 votes et 30 commentaires par heure, vérifiés avant le corps |
 
 ---

@@ -152,7 +152,13 @@ export async function deleteSeries(userId: string, seriesId: string) {
 export async function setCover(userId: string, seriesId: string, image: Buffer) {
   const { series } = await ownedSeries(userId, seriesId);
   const key = await saveImage(image, "cover");
-  await prisma.series.update({ where: { id: seriesId }, data: { coverKey: key } });
+  try {
+    await prisma.series.update({ where: { id: seriesId }, data: { coverKey: key } });
+  } catch (e) {
+    // Never leave an orphan file behind: the new cover goes if the collection can't point at it.
+    await deleteImage(key);
+    throw e;
+  }
   await deleteImage(series.coverKey);
 }
 

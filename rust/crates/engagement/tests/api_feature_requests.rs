@@ -95,6 +95,34 @@ async fn bad_forms_are_refused() {
     assert_eq!((status, err_code(&body)), (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL"));
 }
 
+/// Upload audit (src/server/upload-audit.test.ts): a body declared larger than every file together may weigh (50 MB +
+/// the multipart envelope) is refused before it is read (400 `INVALID_INPUT`), nothing created; the same form with its
+/// real size goes through.
+#[tokio::test]
+async fn a_body_over_the_total_is_refused_unread() {
+    let ctx = setup().await;
+    let fan = ctx.cookie(&ctx.fan).await;
+    let body = multipart(&[("title", "Dark mode"), ("description", "Please.")], &[("files", "mockup.png", png(40, 30))]);
+    let send = |length: String| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/feature-requests")
+            .header("host", "localhost:4001")
+            .header("cookie", &fan)
+            .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={BOUNDARY}"))
+            .header(header::CONTENT_LENGTH, length)
+            .body(Body::from(body.clone()))
+            .unwrap()
+    };
+    let over = engagement::feature_requests::MAX_TOTAL_BYTES + catalog::upload_body::MULTIPART_ENVELOPE_BYTES + 1;
+    let (status, res, _) = ctx.send(send(over.to_string())).await;
+    assert_eq!((status, err_code(&res), res["error"]["message"].clone()), (StatusCode::BAD_REQUEST, "INVALID_INPUT", json!("Attachments are too large (50 MB in total).")));
+    assert_eq!(ctx.count("FeatureRequest", "").await, 0);
+    let (status, res, _) = ctx.send(send(body.len().to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+    assert_eq!(ctx.count("FeatureRequestAttachment", "").await, 1);
+}
+
 /// The flag: members are refused while it is off (posting even before the session), admins still see the board;
 /// admins move and delete requests; members get 404 on admin routes.
 #[tokio::test]

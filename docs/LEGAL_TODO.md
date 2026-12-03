@@ -116,7 +116,7 @@ Rendre les photos tirées transférables entre joueurs les rapproche d'objets ay
 ## Bêta privée (flags `beta` et `feedback`, activés)
 Inscription sur demande (prénom, nom, e-mail) validée à la main, et retours des testeurs (message, onglet de l'app, navigateur). Déjà codé : demande et retours supprimés avec le compte, inclus dans l'export RGPD, mêmes réponses que la personne soit membre ou non.
 - [ ] Politique de confidentialité : mentionner les demandes d'accès et les retours bêta (finalité, durée de conservation)
-- [ ] Purger les demandes refusées ou jamais utilisées après une durée à fixer (aucune purge automatique aujourd'hui)
+- [x] Purger les demandes refusées ou jamais utilisées : règle `AccessRequest` de docs/RETENTION.md, suppression 1 an après la décision (acceptée ou refusée sans compte ; jamais une demande en attente, devenue compte ou dont l'invitation vaut encore), derrière le flag `retentionPurge` (coupé), durée à valider. À noter : supprimer une demande refusée libère l'adresse, qui peut alors refaire une demande (aujourd'hui, une adresse refusée ne peut pas redemander) ; à Hugo de dire si c'est voulu
 - [ ] CGU : préciser que le service est en bêta (fonctionnalités susceptibles de changer, disponibilité non garantie)
 
 ## Phase 5 – Avant ouverture

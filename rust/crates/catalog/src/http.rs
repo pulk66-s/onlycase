@@ -25,6 +25,7 @@ use crate::creator::{self, AddPhotoMeta, CaseInput, EnableCreatorInput, PityInpu
 use crate::model_releases::{self, DepictedInput};
 use crate::placeholder_art::{placeholder_cover, placeholder_svg};
 use crate::storage::{self, Size};
+use crate::upload_body::{read_upload, MULTIPART_ENVELOPE_BYTES};
 
 type ApiResult = Result<Response, Error>;
 
@@ -309,9 +310,12 @@ async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers:
     Ok(Json(json!({ "id": id, "slug": slug })).into_response())
 }
 
-async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// A body larger than the largest cover accepted (a 12 MB image) is refused before it is buffered.
+async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Image is empty or too large (12 MB maximum).");
+    let body = read_upload(&headers, body, storage::MAX_UPLOAD_BYTES + MULTIPART_ENVELOPE_BYTES, too_big).await?;
     let fields = form_data(&headers, body).await?;
     let file = form_file(&fields)?;
     creator::set_cover(&p, &user.id, &id, file).await?;
@@ -319,9 +323,12 @@ async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: H
 }
 
 /// Adds a photo (multipart: `file`, and optionally `title`, `rarity`, `isBonus`). One photo per request.
-async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// A body larger than the largest file accepted (a 50 MB video) is refused before it is buffered.
+async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Video is empty or too large (50 MB maximum).");
+    let body = read_upload(&headers, body, storage::MAX_VIDEO_BYTES + MULTIPART_ENVELOPE_BYTES, too_big).await?;
     let fields = form_data(&headers, body).await?;
     let file = form_file(&fields)?;
     let title = form_text(&fields, "title", 60)?;

@@ -5,6 +5,8 @@ import { addPhoto } from "@/server/creator";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
+import { MAX_VIDEO_BYTES } from "@/server/storage";
+import { MULTIPART_ENVELOPE_BYTES, readUploadForm } from "@/server/upload-body";
 
 const meta = z.object({
   title: z.string().max(60).optional(),
@@ -21,11 +23,14 @@ function parseDepicted(raw: string | undefined) {
   return depictedSchema.parse(v);
 }
 
-/** Adds a photo (multipart: `file`, and optionally `title`, `rarity`, `isBonus`, `depicted`). One photo per request. */
+/**
+ * Adds a photo (multipart: `file`, and optionally `title`, `rarity`, `isBonus`, `depicted`). One photo per request.
+ * A body larger than the largest file accepted (a 50 MB video) is refused before it is buffered.
+ */
 export const POST = handle(async (req, ctx: RouteContext<"/api/creator/series/[id]/photos">) => {
   const user = await requireUser();
   await rateLimit(`upload:${user.id}`, 120, 3_600_000);
-  const form = await req.formData();
+  const form = await readUploadForm(req, MAX_VIDEO_BYTES + MULTIPART_ENVELOPE_BYTES, () => new AppError("INVALID_IMAGE", "Video is empty or too large (50 MB maximum)."));
   const file = form.get("file");
   if (!(file instanceof File)) throw new AppError("INVALID_IMAGE", "No file received.");
   const m = meta.parse({
