@@ -94,7 +94,8 @@ async fn no_buyable_case_for_the_creator_off_live_or_inactive_creator() {
     let ctx = setup().await;
     let mine = ctx.eco.get_collection(&ctx.demo.creator_user_id, &ctx.demo.series_slug).await.unwrap();
     assert!(mine.buy_cases.is_empty());
-    for status in ["ARCHIVED", "SUSPENDED", "IN_REVIEW"] {
+    // In review: the collection itself is a 404 for another member (a_collection_in_review_is_only_for_its_creator).
+    for status in ["ARCHIVED", "SUSPENDED"] {
         ctx.exec(&format!(r#"UPDATE "Series" SET "status" = '{status}'"#)).await;
         assert!(ctx.eco.get_collection(&ctx.user, &ctx.demo.series_slug).await.unwrap().buy_cases.is_empty(), "{status}");
     }

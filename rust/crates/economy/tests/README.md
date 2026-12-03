@@ -164,7 +164,7 @@ collection (`buyCases` : nom, prix ×1 et ×10 ; même règle que le craft). À 
 | `lists_the_craftable_cases_except_for_the_creator` | Le fan voit la caisse crafable pour 46 ; le créateur ne voit aucune caisse crafable dans sa propre collection |
 | `lists_the_buyable_cases_with_their_prices` | Caisses à acheter : seulement les actives, de la moins chère à la plus chère, avec leurs prix (299/2690, 500/4500) ; mêmes caisses que le craft |
 | `cases_at_the_same_price_are_ordered_by_slug` | Deux caisses au même prix : triées par slug, dans la liste à acheter comme dans la liste à crafter |
-| `no_buyable_case_for_the_creator_off_live_or_inactive_creator` | Aucune caisse à acheter pour le créateur, ni pour une collection archivée, suspendue ou en revue, ni quand le créateur est désactivé |
+| `no_buyable_case_for_the_creator_off_live_or_inactive_creator` | Aucune caisse à acheter pour le créateur, ni pour une collection archivée ou suspendue (en revue : la collection elle-même est introuvable), ni quand le créateur est désactivé |
 | `reports_the_shard_balance_and_the_completion` | Après un ×10 : même solde de shards, autant de photos possédées que de nouveaux tirages |
 | `a_draft_or_unknown_series_is_not_found` | Collection inconnue ou en brouillon : `NOT_FOUND` |
 | `a_collection_in_review_is_only_for_its_creator` | Audit d'autorisation : collection en revue → `NOT_FOUND` pour un autre membre ; son créateur la voit |
