@@ -8,12 +8,12 @@ use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use engagement::referrals::REFERRAL_COOKIE;
 use mail::access_email::{decision_page_html, verify_access_action, AccessAction, DecisionForm, DecisionPage, RequestInfo};
 use mail::{app_url, dev_links_enabled};
-use platform::auth::{cookie, current_user, current_user_or_stale, end_session, require_admin, require_user, start_session};
+use platform::auth::{cookie, current_session, current_user, current_user_or_stale, end_session, require_admin, require_super_admin, require_user, start_session_with};
 use platform::i18n::{enabled_locales, member_locale, offered_cookie_locale, request_locale};
 use platform::connection_log::{self, client_of, failure_reason};
 use platform::http::{assert_same_origin, json_body, optional_json_body};
@@ -32,6 +32,11 @@ use crate::profile::{
     accept_current_terms, change_password, change_username, export_user_data, get_profile, search_history, self_exclude, set_weekly_limit, waive_withdrawal, HistoryQuery,
 };
 use crate::tips::{update_tips, TipsAction, TIP_IDS};
+use crate::two_factor::{
+    assert_first_password_allowed, assert_reauthenticated, check_second_factor, confirm_enrolment, consume_challenge, create_challenge, disable_two_factor, find_challenge,
+    limit_account_code_attempts, limit_code_attempts, needs_second_factor, reset_two_factor, start_enrolment, two_factor_status, CODE_ATTEMPTS_PER_IP,
+    WINDOW as TWO_FACTOR_WINDOW,
+};
 use crate::validate::{boolean, email, int, len_between, nullish_string, object, optional_string, string};
 
 type ApiResult = Result<Response>;
@@ -46,6 +51,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/access-requests/decide", get(decide_get).post(decide_post))
         .route("/api/admin/access-requests", get(admin_list))
         .route("/api/admin/access-requests/{id}", post(admin_decide))
+        .route("/api/admin/users/{id}/two-factor", delete(admin_reset_two_factor))
         .route("/api/auth/config", get(auth_config))
         .route("/api/auth/dev-bypass", post(dev_bypass))
         .route("/api/auth/forgot-password", post(forgot_password))
@@ -57,6 +63,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/request-access", post(request_access_route))
         .route("/api/auth/resend-verification", post(resend_route))
         .route("/api/auth/reset-password", post(reset_route))
+        .route("/api/auth/two-factor", post(two_factor_route))
         .route("/api/auth/verify-email", get(verify_email_route))
         .route("/api/beta/invite", get(beta_invite))
         .route("/api/dev/accounts", get(dev_accounts))
@@ -71,6 +78,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/me/self-exclusion", post(me_self_exclusion))
         .route("/api/me/terms", post(me_terms))
         .route("/api/me/tips", put(me_tips))
+        .route("/api/me/two-factor", get(me_two_factor))
+        .route("/api/me/two-factor/disable", post(me_two_factor_disable))
+        .route("/api/me/two-factor/enable", post(me_two_factor_enable))
+        .route("/api/me/two-factor/setup", post(me_two_factor_setup))
         .route("/api/me/username", put(me_username))
         .route("/api/me/withdrawal-waiver", post(me_withdrawal_waiver))
 }
@@ -92,7 +103,12 @@ fn with_cookies(mut res: Response, cookies: impl IntoIterator<Item = HeaderValue
 /// `startSession`: the session cookie, then, when this browser has no language cookie yet, the account's language, so a
 /// member signing in on a new device finds the interface in their language.
 async fn session_cookies(p: &AppState, headers: &HeaderMap, user_id: &str) -> Result<Vec<HeaderValue>> {
-    let mut cookies = vec![start_session(p, user_id).await?];
+    session_cookies_with(p, headers, user_id, false).await
+}
+
+/// [`session_cookies`]; `two_factor`: the session passed the two-factor code step.
+async fn session_cookies_with(p: &AppState, headers: &HeaderMap, user_id: &str, two_factor: bool) -> Result<Vec<HeaderValue>> {
+    let mut cookies = vec![start_session_with(p, user_id, two_factor).await?];
     cookies.extend(settle_member_locale(p, headers, user_id, None).await?);
     Ok(cookies)
 }
@@ -399,11 +415,16 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
         rate_limit(&p, &format!("google-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
         let g = profile.insert(fetch_google_profile(&p, &code, &js_string(saved.get("verifier"))).await?);
         let user = login_with_google(&p, g, truthy(saved.get("consent")), referral_code(&headers).as_deref()).await?;
-        Ok::<_, Error>((session_cookies(&p, &headers, &user.id).await?, user.id))
+        // Two-factor authentication (flag twoFactor): back to the sign-in screen, on its code step; no session yet.
+        if needs_second_factor(&p, &user.id).await? {
+            return Ok::<_, Error>(GoogleOutcome::SecondFactor(two_factor_cookie(&p, &create_challenge(&p, &user.id, "google").await?, TWO_FACTOR_TTL_S)));
+        }
+        Ok(GoogleOutcome::Session(session_cookies(&p, &headers, &user.id).await?, user.id))
     }
     .await;
     Ok(match outcome {
-        Ok((session, user_id)) => {
+        Ok(GoogleOutcome::SecondFactor(pending)) => with_cookies(see_other(&format!("{}/?twofactor=1", app_url(&p))), [clear.clone(), pending]),
+        Ok(GoogleOutcome::Session(session, user_id)) => {
             connection_log::record(&p, &client, "google", true, Some(&user_id), None).await;
             with_cookies(back(None), std::iter::once(clear.clone()).chain(session))
         }
@@ -443,6 +464,12 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
     })
 }
 
+/// What a Google sign-in that went through gives: a session, or the code step of two-factor authentication.
+enum GoogleOutcome {
+    Session(Vec<HeaderValue>, String),
+    SecondFactor(HeaderValue),
+}
+
 async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
@@ -458,6 +485,11 @@ async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Capped
             return Err(e);
         }
     };
+    // Two-factor authentication (flag twoFactor): no session yet, the code step (POST /api/auth/two-factor) opens it.
+    if needs_second_factor(&p, &user.id).await? {
+        let pending = two_factor_cookie(&p, &create_challenge(&p, &user.id, "password").await?, TWO_FACTOR_TTL_S);
+        return Ok(with_cookies(Json(json!({ "twoFactor": true })).into_response(), [pending]));
+    }
     let session = session_cookies(&p, &headers, &user.id).await?;
     connection_log::record(&p, &client, "password", true, Some(&user.id), None).await;
     Ok(with_cookies(ok(), session))
@@ -761,10 +793,14 @@ async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Capped
     }
     let password = string(&b, "password")?;
     len_between("password", password, 1, 200)?;
+    let session = current_session(&p, &headers).await?;
+    // Flag twoFactor: the first password of a Google account needs a recent sign-in (it would unlock the 2FA settings).
+    assert_first_password_allowed(&p, &user.id, session.as_ref()).await?;
     change_password(&p, &user.id, current, password).await?;
-    // Every session was revoked: keep this device signed in.
-    let session = session_cookies(&p, &headers, &user.id).await?;
-    Ok(with_cookies(ok(), session))
+    // Every session was revoked: keep this device signed in, with its two-factor mark (a moderator keeps moderating).
+    let passed = session.is_some_and(|s| s.two_factor_at.is_some());
+    let cookies = session_cookies_with(&p, &headers, &user.id, passed).await?;
+    Ok(with_cookies(ok(), cookies))
 }
 
 async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
@@ -819,4 +855,115 @@ async fn me_withdrawal_waiver(State(p): State<AppState>, headers: HeaderMap) -> 
     let user = require_user(&p, &headers).await?;
     waive_withdrawal(&p, &user.id).await?;
     Ok(ok())
+}
+
+/* ---------- two-factor authentication (flag twoFactor, src/server/two-factor.ts) ---------- */
+
+/// A sign-in waiting for its two-factor code: only sent to the code step.
+const TWO_FACTOR_COOKIE: &str = "oc_2fa";
+const TWO_FACTOR_PATH: &str = "/api/auth/two-factor";
+const TWO_FACTOR_TTL_S: i64 = crate::two_factor::CHALLENGE_TTL_MS / 1000;
+
+/// The `oc_2fa` cookie (httpOnly, SameSite=Lax, path of the code step); `max_age` 0 clears it.
+fn two_factor_cookie(p: &AppState, value: &str, max_age: i64) -> HeaderValue {
+    next_cookie(
+        TWO_FACTOR_COOKIE,
+        value,
+        &CookieOptions { path: Some(TWO_FACTOR_PATH), max_age: Some(max_age), secure: p.production(), http_only: true, same_site: Some("lax") },
+        p.now(),
+    )
+}
+
+/// `code` of the 2FA bodies: a string of 1 to 40 characters.
+fn code_field(body: &impl BodyBytes) -> Result<String> {
+    Ok(code_and_password(body)?.0)
+}
+
+/// `{ code, password? }` of the 2FA settings bodies (`password`: at most 200 characters).
+fn code_and_password(body: &impl BodyBytes) -> Result<(String, Option<String>)> {
+    let b = parse_object(body)?;
+    let code = string(&b, "code")?;
+    len_between("code", code, 1, 40)?;
+    Ok((code.to_string(), password_field(&b)?))
+}
+
+fn password_field(b: &serde_json::Map<String, Value>) -> Result<Option<String>> {
+    let password = optional_string(b, "password")?;
+    if let Some(pw) = password {
+        len_between("password", pw, 0, 200)?;
+    }
+    Ok(password.map(str::to_string))
+}
+
+/// Second step of a sign-in with 2FA: the code for the pending sign-in of the `oc_2fa` cookie. Accepted: the session
+/// opens, logged under the first step's method; refused: INVALID_CODE, logged too; limited per account and per address.
+async fn two_factor_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let code = code_field(&body)?;
+    rate_limit(&p, &format!("2fa-ip:{}", limit_ip(&headers)), CODE_ATTEMPTS_PER_IP, TWO_FACTOR_WINDOW).await?;
+    let challenge = find_challenge(&p, cookie(&headers, TWO_FACTOR_COOKIE).as_deref()).await?;
+    let client = client_of(&headers);
+    let method = if challenge.method == "google" { "google" } else { "password" };
+    let checked = async {
+        limit_account_code_attempts(&p, &challenge.user_id).await?;
+        check_second_factor(&p, &challenge.user_id, &code).await
+    }
+    .await;
+    if let Err(e) = checked {
+        if e.code() != Some(ErrorCode::RATE_LIMITED) {
+            connection_log::record(&p, &client, method, false, Some(&challenge.user_id), Some(failure_reason(&e))).await;
+        }
+        return Err(e);
+    }
+    consume_challenge(&p, &challenge.id, &challenge.user_id).await?;
+    let mut cookies = vec![two_factor_cookie(&p, "", 0)];
+    cookies.extend(session_cookies_with(&p, &headers, &challenge.user_id, true).await?);
+    connection_log::record(&p, &client, method, true, Some(&challenge.user_id), None).await;
+    Ok(with_cookies(ok(), cookies))
+}
+
+async fn me_two_factor(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(two_factor_status(&p, &user).await?).into_response())
+}
+
+/// Setup: needs the password again (or, without one, a session opened less than 10 minutes ago).
+async fn me_two_factor_setup(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    let password = password_field(&parse_object(&body)?)?;
+    rate_limit(&p, &format!("2fa-setup:{}", user.id), 10, HOUR).await?;
+    assert_reauthenticated(&p, &user.id, password.as_deref(), current_session(&p, &headers).await?.as_ref()).await?;
+    Ok(Json(start_enrolment(&p, &user).await?).into_response())
+}
+
+/// Activation: a first code and the password again; this session passed 2FA, the other sessions are signed out.
+async fn me_two_factor_enable(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    let (code, password) = code_and_password(&body)?;
+    limit_code_attempts(&p, &limit_ip(&headers), &user.id).await?;
+    let session = current_session(&p, &headers).await?;
+    assert_reauthenticated(&p, &user.id, password.as_deref(), session.as_ref()).await?;
+    let codes = confirm_enrolment(&p, &user.id, &code, session.as_ref().map(|s| s.id.as_str())).await?;
+    Ok(Json(json!({ "recoveryCodes": codes })).into_response())
+}
+
+/// Deactivation: a current code (or a recovery code) AND the password again (or a fresh session).
+async fn me_two_factor_disable(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    let (code, password) = code_and_password(&body)?;
+    limit_code_attempts(&p, &limit_ip(&headers), &user.id).await?;
+    assert_reauthenticated(&p, &user.id, password.as_deref(), current_session(&p, &headers).await?.as_ref()).await?;
+    disable_two_factor(&p, &user.id, &code).await?;
+    Ok(ok())
+}
+
+/// The super admin resets a member's 2FA (journaled); `{ reset }`: whether the account had any.
+async fn admin_reset_two_factor(State(p): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let admin = require_super_admin(&p, &headers).await?;
+    Ok(Json(json!({ "reset": reset_two_factor(&p, &admin.id, &id).await? })).into_response())
 }

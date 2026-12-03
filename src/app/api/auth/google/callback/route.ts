@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { loginWithGoogle } from "@/server/accounts";
-import { startSession } from "@/server/auth";
+import { startSession, startTwoFactorChallenge } from "@/server/auth";
 import { clientOf, failureReason, recordConnection } from "@/server/connection-log";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
@@ -9,6 +9,7 @@ import { appUrl } from "@/server/mail";
 import { limitIp, rateLimit } from "@/server/ratelimit";
 import { REFERRAL_COOKIE } from "@/server/referrals";
 import { sameSecret } from "@/server/session";
+import { needsSecondFactor } from "@/server/two-factor";
 
 const back = (error?: string) =>
   new Response(null, { status: 303, headers: { Location: `${appUrl()}/${error ? `?error=${error}` : ""}` } });
@@ -32,6 +33,11 @@ export async function GET(req: Request) {
     await rateLimit(`google-ip:${limitIp(req)}`, 30, 900_000);
     profile = await fetchGoogleProfile(code, saved.verifier);
     const user = await loginWithGoogle(profile, saved.consent, jar.get(REFERRAL_COOKIE)?.value ?? null);
+    // Two-factor authentication (flag twoFactor): back to the sign-in screen, on its code step; no session yet.
+    if (await needsSecondFactor(user.id)) {
+      await startTwoFactorChallenge(user.id, "google");
+      return new Response(null, { status: 303, headers: { Location: `${appUrl()}/?twofactor=1` } });
+    }
     await startSession(user.id, req);
     await recordConnection(client, { method: "google", success: true, userId: user.id });
     return back();

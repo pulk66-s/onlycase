@@ -87,6 +87,10 @@ error_codes! {
     STORAGE_QUOTA_REACHED = 409,
     PAYLOAD_TOO_LARGE = 413,
     INVALID_JSON = 400,
+    TWO_FACTOR_REQUIRED = 403,
+    INVALID_CODE = 400,
+    TWO_FACTOR_UNAVAILABLE = 503,
+    REAUTHENTICATION_REQUIRED = 403,
 }
 
 /// `{placeholder}` values of a message template, in insertion order.

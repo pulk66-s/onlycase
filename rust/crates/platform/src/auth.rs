@@ -3,7 +3,7 @@
 use axum::http::{HeaderMap, HeaderValue};
 
 use crate::error::{Error, ErrorCode, Result};
-use crate::session::{create_session, delete_session, find_session_user, SESSION_DAYS};
+use crate::session::{create_session_with, delete_session, find_session, find_session_user, SessionInfo, SESSION_DAYS};
 use crate::users::User;
 use crate::Platform;
 
@@ -87,7 +87,12 @@ fn session_cookie(p: &Platform, value: &str, expires: Option<chrono::NaiveDateTi
 /// `startSession`: opens a session and returns the `Set-Cookie` header (httpOnly, SameSite=Lax, 30 days; Next derives
 /// `Expires` from `Max-Age`).
 pub async fn start_session(p: &Platform, user_id: &str) -> Result<HeaderValue> {
-    let (token, _) = create_session(p, user_id).await?;
+    start_session_with(p, user_id, false).await
+}
+
+/// `startSession(userId, req, { twoFactor })`: `two_factor`, the sign-in passed its two-factor code step.
+pub async fn start_session_with(p: &Platform, user_id: &str, two_factor: bool) -> Result<HeaderValue> {
+    let (token, _) = create_session_with(p, user_id, two_factor.then(|| p.now())).await?;
     let expires = p.now() + chrono::Duration::seconds(SESSION_DAYS * 86_400);
     Ok(session_cookie(p, &token, Some(expires), SESSION_DAYS * 86_400))
 }
@@ -106,8 +111,14 @@ pub fn is_super_admin(p: &Platform, email: &str) -> bool {
     p.settings.super_admin_email().is_some_and(|admin| crate::text::js_trim(email).to_lowercase() == admin)
 }
 
-/// `mayModerate(user)`: ADMIN, and the super admin when one is configured.
+/// `mayModerate(user)`: ADMIN, and the super admin when one is configured; never while the session is locked by
+/// two-factor authentication (`two_factor_locked`, flag twoFactor): the moderator is a member for now.
 pub fn may_moderate(p: &Platform, user: &User) -> bool {
+    !user.two_factor_locked && may_moderate_role(p, user)
+}
+
+/// `mayModerate({ email, role })`: the account's role alone, whatever its session.
+pub fn may_moderate_role(p: &Platform, user: &User) -> bool {
     user.role == "ADMIN" && (p.settings.super_admin_email().is_none() || is_super_admin(p, &user.email))
 }
 
@@ -164,7 +175,14 @@ pub async fn current_user(p: &Platform, headers: &HeaderMap) -> Result<Option<Us
 pub async fn current_user_or_stale(p: &Platform, headers: &HeaderMap) -> Result<(Option<User>, Option<HeaderValue>)> {
     let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok((None, None)) };
     match find_session_user(p, &token).await? {
-        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => Ok((Some(promote_if_super_admin(p, user).await?), None)),
+        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => {
+            let mut member = promote_if_super_admin(p, user).await?;
+            // Flag twoFactor: a moderator whose session did not pass 2FA has member rights only.
+            if may_moderate(p, &member) && moderation_locked(p, &member.id, &token).await? {
+                member.two_factor_locked = true;
+            }
+            Ok((Some(member), None))
+        }
         Some(_) => Ok((None, None)),
         None => Ok((None, Some(session_cookie(p, "", None, 0)))),
     }
@@ -175,22 +193,62 @@ pub async fn require_user(p: &Platform, headers: &HeaderMap) -> Result<User> {
     current_user(p, headers).await?.ok_or_else(|| Error::msg(ErrorCode::UNAUTHENTICATED, "Sign in to continue."))
 }
 
-/// `requireAdmin`: anyone else gets the same answer as for a route that does not exist.
+/// `requireAdmin`: anyone else gets the same answer as for a route that does not exist. While the `twoFactor` flag is on, a
+/// moderator without two-factor authentication gets TWO_FACTOR_REQUIRED (403), which sends them to set it up.
 pub async fn require_admin(p: &Platform, headers: &HeaderMap) -> Result<User> {
     let user = require_user(p, headers).await?;
-    if !may_moderate(p, &user) {
+    if !may_moderate_role(p, &user) {
         return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
+    if user.two_factor_locked {
+        return Err(two_factor_required(p, &user.id).await?);
     }
     Ok(user)
 }
 
-/// `requireSuperAdmin`: the SUPER_ADMIN_EMAIL account itself.
+/// `requireSuperAdmin`: the SUPER_ADMIN_EMAIL account itself; two-factor authentication as for [`require_admin`].
 pub async fn require_super_admin(p: &Platform, headers: &HeaderMap) -> Result<User> {
     let user = require_user(p, headers).await?;
     if !is_super_admin(p, &user.email) {
         return Err(Error::app(ErrorCode::NOT_FOUND));
     }
+    if user.two_factor_locked {
+        return Err(two_factor_required(p, &user.id).await?);
+    }
     Ok(user)
+}
+
+/// `hasTwoFactor(userId)`: two-factor authentication is on (enrolment confirmed).
+pub async fn has_two_factor(p: &Platform, user_id: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "TwoFactor" WHERE "userId" = $1 AND "enabledAt" IS NOT NULL)"#).bind(user_id).fetch_one(&p.pool).await?)
+}
+
+/// `moderationLocked(userId, tokenHash)` (src/server/two-factor.ts): flag on, and the session did not pass two-factor
+/// authentication (or the account has none any more).
+pub async fn moderation_locked(p: &Platform, user_id: &str, token: &str) -> Result<bool> {
+    if !p.flags.is_enabled(crate::Flag::TwoFactor).await? {
+        return Ok(false);
+    }
+    let passed = find_session(p, token).await?.is_some_and(|s| s.two_factor_at.is_some());
+    Ok(!passed || !has_two_factor(p, user_id).await?)
+}
+
+/// `twoFactorRequired(userId)`: TWO_FACTOR_REQUIRED, to set 2FA up or to sign in again with the code.
+pub async fn two_factor_required(p: &Platform, user_id: &str) -> Result<Error> {
+    Ok(if has_two_factor(p, user_id).await? {
+        Error::msg(ErrorCode::TWO_FACTOR_REQUIRED, "Log in again with your two-factor code to use the moderation tools.")
+    } else {
+        Error::msg(
+            ErrorCode::TWO_FACTOR_REQUIRED,
+            "Moderators must turn on two-factor authentication first: Profile → Account settings → Two-factor authentication.",
+        )
+    })
+}
+
+/// `currentSession()`: the request's session (cookie), or `None`.
+pub async fn current_session(p: &Platform, headers: &HeaderMap) -> Result<Option<SessionInfo>> {
+    let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok(None) };
+    find_session(p, &token).await
 }
 
 impl Platform {

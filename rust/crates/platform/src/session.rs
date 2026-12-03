@@ -32,18 +32,38 @@ pub fn same_secret(a: &str, b: &str) -> bool {
 }
 
 pub async fn create_session(p: &Platform, user_id: &str) -> Result<(String, NaiveDateTime)> {
+    create_session_with(p, user_id, None).await
+}
+
+/// `createSession(userId, twoFactorAt)`: `two_factor_at`, the sign-in passed two-factor authentication (its code step).
+pub async fn create_session_with(p: &Platform, user_id: &str, two_factor_at: Option<NaiveDateTime>) -> Result<(String, NaiveDateTime)> {
     let token = new_token();
     let now = p.now();
     let expires_at = now + chrono::Duration::days(SESSION_DAYS);
-    sqlx::query(r#"INSERT INTO "Session" ("id", "tokenHash", "userId", "expiresAt", "createdAt") VALUES ($1, $2, $3, $4, $5)"#)
+    sqlx::query(r#"INSERT INTO "Session" ("id", "tokenHash", "userId", "expiresAt", "createdAt", "twoFactorAt") VALUES ($1, $2, $3, $4, $5, $6)"#)
         .bind(new_id())
         .bind(sha256(&token))
         .bind(user_id)
         .bind(expires_at)
         .bind(now)
+        .bind(two_factor_at)
         .execute(&p.pool)
         .await?;
     Ok((token, expires_at))
+}
+
+/// A session of the request (`currentSession`): its id, when it was opened, whether it passed two-factor authentication.
+#[derive(Debug, Clone, sqlx::FromRow)]
+#[sqlx(rename_all = "camelCase")]
+pub struct SessionInfo {
+    pub id: String,
+    pub created_at: NaiveDateTime,
+    pub two_factor_at: Option<NaiveDateTime>,
+}
+
+/// The session behind a token (expired or not), or `None`.
+pub async fn find_session(p: &Platform, token: &str) -> Result<Option<SessionInfo>> {
+    Ok(sqlx::query_as(r#"SELECT "id", "createdAt", "twoFactorAt" FROM "Session" WHERE "tokenHash" = $1"#).bind(sha256(token)).fetch_optional(&p.pool).await?)
 }
 
 /// Session user, or `None` if the token is unknown or expired (an expired session is deleted).

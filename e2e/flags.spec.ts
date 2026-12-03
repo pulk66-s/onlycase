@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { deriveMediaKey, MEDIA_URL_BUCKET_S, mediaSignature, mediaUrlExpiry } from "../src/lib/media-signature";
+import { base32Decode, totp } from "../src/lib/totp";
 import { clientErrorRows, enableFlag, resetFlags, waitForFlags } from "./flags";
-import { signIn, tab } from "./helpers";
+import { checkA11y, signIn, tab } from "./helpers";
 import { E2E_FLAGS, runData, type E2EFlag } from "./run";
 
 /**
@@ -146,4 +147,62 @@ test("clientErrors: an error thrown in a page is stored once, reduced, without p
   expect(row).toMatchObject({ count: before + 1, path: "/aide", signedInCount: 0 });
   expect(row.browser).toMatch(/^Chrome \d+$/);
   for (const f of row.frames) expect(f).toMatch(/^\/_next\/static\/[^?]+\.js:\d+:\d+$/);
+});
+
+test("twoFactor: a member turns it on, then signs in with a code; a recovery code works once", async ({ page }) => {
+  const { guardian, password } = runData();
+  await withFlag(page, "twoFactor");
+  await signIn(page, "guardian");
+  await page.getByRole("button", { name: `@${guardian.username}`, exact: false }).click();
+  const row = page.locator(".set-row", { hasText: "Two-factor authentication" });
+  await expect(row).toBeVisible();
+  const status = await (await page.request.get("/api/me/two-factor")).json();
+  if (!status.available) {
+    // A server without TWO_FACTOR_KEY (the CI smoke job until the key is added to its env): the clear refusal, nothing else.
+    await expect(row).toContainText("Not available yet: the server has no encryption key for it.");
+    await expect(row.getByRole("button", { name: "Turn on" })).toHaveCount(0);
+    return;
+  }
+
+  // Setup: the key typed by hand (here read from the page), then a first code.
+  // The password again first (someone holding the session alone can't turn it on).
+  await row.getByRole("button", { name: "Turn on" }).click();
+  await row.getByLabel("Current password").fill(password);
+  await row.getByRole("button", { name: "Continue" }).click();
+  const key = (await row.getByLabel("Setup key").textContent())!.replace(/\s/g, "");
+  expect(key).toMatch(/^[A-Z2-7]{32}$/);
+  await expect(row.getByRole("link", { name: "Open in my authenticator app" })).toHaveAttribute("href", new RegExp(`^otpauth://totp/OnlyCase:.+\\?secret=${key}&issuer=OnlyCase`));
+  const secret = base32Decode(key)!;
+  await row.getByLabel("6-digit code").fill(totp(secret, Date.now()));
+  await row.getByRole("button", { name: "Confirm" }).click();
+  const codes = row.getByRole("region", { name: "Recovery codes" }).locator("code");
+  await expect(codes).toHaveCount(10);
+  const recovery = (await codes.allTextContents())[0];
+  await checkA11y(page, "two-factor-codes");
+  await row.getByRole("button", { name: "I saved them" }).click();
+  await expect(row).toContainText("On · 10 recovery codes left");
+
+  // Sign-in: the password, then the code step (the next 30-second step: the setup's code can't be used twice).
+  await page.context().clearCookies();
+  await page.goto("/");
+  await page.getByLabel("Email address").fill(guardian.email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Two-factor authentication" })).toBeVisible();
+  await page.getByLabel("Code").fill("000000");
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.locator(".auth-msg")).toContainText("Invalid code.");
+  await page.getByLabel("Code").fill(totp(secret, Date.now() + 30_000));
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
+
+  // A recovery code signs in once.
+  const viaRecovery = async () => {
+    await page.context().clearCookies();
+    const login = await page.request.post("/api/auth/login", { data: { email: guardian.email, password } });
+    expect(await login.json()).toEqual({ twoFactor: true });
+    return page.request.post("/api/auth/two-factor", { data: { code: recovery } });
+  };
+  expect((await viaRecovery()).status()).toBe(200);
+  expect((await (await viaRecovery()).json()).error.code).toBe("INVALID_CODE");
 });

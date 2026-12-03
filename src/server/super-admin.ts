@@ -12,9 +12,12 @@ export const isSuperAdmin = (email: string) => {
   return admin !== null && email.trim().toLowerCase() === admin;
 };
 
-/** May this account use the moderation tools? */
-export const mayModerate = (user: { email: string; role: string }) =>
-  user.role === "ADMIN" && (superAdminEmail() === null || isSuperAdmin(user.email));
+/**
+ * May this account use the moderation tools? `twoFactorLocked` (set by `getCurrentUser`, flag twoFactor): the session did not
+ * pass two-factor authentication, so the moderator is a member for now.
+ */
+export const mayModerate = (user: { email: string; role: string; twoFactorLocked?: boolean }) =>
+  !user.twoFactorLocked && user.role === "ADMIN" && (superAdminEmail() === null || isSuperAdmin(user.email));
 
 /** The design comparator (ui-switcher.tsx) is a team tool: always in development, and in production for moderators only. */
 export const mayUseUiSwitcher = (user: { email: string; role: string } | null, nodeEnv = process.env.NODE_ENV) =>

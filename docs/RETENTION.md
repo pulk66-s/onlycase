@@ -61,6 +61,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Factures, compteur, achats (`Invoice`, `InvoiceCounter`, `Purchase`, y compris leurs clés d'idempotence) | 10 ans | Code de commerce L.123-22 ; les factures ne contiennent pas de données personnelles (référence client) |
 | Ouvertures (`Opening`) et graines qui les ont produites, registre des éclats (`ShardTransaction`) | Durée du service | Journal append-only (trigger) ; preuve de l'équité ; l'utilisateur est pseudonymisé à la suppression du compte |
 | Comptes (`User`) et tout ce qui fait le compte (collection, éclats, séries, favoris, parrainage, abonnements, points bêta, échanges) | Durée de vie du compte | Supprimés ou pseudonymisés à la suppression du compte (`src/server/account-deletion.ts`) |
+| Double authentification (`TwoFactor` chiffré par `TWO_FACTOR_KEY`, `TwoFactorRecoveryCode` hachés ; flag `twoFactor`) | Tant qu'elle est activée | Supprimée quand le membre la désactive, quand le super admin la réinitialise et à la suppression du compte. Les connexions en attente du code (`TwoFactorChallenge`, 10 minutes) sont effacées à l'usage et à chaque nouvelle connexion en attente |
 | Annonces aux membres (`Broadcast`) | Durée du service | Texte écrit par l'admin, pas de données personnelles (les envois sont dans `EmailLog`) |
 
 ### À décider plus tard
