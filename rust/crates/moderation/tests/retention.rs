@@ -27,7 +27,9 @@ const EXPECTED: &[(&str, i64)] = &[
     ("Session", 1),
     ("ApiToken", 1),
     ("EmailToken", 2),
+    ("TwoFactorChallenge", 1),
     ("RateLimitHit", 1),
+    ("StorageUpload", 1),
     ("EmailLog", 1),
     ("ConnectionLog", 1),
     ("ServerSeed", 1),
@@ -92,8 +94,15 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
     ] {
         set(pool, &format!(r#"INSERT INTO "EmailToken" ("id", "userId", "purpose", "tokenHash", "expiresAt", "usedAt") VALUES ('{}', '{user}', '{purpose}', '{}', {expires}, {used})"#, id(), id())).await;
     }
+    // Sign-ins waiting for their two-factor code: expired 2 days ago (purged), just expired and still live (kept).
+    for at in [old(Period::TwoFactorChallenge), fresh(Period::TwoFactorChallenge), "now() + interval '10 minutes'".into()] {
+        set(pool, &format!(r#"INSERT INTO "TwoFactorChallenge" ("id", "tokenHash", "userId", "method", "expiresAt") VALUES ('{}', '{}', '{user}', 'password', {at})"#, id(), id())).await;
+    }
     for at in [old(Period::RateLimitHit), fresh(Period::RateLimitHit)] {
         set(pool, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") VALUES ('login:x', {at})"#)).await;
+    }
+    for at in [old(Period::StorageUpload), fresh(Period::StorageUpload)] {
+        set(pool, &format!(r#"INSERT INTO "StorageUpload" ("id", "userId", "kind", "bytes", "createdAt") VALUES ('{}', '{user}', 'photo', 1000, {at})"#, id())).await;
     }
     for at in [old(Period::EmailLog), fresh(Period::EmailLog)] {
         set(pool, &format!(r#"INSERT INTO "EmailLog" ("id", "to", "kind", "subject", "status", "createdAt") VALUES ('{}', 'm@test.local', 'VERIFY', 's', 'SENT', {at})"#, id())).await;
@@ -241,7 +250,7 @@ fn never_has_a_rule_on_protected_tables() {
     for t in PROTECTED_TABLES {
         assert!(RULES.iter().all(|r| r.table != *t), "{t}");
     }
-    assert_eq!(Period::ALL.len(), 20);
+    assert_eq!(Period::ALL.len(), 22);
     assert_eq!(Period::SeriousMessageReport.days(), Period::ModerationLog.days());
     assert_eq!(Period::ConnectionLog.days(), 365);
     assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");
@@ -288,6 +297,8 @@ async fn a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent() {
     }
     let pool = ctx.pool();
     assert_eq!(count(pool, r#"SELECT count(*) FROM "ServerSeed" WHERE "id" IN ('seed-used', 'seed-recent')"#).await, 2);
+    assert_eq!(count(pool, r#"SELECT count(*) FROM "TwoFactorChallenge""#).await, 2);
+    assert_eq!(count(pool, r#"SELECT count(*) FROM "StorageUpload""#).await, 1);
     let kyc: Vec<String> = sqlx::query_scalar(r#"SELECT "status"::text FROM "KycSession" ORDER BY 1"#).fetch_all(pool).await.unwrap();
     assert_eq!(kyc, ["APPROVED", "EXPIRED", "PENDING"]);
     let requests: Vec<String> = sqlx::query_scalar(r#"SELECT "email" FROM "AccessRequest" ORDER BY 1"#).fetch_all(pool).await.unwrap();
