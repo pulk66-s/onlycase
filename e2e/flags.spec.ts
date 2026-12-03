@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { deriveMediaKey, MEDIA_URL_BUCKET_S, mediaSignature, mediaUrlExpiry } from "../src/lib/media-signature";
-import { base32Decode, totp } from "../src/lib/totp";
+import { CLIENT_ERRORS_PATH } from "../src/lib/client-errors";
+import { base32Decode, hotp, timeStep, totp } from "../src/lib/totp";
 import { clientErrorRows, enableFlag, resetFlags, waitForFlags } from "./flags";
 import { checkA11y, signIn, tab } from "./helpers";
 import { E2E_FLAGS, runData, type E2EFlag } from "./run";
@@ -141,14 +142,27 @@ test("clientErrors: an error thrown in a page is stored once, reduced, without p
   await withFlag(page, "clientErrors");
   const stored = "Error: E2E client error for <email>";
   const before = (await clientErrorRows(stored))[0]?.count ?? 0;
+  // Counts the reports the tab hands to the browser (sendBeacon, its keepalive fetch fallback), so « sent once » is read
+  // from the tab itself instead of waiting a fixed time for a second row that should never come.
+  await page.addInitScript((path) => {
+    const w = window as unknown as { __reports: number };
+    w.__reports = 0;
+    const beacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url, data) => { if (String(url).endsWith(path)) w.__reports++; return beacon(url, data); };
+    const f = window.fetch.bind(window);
+    window.fetch = (input, init) => { if (String(input instanceof Request ? input.url : input).endsWith(path)) w.__reports++; return f(input, init); };
+  }, CLIENT_ERRORS_PATH);
   await page.goto("/aide?token=E2E-SECRET", { waitUntil: "load" });
-  // Thrown twice from a timer (uncaught, as a bug would be): the tab sends the first, then knows it.
-  await page.evaluate(() => {
+  // Thrown twice from a timer (uncaught, as a bug would be): the tab sends the first, then knows it. The evaluation ends
+  // once both have been thrown (and so handed to the reporter).
+  await page.evaluate(() => new Promise<void>((done) => {
     setTimeout(() => { throw new Error("E2E client error for lena@example.com"); });
     setTimeout(() => { throw new Error("E2E client error for lena@example.com"); }, 50);
-  });
+    setTimeout(done, 100);
+  }));
   await expect.poll(async () => (await clientErrorRows(stored))[0]?.count ?? 0, { timeout: 10_000 }).toBe(before + 1);
-  await page.waitForTimeout(1_000);
+  // The first report is stored, so the flag read it waited for is done: a second one would already have been handed over.
+  expect(await page.evaluate(() => (window as unknown as { __reports: number }).__reports)).toBe(1);
   const [row] = await clientErrorRows(stored);
   expect(row).toMatchObject({ count: before + 1, path: "/aide", signedInCount: 0 });
   expect(row.browser).toMatch(/^Chrome \d+$/);
@@ -200,7 +214,10 @@ test("twoFactor: a member turns it on, then signs in with a code; a recovery cod
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Two-factor authentication" })).toBeVisible();
-  await page.getByLabel("Code").fill("000000");
+  // A wrong code: one that no step the server accepts in the next minutes can match (« 000000 » could, once in a while).
+  const near = Array.from({ length: 8 }, (_, i) => hotp(secret, timeStep(Date.now()) - BigInt(2) + BigInt(i)));
+  const wrong = ["000000", "000001", "000002"].find((c) => !near.includes(c))!;
+  await page.getByLabel("Code").fill(wrong);
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page.locator(".auth-msg")).toContainText("Invalid code.");
   await page.getByLabel("Code").fill(totp(secret, Date.now() + 30_000));

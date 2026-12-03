@@ -56,7 +56,8 @@ export function Root({ signedOut = false, landing }: { signedOut?: boolean; land
       const wantsForgot = q.get("forgot") === "1";
       // Referral link: the server keeps the code in a cookie until the account is created, whichever way.
       if (ref) {
-        fetch("/api/referrals/visit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ref }) })
+        // keepalive: a visitor who follows a link right away (Google sign-in, a legal page) must not cancel the cookie.
+        fetch("/api/referrals/visit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ref }), keepalive: true })
           .then(async (r) => { if (r.ok) setReferrer((await r.json()).username); })
           .catch(() => {});
       }
