@@ -681,7 +681,8 @@ async fn photo_preview(State(p): State<AppState>, Path(id): Path<String>, header
     Ok(with_headers(StatusCode::OK, svg, &[("content-type", "image/svg+xml".into()), ("cache-control", "private, max-age=3600".into()), ("vary", "Cookie".into())]))
 }
 
-/// Cover of a collection (signed-in members; a draft only for its creator). A suspended collection keeps the
+/// Cover of a collection (signed-in members; a draft only for its creator, one in review only for its creator and the
+/// moderators). A suspended collection keeps the
 /// placeholder for everyone except its creator and moderators.
 async fn series_cover(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
@@ -692,7 +693,7 @@ async fn series_cover(State(p): State<AppState>, Path(slug): Path<String>, heade
     .fetch_optional(&p.pool)
     .await?;
     let (slug, status, cover_key, creator_user) = match series {
-        Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) => s,
+        Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) && !platform::auth::hidden_in_review(&p, &s.1, &s.3, Some(&user)) => s,
         _ => return Err(Error::app(ErrorCode::NOT_FOUND)),
     };
     let cover_visible = status != "SUSPENDED" || creator_user == user.id || may_moderate(&p, &user);

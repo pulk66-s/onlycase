@@ -122,3 +122,12 @@ async fn a_draft_or_unknown_series_is_not_found() {
     ctx.exec(r#"UPDATE "Series" SET "status" = 'DRAFT'"#).await;
     assert_eq!(code(ctx.eco.get_collection(&ctx.user, &ctx.demo.series_slug).await), ErrorCode::NOT_FOUND);
 }
+
+/// Authorization audit: a collection in review can't be opened by another member; its creator still sees it.
+#[tokio::test]
+async fn a_collection_in_review_is_only_for_its_creator() {
+    let ctx = setup().await;
+    ctx.exec(r#"UPDATE "Series" SET "status" = 'IN_REVIEW'"#).await;
+    assert_eq!(code(ctx.eco.get_collection(&ctx.user, &ctx.demo.series_slug).await), ErrorCode::NOT_FOUND);
+    assert!(ctx.eco.get_collection(&ctx.demo.creator_user_id, &ctx.demo.series_slug).await.is_ok());
+}

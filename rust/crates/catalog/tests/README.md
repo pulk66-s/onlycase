@@ -10,7 +10,7 @@ le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (184 tests, +1 ignoré)
+cargo test -p catalog                    # tout (185 tests, +1 ignoré)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -313,6 +313,7 @@ brouillon n'est visible que par son créateur ; une collection suspendue montre 
 | `seeded_photos_get_a_placeholder` | Photo de démo sans fichier : SVG de remplacement, `no-store` |
 | `teasers_are_served_for_collections_on_sale` | Photo marquée teaser, collection en vente ou la sienne, jamais masquée ni en attente de validation ; modérateurs ; SVG pour la démo |
 | `search_and_favourites_routes` | `GET /api/search` (formes JSON, 400 `INVALID_BODY` sur un paramètre invalide), `PUT`/`DELETE /api/me/favourites/{slug}` (`{ favourite, count }`, 401 sans session, 404 à l'ajout d'une case inconnue, retrait identique pour tout slug, 403 depuis un autre site, 429 après 300 par heure), `GET /api/me/favourites` (`slugs`) ; recherche limitée à 120 par minute et par membre (429) |
+| `a_collection_in_review_is_only_for_its_creator_and_moderators` | Audit d'autorisation : collection en revue → couverture 404 pour un autre membre, vraie couverture pour le créateur et les modérateurs ; mise en favori 404 sauf pour son créateur |
 | `collection_covers` | Brouillon : son créateur seulement ; couverture stockée ; suspendue : remplacement pour les membres, vraie couverture pour le créateur et les modérateurs |
 
 ## `kyc.rs`, la vérification d'identité des créateurs (Didit)

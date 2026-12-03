@@ -111,6 +111,18 @@ pub fn may_moderate(p: &Platform, user: &User) -> bool {
     user.role == "ADMIN" && (p.settings.super_admin_email().is_none() || is_super_admin(p, &user.email))
 }
 
+/// `hiddenInReview` (src/server/review-visibility.ts): a collection submitted for review (IN_REVIEW) has not been approved
+/// yet, so its case page, odds, collection page, cover and favourites answer only its creator and the moderators; a shared
+/// link can't get around the review. Drafts keep each caller's own rule. `viewer`: the signed-in member (None signed out).
+pub fn hidden_in_review(p: &Platform, status: &str, creator_user_id: &str, viewer: Option<&User>) -> bool {
+    status == "IN_REVIEW" && !viewer.is_some_and(|v| v.id == creator_user_id || may_moderate(p, v))
+}
+
+/// `hiddenInReview` with a bare member id (callers that only know who it is: no moderator access).
+pub fn hidden_in_review_for(status: &str, creator_user_id: &str, viewer_id: &str) -> bool {
+    status == "IN_REVIEW" && viewer_id != creator_user_id
+}
+
 /// `promoteIfSuperAdmin`.
 pub async fn promote_if_super_admin(p: &Platform, mut user: User) -> Result<User> {
     if user.role == "ADMIN" || !is_super_admin(p, &user.email) {

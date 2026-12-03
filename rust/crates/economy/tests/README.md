@@ -167,6 +167,7 @@ collection (`buyCases` : nom, prix ×1 et ×10 ; même règle que le craft). À 
 | `no_buyable_case_for_the_creator_off_live_or_inactive_creator` | Aucune caisse à acheter pour le créateur, ni pour une collection archivée, suspendue ou en revue, ni quand le créateur est désactivé |
 | `reports_the_shard_balance_and_the_completion` | Après un ×10 : même solde de shards, autant de photos possédées que de nouveaux tirages |
 | `a_draft_or_unknown_series_is_not_found` | Collection inconnue ou en brouillon : `NOT_FOUND` |
+| `a_collection_in_review_is_only_for_its_creator` | Audit d'autorisation : collection en revue → `NOT_FOUND` pour un autre membre ; son créateur la voit |
 
 ## `fairness.rs`, le tirage vérifiable de bout en bout
 
@@ -284,6 +285,7 @@ légendaire, sa dépense de la semaine et son alerte, et son auto-exclusion.
 | `highlights_keep_the_two_rarest_tiers_newest_first_ten_at_most` | Le fil ne garde qu'Épique et Légendaire, du plus récent au plus ancien, 10 au plus |
 | `without_pity_there_is_no_maximum_nor_histogram` | Pity désactivée : ni maximum, ni moyenne, ni histogrammes |
 | `an_unknown_case_is_not_found` | Caisse inconnue : `NOT_FOUND` |
+| `drafts_and_cases_in_review_are_not_public` | Audit d'autorisation : brouillon → `NOT_FOUND` pour tous (comme la page) ; en revue → `NOT_FOUND` hors créateur et modérateurs |
 | `the_histogram_buckets_gaps_by_five` | Tranches de 5 (la dernière plus courte), parts pondérées, écart au-delà du max dans la dernière tranche |
 | `a_fresh_member_starts_with_empty_counters` | Nouveau membre : légendaire garanti dans 90, Rare+ dans 10, 1 %, pas de pity souple, rien dépensé |
 | `soft_pity_shows_in_the_member_state` | 80 ouvertures sans légendaire : garanti dans 10, chance 37 %, pity souple active |
