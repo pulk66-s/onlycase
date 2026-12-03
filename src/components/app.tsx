@@ -126,17 +126,18 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const [limits, setLimits] = useState<BuyLimits | null>(null);
   /** Onboarding tips of the account (read with the profile), and the shards of a first duplicate waiting for its tip. */
   const tipsStore = useTipsState();
-  const loadTips = tipsStore.load;
+  const beginTipsLoad = tipsStore.beginLoad;
   const [dupShards, setDupShards] = useState<{ shards: number; onDecraft: boolean } | null>(null);
   /** Help page to open on the help tab (« Learn more → » of a tip). */
   const [helpTopic, setHelpTopic] = useState<string | null>(null);
   const readMe = useCallback((withProfile: boolean) => {
+    const loadTips = withProfile ? beginTipsLoad() : null;
     fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => {
       if (!m) return;
-      if (withProfile) { setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived }); loadTips(m); }
+      if (withProfile) { setMe({ username: m.username, email: m.email, role: m.role, withdrawalWaived: m.withdrawalWaived }); loadTips?.(m); }
       setLimits({ selfExcludedUntil: m.selfExcludedUntil, remainingCents: m.weeklySpendLimitCents != null ? m.weeklySpendLimitCents - m.weeklySpentCents : Infinity });
     }).catch(() => {});
-  }, [loadTips]);
+  }, [beginTipsLoad]);
   useEffect(() => { readMe(true); }, [readMe]);
   /** An opening gave duplicates: their tip shows once the opening screen is closed (never during the reveal). */
   const noteOpening = useCallback((r: OpenResult) => {

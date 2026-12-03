@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "@/i18n/provider";
-import { applyTipsAction, type TipId, type TipsAction, type TipsState } from "@/lib/tips";
+import { accountReadApplies, applyTipsAction, type TipId, type TipsAction, type TipsState } from "@/lib/tips";
 import { duplicateTipLine } from "@/lib/draw/duplicates";
 import { useFlags } from "./flags";
 import { pct, PITY_DISABLED, type CaseData } from "./types";
@@ -30,19 +30,34 @@ export const useTips = () => useContext(Ctx);
 /** The tips state of the account, with optimistic changes (`PUT /api/me/tips` answers with the stored state). */
 export function useTipsState() {
   const [state, setState] = useState<TipsState | null>(null);
-  const load = useCallback((m: { tipsSeen?: string[] | null; tipsOff?: boolean }) => setState({ seen: m.tipsSeen ?? [], off: !!m.tipsOff }), []);
   /** Number of the latest request: an older answer arriving late must not bring back a tip dismissed since. */
   const seq = useRef(0);
+  /** Requests still on their way. */
+  const pending = useRef(0);
+  /**
+   * Call when GET /api/me starts; gives what to do with its answer. A read that may predate a change made on screen
+   * (see `accountReadApplies`) leaves the tips as they are, unless none were read yet.
+   */
+  const beginLoad = useCallback(() => {
+    const atStart = { seq: seq.current, pending: pending.current };
+    return (m: { tipsSeen?: string[] | null; tipsOff?: boolean }) => {
+      const applies = accountReadApplies(atStart, { seq: seq.current, pending: pending.current });
+      setState((s) => (s === null || applies ? { seen: m.tipsSeen ?? [], off: !!m.tipsOff } : s));
+    };
+  }, []);
   const act = useCallback((action: TipsAction) => {
     setState((s) => (s ? applyTipsAction(s, action) : s));
     const n = ++seq.current;
-    fetch("/api/me/tips", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) })
+    pending.current++;
+    // keepalive: a reload or a link followed right after « Got it » must not cancel the change.
+    fetch("/api/me/tips", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action), keepalive: true })
       .then((r) => (r.ok ? r.json() : null))
       .then((r: { tipsSeen: string[]; tipsOff: boolean } | null) => { if (r && n === seq.current) setState({ seen: r.tipsSeen, off: r.tipsOff }); })
       // Offline or refused: the change stays on screen for this visit, the account keeps its state.
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { pending.current--; });
   }, []);
-  return { state, load, act };
+  return { state, beginLoad, act };
 }
 
 /** Never covered by a tip: whatever buys or opens a case, and the odds of a case page. */

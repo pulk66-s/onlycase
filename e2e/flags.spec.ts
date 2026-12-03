@@ -40,13 +40,19 @@ test("onboardingTips: the welcome card, then the Explore tip, remembered on the 
   const welcome = page.getByRole("status", { name: `Welcome ${tipster.username}!` });
   await expect(welcome).toBeVisible();
   await expect(welcome).toContainText("No tutorial: a short tip will show the first time you open each screen.");
+  // Each click stores the tip on the account (PUT /api/me/tips): wait for it, or the reload below may cancel it.
+  const tipsStored = () => page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/api/me/tips" && r.ok());
+  let stored = tipsStored();
   await welcome.getByRole("button", { name: "OK" }).click();
+  await stored;
   await expect(welcome).toBeHidden();
 
   const tip = page.getByRole("dialog", { name: "Creators, series and cases" });
   await expect(tip).toBeVisible();
   await expect(tip).toContainText("A case gives you one photo of the series, drawn at random.");
+  stored = tipsStored();
   await tip.getByRole("button", { name: "Got it" }).click();
+  await stored;
   await expect(tip).toBeHidden();
 
   // Seen tips are stored on the account: a reload (account read again) shows neither.
