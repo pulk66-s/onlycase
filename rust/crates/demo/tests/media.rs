@@ -8,7 +8,8 @@
 //! stripped of its metadata (EXIF, GPS, XMP, IPTC, comments; orientation applied) before it is cached.
 //!
 //! ## What is tested
-//! `cache_name`, `retry_delay`, `download`, `seed_demo_media` (src/demo_media.rs), `still_format`,
+//! `cache_name`, `retry_delay`, `download` (bounded: 15 MB, timeout, 3 https redirects), `redirect_allowed`,
+//! `seed_demo_media` (src/demo_media.rs), `still_format`,
 //! `has_image_metadata`, `strip_still_image` (src/demo_exif.rs).
 //!
 //! ## How
@@ -18,13 +19,15 @@
 
 mod common;
 
-use std::sync::atomic::Ordering;
+use std::io::{Read, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{exif_fixture, fake_media, setup, setup_with};
 use demo::demo::create_demo_series;
 use demo::demo_exif::{has_image_metadata, still_format, strip_still_image, StillFormat};
-use demo::demo_media::{cache_name, download, retry_delay, seed_demo_media};
+use demo::demo_media::{cache_name, download, redirect_allowed, retry_delay, seed_demo_media, MAX_DOWNLOAD_BYTES, MAX_REDIRECTS};
 
 /// Short URLs: every run of non-alphanumeric characters becomes "_"; long ones keep their last 80 characters and a
 /// SHA-1 prefix, so two long URLs with the same tail do not collide.
@@ -173,4 +176,100 @@ async fn seed_demo_media_replaces_the_placeholders_and_adds_a_cover() {
 async fn seed_demo_media_is_refused_in_production() {
     let ctx = setup_with(&[("NODE_ENV", "production")]).await;
     assert_eq!(seed_demo_media(&ctx.p).await.unwrap_err().to_string(), "Demo media is reserved for development.");
+}
+
+/* ---------- Bounded downloads (src/server/demo-media.test.ts) ---------- */
+
+/// A raw HTTP server on threads, on the loopback (never the network): `/declared` announces 16 MB, `/endless` streams
+/// 1 MiB chunks without a size until the client hangs up, `/slow` never answers, `/to-http` redirects to `/target` over
+/// plain http. Returns the base URL, the chunks written and the hits on `/target`.
+fn raw_server() -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (chunks, target) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (c, t, b) = (chunks.clone(), target.clone(), base.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut s) = stream else { continue };
+            let (c, t, b) = (c.clone(), t.clone(), b.clone());
+            std::thread::spawn(move || {
+                let mut req = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let path = String::from_utf8_lossy(&req).split_whitespace().nth(1).unwrap_or("").to_string();
+                let chunk = vec![0u8; 1024 * 1024];
+                match path.as_str() {
+                    "/declared" => {
+                        let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", 16 * 1024 * 1024).as_bytes());
+                        let _ = s.write_all(&chunk);
+                        std::thread::sleep(Duration::from_secs(5));
+                    }
+                    "/endless" => {
+                        let _ = s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n");
+                        let mut next = || s.write_all(format!("{:x}\r\n", chunk.len()).as_bytes()).and_then(|_| s.write_all(&chunk)).and_then(|_| s.write_all(b"\r\n"));
+                        while next().is_ok() && c.fetch_add(1, Ordering::SeqCst) < 200 {}
+                    }
+                    "/slow" => std::thread::sleep(Duration::from_secs(10)),
+                    "/to-http" => {
+                        let _ = s.write_all(format!("HTTP/1.1 302 Found\r\nLocation: {b}/target\r\nContent-Length: 0\r\n\r\n").as_bytes());
+                    }
+                    _ => {
+                        t.fetch_add(1, Ordering::SeqCst);
+                        let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+                    }
+                }
+            });
+        }
+    });
+    (base, chunks, target)
+}
+
+/// 15 MB at most: a declared size over it is refused unread, a streamed body stops being read past it; neither is
+/// cached.
+#[tokio::test]
+async fn downloads_over_15_mb_are_refused() {
+    let ctx = setup().await;
+    let (base, chunks, _) = raw_server();
+    let start = Instant::now();
+    for path in ["/declared", "/endless"] {
+        let url = format!("{base}{path}");
+        let err = download(&ctx.p, &url, &[]).await.unwrap_err().to_string();
+        assert_eq!(err, format!("{url}: larger than {MAX_DOWNLOAD_BYTES} bytes"));
+        assert!(!ctx.storage.path().join("_demo-cache").join(cache_name(&url)).exists());
+    }
+    // The declared one is not waited for (its server holds the line 5 s); the endless one stops near 15 MiB.
+    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+    assert!(chunks.load(Ordering::SeqCst) < 100, "{} chunks written", chunks.load(Ordering::SeqCst));
+}
+
+/// A server that never answers times out (`DEMO_FETCH_TIMEOUT_MS`, 30 s by default).
+#[tokio::test]
+async fn a_server_that_never_answers_times_out() {
+    let ctx = setup_with(&[("DEMO_FETCH_TIMEOUT_MS", "300")]).await;
+    let (base, _, _) = raw_server();
+    let start = Instant::now();
+    assert!(download(&ctx.p, &format!("{base}/slow"), &[]).await.is_err());
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+}
+
+/// Redirects: at most 3, each to an https URL; a redirect to plain http is not followed.
+#[tokio::test]
+async fn redirects_are_limited_and_https_only() {
+    let https = url::Url::parse("https://cdn.example/a.jpg").unwrap();
+    assert_eq!(MAX_REDIRECTS, 3);
+    for followed in 0..MAX_REDIRECTS {
+        assert_eq!(redirect_allowed(&https, followed), Ok(()));
+    }
+    assert_eq!(redirect_allowed(&https, MAX_REDIRECTS), Err("too many redirects"));
+    assert_eq!(redirect_allowed(&url::Url::parse("http://cdn.example/a.jpg").unwrap(), 0), Err("redirect to a non-https URL refused"));
+
+    let ctx = setup().await;
+    let (base, _, target) = raw_server();
+    assert!(download(&ctx.p, &format!("{base}/to-http"), &[]).await.is_err());
+    assert_eq!(target.load(Ordering::SeqCst), 0);
 }

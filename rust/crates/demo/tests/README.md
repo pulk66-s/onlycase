@@ -104,7 +104,9 @@ créateurs de démo, avec le même code qu'un vrai membre :
 
 **Fonctionnalité.** Chaque URL est téléchargée une fois puis lue depuis `STORAGE_DIR/_demo-cache`. Les requêtes sont
 espacées de 700 ms. Un 429 ou un 503 est relancé après le délai demandé (`Retry-After`, 10 s par défaut, + 0,5 s), au
-plus 6 fois.
+plus 6 fois. Chaque téléchargement est borné : 15 Mo au plus (lus par morceaux, abandonnés au-delà ; une taille annoncée
+plus grande est refusée sans lecture), un délai (`DEMO_FETCH_TIMEOUT_MS`, 30 s par défaut), 3 redirections au plus,
+uniquement vers du https.
 
 `seedDemoMedia` (développement seulement) remplace l'art provisoire de Golden Hour par de vrais médias (photos, GIF,
 MP4, WebM), passés par le pipeline d'upload normal, et ajoute une couverture.
@@ -123,6 +125,9 @@ fixtures sont dans `test/fixtures/demo-exif`. Le nettoyage des fichiers mis en c
 | `downloads_once_then_reads_the_cache` | Le second appel lit le cache sans requête |
 | `requests_are_spaced_out` | Trois requêtes : au moins 1,4 s au total |
 | `retries_on_429_and_fails_on_http_errors` | Deux 429 puis succès (≥ 3 s) ; un 404 est une erreur « url: HTTP 404 », non mise en cache |
+| `downloads_over_15_mb_are_refused` | Faux serveur local : 16 Mo annoncés refusés sans attendre le corps ; corps sans taille et sans fin abandonné vers 15 Mo ; rien en cache |
+| `a_server_that_never_answers_times_out` | Serveur muet : erreur après `DEMO_FETCH_TIMEOUT_MS` (300 ms ici) |
+| `redirects_are_limited_and_https_only` | 3 redirections au plus, https seulement ; une redirection vers du http n'est pas suivie |
 | `seed_demo_media_replaces_the_placeholders_and_adds_a_cover` | 19 photos remplacées (MP4 pour 16, WebM pour 17), une couverture ; relance : rien à faire |
 | `seed_demo_media_is_refused_in_production` | Refusé en production |
 

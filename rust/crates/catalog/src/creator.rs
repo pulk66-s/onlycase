@@ -259,10 +259,12 @@ pub async fn update_series(
     let mut tx = p.pool.begin().await?;
     // A legal consent: every real switch is recorded in CombatConsent (collection, creator, member who acted, on/off, date).
     if let Some(allowed) = combat_allowed {
+        // Deleted meanwhile (after the ownership check): NOT_FOUND, like Prisma's P2025 in the TypeScript.
         let current: Option<NaiveDateTime> = sqlx::query_scalar(r#"SELECT "combatAllowedAt" FROM "Series" WHERE "id" = $1 FOR UPDATE"#)
             .bind(series_id)
-            .fetch_one(&mut *tx)
-            .await?;
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| Error::app(ErrorCode::NOT_FOUND))?;
         if allowed != current.is_some() {
             sqlx::query(r#"INSERT INTO "CombatConsent" ("id", "seriesId", "creatorId", "userId", "allowed", "createdAt") VALUES ($1, $2, $3, $4, $5, $6)"#)
                 .bind(new_id())
@@ -275,7 +277,7 @@ pub async fn update_series(
                 .await?;
         }
     }
-    sqlx::query(
+    let updated = sqlx::query(
         r#"UPDATE "Series" SET "title" = COALESCE($2, "title"), "description" = CASE WHEN $3 THEN $4 ELSE "description" END,
            "combatAllowedAt" = CASE WHEN $5::boolean IS NULL THEN "combatAllowedAt" WHEN NOT $5 THEN NULL ELSE COALESCE("combatAllowedAt", $6) END
            WHERE "id" = $1"#,
@@ -288,6 +290,10 @@ pub async fn update_series(
     .bind(now)
     .execute(&mut *tx)
     .await?;
+    // A collection deleted meanwhile matches no row (Prisma's P2025 in the TypeScript): NOT_FOUND.
+    if updated.rows_affected() == 0 {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -310,8 +316,9 @@ pub async fn delete_series(p: &Platform, user_id: &str, series_id: &str) -> Resu
     sqlx::query(r#"DELETE FROM "Case" WHERE "seriesId" = $1"#).bind(series_id).execute(&mut *tx).await?;
     sqlx::query(r#"DELETE FROM "Photo" WHERE "seriesId" = $1"#).bind(series_id).execute(&mut *tx).await?;
     let deleted = sqlx::query(r#"DELETE FROM "Series" WHERE "id" = $1"#).bind(series_id).execute(&mut *tx).await?;
+    // Deleted meanwhile (Prisma's P2025 in the TypeScript): NOT_FOUND, nothing else removed.
     if deleted.rows_affected() == 0 {
-        return Err(Error::internal("Record to delete does not exist."));
+        return Err(Error::app(ErrorCode::NOT_FOUND));
     }
     tx.commit().await?;
     for k in &keys {
@@ -596,7 +603,7 @@ pub async fn update_photo(p: &Platform, user_id: &str, photo_id: &str, input: Up
             }
         }
     }
-    sqlx::query(
+    let updated = sqlx::query(
         r#"UPDATE "Photo" SET "title" = COALESCE($2, "title"), "isPreview" = COALESCE($3, "isPreview"), "isBonus" = COALESCE($4, "isBonus"),
            "rarity" = COALESCE($5, "rarity") WHERE "id" = $1"#,
     )
@@ -607,6 +614,10 @@ pub async fn update_photo(p: &Platform, user_id: &str, photo_id: &str, input: Up
     .bind(rarity)
     .execute(&p.pool)
     .await?;
+    // A photo deleted meanwhile matches no row (Prisma's P2025 in the TypeScript): NOT_FOUND.
+    if updated.rows_affected() == 0 {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
     Ok(())
 }
 
@@ -616,7 +627,11 @@ pub async fn delete_photo(p: &Platform, user_id: &str, photo_id: &str) -> Result
     if photo.pending_at.is_none() {
         require_draft(&photo.series_status)?;
     }
-    sqlx::query(r#"DELETE FROM "Photo" WHERE "id" = $1"#).bind(photo_id).execute(&p.pool).await?;
+    let deleted = sqlx::query(r#"DELETE FROM "Photo" WHERE "id" = $1"#).bind(photo_id).execute(&p.pool).await?;
+    // Deleted meanwhile (Prisma's P2025 in the TypeScript): NOT_FOUND; whoever deleted the row removes its files.
+    if deleted.rows_affected() == 0 {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
     delete_image(p, Some(&photo.storage_key)).await;
     Ok(())
 }

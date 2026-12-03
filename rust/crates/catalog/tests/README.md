@@ -148,6 +148,7 @@ sont des images (réencodées) ou des zips (gardés tels quels, jamais ouverts).
 | `the_teaser_is_small_with_its_bottom_blurred` | Teaser ≤ 360×480, haut net (contraste > 80), bas flou (contraste 4 fois moindre), construit une seule fois |
 | `missing_thumbnails_are_rebuilt` | Une miniature manquante est reconstruite et gardée |
 | `files_are_private_and_deleted_with_their_derivatives` | Mode 0600 ; la suppression retire original, miniature et teaser ; clés inconnues ignorées |
+| `a_thumbnail_that_cannot_be_written_takes_the_original_with_it` | Miniature impossible à écrire : l'original est supprimé aussi, aucun fichier orphelin |
 | `feature_request_attachments` | Zip gardé (50 Mo max, archive vide acceptée) ; image réencodée dans 2400×2400 ; autre fichier refusé ; GIF animé gardé animé ; suppression |
 | `animations_are_limited_in_total_pixels` | Une animation compte toutes ses images dans la limite de 50 millions de pixels (comme sharp) : 15 images de 2000×2000 en 56 Ko refusées en photo et en pièce jointe, sans tout décoder ; un GIF ordinaire de 3 images reste animé |
 
@@ -319,6 +320,7 @@ corps, puis règles. Les messages d'erreur sont dans la langue du membre.
 | `photo_bodies_are_capped_before_they_are_buffered` | Taille annoncée au-delà de 50 Mo + l'enveloppe multipart : 400 `INVALID_IMAGE` sans lecture du corps, rien de stocké ; une photo honnête de 3 Mo passe (au-delà des 2 Mo par défaut d'axum) |
 | `a_streamed_cover_stops_being_read_past_the_limit` | Corps sans taille (chunked) et sans fin : la lecture s'arrête après 12 Mo + l'enveloppe, 400 `INVALID_IMAGE` |
 | `a_cover_the_database_refuses_leaves_no_file` | Si l'écriture en base échoue, ou ne trouve plus la collection (`NOT_FOUND`), la nouvelle couverture est supprimée du disque |
+| `a_collection_or_photo_deleted_meanwhile_is_not_found` | Collection ou photo supprimée entre la vérification et l'écriture (renommage, consentement, suppression, photo modifiée ou supprimée) : `NOT_FOUND`, pas une 500 ; la suppression de collection est annulée |
 | `withdrawing_from_review_over_http` | `DELETE /api/creator/series/{id}/publish` : `{ ok: true }`, puis 400 avec le motif si la collection n'est plus en relecture ; un non-créateur reçoit 403 |
 
 ## `api_catalog.rs`, catalogue et médias en HTTP

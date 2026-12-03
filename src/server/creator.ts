@@ -42,6 +42,18 @@ async function ownedSeries(userId: string, seriesId: string) {
   if (!series) throw new AppError("NOT_FOUND");
   return { creator, series };
 }
+/**
+ * Prisma's P2025: the row an update or delete targets is gone, deleted by a concurrent request after the ownership check.
+ * The member gets NOT_FOUND (like a missing row at the check), not a 500.
+ */
+const isMissingRow = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025";
+async function orNotFound<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (e) {
+    throw isMissingRow(e) ? new AppError("NOT_FOUND") : e;
+  }
+}
 const requireDraft = (status: string) => {
   if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "This collection is submitted or published: its photos and their rarities can no longer change. Create a new collection.");
 };
@@ -120,19 +132,20 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
   }
   if (input.description !== undefined) data.description = input.description?.trim().slice(0, 500) || null;
   if (input.combatAllowed === undefined) {
-    await prisma.series.update({ where: { id: seriesId }, data });
+    await orNotFound(prisma.series.update({ where: { id: seriesId }, data }));
     return;
   }
   // A legal consent: every real switch is recorded (CombatConsent: collection, creator, member who acted, on/off, date).
-  await prisma.$transaction(async (tx) => {
+  await orNotFound(prisma.$transaction(async (tx) => {
     const [row] = await tx.$queryRaw<{ combatAllowedAt: Date | null }[]>`SELECT "combatAllowedAt" FROM "Series" WHERE "id" = ${seriesId} FOR UPDATE`;
+    if (!row) throw new AppError("NOT_FOUND");
     if (input.combatAllowed !== (row.combatAllowedAt !== null)) {
       const at = new Date();
       data.combatAllowedAt = input.combatAllowed ? at : null;
       await tx.combatConsent.create({ data: { seriesId, creatorId: series.creatorId, userId, allowed: input.combatAllowed!, createdAt: at } });
     }
     await tx.series.update({ where: { id: seriesId }, data });
-  });
+  }));
 }
 
 export async function deleteSeries(userId: string, seriesId: string) {
@@ -143,11 +156,11 @@ export async function deleteSeries(userId: string, seriesId: string) {
   if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
   // A draft never went online: its model releases (if any) go with it. The rows cascade; the encrypted files are removed here.
   const releases = await prisma.modelRelease.findMany({ where: { seriesId }, select: { storageKey: true } });
-  await prisma.$transaction([
+  await orNotFound(prisma.$transaction([
     prisma.case.deleteMany({ where: { seriesId } }),
     prisma.photo.deleteMany({ where: { seriesId } }),
     prisma.series.delete({ where: { id: seriesId } }),
-  ]);
+  ]));
   await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey), deleteReleaseFiles(releases.map((r) => r.storageKey))]);
 }
 
@@ -160,8 +173,9 @@ export async function setCover(userId: string, seriesId: string, image: Buffer) 
     await prisma.series.update({ where: { id: seriesId }, data: { coverKey: key } });
   } catch (e) {
     // Never leave an orphan file behind: the new cover goes if the collection can't point at it.
+    // A collection deleted meanwhile (P2025): same cleanup, NOT_FOUND.
     await deleteImage(key);
-    throw e;
+    throw isMissingRow(e) ? new AppError("NOT_FOUND") : e;
   }
   await deleteImage(series.coverKey);
 }
@@ -295,14 +309,15 @@ export async function updatePhoto(userId: string, photoId: string, input: { titl
       data.rarity = input.rarity;
     }
   }
-  await prisma.photo.update({ where: { id: photoId }, data });
+  await orNotFound(prisma.photo.update({ where: { id: photoId }, data }));
 }
 
 export async function deletePhoto(userId: string, photoId: string) {
   const photo = await ownedPhoto(userId, photoId);
   // A photo waiting for review was never drawn: it can go.
   if (!photo.pendingAt) requireDraft(photo.series.status);
-  await prisma.photo.delete({ where: { id: photoId } });
+  // Deleted meanwhile: whoever deleted the row removes its files.
+  await orNotFound(prisma.photo.delete({ where: { id: photoId } }));
   await deleteImage(photo.storageKey);
 }
 
