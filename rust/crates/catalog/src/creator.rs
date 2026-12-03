@@ -325,9 +325,17 @@ pub async fn set_cover(p: &Platform, user_id: &str, series_id: &str, image: Vec<
     let (_, series) = owned_series(p, user_id, series_id).await?;
     let key = save_image(p, image, Kind::Cover).await?;
     // Never leave an orphan file behind: the new cover goes if the collection can't point at it.
-    if let Err(e) = sqlx::query(r#"UPDATE "Series" SET "coverKey" = $2 WHERE "id" = $1"#).bind(series_id).bind(&key).execute(&p.pool).await {
-        delete_image(p, Some(&key)).await;
-        return Err(e.into());
+    // A collection deleted meanwhile matches no row (Prisma's P2025 in the TypeScript): same cleanup, NOT_FOUND.
+    match sqlx::query(r#"UPDATE "Series" SET "coverKey" = $2 WHERE "id" = $1"#).bind(series_id).bind(&key).execute(&p.pool).await {
+        Ok(done) if done.rows_affected() > 0 => {}
+        Ok(_) => {
+            delete_image(p, Some(&key)).await;
+            return Err(Error::app(ErrorCode::NOT_FOUND));
+        }
+        Err(e) => {
+            delete_image(p, Some(&key)).await;
+            return Err(e.into());
+        }
     }
     delete_image(p, series.cover_key.as_deref()).await;
     Ok(())

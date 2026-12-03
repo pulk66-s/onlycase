@@ -298,7 +298,7 @@ corps, puis règles. Les messages d'erreur sont dans la langue du membre.
 | `rarities_publication_public_page_and_dashboard_over_http` | `{ ratesReset }`, validation des raretés, publication (`attestRights`), page publique, tableau de bord (30 jours), 403 pour un non-créateur |
 | `photo_bodies_are_capped_before_they_are_buffered` | Taille annoncée au-delà de 50 Mo + l'enveloppe multipart : 400 `INVALID_IMAGE` sans lecture du corps, rien de stocké ; une photo honnête de 3 Mo passe (au-delà des 2 Mo par défaut d'axum) |
 | `a_streamed_cover_stops_being_read_past_the_limit` | Corps sans taille (chunked) et sans fin : la lecture s'arrête après 12 Mo + l'enveloppe, 400 `INVALID_IMAGE` |
-| `a_cover_the_database_refuses_leaves_no_file` | Si l'écriture en base échoue, la nouvelle couverture est supprimée du disque |
+| `a_cover_the_database_refuses_leaves_no_file` | Si l'écriture en base échoue, ou ne trouve plus la collection (`NOT_FOUND`), la nouvelle couverture est supprimée du disque |
 | `withdrawing_from_review_over_http` | `DELETE /api/creator/series/{id}/publish` : `{ ok: true }`, puis 400 avec le motif si la collection n'est plus en relecture ; un non-créateur reçoit 403 |
 
 ## `api_catalog.rs`, catalogue et médias en HTTP

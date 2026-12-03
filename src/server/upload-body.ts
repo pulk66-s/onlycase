@@ -27,5 +27,5 @@ export async function readUploadForm(req: Request, max: number, tooBig: () => Ap
       chunks.push(value);
     }
   }
-  return new Response(new Uint8Array(Buffer.concat(chunks)), { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData();
+  return new Response(Buffer.concat(chunks), { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData();
 }

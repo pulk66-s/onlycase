@@ -346,7 +346,7 @@ async fn a_streamed_cover_stops_being_read_past_the_limit() {
     assert!(!ctx.storage.path().join("covers").exists());
 }
 
-/// A cover whose database write fails leaves no file behind (the update is made to fail by a trigger).
+/// A cover whose database write fails, or matches no row, leaves no file behind (triggers make the update fail, then skip the row).
 #[tokio::test]
 async fn a_cover_the_database_refuses_leaves_no_file() {
     let ctx = setup().await;
@@ -355,5 +355,13 @@ async fn a_cover_the_database_refuses_leaves_no_file() {
     exec(&ctx, r#"CREATE TRIGGER oc_fail BEFORE UPDATE ON "Series" FOR EACH ROW EXECUTE FUNCTION oc_fail()"#).await;
     assert!(catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(2)).await.is_err());
     let covers = ctx.storage.path().join("covers");
+    assert_eq!(std::fs::read_dir(&covers).map(|d| d.count()).unwrap_or(0), 0);
+
+    // The collection gone between the ownership check and the update (simulated by a trigger that skips the row):
+    // the update matches nothing, NOT_FOUND, and the new file goes too.
+    exec(&ctx, r#"DROP TRIGGER oc_fail ON "Series""#).await;
+    exec(&ctx, r#"CREATE FUNCTION oc_skip() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql"#).await;
+    exec(&ctx, r#"CREATE TRIGGER oc_skip BEFORE UPDATE ON "Series" FOR EACH ROW EXECUTE FUNCTION oc_skip()"#).await;
+    assert_eq!(code(catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(3)).await), platform::ErrorCode::NOT_FOUND);
     assert_eq!(std::fs::read_dir(&covers).map(|d| d.count()).unwrap_or(0), 0);
 }
