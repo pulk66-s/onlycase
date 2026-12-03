@@ -5,8 +5,12 @@ import { AppError } from "./errors";
 import { enabledLocales } from "./locales";
 import { createSession, deleteSession, findSessionUser, SESSION_DAYS } from "./session";
 import { isSuperAdmin, mayModerate, promoteIfSuperAdmin } from "./super-admin";
+import { assertModeratorTwoFactor, CHALLENGE_TTL_MS, createChallenge } from "./two-factor";
 
 export const SESSION_COOKIE = "oc_session";
+/** A sign-in waiting for its two-factor code (flag twoFactor): only sent to the code step. */
+export const TWO_FACTOR_COOKIE = "oc_2fa";
+const TWO_FACTOR_PATH = "/api/auth/two-factor";
 const cookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" });
 
 /**
@@ -17,6 +21,20 @@ export async function startSession(userId: string, req?: Request) {
   const { token, expiresAt } = await createSession(userId);
   (await cookies()).set(SESSION_COOKIE, token, { ...cookieBase(), expires: expiresAt, maxAge: SESSION_DAYS * 86_400 });
   if (req) await settleMemberLocale(userId, req);
+}
+
+/** The password (or Google) step passed for an account with 2FA: a pending sign-in in the `oc_2fa` cookie, no session yet. */
+export async function startTwoFactorChallenge(userId: string, method: "password" | "google") {
+  const token = await createChallenge(userId, method);
+  (await cookies()).set(TWO_FACTOR_COOKIE, token, { ...cookieBase(), path: TWO_FACTOR_PATH, maxAge: CHALLENGE_TTL_MS / 1000 });
+}
+
+export async function twoFactorChallengeToken() {
+  return (await cookies()).get(TWO_FACTOR_COOKIE)?.value;
+}
+
+export async function clearTwoFactorChallenge() {
+  (await cookies()).set(TWO_FACTOR_COOKIE, "", { ...cookieBase(), path: TWO_FACTOR_PATH, maxAge: 0 });
 }
 
 /** The one-year `oc_locale` cookie. */
@@ -75,16 +93,21 @@ export async function requireUser(options?: { clearStaleCookie?: boolean }) {
   return user;
 }
 
-/** Moderator-only endpoints. Anyone else gets the same answer as for a route that does not exist. */
+/**
+ * Moderator-only endpoints. Anyone else gets the same answer as for a route that does not exist. While the `twoFactor` flag is
+ * on, a moderator without two-factor authentication gets TWO_FACTOR_REQUIRED (403), which sends them to set it up.
+ */
 export async function requireAdmin() {
   const user = await requireUser();
   if (!mayModerate(user)) throw new AppError("NOT_FOUND");
+  await assertModeratorTwoFactor(user);
   return user;
 }
 
-/** Reserved to the SUPER_ADMIN_EMAIL account itself (not every ADMIN, even in development). */
+/** Reserved to the SUPER_ADMIN_EMAIL account itself (not every ADMIN, even in development); 2FA as for `requireAdmin`. */
 export async function requireSuperAdmin() {
   const user = await requireUser();
   if (!isSuperAdmin(user.email)) throw new AppError("NOT_FOUND");
+  await assertModeratorTwoFactor(user);
   return user;
 }

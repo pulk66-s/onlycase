@@ -74,19 +74,24 @@ const KEY_WEAK = "is too weak (too few distinct bytes): generate it with `openss
  * a bad previous key is skipped (its position is in `skipped`) without disabling the others.
  */
 export function loadKeyring(env: Record<string, string | undefined> = process.env): Keyring {
+  return loadNamedKeyring("MODEL_RELEASE_KEY", "MODEL_RELEASE_KEYS_PREVIOUS", env);
+}
+
+/** `loadKeyring` for another pair of variables (`name`, `previousName`): same formats, same checks, same messages. */
+export function loadNamedKeyring(name: string, previousName: string, env: Record<string, string | undefined> = process.env): Keyring {
   const keys = new Map<string, ReleaseKey>();
   const skipped: number[] = [];
-  const previous = (env.MODEL_RELEASE_KEYS_PREVIOUS ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  const previous = (env[previousName] ?? "").split(",").map((k) => k.trim()).filter(Boolean);
   for (const [i, p] of previous.entries()) {
     const k = parseReleaseKey(p);
     if (k) keys.set(keyIdOf(k), { id: keyIdOf(k), key: k });
     else skipped.push(i + 1);
   }
-  const raw = env.MODEL_RELEASE_KEY?.trim();
-  if (!raw) return { current: null, keys, problem: "MODEL_RELEASE_KEY is not set", skipped };
+  const raw = env[name]?.trim();
+  if (!raw) return { current: null, keys, problem: `${name} is not set`, skipped };
   const decoded = decodeReleaseKey(raw);
-  if (!decoded) return { current: null, keys, problem: `MODEL_RELEASE_KEY ${KEY_FORMAT}`, skipped };
-  if (isWeakKey(decoded)) return { current: null, keys, problem: `MODEL_RELEASE_KEY ${KEY_WEAK}`, skipped };
+  if (!decoded) return { current: null, keys, problem: `${name} ${KEY_FORMAT}`, skipped };
+  if (isWeakKey(decoded)) return { current: null, keys, problem: `${name} ${KEY_WEAK}`, skipped };
   const current = { id: keyIdOf(decoded), key: decoded };
   keys.set(current.id, current);
   return { current, keys, problem: null, skipped };
@@ -95,7 +100,8 @@ export function loadKeyring(env: Record<string, string | undefined> = process.en
 const fileAad = (b: ReleaseBinding) => Buffer.from(["onlycase-release-file-v1", b.releaseId, b.seriesId, b.personId].join("\n"), "utf8");
 const keyAad = (keyId: string, b: ReleaseBinding) => Buffer.from(["onlycase-release-key-v1", keyId, b.releaseId, b.seriesId, b.personId].join("\n"), "utf8");
 
-function seal(key: Buffer, plain: Buffer, aad: Buffer) {
+/** AES-256-GCM with a random IV: IV(12) ‖ tag(16) ‖ ciphertext. */
+export function seal(key: Buffer, plain: Buffer, aad: Buffer) {
   const iv = randomBytes(IV_BYTES);
   const c = createCipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });
   c.setAAD(aad);
@@ -103,7 +109,8 @@ function seal(key: Buffer, plain: Buffer, aad: Buffer) {
   return Buffer.concat([iv, c.getAuthTag(), ct]);
 }
 
-function open(key: Buffer, sealed: Buffer, aad: Buffer) {
+/** Opens what `seal` made; any failure → ReleaseCryptoError. */
+export function open(key: Buffer, sealed: Buffer, aad: Buffer) {
   try {
     if (sealed.length < IV_BYTES + TAG_BYTES) throw new Error();
     const d = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, IV_BYTES), { authTagLength: TAG_BYTES });

@@ -9,17 +9,22 @@ import { ThemeMenu } from "./theme-picker";
 import { api } from "./types";
 
 export type Notice = { kind: "ok" | "error"; text: string };
-/** `request`/`requested`: closed-beta access request; `invite`: account creation from an approved invitation link. */
-type Mode = "login" | "register" | "request" | "requested" | "invite" | "forgot" | "reset" | "sent";
+/**
+ * `request`/`requested`: closed-beta access request; `invite`: account creation from an approved invitation link; `code`: the
+ * second step of a sign-in with two-factor authentication (flag twoFactor), after the password or Google.
+ */
+type Mode = "login" | "register" | "request" | "requested" | "invite" | "forgot" | "reset" | "sent" | "code";
 
-export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, onLoggedIn, onResetDone }: {
+export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, twoFactor, onLoggedIn, onResetDone }: {
   notice: Notice | null; resetToken: string | null; inviteToken: string | null; signup?: boolean; onLoggedIn: () => void; onResetDone: () => void;
+  /** Back from Google for an account with two-factor authentication: straight to the code step. */
+  twoFactor?: boolean;
   /** Username of the member whose referral link brought the visitor. */
   referrer?: string | null;
 }) {
   const t = useT();
   const flags = useFlags();
-  const [chosenMode, setMode] = useState<Mode>(resetToken ? "reset" : inviteToken ? "invite" : signup ? "register" : "login");
+  const [chosenMode, setMode] = useState<Mode>(twoFactor ? "code" : resetToken ? "reset" : inviteToken ? "invite" : signup ? "register" : "login");
   /** With sign-ups switched off, no sign-up form is ever shown (even if it was already open). */
   const mode: Mode = !flags.signups && ["register", "request", "invite"].includes(chosenMode) ? "login" : chosenMode;
   const [invite, setInvite] = useState<{ email: string; firstName: string; username: string | null } | null>(null);
@@ -38,6 +43,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   const [lastName, setLastName] = useState("");
   const [creator, setCreator] = useState(false);
   const [message, setMessage] = useState("");
+  const [code, setCode] = useState("");
 
   useEffect(() => {
     fetch("/api/auth/config").then((r) => r.json()).then((c) => { setGoogle(Boolean(c.google)); setDevMail(Boolean(c.devMail)); setInviteOnly(Boolean(c.inviteOnly)); }).catch(() => {});
@@ -55,7 +61,7 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
       .catch((e) => { setMode("login"); setMsg({ kind: "error", text: (e as Error).message }); });
   }, [inviteToken]);
 
-  const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const post = <T,>(url: string, body: unknown) => api<T>(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const go = (m: Mode) => { setMode(m); setMsg(null); setUnverified(false); };
 
   async function run(fn: () => Promise<void>) {
@@ -70,7 +76,10 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      if (mode === "login") { await post("/api/auth/login", { email, password }); onLoggedIn(); }
+      if (mode === "login") {
+        const r = await post<{ twoFactor?: boolean }>("/api/auth/login", { email, password });
+        if (r.twoFactor) { setPassword(""); setCode(""); go("code"); } else onLoggedIn();
+      }
       else if (mode === "request") { await post("/api/auth/request-access", { email, firstName, lastName, username, creator, message: message.trim() || null, adult }); go("requested"); }
       else if (mode === "register") { await post("/api/auth/register", { email, username, password, acceptTerms: terms, adult }); setPassword(""); go("sent"); }
       else if (mode === "invite") { await post("/api/auth/register", { email: "", username, password, acceptTerms: terms, adult, inviteToken }); setPassword(""); onLoggedIn(); }
@@ -88,6 +97,25 @@ export function AuthScreen({ notice, resetToken, inviteToken, signup, referrer, 
     <button type="button" className="btn btn-gold btn-sm" onClick={openDevLink}>{t("🛠 Dev mode: open the link directly")}</button>
   );
   const resend = () => run(async () => { await post("/api/auth/resend-verification", { email }); setMsg({ kind: "ok", text: "New link sent. Remember to check your spam folder." }); });
+
+  if (mode === "code") {
+    const sendCode = (e: FormEvent) => {
+      e.preventDefault();
+      void run(async () => { await post("/api/auth/two-factor", { code }); setCode(""); onLoggedIn(); });
+    };
+    return (
+      <Shell>
+        <h2>{t("Two-factor authentication")}</h2>
+        <p className="auth-lead">{t("Enter the 6-digit code from your authenticator app, or one of your recovery codes.")}</p>
+        {msg && <p className={`auth-msg ${msg.kind}`} role="alert">{t(msg.text)}</p>}
+        <form onSubmit={sendCode} className="auth-form">
+          <label>{t("Code")}<input type="text" required autoFocus maxLength={40} autoComplete="one-time-code" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} /></label>
+          <button className="btn btn-primary" type="submit" disabled={busy || !code.trim()}>{busy ? "…" : t("Verify")}</button>
+        </form>
+        <button className="auth-link" onClick={() => go("login")}>{t("← Back to log in")}</button>
+      </Shell>
+    );
+  }
 
   if (mode === "requested") {
     return (

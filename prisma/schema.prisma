@@ -103,6 +103,8 @@ enum ModerationActionType {
   RETENTION_PURGE
   /// A moderator opened a model release (decrypted for that one response), with a reason; see ReleaseAccessLog.
   VIEW_MODEL_RELEASE
+  /// The super admin reset a member's two-factor authentication (lost phone and recovery codes), see TwoFactor.
+  RESET_TWO_FACTOR
 }
 
 enum ShardReason {
@@ -214,6 +216,11 @@ model User {
   connectionLogs    ConnectionLog[]
   combatGames       CombatGame[]
   storageUploads    StorageUpload[]
+
+  // Two-factor authentication (flag twoFactor).
+  twoFactor       TwoFactor?
+  twoFactorCodes  TwoFactorRecoveryCode[]
+  twoFactorLogins TwoFactorChallenge[]
   combatProgress    CombatProgress?
 }
 
@@ -1474,4 +1481,47 @@ model StorageUpload {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Two-factor authentication of a member (flag twoFactor, src/server/two-factor.ts): a TOTP secret (RFC 6238, 6 digits,
+/// 30 s, SHA-1), encrypted with TWO_FACTOR_KEY. A row without `enabledAt` is an enrolment waiting for its first code.
+model TwoFactor {
+  userId    String    @id
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// AES-256-GCM: IV(12) ‖ tag(16) ‖ encrypted secret; the authenticated data binds it to `keyId` and `userId`.
+  secret    Bytes
+  /// Fingerprint of the TWO_FACTOR_KEY that encrypted `secret` (never the key).
+  keyId     String
+  enabledAt DateTime?
+  /// Last accepted 30-second time step: a code of that step or an earlier one is refused (no replay).
+  lastStep  BigInt?
+  createdAt DateTime  @default(now())
+}
+
+/// The 10 single-use recovery codes of a member's two-factor authentication, shown once, stored as SHA-256.
+model TwoFactorRecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, codeHash])
+}
+
+/// A sign-in waiting for its two-factor code: the password (or Google) step passed, no session yet. The browser holds the
+/// token in the `oc_2fa` cookie (only its SHA-256 here) for 10 minutes; the code step deletes the row and opens the session.
+model TwoFactorChallenge {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "password" or "google": the connection log records the sign-in under this method once the code is accepted.
+  method    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }

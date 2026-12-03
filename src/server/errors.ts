@@ -62,7 +62,10 @@ export type ErrorCode =
   | "RELEASE_UNREADABLE"
   | "STORAGE_QUOTA_REACHED"
   | "PAYLOAD_TOO_LARGE"
-  | "INVALID_JSON";
+  | "INVALID_JSON"
+  | "TWO_FACTOR_REQUIRED"
+  | "INVALID_CODE"
+  | "TWO_FACTOR_UNAVAILABLE";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -127,6 +130,9 @@ const STATUS: Record<ErrorCode, number> = {
   STORAGE_QUOTA_REACHED: 409,
   PAYLOAD_TOO_LARGE: 413,
   INVALID_JSON: 400,
+  TWO_FACTOR_REQUIRED: 403,
+  INVALID_CODE: 400,
+  TWO_FACTOR_UNAVAILABLE: 503,
 };
 
 export class AppError extends Error {

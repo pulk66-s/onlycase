@@ -77,6 +77,7 @@ const ACTION_LABEL: Record<string, string> = {
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", APPROVE_PHOTO: "Added photo approved", REJECT_PHOTO: "Added photo refused", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
   SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge", VIEW_MODEL_RELEASE: "Model release opened",
+  RESET_TWO_FACTOR: "Two-factor authentication reset",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -86,8 +87,13 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
   const [section, setSection] = useState<Section>(SECTIONS.includes(initialSection as Section) ? initialSection as Section : "overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [version, setVersion] = useState(0);
+  /** Flag twoFactor: this moderator has not turned on two-factor authentication yet (every moderation route refuses). */
+  const [needsTwoFactor, setNeedsTwoFactor] = useState<string | null>(null);
   const loadOverview = useCallback(() => {
-    api<Overview>("/api/admin/overview").then(setOverview).catch((e) => toast((e as Error).message));
+    api<Overview>("/api/admin/overview").then((o) => { setOverview(o); setNeedsTwoFactor(null); }).catch((e) => {
+      if ((e as { code?: string }).code === "TWO_FACTOR_REQUIRED") setNeedsTwoFactor((e as Error).message);
+      else toast((e as Error).message);
+    });
   }, [toast]);
   useEffect(() => { queueMicrotask(loadOverview); }, [loadOverview, version]);
   /** Runs an action, then refreshes the counters and the lists. */
@@ -95,6 +101,16 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
     try { await fn(); toast(typeof ok === "function" ? ok() : ok); setVersion((v) => v + 1); } catch (e) { toast((e as Error).message); }
   }, [toast]);
 
+  if (needsTwoFactor) {
+    return (
+      <div className="admin">
+        <section className="section">
+          <h2>{t("Moderation")}</h2>
+          <p className="note" role="alert">{needsTwoFactor}</p>
+        </section>
+      </div>
+    );
+  }
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
     ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
@@ -122,7 +138,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "collections" && <SeriesReports key={version} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
-      {section === "users" && <Users key={version} run={run} />}
+      {section === "users" && <Users key={version} run={run} superAdmin={!!overview?.superAdmin} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
       {section === "mail" && <Broadcasts toast={toast} />}
       {section === "sent" && <EmailLog key={version} toast={toast} />}
@@ -550,9 +566,10 @@ function Takedowns({ overview, run }: { overview: Overview | null; run: Run }) {
   );
 }
 
-function Users({ run }: { run: Run }) {
+function Users({ run, superAdmin }: { run: Run; superAdmin: boolean }) {
   const t = useT();
   const locale = useLocale();
+  const flags = useFlags();
   const [q, setQ] = useState("");
   const [banned, setBanned] = useState(false);
   const [data, setData] = useState<{ users: AdminUser[]; total: number } | null>(null);
@@ -570,6 +587,14 @@ function Users({ run }: { run: Run }) {
     void run(async () => { await post(`/api/admin/users/${u.id}`, { action: "ban", note: reason }); refresh(); }, t("Account banned"));
   };
   const unban = (u: AdminUser) => run(async () => { await post(`/api/admin/users/${u.id}`, { action: "unban" }); refresh(); }, t("Ban lifted"));
+  /** Flag twoFactor, super admin only: a member who lost their phone and their recovery codes signs in with their password again. */
+  const resetTwoFactor = (u: AdminUser) => {
+    if (!window.confirm(t("Reset the two-factor authentication of @{username}? They will sign in with their password alone until they set it up again.", { username: u.username }))) return;
+    void run(async () => {
+      const r = await api<{ reset: boolean }>(`/api/admin/users/${u.id}/two-factor`, { method: "DELETE" });
+      if (!r.reset) throw new Error(t("This account has no two-factor authentication."));
+    }, t("Two-factor authentication reset"));
+  };
   const pick = (onlyBanned: boolean) => { setBanned(onlyBanned); search(q, onlyBanned); };
   return (
     <section className="section">
@@ -594,6 +619,7 @@ function Users({ run }: { run: Run }) {
           {u.role !== "ADMIN" && !u.deleted && (u.banned
             ? <button className="btn btn-outline btn-sm" onClick={() => unban(u)}>{t("Lift ban")}</button>
             : <button className="btn btn-outline btn-sm danger" onClick={() => ban(u)}>{t("Ban")}</button>)}
+          {flags.twoFactor && superAdmin && !u.deleted && <button className="btn btn-outline btn-sm" onClick={() => resetTwoFactor(u)}>{t("Reset 2FA")}</button>}
         </div>
       ))}
       {data && data.users.length < data.total && (

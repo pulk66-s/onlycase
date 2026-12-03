@@ -47,6 +47,13 @@ pub struct ReleaseKey {
     key: [u8; KEY_BYTES],
 }
 
+impl ReleaseKey {
+    /// The key itself, for [`seal`] / [`open`] (never printed).
+    pub fn key(&self) -> &[u8; KEY_BYTES] {
+        &self.key
+    }
+}
+
 impl std::fmt::Debug for ReleaseKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "ReleaseKey({})", self.id)
@@ -126,9 +133,14 @@ fn release_key(key: [u8; KEY_BYTES]) -> ReleaseKey {
 /// `loadKeyring`: reads `MODEL_RELEASE_KEY` and `MODEL_RELEASE_KEYS_PREVIOUS`. Never fails: a bad current key leaves
 /// `current` empty, with the reason; a bad previous key is skipped (position in `skipped`) without disabling the others.
 pub fn load_keyring(settings: &Settings) -> Keyring {
+    load_named_keyring(settings, "MODEL_RELEASE_KEY", "MODEL_RELEASE_KEYS_PREVIOUS")
+}
+
+/// `loadNamedKeyring(name, previousName)`: [`load_keyring`] for another pair of variables (same formats, checks, messages).
+pub fn load_named_keyring(settings: &Settings, name: &str, previous_name: &str) -> Keyring {
     let mut keys: Vec<ReleaseKey> = Vec::new();
     let mut skipped = Vec::new();
-    let previous = settings.var("MODEL_RELEASE_KEYS_PREVIOUS").unwrap_or("");
+    let previous = settings.var(previous_name).unwrap_or("");
     for (i, p) in previous.split(',').map(js_trim).filter(|p| !p.is_empty()).enumerate() {
         match parse_release_key(p) {
             Some(k) => {
@@ -141,14 +153,14 @@ pub fn load_keyring(settings: &Settings) -> Keyring {
         }
     }
     let problem = |problem: String, keys: Vec<ReleaseKey>, skipped: Vec<usize>| Keyring { current: None, keys, problem: Some(problem), skipped };
-    let Some(raw) = settings.var("MODEL_RELEASE_KEY").map(js_trim).filter(|s| !s.is_empty()) else {
-        return problem("MODEL_RELEASE_KEY is not set".into(), keys, skipped);
+    let Some(raw) = settings.var(name).map(js_trim).filter(|s| !s.is_empty()) else {
+        return problem(format!("{name} is not set"), keys, skipped);
     };
     let Some(key) = decode_release_key(raw) else {
-        return problem(format!("MODEL_RELEASE_KEY {KEY_FORMAT}"), keys, skipped);
+        return problem(format!("{name} {KEY_FORMAT}"), keys, skipped);
     };
     if is_weak_key(&key) {
-        return problem(format!("MODEL_RELEASE_KEY {KEY_WEAK}"), keys, skipped);
+        return problem(format!("{name} {KEY_WEAK}"), keys, skipped);
     }
     let current = release_key(key);
     if keys.iter().all(|x| x.id != current.id) {
@@ -165,7 +177,8 @@ fn key_aad(key_id: &str, b: &Binding) -> Vec<u8> {
     ["onlycase-release-key-v1", key_id, &b.release_id, &b.series_id, &b.person_id].join("\n").into_bytes()
 }
 
-fn seal(key: &[u8; KEY_BYTES], plain: &[u8], aad: &[u8]) -> Vec<u8> {
+/// AES-256-GCM with a random IV: IV(12) ‖ tag(16) ‖ ciphertext (`seal`).
+pub fn seal(key: &[u8; KEY_BYTES], plain: &[u8], aad: &[u8]) -> Vec<u8> {
     let mut iv = [0u8; IV_BYTES];
     rand::thread_rng().fill_bytes(&mut iv);
     let cipher = Aes256Gcm::new_from_slice(key).expect("32-byte key");
@@ -178,7 +191,8 @@ fn seal(key: &[u8; KEY_BYTES], plain: &[u8], aad: &[u8]) -> Vec<u8> {
     out
 }
 
-fn open(key: &[u8; KEY_BYTES], sealed: &[u8], aad: &[u8]) -> Result<Vec<u8>, ReleaseCryptoError> {
+/// Opens what [`seal`] made (`open`); any failure → [`ReleaseCryptoError`].
+pub fn open(key: &[u8; KEY_BYTES], sealed: &[u8], aad: &[u8]) -> Result<Vec<u8>, ReleaseCryptoError> {
     if sealed.len() < IV_BYTES + TAG_BYTES {
         return Err(ReleaseCryptoError);
     }

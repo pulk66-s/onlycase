@@ -4,7 +4,7 @@ import { runData } from "./run";
 
 /** Shared steps of the journeys (e2e/journeys.spec.ts, e2e/flags.spec.ts). */
 
-export type Who = "buyer" | "decrafter" | "trader" | "partner" | "tipster" | "viewer" | "fighter";
+export type Who = "buyer" | "decrafter" | "trader" | "partner" | "tipster" | "viewer" | "fighter" | "guardian";
 
 /** Signs in through the API (the login form itself is covered by the sign-up journey), then opens the app. */
 export async function signIn(page: Page, who: Who) {

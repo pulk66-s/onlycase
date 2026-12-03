@@ -1140,6 +1140,10 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .set-form input { font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-width: 0; flex: 1 1 200px; background: var(--bg); } .set-form input:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .set-form.stack { flex-direction: column; align-items: stretch; } .set-form.stack input { flex: none; width: 100%; }
 .set-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .set-form-foot small { flex: 1; }
+/* Two-factor authentication (flag twoFactor): the setup key and the recovery codes, easy to copy by hand. */
+.twofa-secret { font-family: ui-monospace, monospace; font-size: 15px; letter-spacing: .06em; word-break: break-all; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; user-select: all; }
+.twofa-codes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.twofa-codes code { font-family: ui-monospace, monospace; font-size: 14px; user-select: all; }
 .set-card .fchip { padding: 6px 12px; }
 .switch { position: relative; display: inline-block; width: 46px; height: 26px; cursor: pointer; flex: none; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }

@@ -11,6 +11,8 @@ pub mod google;
 pub mod http;
 pub mod profile;
 pub mod tips;
+pub mod totp;
+pub mod two_factor;
 pub mod users;
 pub mod validate;
 

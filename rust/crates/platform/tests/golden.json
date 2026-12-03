@@ -309,6 +309,21 @@
    "code": "INVALID_JSON",
    "status": 400,
    "message": "INVALID_JSON"
+  },
+  {
+   "code": "TWO_FACTOR_REQUIRED",
+   "status": 403,
+   "message": "TWO_FACTOR_REQUIRED"
+  },
+  {
+   "code": "INVALID_CODE",
+   "status": 400,
+   "message": "INVALID_CODE"
+  },
+  {
+   "code": "TWO_FACTOR_UNAVAILABLE",
+   "status": 503,
+   "message": "TWO_FACTOR_UNAVAILABLE"
   }
  ],
  "interpolations": [

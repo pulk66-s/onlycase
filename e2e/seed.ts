@@ -59,6 +59,8 @@ export type RunData = {
   tipster: { email: string; username: string };
   viewer: { email: string; username: string; id: string; photoId: string; photoTitle: string };
   fighter: { email: string; username: string };
+  /** Two-factor journey (flag twoFactor): a member who turns it on, then signs in with a code. */
+  guardian: { email: string; username: string };
 };
 
 const storageRoot = () => path.resolve(process.env.STORAGE_DIR ?? "storage");
@@ -174,6 +176,7 @@ export async function seedE2E(): Promise<RunData> {
   await give(viewer.id, viewed, 1);
   // Combat with training cards only: the collection has not allowed combat (Series.combatAllowedAt stays null).
   const fighter = await member(`fighter_${suffix}`, passwordHash);
+  const guardian = await member(`guardian_${suffix}`, passwordHash);
 
   return {
     suffix,
@@ -189,6 +192,7 @@ export async function seedE2E(): Promise<RunData> {
     tipster: { email: tipster.email, username: tipster.username },
     viewer: { email: viewer.email, username: viewer.username, id: viewer.id, photoId: viewed.id, photoTitle: viewed.title },
     fighter: { email: fighter.email, username: fighter.username },
+    guardian: { email: guardian.email, username: guardian.username },
   };
 }
 

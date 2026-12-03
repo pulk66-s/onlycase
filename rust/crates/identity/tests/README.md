@@ -2,7 +2,7 @@
 
 Ces tests vérifient les comptes : inscription par mot de passe ou Google, vérification de l'adresse, connexion, mot de
 passe oublié, bêta fermée (demandes d'accès, décisions, invitations), profil et réglages, export des données et
-suppression du compte, avec les 31 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
+suppression du compte, double authentification (flag `twoFactor`), avec les 37 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
 `access-requests.test.ts`, `account-deletion.test.ts` et `profile.test.ts`, plus ce qui concerne l'identité dans
 `flags.test.ts` (Google et `signups`), `moderation.test.ts` (connexion refusée après bannissement), `referrals.test.ts`
 (parrainage à l'inscription) et `beta.test.ts` (invitations, export et effacement des données bêta).
@@ -208,6 +208,7 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 | `the_start_route_redirects_to_google_and_keeps_the_flow_in_a_cookie` | The start route redirects to Google and keeps state, verifier and consent in the `oc_oauth` cookie. |
 | `without_a_google_client_both_routes_say_unavailable` | Without a Google client: both routes send back home with `google_unavailable`. |
 | `the_callback_signs_up_and_signs_in` | A full sign-up through the callback: account created, session cookie set, the flow cookie cleared, back home. |
+| `the_callback_sends_an_account_with_two_factor_to_the_code_step` | Flag twoFactor: an account with 2FA comes back to `/?twofactor=1` with the `oc_2fa` cookie and no session (method google kept); flag off: signed in as before. |
 | `the_callback_refusals_redirect_with_their_error` | Every refusal of the callback, with its error code in the redirect and the flow cookie cleared. |
 | `the_callback_says_access_not_granted_in_the_closed_beta` | During the closed beta an unapproved address gets `access_not_granted`. |
 | `an_incomplete_profile_or_the_rate_limit_is_google_failed` | An incomplete Google profile, or too many callbacks from one IP (30 per 15 min), is `google_failed`. |
@@ -265,6 +266,35 @@ Mot de passe réinitialisé ou changé, compte effacé : les jetons d'API parten
 | `the_verification_link_is_limited_per_address` | Au-delà de 30 essais en 15 min depuis une adresse, même un bon lien répond comme un mauvais ; il marche depuis une autre |
 | `password_reset_change_and_deletion_revoke_api_tokens` | Réinitialisation, changement de mot de passe et effacement du compte suppriment les jetons d'API du membre |
 | `the_google_state_must_match_exactly` | `state` différent (même d'une longueur différente) ou qui n'est pas une chaîne : `error=google_failed` |
+
+## `two_factor.rs`, double authentification (flag `twoFactor`)
+
+**Fonctionnalité.** TOTP (RFC 6238 : HMAC-SHA-1, 6 chiffres, 30 s) : secret affiché en base32 et en URI otpauth://,
+stocké chiffré par `TWO_FACTOR_KEY` (AES-256-GCM, le `seal` des autorisations signées), activé par un premier code qui
+donne 10 codes de secours à usage unique (hachés). À la connexion (mot de passe ou Google), un compte avec 2FA reçoit
+`{ twoFactor: true }` et le cookie `oc_2fa` (10 minutes) au lieu d'une session ; `POST /api/auth/two-factor` ouvre la
+session. Pas ±1, jamais un pas déjà utilisé ; 8 essais par compte et 30 par adresse en 15 minutes. Flag actif : un
+modérateur sans 2FA reçoit TWO_FACTOR_REQUIRED sur les routes de modération ; le super admin réinitialise la 2FA d'un
+membre (journalisé). Flag coupé : la connexion répond exactement comme avant. Reprend `two-factor.test.ts` et `totp.test.ts`.
+
+| Test | Comportement attendu |
+|---|---|
+| `hotp_matches_rfc_4226` | Vecteurs de la RFC 4226 (annexe D) |
+| `totp_matches_rfc_6238` | Vecteurs de la RFC 6238 (annexe B) en SHA-1, SHA-256 et SHA-512, 8 chiffres ; 6 chiffres pour les applis |
+| `base32_matches_rfc_4648_and_the_uri_is_what_apps_read` | Vecteurs base32 de la RFC 4648, URI otpauth:// |
+| `match_step_accepts_the_neighbouring_steps_only` | Pas courant ±1 seulement |
+| `recovery_codes_are_unambiguous_and_normalized` | Format xxxxx-xxxxx sans caractère ambigu, même hachage que le TS |
+| `with_the_flag_off_nothing_changes` | Connexion identique (corps, cookies) même avec une 2FA active ; routes 2FA en FEATURE_DISABLED ; modération sans 2FA |
+| `enrolment_shows_the_secret_once_and_activates_on_a_first_code` | Secret chiffré en base, mauvais code refusé, 10 codes de secours hachés, pas de deuxième configuration |
+| `without_the_key_enrolment_is_refused` | Sans `TWO_FACTOR_KEY` : TWO_FACTOR_UNAVAILABLE (503), le reste marche |
+| `sign_in_asks_for_the_code_before_the_session` | Défi en attente puis code ; cookies exacts ; journal des connexions ; jeton à usage unique |
+| `replay_is_refused_and_the_window_is_one_step` | Même code refusé la deuxième fois ; ±1 pas accepté, ±2 refusé ; un pas antérieur refusé |
+| `a_recovery_code_works_once` | Code de secours (casse, tiret, espaces indifférents) une seule fois |
+| `code_attempts_are_limited_per_account_and_per_address` | 8 essais par compte, 30 par adresse |
+| `an_expired_or_missing_challenge_asks_to_log_in_again` | Sans cookie ou défi expiré : INVALID_TOKEN |
+| `a_member_turns_it_off_with_a_code` | Désactivation avec un code valide ; connexion au mot de passe seul ensuite |
+| `moderators_must_turn_it_on_to_moderate` | TWO_FACTOR_REQUIRED (403) pour un modérateur sans 2FA, routes membre intactes, 404 pour un membre |
+| `the_super_admin_resets_a_members_two_factor` | Réinitialisation journalisée (RESET_TWO_FACTOR), 2FA exigée du super admin, 404 pour les autres |
 
 ## `connection_log.rs`, le journal des connexions (LCEN)
 

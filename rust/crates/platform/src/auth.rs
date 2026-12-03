@@ -175,22 +175,41 @@ pub async fn require_user(p: &Platform, headers: &HeaderMap) -> Result<User> {
     current_user(p, headers).await?.ok_or_else(|| Error::msg(ErrorCode::UNAUTHENTICATED, "Sign in to continue."))
 }
 
-/// `requireAdmin`: anyone else gets the same answer as for a route that does not exist.
+/// `requireAdmin`: anyone else gets the same answer as for a route that does not exist. While the `twoFactor` flag is on, a
+/// moderator without two-factor authentication gets TWO_FACTOR_REQUIRED (403), which sends them to set it up.
 pub async fn require_admin(p: &Platform, headers: &HeaderMap) -> Result<User> {
     let user = require_user(p, headers).await?;
     if !may_moderate(p, &user) {
         return Err(Error::app(ErrorCode::NOT_FOUND));
     }
+    assert_moderator_two_factor(p, &user.id).await?;
     Ok(user)
 }
 
-/// `requireSuperAdmin`: the SUPER_ADMIN_EMAIL account itself.
+/// `requireSuperAdmin`: the SUPER_ADMIN_EMAIL account itself; two-factor authentication as for [`require_admin`].
 pub async fn require_super_admin(p: &Platform, headers: &HeaderMap) -> Result<User> {
     let user = require_user(p, headers).await?;
     if !is_super_admin(p, &user.email) {
         return Err(Error::app(ErrorCode::NOT_FOUND));
     }
+    assert_moderator_two_factor(p, &user.id).await?;
     Ok(user)
+}
+
+/// `hasTwoFactor(userId)`: two-factor authentication is on (enrolment confirmed).
+pub async fn has_two_factor(p: &Platform, user_id: &str) -> Result<bool> {
+    Ok(sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM "TwoFactor" WHERE "userId" = $1 AND "enabledAt" IS NOT NULL)"#).bind(user_id).fetch_one(&p.pool).await?)
+}
+
+/// `assertModeratorTwoFactor` (src/server/two-factor.ts): while the flag is on, a moderator without 2FA is refused.
+pub async fn assert_moderator_two_factor(p: &Platform, user_id: &str) -> Result<()> {
+    if p.flags.is_enabled(crate::Flag::TwoFactor).await? && !has_two_factor(p, user_id).await? {
+        return Err(Error::msg(
+            ErrorCode::TWO_FACTOR_REQUIRED,
+            "Moderators must turn on two-factor authentication first: Profile → Account settings → Two-factor authentication.",
+        ));
+    }
+    Ok(())
 }
 
 impl Platform {
