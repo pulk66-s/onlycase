@@ -1,12 +1,12 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { register } from "@/server/accounts";
+import { normalizeEmail, register } from "@/server/accounts";
 import { startSession } from "@/server/auth";
 import { clientOf, recordConnection } from "@/server/connection-log";
 import { requestLocale } from "@/server/locales";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
-import { clientIp, rateLimit } from "@/server/ratelimit";
+import { limitIp, rateLimit } from "@/server/ratelimit";
 import { REFERRAL_COOKIE } from "@/server/referrals";
 
 const body = z.object({
@@ -25,9 +25,12 @@ const body = z.object({
  */
 export const POST = handle(async (req) => {
   await requireFlag("signups");
-  await rateLimit(`register:${clientIp(req)}`, 10, 3_600_000);
+  await rateLimit(`register:${limitIp(req)}`, 10, 3_600_000);
+  const input = body.parse(await req.json());
+  // Per address too (a typed address only: an invitation brings its own), before anything tells whether it is known.
+  if (!input.inviteToken && input.email) await rateLimit(`register-email:${normalizeEmail(input.email)}`, 5, 3_600_000);
   const referralCode = (await cookies()).get(REFERRAL_COOKIE)?.value ?? null;
-  const userId = await register({ ...body.parse(await req.json()), locale: await requestLocale(req), referralCode });
+  const userId = await register({ ...input, locale: await requestLocale(req), referralCode });
   if (userId) {
     await startSession(userId, req);
     await recordConnection(clientOf(req), { method: "register", success: true, userId });

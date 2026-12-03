@@ -3,13 +3,13 @@ import { login, normalizeEmail } from "@/server/accounts";
 import { startSession } from "@/server/auth";
 import { clientOf, recordConnection, recordPasswordFailure } from "@/server/connection-log";
 import { handle } from "@/server/http";
-import { clientIp, rateLimit } from "@/server/ratelimit";
+import { limitIp, rateLimit } from "@/server/ratelimit";
 
 const body = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200) });
 
 export const POST = handle(async (req) => {
   const { email, password } = body.parse(await req.json());
-  await rateLimit(`login-ip:${clientIp(req)}`, 30, 900_000);
+  await rateLimit(`login-ip:${limitIp(req)}`, 30, 900_000);
   await rateLimit(`login:${normalizeEmail(email)}`, 8, 900_000);
   const client = clientOf(req);
   const user = await login(email, password).catch(async (e: unknown) => {

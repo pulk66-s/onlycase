@@ -26,19 +26,23 @@ use platform::ErrorCode;
 async fn resets_the_password_signs_out_sessions_and_only_emails_verified_addresses() {
     let ctx = setup().await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     request_password_reset(&ctx.p, "fan@test.local").await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.sent().len(), 1); // unverified: only the verification email was sent
     verify_email(&ctx.p, &ctx.verify_token("fan@test.local")).await.unwrap();
     let u = ctx.user("fan@test.local").await;
     let (token, _) = create_session(&ctx.p, &u.id).await.unwrap();
 
     request_password_reset(&ctx.p, "fan@test.local").await.unwrap();
+    platform::background::settle().await;
     assert!(ctx.sent().last().unwrap().text.contains("http://app.test/?reset="));
     reset_password(&ctx.p, &ctx.reset_token("fan@test.local"), "new-password-ok").await.unwrap();
     assert_eq!(find_session_user(&ctx.p, &token).await.unwrap(), None);
     assert_eq!(code(login(&ctx.p, "fan@test.local", PASSWORD).await), ErrorCode::INVALID_CREDENTIALS);
     login(&ctx.p, "fan@test.local", "new-password-ok").await.unwrap();
     request_password_reset(&ctx.p, "unknown@test.local").await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.sent().len(), 2); // sign-up + reset, nothing for the unknown address
 }
 
@@ -48,11 +52,13 @@ async fn the_reset_link_works_once_expires_after_an_hour_and_needs_a_strong_pass
     let ctx = setup().await;
     let u = ctx.member("ann", Some(PASSWORD)).await;
     request_password_reset(&ctx.p, "ann@test.local").await.unwrap();
+    platform::background::settle().await;
     let t = ctx.reset_token("ann@test.local");
     assert_eq!(code(reset_password(&ctx.p, &t, "short").await), ErrorCode::WEAK_PASSWORD);
     assert_eq!(code(reset_password(&ctx.p, &t, "another-good-one").await), ErrorCode::INVALID_TOKEN);
 
     request_password_reset(&ctx.p, "ann@test.local").await.unwrap();
+    platform::background::settle().await;
     let t = ctx.reset_token("ann@test.local");
     ctx.p.clock.advance(chrono::Duration::hours(1));
     assert_eq!(code(reset_password(&ctx.p, &t, "another-good-one").await), ErrorCode::INVALID_TOKEN);
@@ -67,6 +73,7 @@ async fn the_reset_link_works_once_expires_after_an_hour_and_needs_a_strong_pass
 async fn a_reset_verifies_an_address_that_was_not_verified_yet() {
     let ctx = setup().await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     let u = ctx.user("fan@test.local").await;
     let token = "planted-reset-token-123";
     sqlx::query(r#"INSERT INTO "EmailToken" ("id", "userId", "purpose", "tokenHash", "expiresAt") VALUES ('t1', $1, 'RESET_PASSWORD', $2, now() + interval '1 hour')"#)

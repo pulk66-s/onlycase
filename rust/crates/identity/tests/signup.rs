@@ -24,6 +24,7 @@ use platform::ErrorCode;
 async fn creates_an_unverified_account_sends_a_link_and_refuses_sign_in_until_verified() {
     let ctx = setup().await;
     assert_eq!(register(&ctx.p, signup("Fan@Test.local", "fan")).await.unwrap(), None);
+    platform::background::settle().await;
     let sent = ctx.sent();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].to, "fan@test.local");
@@ -45,6 +46,7 @@ async fn the_link_verifies_the_address_and_adulthood_in_mock_mode_only_once() {
     let ctx = setup_with(settings().with("AGE_VERIFICATION", "mock")).await;
     ctx.set_flag("beta", false).await;
     register(&ctx.p, signup("Fan@Test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     let t = ctx.verify_token("fan@test.local");
     verify_email(&ctx.p, &t).await.unwrap();
     let u = login(&ctx.p, "FAN@test.local", PASSWORD).await.unwrap();
@@ -60,6 +62,7 @@ async fn age_is_only_validated_by_the_mock_outside_production() {
         let ctx = setup_with(s).await;
         ctx.set_flag("beta", false).await;
         register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+        platform::background::settle().await;
         verify_email(&ctx.p, &ctx.verify_token("fan@test.local")).await.unwrap();
         let u = ctx.user("fan@test.local").await;
         assert!(u.email_verified_at.is_some());
@@ -72,10 +75,15 @@ async fn age_is_only_validated_by_the_mock_outside_production() {
 async fn requires_age_and_terms_a_strong_password_and_a_free_username() {
     let ctx = setup().await;
     assert_eq!(code(register(&ctx.p, SignUp { adult: false, ..signup("fan@test.local", "fan") }).await), ErrorCode::CONSENT_REQUIRED);
+    platform::background::settle().await;
     assert_eq!(code(register(&ctx.p, SignUp { accept_terms: false, ..signup("fan@test.local", "fan") }).await), ErrorCode::CONSENT_REQUIRED);
+    platform::background::settle().await;
     assert_eq!(code(register(&ctx.p, SignUp { password: "short", ..signup("fan@test.local", "fan") }).await), ErrorCode::WEAK_PASSWORD);
+    platform::background::settle().await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     let taken = register(&ctx.p, signup("other@test.local", "fan")).await.unwrap_err();
+    platform::background::settle().await;
     assert_eq!(taken.code(), Some(ErrorCode::USERNAME_TAKEN));
     assert_eq!(taken.message(), "This username is already taken.");
     assert_eq!(ctx.count("User", "").await, 1);
@@ -87,11 +95,14 @@ async fn requires_age_and_terms_a_strong_password_and_a_free_username() {
 async fn a_second_sign_up_with_the_same_address_reveals_nothing_and_resends_the_link() {
     let ctx = setup().await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     let first = ctx.verify_token("fan@test.local");
     register(&ctx.p, signup("fan@test.local", "other")).await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.sent().len(), 2);
     assert_eq!(ctx.count("User", "").await, 1);
     resend_verification(&ctx.p, "fan@test.local").await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.sent().len(), 3);
     assert_eq!(code(verify_email(&ctx.p, &first).await), ErrorCode::INVALID_TOKEN);
     verify_email(&ctx.p, &ctx.verify_token("fan@test.local")).await.unwrap();
@@ -102,14 +113,19 @@ async fn a_second_sign_up_with_the_same_address_reveals_nothing_and_resends_the_
 async fn nothing_is_resent_to_a_verified_unknown_or_password_less_account() {
     let ctx = setup().await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     verify_email(&ctx.p, &ctx.verify_token("fan@test.local")).await.unwrap();
     ctx.p.mailer.clear();
     register(&ctx.p, signup("fan@test.local", "fan2")).await.unwrap();
+    platform::background::settle().await;
     resend_verification(&ctx.p, "fan@test.local").await.unwrap();
+    platform::background::settle().await;
     resend_verification(&ctx.p, "nobody@test.local").await.unwrap();
+    platform::background::settle().await;
     ctx.member("google_only", None).await;
     ctx.exec(r#"UPDATE "User" SET "emailVerifiedAt" = NULL WHERE "username" = 'google_only'"#).await;
     resend_verification(&ctx.p, "google_only@test.local").await.unwrap();
+    platform::background::settle().await;
     assert!(ctx.sent().is_empty());
 }
 
@@ -118,6 +134,7 @@ async fn nothing_is_resent_to_a_verified_unknown_or_password_less_account() {
 async fn an_expired_or_wrong_purpose_link_is_invalid() {
     let ctx = setup().await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     let t = ctx.verify_token("fan@test.local");
     ctx.p.clock.advance(chrono::Duration::hours(24));
     assert_eq!(code(verify_email(&ctx.p, &t).await), ErrorCode::INVALID_TOKEN);
@@ -132,19 +149,24 @@ async fn an_expired_or_wrong_purpose_link_is_invalid() {
 async fn the_account_and_its_email_use_the_sign_up_language() {
     let ctx = setup().await;
     register(&ctx.p, SignUp { locale: Some(platform::Locale::FR), ..signup("fan@test.local", "fan") }).await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.user("fan@test.local").await.locale, "fr");
     assert_eq!(ctx.sent()[0].subject, platform::i18n::t(platform::Locale::FR, "Confirm your OnlyCase email address"));
 }
 
-/// A failing mail server makes the sign-up fail (the TS awaits the verification email), after the account was created.
+/// A failing mail server no longer fails the sign-up: the verification email leaves after the answer (so its time and its
+/// failures never depend on the address); the failure is in the email log and the member can ask for the link again.
 #[tokio::test]
-async fn a_mail_failure_fails_the_sign_up_after_creating_the_account() {
+async fn a_mail_failure_does_not_fail_the_sign_up() {
     let db = test_support::TestDb::new().await;
     let mut p = platform::Platform::for_tests(db.pool.clone(), settings());
     p.mailer = platform::MailTransport::Failing("smtp down".into());
     let p = std::sync::Arc::new(p);
     sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('beta', false, now())"#).execute(&db.pool).await.unwrap();
-    assert!(register(&p, signup("fan@test.local", "fan")).await.is_err());
+    assert_eq!(register(&p, signup("fan@test.local", "fan")).await.unwrap(), None);
+    platform::background::settle().await;
     let users: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "User""#).fetch_one(&db.pool).await.unwrap();
     assert_eq!(users, 1);
+    let failed: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "EmailLog" WHERE "status" = 'FAILED'"#).fetch_one(&db.pool).await.unwrap();
+    assert_eq!(failed, 1);
 }

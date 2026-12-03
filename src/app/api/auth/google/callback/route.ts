@@ -6,8 +6,9 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { fetchGoogleProfile, googleConfigured } from "@/server/google";
 import { appUrl } from "@/server/mail";
-import { clientIp, rateLimit } from "@/server/ratelimit";
+import { limitIp, rateLimit } from "@/server/ratelimit";
 import { REFERRAL_COOKIE } from "@/server/referrals";
+import { sameSecret } from "@/server/session";
 
 const back = (error?: string) =>
   new Response(null, { status: 303, headers: { Location: `${appUrl()}/${error ? `?error=${error}` : ""}` } });
@@ -23,12 +24,12 @@ export async function GET(req: Request) {
   let saved: { state: string; verifier: string; consent: boolean };
   try { saved = JSON.parse(raw ?? ""); } catch { return back("google_failed"); }
   const code = params.get("code");
-  if (!code || !saved.state || params.get("state") !== saved.state) return back("google_failed");
+  if (!code || !saved.state || typeof saved.state !== "string" || !sameSecret(params.get("state") ?? "", saved.state)) return back("google_failed");
 
   const client = clientOf(req);
   let profile: Awaited<ReturnType<typeof fetchGoogleProfile>> | null = null;
   try {
-    await rateLimit(`google-ip:${clientIp(req)}`, 30, 900_000);
+    await rateLimit(`google-ip:${limitIp(req)}`, 30, 900_000);
     profile = await fetchGoogleProfile(code, saved.verifier);
     const user = await loginWithGoogle(profile, saved.consent, jar.get(REFERRAL_COOKIE)?.value ?? null);
     await startSession(user.id, req);

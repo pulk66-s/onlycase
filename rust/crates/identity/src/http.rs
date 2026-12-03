@@ -19,7 +19,7 @@ use platform::connection_log::{self, client_of, failure_reason};
 use platform::http::{assert_same_origin, json_body};
 use platform::i18n::{locale_of, t, translate, Locale, LOCALE_COOKIE};
 use platform::list_query::{end_of_day, list_params, query_of};
-use platform::ratelimit::{client_ip, rate_limit};
+use platform::ratelimit::{limit_ip, rate_limit};
 use platform::{vars, AppState, Error, ErrorCode, Flag, Result};
 use serde_json::{json, Value};
 
@@ -306,7 +306,7 @@ async fn dev_bypass(State(p): State<AppState>, headers: HeaderMap) -> ApiResult 
 async fn forgot_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
-    rate_limit(&p, &format!("forgot-ip:{}", client_ip(&headers)), 10, HOUR).await?;
+    rate_limit(&p, &format!("forgot-ip:{}", limit_ip(&headers)), 10, HOUR).await?;
     rate_limit(&p, &format!("forgot:{}", normalize_email(address)), 3, HOUR).await?;
     request_password_reset(&p, address).await?;
     Ok(ok())
@@ -384,14 +384,14 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
         return Err(Error::internal("Cannot read properties of null (reading 'state')"));
     }
     let state = saved.get("state");
-    let state_ok = truthy(state) && matches!((state, param(&query, "state")), (Some(Value::String(s)), Some(q)) if *s == q);
+    let state_ok = truthy(state) && matches!((state, param(&query, "state")), (Some(Value::String(s)), Some(q)) if platform::session::same_secret(s, &q));
     if !state_ok {
         return Ok(respond(back(Some("google_failed"))));
     }
     let client = client_of(&headers);
     let mut profile = None;
     let outcome = async {
-        rate_limit(&p, &format!("google-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
+        rate_limit(&p, &format!("google-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
         let g = profile.insert(fetch_google_profile(&p, &code, &js_string(saved.get("verifier"))).await?);
         let user = login_with_google(&p, g, truthy(saved.get("consent")), referral_code(&headers).as_deref()).await?;
         Ok::<_, Error>((session_cookies(&p, &headers, &user.id).await?, user.id))
@@ -443,7 +443,7 @@ async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     let address = email(&b, "email")?;
     let password = string(&b, "password")?;
     len_between("password", password, 1, 200)?;
-    rate_limit(&p, &format!("login-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
+    rate_limit(&p, &format!("login-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
     rate_limit(&p, &format!("login:{}", normalize_email(address)), 8, QUARTER).await?;
     let client = client_of(&headers);
     let user = match login(&p, address, password).await {
@@ -474,7 +474,7 @@ fn username_field(b: &serde_json::Map<String, Value>) -> Result<String> {
 
 async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
     p.flags.require(Flag::Signups).await?;
-    rate_limit(&p, &format!("register:{}", client_ip(&headers)), 10, HOUR).await?;
+    rate_limit(&p, &format!("register:{}", limit_ip(&headers)), 10, HOUR).await?;
     let referral = referral_code(&headers);
     let b = parse_object(&body)?;
     // With an invitation, the invited address is used and this field is ignored.
@@ -490,6 +490,10 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
     let invite_token = nullish_string(&b, "inviteToken")?;
     if let Some(t) = invite_token {
         len_between("inviteToken", t, 0, 200)?;
+    }
+    // Per address too (a typed address only: an invitation brings its own), before anything tells whether it is known.
+    if invite_token.is_none_or(str::is_empty) && !address.is_empty() {
+        rate_limit(&p, &format!("register-email:{}", normalize_email(address)), 5, HOUR).await?;
     }
     let user_id = register(
         &p,
@@ -517,7 +521,7 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
 }
 
 async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    rate_limit(&p, &format!("request-access:{}", client_ip(&headers)), 5, HOUR).await?;
+    rate_limit(&p, &format!("request-access:{}", limit_ip(&headers)), 5, HOUR).await?;
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
     let first_name = platform::text::js_trim(string(&b, "firstName")?).to_string();
@@ -536,6 +540,7 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
     if b.get("adult") != Some(&Value::Bool(true)) {
         return Err(Error::invalid(&["adult"], "You must be 18 or older."));
     }
+    rate_limit(&p, &format!("request-access-email:{}", normalize_email(address)), 3, HOUR).await?;
     let referral = referral_code(&headers);
     request_access(
         &p,
@@ -548,14 +553,14 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
 async fn resend_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
-    rate_limit(&p, &format!("resend-ip:{}", client_ip(&headers)), 10, HOUR).await?;
+    rate_limit(&p, &format!("resend-ip:{}", limit_ip(&headers)), 10, HOUR).await?;
     rate_limit(&p, &format!("resend:{}", normalize_email(address)), 3, HOUR).await?;
     resend_verification(&p, address).await?;
     Ok(ok())
 }
 
 async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    rate_limit(&p, &format!("reset-ip:{}", client_ip(&headers)), 20, HOUR).await?;
+    rate_limit(&p, &format!("reset-ip:{}", limit_ip(&headers)), 20, HOUR).await?;
     let b = parse_object(&body)?;
     let token = string(&b, "token")?;
     len_between("token", token, 10, 200)?;
@@ -565,10 +570,15 @@ async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     Ok(ok())
 }
 
-/// The link of the verification email: validates the address, then back to the sign-in screen.
-async fn verify_email_route(State(p): State<AppState>, RawQuery(query): RawQuery) -> ApiResult {
+/// The link of the verification email: validates the address, then back to the sign-in screen. Past the per-address
+/// limit the answer is the same as for a wrong link.
+async fn verify_email_route(State(p): State<AppState>, headers: HeaderMap, RawQuery(query): RawQuery) -> ApiResult {
     let token = param(&query, "token").unwrap_or_default();
-    let result = match verify_email(&p, &token).await {
+    let checked = async {
+        rate_limit(&p, &format!("verify-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
+        verify_email(&p, &token).await
+    };
+    let result = match checked.await {
         Ok(()) => "verified=1",
         Err(Error::App { .. }) => "error=invalid_link",
         Err(e) => return Err(e),
@@ -578,7 +588,7 @@ async fn verify_email_route(State(p): State<AppState>, RawQuery(query): RawQuery
 
 /// Who an invitation link is for. 400 `INVALID_TOKEN` when invalid, used or expired.
 async fn beta_invite(State(p): State<AppState>, headers: HeaderMap, RawQuery(query): RawQuery) -> ApiResult {
-    rate_limit(&p, &format!("invite-check:{}", client_ip(&headers)), 30, QUARTER).await?;
+    rate_limit(&p, &format!("invite-check:{}", limit_ip(&headers)), 30, QUARTER).await?;
     let token = param(&query, "token").unwrap_or_default();
     let invite = if token.is_empty() { None } else { invitation(&p, &token).await? };
     let invite = invite.ok_or_else(|| Error::msg(ErrorCode::INVALID_TOKEN, "This invitation is invalid, already used or expired."))?;

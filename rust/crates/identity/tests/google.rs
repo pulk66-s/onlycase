@@ -77,6 +77,7 @@ async fn links_an_existing_account_and_invalidates_a_never_verified_password() {
 async fn a_verified_account_keeps_its_password_when_google_is_linked() {
     let ctx = setup().await;
     register(&ctx.p, signup("newuser@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     verify_email(&ctx.p, &ctx.verify_token("newuser@test.local")).await.unwrap();
     let u = login_with_google(&ctx.p, &g("g-1", "newuser@test.local", None), false, None).await.unwrap();
     assert!(u.password_hash.is_some());
@@ -146,6 +147,7 @@ async fn the_age_mock_applies_to_google_sign_ups_and_links() {
     ctx.set_flag("beta", false).await;
     assert!(login_with_google(&ctx.p, &g("g-1", "new@test.local", None), true, None).await.unwrap().age_verified_at.is_some());
     register(&ctx.p, signup("linked@test.local", "linked")).await.unwrap();
+    platform::background::settle().await;
     assert!(login_with_google(&ctx.p, &g("g-2", "linked@test.local", None), false, None).await.unwrap().age_verified_at.is_some());
 }
 

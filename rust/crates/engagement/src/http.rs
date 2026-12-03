@@ -11,7 +11,7 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use platform::auth::{current_user, may_moderate, require_admin, require_user};
 use platform::http::{as_int, json_body};
-use platform::ratelimit::{client_ip, limit_openings, rate_limit};
+use platform::ratelimit::{limit_ip, limit_openings, rate_limit};
 use platform::{vars, AppState, Error, ErrorCode, Flag, Result};
 use serde_json::{json, Value};
 
@@ -320,7 +320,7 @@ async fn open_with_referral_credits(State(p): State<AppState>, headers: HeaderMa
 
 /// A visitor opened a referral link: the code is kept in a cookie until they create their account. Returns who invited them.
 async fn referral_visit(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    rate_limit(&p, &format!("referral-visit:{}", client_ip(&headers)), 30, Duration::from_secs(3600)).await?;
+    rate_limit(&p, &format!("referral-visit:{}", limit_ip(&headers)), 30, Duration::from_secs(3600)).await?;
     let v = json_body(&body)?;
     let code = object(&v)?.str("code", 32)?;
     let referrer = referrals::referrer_by_code(&p, Some(&code)).await?.ok_or(Error::app(ErrorCode::NOT_FOUND))?;

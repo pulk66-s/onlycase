@@ -63,7 +63,7 @@ avec une adresse existante ne révèle rien et renvoie seulement le lien à un c
 | `nothing_is_resent_to_a_verified_unknown_or_password_less_account` | Aucun e-mail pour une adresse vérifiée, inconnue ou sans mot de passe |
 | `an_expired_or_wrong_purpose_link_is_invalid` | Lien expiré, de réinitialisation ou inventé : `INVALID_TOKEN` |
 | `the_account_and_its_email_use_the_sign_up_language` | Le compte et l'e-mail sont dans la langue de l'inscription |
-| `a_mail_failure_fails_the_sign_up_after_creating_the_account` | Un échec SMTP fait échouer l'inscription, le compte étant déjà créé (comme en TS) |
+| `a_mail_failure_does_not_fail_the_sign_up` | Un échec SMTP ne fait plus échouer l'inscription : le lien part après la réponse (son délai et ses échecs ne trahissent pas l'adresse) ; l'échec est dans le journal des e-mails |
 
 ## `login.rs`, connexion et mot de passe oublié
 
@@ -245,6 +245,26 @@ JSON, cookies `Set-Cookie` identiques à Next, redirections 303, pages HTML de d
 | `the_history_route_validates_its_query` | The history route takes the list parameters plus `onlyNew=1` / `bundle=1` (any other value is refused). |
 | `the_locale_route_sets_the_cookie_and_the_account` | The language route sets a one-year cookie for everyone and the account of a signed-in member. |
 | `the_dev_switcher_lists_and_signs_into_local_accounts_in_development_only` | Dev switcher: 404 unless MAIL_DEV_LINKS=1 outside production; it lists verified unbanned local accounts (newest first) and signs into one of them; anything else is NOT_FOUND. |
+
+## `bruteforce.rs`, force brute et énumération des adresses
+
+**Fonctionnalité.** Mot de passe oublié, renvoi du lien et inscription répondent la même chose, avec le même statut,
+pour une adresse connue et une inconnue, sans attendre le serveur de mail (le jeton et l'e-mail partent après la
+réponse). À l'inscription, une adresse existante est refusée exactement comme une nouvelle (pseudo pris, bêta fermée).
+Chaque route est limitée par adresse IP (un /64 en IPv6) et, quand elle prend une adresse e-mail, par adresse e-mail.
+Mot de passe réinitialisé ou changé, compte effacé : les jetons d'API partent avec les sessions, comme en TS.
+
+| Test | Comportement attendu |
+|---|---|
+| `forgot_and_resend_answer_the_same_for_known_and_unknown_addresses` | 200 `{ ok: true }` pour toute adresse, même serveur de mail en panne (échecs journalisés après la réponse) ; seuls les comptes existants reçoivent un lien |
+| `sign_up_answers_the_same_for_new_and_existing_addresses` | Même réponse pour une adresse nouvelle, vérifiée ou non vérifiée ; lien pour la nouvelle et la non vérifiée seulement ; pas de second compte |
+| `a_taken_username_is_refused_whatever_the_address` | Pseudo pris : même 409 `USERNAME_TAKEN` que l'adresse existe ou non (même le pseudo du compte lui-même) |
+| `closed_beta_refuses_existing_and_unknown_addresses_alike` | Bêta fermée : même 403 `ACCESS_NOT_GRANTED` pour une adresse non approuvée, qu'elle ait un compte ou non |
+| `sign_up_is_limited_per_address` | 5 inscriptions par heure et par adresse e-mail, quelle que soit l'IP |
+| `access_requests_are_limited_per_network_and_per_address` | Une clé par /64 IPv6 (changer d'adresse dedans ne remet pas à zéro) ; 3 demandes par heure et par adresse e-mail |
+| `the_verification_link_is_limited_per_address` | Au-delà de 30 essais en 15 min depuis une adresse, même un bon lien répond comme un mauvais ; il marche depuis une autre |
+| `password_reset_change_and_deletion_revoke_api_tokens` | Réinitialisation, changement de mot de passe et effacement du compte suppriment les jetons d'API du membre |
+| `the_google_state_must_match_exactly` | `state` différent (même d'une longueur différente) ou qui n'est pas une chaîne : `error=google_failed` |
 
 ## `connection_log.rs`, le journal des connexions (LCEN)
 

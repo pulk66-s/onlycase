@@ -28,6 +28,45 @@ export const clientIp = (req: Request) =>
   req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || req.headers.get("x-real-ip")?.trim() || "local";
 
 /**
+ * Rate-limit bucket of an address: an IPv4 address as is, an IPv6 address cut to its /64 network (an ISP hands a whole /64, often
+ * more, to every subscriber: one key per full IPv6 address would give a script 2^64 fresh keys). An IPv4-mapped IPv6 address
+ * counts as its IPv4 address. Anything else (the "local" fallback, a malformed header) is kept as it is. The connection log keeps
+ * the full address (clientIp); only rate-limit keys use the bucket.
+ */
+export function ipBucket(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const groups = ipv6Groups(ip.split("%")[0].toLowerCase());
+  if (!groups) return ip;
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return [groups[6] >> 8, groups[6] & 255, groups[7] >> 8, groups[7] & 255].join(".");
+  }
+  return `${groups.slice(0, 4).map((g) => g.toString(16)).join(":")}::/64`;
+}
+
+/** The 8 groups of an IPv6 address (with "::" and a dotted IPv4 tail), or null when it isn't one. */
+function ipv6Groups(s: string): number[] | null {
+  let tail: number[] = [];
+  const v4 = s.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const bytes = v4.slice(2).map(Number);
+    if (bytes.some((b) => b > 255)) return null;
+    tail = [(bytes[0] << 8) | bytes[1], (bytes[2] << 8) | bytes[3]];
+    s = v4[1].endsWith("::") ? v4[1] : v4[1].slice(0, -1);
+  }
+  const parse = (part: string) => (part === "" ? [] : part.split(":").map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN)));
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const head = parse(halves[0]), rest = halves.length === 2 ? parse(halves[1]) : [];
+  if ([...head, ...rest].some(Number.isNaN)) return null;
+  const known = head.length + rest.length + tail.length;
+  if (halves.length === 1 ? known !== 8 : known > 7) return null;
+  return [...head, ...Array<number>(8 - known).fill(0), ...rest, ...tail];
+}
+
+/** The address part of an IP rate-limit key: the client's address bucket (see ipBucket). */
+export const limitIp = (req: Request) => ipBucket(clientIp(req));
+
+/**
  * Openings of any kind (purchase, craft, subscription, streak reward, referral credits), per member: far above what anyone
  * opens by hand, low enough that a script can't empty every collection or hold the database locks in a loop.
  */

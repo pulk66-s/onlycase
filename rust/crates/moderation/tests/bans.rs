@@ -1,6 +1,6 @@
 //! # Feature: banning and unbanning accounts
 //!
-//! A ban revokes every session, closes the member's pending trades, switches creator mode off (cases off sale, live
+//! A ban revokes every session and API token, closes the member's pending trades, switches creator mode off (cases off sale, live
 //! and archived collections suspended) and records the reason. Moderators cannot be banned, nor can a moderator ban
 //! themself; banning an already banned account changes nothing. Lifting a ban reopens the account but leaves the
 //! suspended collections suspended (they are restored one by one after review).
@@ -98,6 +98,19 @@ async fn ban_closes_pending_trades_and_is_idempotent() {
     assert_eq!(scalar::<String>(ctx.pool(), &format!(r#"SELECT "banReason" FROM "User" WHERE "id" = '{a}'"#)).await.len(), 300);
     ban_user(&ctx.p, &ctx.admin, b, Some("   ")).await.unwrap();
     assert_eq!(scalar::<Option<String>>(ctx.pool(), &format!(r#"SELECT "banReason" FROM "User" WHERE "id" = '{b}'"#)).await, None);
+}
+
+/// A ban revokes the member's API (MCP) tokens with their sessions, like `banUserTx`.
+#[tokio::test]
+async fn ban_revokes_api_tokens() {
+    let ctx = setup().await;
+    let (a, b) = (&ctx.fans[0], &ctx.fans[1]);
+    for (id, user) in [("tok-a", a), ("tok-b", b)] {
+        set(ctx.pool(), &format!(r#"INSERT INTO "ApiToken" ("id", "userId", "name", "tokenHash", "scopes", "expiresAt") VALUES ('{id}', '{user}', 't', '{id}-hash', ARRAY['read'], now() + interval '1 day')"#)).await;
+    }
+    ban_user(&ctx.p, &ctx.admin, a, None).await.unwrap();
+    assert_eq!(count(ctx.pool(), &format!(r#"SELECT count(*) FROM "ApiToken" WHERE "userId" = '{a}'"#)).await, 0);
+    assert_eq!(count(ctx.pool(), &format!(r#"SELECT count(*) FROM "ApiToken" WHERE "userId" = '{b}'"#)).await, 1);
 }
 
 /// Only LIVE and ARCHIVED collections of a banned creator are suspended (drafts and those in review stay as they are).

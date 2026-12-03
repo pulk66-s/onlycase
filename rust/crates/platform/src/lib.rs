@@ -7,6 +7,7 @@
 //! separately.
 
 pub mod audit;
+pub mod background;
 pub mod auth;
 pub mod connection_log;
 pub mod db;

@@ -26,6 +26,7 @@ async fn open_signups(ctx: &Ctx) {
 /// Signs up and confirms the address through the emailed link, then signs in.
 async fn sign_up(ctx: &Ctx, browser: &mut Browser, email: &str, username: &str) {
     let res = browser.json("POST", "/api/auth/register", json!({ "email": email, "username": username, "password": "a-long-passphrase", "acceptTerms": true, "adult": true })).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true, "signedIn": false })), "{}", res.text());
     let mail = ctx.p.mailer.sent().into_iter().rev().find(|m| m.to == email).expect("verification email");
     let link = mail.text.split_whitespace().find(|w| w.contains("/api/auth/verify-email?token=")).expect("link").to_string();

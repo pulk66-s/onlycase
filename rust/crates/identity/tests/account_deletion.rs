@@ -40,6 +40,7 @@ async fn wipes_personal_data_and_keeps_the_row_and_needs_the_password() {
     assert_eq!(ctx.count("Session", &format!(r#""userId" = '{}'"#, u.id)).await, 0);
     assert_eq!(code(delete_account(&ctx.p, &u.id, None).await), ErrorCode::NOT_FOUND);
     identity::accounts::register(&ctx.p, signup("ann@test.local", "ann")).await.unwrap();
+    platform::background::settle().await;
 }
 
 /// Messages and conversations are deleted, but those a report relies on are kept (body blanked, snapshot intact).
@@ -109,6 +110,7 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
     let ctx = common::setup_with(common::settings().with("STORAGE_DIR", dir.to_str().unwrap())).await;
     ctx.set_flag("beta", false).await;
     identity::accounts::register(&ctx.p, signup("jeanne@test.local", "jeanne")).await.unwrap();
+    platform::background::settle().await;
     let u = ctx.user("jeanne@test.local").await;
     let other = ctx.member("other", None).await;
     let demo = test_support::create_demo_series(ctx.pool(), "", None).await;
@@ -177,6 +179,7 @@ async fn erases_the_request_on_account_deletion_and_includes_it_in_the_data_expo
     identity::access_requests::decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
     let user_id = identity::accounts::register(&ctx.p, identity::accounts::SignUp { invite_token: Some(&token), ..signup("", "jeanne") }).await.unwrap().unwrap();
+    platform::background::settle().await;
     engagement::beta::send_feedback(&ctx.p, &user_id, engagement::beta::FeedbackInput { kind: "IDEA", message: "More collections", page: None, user_agent: None }).await.unwrap();
     let data = identity::profile::export_user_data(&ctx.p, &user_id).await.unwrap();
     assert_eq!(data.beta_access_request.as_ref().unwrap().first_name, "Jeanne");
