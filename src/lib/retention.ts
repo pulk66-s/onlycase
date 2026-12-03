@@ -13,8 +13,12 @@ export const RETENTION_DAYS = {
   apiToken: 7,
   /** Email links (address verification, password reset), counted from their expiry or their use. */
   emailToken: 7,
+  /** Sign-ins waiting for their two-factor code (10 minutes), counted from their expiry. */
+  twoFactorChallenge: 1,
   /** Rate-limiter hits (no limit looks further back than a day). */
   rateLimitHit: 2,
+  /** Storage-quota counter (one row per stored file; only the last 24 hours are ever read). */
+  storageUpload: 2,
   /** Log of the emails sent (recipient, subject, status). */
   emailLog: 180,
   /** Sign-in attempts (LCEN: 1 year). */

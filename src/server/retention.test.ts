@@ -57,10 +57,15 @@ async function seedRows() {
   await prisma.emailToken.create({ data: { userId, purpose: "VERIFY_EMAIL", tokenHash: tok(), expiresAt: old("emailToken") } });
   await prisma.emailToken.create({ data: { userId, purpose: "RESET_PASSWORD", tokenHash: tok(), expiresAt: new Date(Date.now() + DAY), usedAt: old("emailToken") } });
   await prisma.emailToken.create({ data: { userId, purpose: "RESET_PASSWORD", tokenHash: tok(), expiresAt: fresh("emailToken") } });
+  // Sign-ins waiting for their two-factor code: expired 2 days ago (purged), just expired and still live (kept).
+  for (const at of [old("twoFactorChallenge"), fresh("twoFactorChallenge"), new Date(Date.now() + 600_000)]) {
+    await prisma.twoFactorChallenge.create({ data: { tokenHash: tok(), userId, method: "password", expiresAt: at } });
+  }
 
-  for (const k of ["rateLimitHit", "emailLog", "connectionLog", "spendAlert", "moderationLog"] as const) {
+  for (const k of ["rateLimitHit", "storageUpload", "emailLog", "connectionLog", "spendAlert", "moderationLog"] as const) {
     for (const at of [old(k), fresh(k)]) {
       if (k === "rateLimitHit") await prisma.rateLimitHit.create({ data: { key: "login:x", at } });
+      if (k === "storageUpload") await prisma.storageUpload.create({ data: { userId, kind: "photo", bytes: 1000, createdAt: at } });
       if (k === "emailLog") await prisma.emailLog.create({ data: { to: "m@test.local", kind: "VERIFY", subject: "s", status: "SENT", createdAt: at } });
       if (k === "connectionLog") await prisma.connectionLog.create({ data: { ip: "203.0.113.7", method: "password", success: true, userId, createdAt: at } });
       if (k === "spendAlert") await prisma.spendAlert.create({ data: { userId, level: "80", createdAt: at } });
@@ -141,7 +146,8 @@ async function seedRows() {
 
 /** What one pass over the rows of seedRows() deletes, per table. */
 const EXPECTED = {
-  Session: 1, ApiToken: 1, EmailToken: 2, RateLimitHit: 1, EmailLog: 1, ConnectionLog: 1, ServerSeed: 1, KycSession: 1, AccessRequest: 1,
+  Session: 1, ApiToken: 1, EmailToken: 2, TwoFactorChallenge: 1, RateLimitHit: 1, StorageUpload: 1, EmailLog: 1, ConnectionLog: 1,
+  ServerSeed: 1, KycSession: 1, AccessRequest: 1,
   Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
   BudgetRequest: 1, CombatGame: 2, ClientError: 1, ModerationLog: 1,
 };
@@ -190,6 +196,8 @@ describe("retention purge", () => {
 
     // What stays is what each rule must spare.
     expect(await prisma.session.count({ where: { expiresAt: { lt: old("session") } } })).toBe(0);
+    expect(await prisma.twoFactorChallenge.count()).toBe(2); // the one just expired and the live one
+    expect(await prisma.storageUpload.count()).toBe(1); // the one of yesterday
     expect(await prisma.serverSeed.count({ where: { openings: { some: {} } } })).toBe(1);
     expect((await prisma.kycSession.findMany({ select: { status: true } })).map((k) => k.status).sort()).toEqual(["APPROVED", "EXPIRED", "PENDING"]);
     expect((await prisma.accessRequest.findMany({ select: { email: true }, orderBy: { email: "asc" } })).map((a) => a.email)).toEqual(["invited@x.fr", "m@test.local", "pending@x.fr", "recent@x.fr"]);
