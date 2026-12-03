@@ -17,6 +17,9 @@
 #   restarts        automatic restarts after a crash only, over RESTART_WINDOW_MIN: « <unit>: Scheduled restart job »
 #                   lines (systemd logs them for Restart= only, never for a systemctl start/stop/restart, so never for
 #                   onlycase-deploy), or NRestarts of the live instance going up (same restarts: max of the two per pass);
+#   client_errors   « [client-error] » lines in that same journalctl read (the app logs one per browser error new for
+#                   the day, and again at its 10th, 100th… report of the day; flag clientErrors): at least
+#                   CLIENT_ERRORS_THRESHOLD over CLIENT_ERRORS_WINDOW_MIN; none at all while the flag is off;
 #   site_app        GET / on the live port (from /etc/nginx/onlycase-upstream.conf) with nginx's headers: 200 expected;
 #   site_nginx      GET https://onlycase.fr/ through the local nginx (--resolve to 127.0.0.1): 200 expected;
 #                   both site checks only count as bad after HTTP_FAILS consecutive failures (a deploy's switch);
@@ -41,7 +44,7 @@ CONFIG=${ONLYCASE_MONITOR_CONFIG:-/etc/default/onlycase-monitor}
 
 # Defaults; /etc/default/onlycase-monitor overrides them.
 STATE_DIR=/var/lib/onlycase-monitor
-CHECKS="nginx_5xx journal_errors restarts site_app site_nginx disk backup"
+CHECKS="nginx_5xx journal_errors restarts client_errors site_app site_nginx disk backup"
 ALERT_CHANNEL=mail            # mail, my_world, or mail,my_world (delivered when at least one of them succeeds)
 ALERT_EMAIL_TO=               # required for mail: one or more addresses, separated by spaces or commas
 APP_ENV_FILE=/srv/onlycase/.env   # SMTP_URL and MAIL_FROM are read from it (never sourced), unless set below
@@ -62,6 +65,8 @@ JOURNAL_ERRORS_THRESHOLD=1
 JOURNAL_WINDOW_MIN=15
 RESTART_THRESHOLD=3
 RESTART_WINDOW_MIN=15
+CLIENT_ERRORS_THRESHOLD=10
+CLIENT_ERRORS_WINDOW_MIN=15
 UPSTREAM_FILE=/etc/nginx/onlycase-upstream.conf
 SITE_HOST=onlycase.fr
 SITE_PATH=/
@@ -105,6 +110,7 @@ label() {
     nginx_5xx) echo "Erreurs 5xx nginx" ;;
     journal_errors) echo "Erreurs dans le journal de l'app" ;;
     restarts) echo "Redémarrages en boucle" ;;
+    client_errors) echo "Erreurs du navigateur" ;;
     site_app) echo "Site, instance en ligne" ;;
     site_nginx) echo "Site, via nginx" ;;
     disk) echo "Disque" ;;
@@ -175,7 +181,7 @@ silenced() {
 # ---------------------------------------------------------------- readers (cursors), run even when silenced
 # Results land in these globals.
 NG_5XX=0 NG_TOTAL=0 NG_NOTE=''
-J_ERRORS=0 J_RESTARTS=0 J_SAMPLES='' J_NOTE=''
+J_ERRORS=0 J_RESTARTS=0 J_SAMPLES='' J_NOTE='' J_CLIENT=0 J_CLIENT_SAMPLES=''
 RESTART_DELTA=0 LIVE_PORT=
 declare -A BACKUP_PROPS=()
 
@@ -246,17 +252,23 @@ read_journal() {
   # One journalctl per pass, after the cursor: both journal_errors and the automatic restarts come from it. -u <unit>
   # includes systemd's own lines about the unit (_PID=1, UNIT=<unit>): « onlycase@3001.service: Scheduled restart job,
   # restart counter is at N. », one per automatic restart. « Main process exited », « Failed with result », « Started »
-  # and « Stopped » are not counted: a crash counts once, a deploy's start or stop never.
+  # and « Stopped » are not counted: a crash counts once, a deploy's start or stop never. The app's « [client-error] »
+  # lines (browser errors, flag clientErrors) are counted apart, never as journal errors whatever their message says;
+  # their samples come after a « @@client » line.
   out=$(journalctl "${JOURNAL_ARGS[@]}" "${from[@]}" --cursor-file="$cf" -o cat -q --no-pager 2>&1 \
     | awk '
+      /\[client-error\] / { c++; if (c <= 3) cs = cs "\n    " substr($0, 1, 240); next }
       /Failed to proxy|EPROTO|⨯/ { e++; if (e <= 3) s = s "\n    " substr($0, 1, 240) }
       /: Scheduled restart job/ { st++ }
-      END { printf "%d %d%s\n", e, st, s }') || rc=$?
+      END { printf "%d %d %d%s\n@@client%s\n", e, st, c, s, cs }') || rc=$?
   if (( rc != 0 )); then
     log "journalctl failed (exit $rc): cursor reset"; rm -f "$cf" "$sf"; J_NOTE=error; return
   fi
   if [[ -s $cf && -e $sf ]]; then rm -f "$sf"; fi
-  read -r J_ERRORS J_RESTARTS <<<"${out%%$'\n'*}"
+  read -r J_ERRORS J_RESTARTS J_CLIENT <<<"${out%%$'\n'*}"
+  J_CLIENT=${J_CLIENT:-0}
+  if [[ $out == *$'\n@@client\n'* ]]; then J_CLIENT_SAMPLES=${out#*$'\n@@client\n'}; fi
+  out=${out%%$'\n@@client'*}
   if [[ $out == *$'\n'* ]]; then J_SAMPLES=${out#*$'\n'}; fi
 }
 
@@ -328,6 +340,16 @@ check_restarts() {
   bucket_add crash_restarts "$n" "$RESTART_WINDOW_MIN"; sum=$BSUM
   if (( sum >= RESTART_THRESHOLD )); then
     RESULT=bad DETAIL="$sum redémarrages automatiques après un crash de onlycase@ en $RESTART_WINDOW_MIN min (« Scheduled restart job », seuil $RESTART_THRESHOLD ; instance en ligne :${LIVE_PORT:-?})"
+  fi
+}
+
+check_client_errors() {
+  local sum
+  [[ -n $J_NOTE ]] && { RESULT=skip; return; }
+  bucket_add client_errors "$J_CLIENT" "$CLIENT_ERRORS_WINDOW_MIN"; sum=$BSUM
+  if (( sum >= CLIENT_ERRORS_THRESHOLD )); then
+    RESULT=bad DETAIL="$sum ligne(s) « [client-error] » en $CLIENT_ERRORS_WINDOW_MIN min (erreurs du navigateur nouvelles du jour, ou leur 10e, 100e… rapport du jour ; seuil $CLIENT_ERRORS_THRESHOLD ; détail dans la table ClientError)"
+    if [[ -n $J_CLIENT_SAMPLES ]]; then DETAIL+=$'\n'"  dernières :"$'\n'"$J_CLIENT_SAMPLES"; fi
   fi
 }
 

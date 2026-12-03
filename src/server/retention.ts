@@ -81,6 +81,7 @@ export const RULES: Rule[] = [
   { table: "BudgetRequest", period: "decidedBudgetRequest", where: `t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1` },
   { table: "CombatGame", period: "finishedCombatGame", where: `t."status" <> 'ACTIVE' AND t."finishedAt" < $1` },
   { table: "CombatGame", period: "idleCombatGame", where: `t."status" = 'ACTIVE' AND t."updatedAt" < $1` },
+  { table: "ClientError", period: "clientError", where: `t."lastSeen" < $1` },
   { table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1` },
 ];
 

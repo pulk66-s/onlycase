@@ -57,6 +57,13 @@ export async function resetFlags(keys: readonly E2EFlag[] = E2E_FLAGS) {
   lastWrite = Date.now();
 }
 
+/** The browser error rows (flag clientErrors) of today with this message, read from the test database. */
+export async function clientErrorRows(message: string) {
+  const { rows } = await db((c) => c.query<{ count: number; path: string; browser: string; frames: string[]; signedInCount: number }>(
+    `SELECT "count", "path", "browser", "frames", "signedInCount" FROM "ClientError" WHERE "message" = $1 AND "day" = (now() AT TIME ZONE 'UTC')::date`, [message]));
+  return rows;
+}
+
 /** Waits until the server serves these flag values everywhere (see the propagation note above). */
 export async function waitForFlags(request: APIRequestContext, expected: Partial<Record<E2EFlag, boolean>>) {
   const freshAt = lastWrite + FLAG_TTL_MS + 100;

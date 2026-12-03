@@ -1429,3 +1429,32 @@ model ReleaseAccessLog {
 
   @@index([releaseId, createdAt])
 }
+
+/// Browser errors (flag `clientErrors`, src/server/client-errors.ts): one row per error fingerprint and UTC day, its count
+/// going up on each report, so a storm never adds rows. Never personal data: the message is scrubbed (emails, URLs, tokens,
+/// numbers) and cut, the frames are file:line:col of the site's own /_next/static chunks, the path is reduced (no query,
+/// token-like segments as :id), the browser is a family and a major version; no user, no address, no input.
+/// Purged 30 days after `lastSeen` (src/server/retention.ts, `clientError`).
+model ClientError {
+  id            Int      @id @default(autoincrement())
+  /// sha256 of kind + message + frames, first 16 hex characters.
+  fingerprint   String
+  /// UTC day.
+  day           DateTime @db.Date
+  /// error (window error, error boundary), rejection (unhandled promise rejection)
+  kind          String
+  message       String
+  frames        String[]
+  /// The page of the first report of the day.
+  path          String
+  /// The browser of the first report of the day (« Chrome 131 »).
+  browser       String
+  count         Int      @default(1)
+  /// How many of the reports came from a signed-in session (a count of booleans, never who).
+  signedInCount Int      @default(0)
+  firstSeen     DateTime @default(now())
+  lastSeen      DateTime @default(now())
+
+  @@unique([fingerprint, day])
+  @@index([lastSeen])
+}

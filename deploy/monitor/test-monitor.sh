@@ -251,6 +251,33 @@ check "reinstall: the old window is dropped and the open incident closes with on
 tick
 check "…then nothing" '[[ $(mails) == 1 ]]'
 
+echo "== client errors (flag clientErrors): a spike of « [client-error] » lines"
+client_lines() { # count, first number: what the app logs for a browser error new today
+  local i
+  for ((i = 0; i < $1; i++)); do printf '[client-error] fp=%08x n=1 path=/fr/collection msg=TypeError: x is undefined (EPROTO in the text)\n' $(($2 + i)); done
+}
+fresh; printf 'boot\n' >"$T/journal"; run
+printf 'ready\nGET / 200\n' >>"$T/journal"; tick; tick
+check "flag off (no line): ok, nothing" '[[ $(mails) == 0 ]] && grep -q "^status=ok" $T/state/client_errors.state'
+client_lines 9 0 >>"$T/journal"; tick
+check "9 lines (threshold 10): no alert" '[[ $(mails) == 0 ]]'
+client_lines 1 9 >>"$T/journal"; tick
+check "10th line in 15 min: one alert with the latest lines" '[[ $(mails) == 1 ]] && [[ $(subject) == *"ALERTE (1)"*"Erreurs du navigateur"* ]] && body | grep -q "10 ligne(s) « \[client-error\] » en 15 min" && body | grep -q "fp=00000009 n=1 path=/fr/collection"'
+check "…never counted as journal errors, whatever their text" '! grep -q "status=bad" $T/state/journal_errors.state'
+client_lines 3 20 >>"$T/journal"; tick
+check "still bad: nothing more" '[[ $(mails) == 1 ]]'
+tick 960
+check "15 min without: one « rétabli »" '[[ $(mails) == 2 ]] && [[ $(subject) == *"rétabli (1)"*"Erreurs du navigateur"* ]]'
+tick
+check "…then nothing" '[[ $(mails) == 2 ]]'
+fresh; printf 'CLIENT_ERRORS_THRESHOLD=3\nCLIENT_ERRORS_WINDOW_MIN=5\n' >>"$T/config"; printf 'boot\n' >"$T/journal"; run
+client_lines 2 0 >>"$T/journal"; tick
+tick 360
+client_lines 2 2 >>"$T/journal"; tick
+check "threshold and window from the config: 2 + 2 lines 6 min apart (window 5): no alert" '[[ $(mails) == 0 ]]'
+client_lines 1 4 >>"$T/journal"; tick
+check "…3 within 5 min: alert naming the configured values" '[[ $(mails) == 1 ]] && body | grep -q "3 ligne(s) « \[client-error\] » en 5 min" && body | grep -q "seuil 3"'
+
 echo "== site: 2 consecutive failures"
 fresh; run
 check "live port with nginx headers" 'grep -q "Host: onlycase.fr" $T/http.app.args && grep -q "X-Forwarded-Proto: https" $T/http.app.args && grep -q "http://127.0.0.1:3001/" $T/http.app.args'

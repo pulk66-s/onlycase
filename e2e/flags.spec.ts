@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { deriveMediaKey, MEDIA_URL_BUCKET_S, mediaSignature, mediaUrlExpiry } from "../src/lib/media-signature";
-import { enableFlag, resetFlags, waitForFlags } from "./flags";
+import { clientErrorRows, enableFlag, resetFlags, waitForFlags } from "./flags";
 import { signIn, tab } from "./helpers";
 import { E2E_FLAGS, runData, type E2EFlag } from "./run";
 
@@ -22,7 +22,7 @@ test.afterEach(async () => {
 });
 
 test.afterAll(async ({ playwright }, testInfo) => {
-  // Leave the server on the defaults (all four are off by default), whatever runs next.
+  // Leave the server on the defaults (all of them are off by default), whatever runs next.
   const request = await playwright.request.newContext({ baseURL: testInfo.project.use.baseURL });
   try {
     await waitForFlags(request, Object.fromEntries(E2E_FLAGS.map((k) => [k, false])));
@@ -128,4 +128,22 @@ test("combat: a solo game with training cards, played to the result", async ({ p
   await expect(result).toBeVisible();
   await expect(main).toContainText("No éclats and no cards at stake");
   await expect(main.getByRole("button", { name: "Play again" })).toBeEnabled();
+});
+
+test("clientErrors: an error thrown in a page is stored once, reduced, without personal data", async ({ page }) => {
+  await withFlag(page, "clientErrors");
+  const stored = "Error: E2E client error for <email>";
+  const before = (await clientErrorRows(stored))[0]?.count ?? 0;
+  await page.goto("/aide?token=E2E-SECRET", { waitUntil: "load" });
+  // Thrown twice from a timer (uncaught, as a bug would be): the tab sends the first, then knows it.
+  await page.evaluate(() => {
+    setTimeout(() => { throw new Error("E2E client error for lena@example.com"); });
+    setTimeout(() => { throw new Error("E2E client error for lena@example.com"); }, 50);
+  });
+  await expect.poll(async () => (await clientErrorRows(stored))[0]?.count ?? 0, { timeout: 10_000 }).toBe(before + 1);
+  await page.waitForTimeout(1_000);
+  const [row] = await clientErrorRows(stored);
+  expect(row).toMatchObject({ count: before + 1, path: "/aide", signedInCount: 0 });
+  expect(row.browser).toMatch(/^Chrome \d+$/);
+  for (const f of row.frames) expect(f).toMatch(/^\/_next\/static\/[^?]+\.js:\d+:\d+$/);
 });
