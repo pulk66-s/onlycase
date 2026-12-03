@@ -23,7 +23,8 @@ use crate::media::media_kind_of;
 use crate::model_releases::{check_depicted, delete_release_files, depicted_for_studio, save_depicted, DepictedInput, StudioDepicted};
 use crate::opening_fx::{is_default_fx, parse_opening_fx, read_opening_fx, OpeningFx};
 use crate::rarity::{default_rates, shard_config_from_tiers, tier_key, unique_slug, MAX_TIERS, MIN_TIERS};
-use crate::storage::{delete_image, save_image, Kind};
+use crate::storage::{delete_image, save_image, stored_size, Kind};
+use crate::storage_quota::{assert_draft_room, open_upload};
 use crate::util::{js_nums, js_round, js_to_fixed, JsNum};
 
 /// Creator KYC: `KYC_VERIFICATION=mock` (development only) verifies identity at once; otherwise the creator verifies at the
@@ -214,6 +215,7 @@ pub async fn create_series(p: &Platform, user_id: &str, title: &str, description
     let creator = require_creator(p, user_id).await?;
     let title = js_trim(title);
     check_title(title)?;
+    assert_draft_room(p, user_id, &creator.id).await?;
     let (id, slug) = (new_id(), unique_slug(title));
     let tiers = draw_engine::rarity::default_tiers();
     sqlx::query(
@@ -323,7 +325,15 @@ pub async fn delete_series(p: &Platform, user_id: &str, series_id: &str) -> Resu
 /// `setCover`: stores the new cover, then removes the old file.
 pub async fn set_cover(p: &Platform, user_id: &str, series_id: &str, image: Vec<u8>) -> Result<()> {
     let (_, series) = owned_series(p, user_id, series_id).await?;
+    let quota = open_upload(p, user_id, "cover", image.len() as i64).await?;
     let key = save_image(p, image, Kind::Cover).await?;
+    if let Some(gate) = &quota {
+        let counted = async { gate.commit(p, stored_size(p, &key).await? as i64).await }.await;
+        if let Err(e) = counted {
+            delete_image(p, Some(&key)).await;
+            return Err(e);
+        }
+    }
     // Never leave an orphan file behind: the new cover goes if the collection can't point at it.
     // A collection deleted meanwhile matches no row (Prisma's P2025 in the TypeScript): same cleanup, NOT_FOUND.
     match sqlx::query(r#"UPDATE "Series" SET "coverKey" = $2 WHERE "id" = $1"#).bind(series_id).bind(&key).execute(&p.pool).await {
@@ -408,8 +418,16 @@ pub async fn add_photo_attested(p: &AppState, user_id: &str, series_id: &str, im
         assert_addable_rarity(p, series_id, meta.rarity.as_deref().unwrap_or(&tiers[0].key)).await?;
     }
     let already_pending = after_publication && count_photos(p, series_id, r#"AND "pendingAt" IS NOT NULL"#).await? > 0;
+    let quota = open_upload(p, user_id, "photo", image.len() as i64).await?;
     // The image is checked (and stored) first: a refused file never records an attestation.
     let key = save_image(p, image, Kind::Photo).await?;
+    if let Some(gate) = &quota {
+        let counted = async { gate.commit(p, stored_size(p, &key).await? as i64).await }.await;
+        if let Err(e) = counted {
+            delete_image(p, Some(&key)).await;
+            return Err(e);
+        }
+    }
     if let Some(list) = &depicted {
         let saved = async {
             let mut tx = p.pool.begin().await?;

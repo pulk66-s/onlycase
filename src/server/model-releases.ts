@@ -7,6 +7,7 @@ import { AppError } from "./errors";
 import { isEnabled, requireFlag } from "./flags";
 import { log } from "./moderation";
 import { deleteReleaseBlob, readReleaseBlob, saveReleaseBlob } from "./storage";
+import { openUpload } from "./storage-quota";
 
 /**
  * People depicted and model releases (flag `modelReleases`, docs/MODEL_RELEASES.md).
@@ -165,10 +166,12 @@ export async function uploadRelease(userId: string, seriesId: string, personId: 
   const mimeType = file.length > 0 && file.length <= MAX_RELEASE_BYTES ? sniffRelease(file) : null;
   if (!mimeType) throw new AppError("INVALID_IMAGE", "Upload the signed release as a PDF, JPEG or PNG file (10 MB maximum).");
 
+  const quota = await openUpload(userId, "release", file.length);
   const id = randomUUID();
   const { blob, keyId, wrappedKey } = encryptRelease(file, { releaseId: id, seriesId, personId }, keys);
   const storageKey = await saveReleaseBlob(blob);
   try {
+    if (quota) await quota.commit(blob.length);
     await prisma.modelRelease.create({ data: { id, depictedPersonId: personId, seriesId, storageKey, mimeType, sizeBytes: file.length, keyId, wrappedKey: new Uint8Array(wrappedKey), uploadedById: userId } });
   } catch (e) {
     await deleteReleaseBlob(storageKey);

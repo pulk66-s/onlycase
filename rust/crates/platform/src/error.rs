@@ -84,6 +84,7 @@ error_codes! {
     INVALID_SIGNATURE = 401,
     RELEASE_KEY_UNAVAILABLE = 503,
     RELEASE_UNREADABLE = 500,
+    STORAGE_QUOTA_REACHED = 409,
 }
 
 /// `{placeholder}` values of a message template, in insertion order.
