@@ -96,7 +96,15 @@ export async function saveImage(input: Buffer, kind: "photo" | "cover"): Promise
   await mkdir(fileOf(`${kind}s`), { recursive: true });
   await writeFile(fileOf(key), out, { mode: 0o600 });
   // Miniature pour les grilles (quelques dizaines de Ko au lieu de la photo complète). Static first frame for animations; none for videos.
-  if (kind === "photo" && !video) await writeFile(fileOf(thumbKey(key)), await makeThumb(out), { mode: 0o600 });
+  if (kind === "photo" && !video) {
+    try {
+      await writeFile(fileOf(thumbKey(key)), await makeThumb(out), { mode: 0o600 });
+    } catch (e) {
+      // No orphan original (nor a partial thumbnail): nothing points at this key yet.
+      await deleteImage(key);
+      throw e;
+    }
+  }
   return key;
 }
 

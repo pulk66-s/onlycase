@@ -365,3 +365,28 @@ async fn a_cover_the_database_refuses_leaves_no_file() {
     assert_eq!(code(catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(3)).await), platform::ErrorCode::NOT_FOUND);
     assert_eq!(std::fs::read_dir(&covers).map(|d| d.count()).unwrap_or(0), 0);
 }
+
+/// A collection or photo deleted by a concurrent request after the ownership check answers NOT_FOUND, not a 500 (Prisma's
+/// P2025 in the TypeScript). Simulated by triggers that skip the row, so the write matches nothing.
+#[tokio::test]
+async fn a_collection_or_photo_deleted_meanwhile_is_not_found() {
+    use catalog::creator::{delete_photo, delete_series, update_photo, update_series, UpdatePhotoInput};
+    use platform::ErrorCode::NOT_FOUND;
+    let ctx = setup().await;
+    let s = make_series(&ctx, &["COMMON"], false).await;
+    let photo = photos(&ctx, &s).await.remove(0);
+    exec(&ctx, r#"CREATE FUNCTION oc_skip() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql"#).await;
+    for table in ["Series", "Photo"] {
+        exec(&ctx, &format!(r#"CREATE TRIGGER oc_skip BEFORE UPDATE OR DELETE ON "{table}" FOR EACH ROW EXECUTE FUNCTION oc_skip()"#)).await;
+    }
+    assert_eq!(code(update_series(&ctx.p, &ctx.creator, &s, Some("Dawns"), None, None).await), NOT_FOUND);
+    assert_eq!(code(update_series(&ctx.p, &ctx.creator, &s, None, None, Some(true)).await), NOT_FOUND);
+    assert_eq!(code(update_photo(&ctx.p, &ctx.creator, &photo.0, UpdatePhotoInput { title: Some("Late".into()), ..Default::default() }).await), NOT_FOUND);
+    assert_eq!(code(delete_photo(&ctx.p, &ctx.creator, &photo.0).await), NOT_FOUND);
+    // The photo still has its row here, so its file stays.
+    assert!(ctx.storage.path().join(&photo.2).is_file());
+    exec(&ctx, r#"DROP TRIGGER oc_skip ON "Photo""#).await;
+    assert_eq!(code(delete_series(&ctx.p, &ctx.creator, &s).await), NOT_FOUND);
+    // Rolled back: the photos deleted in the same transaction are still there.
+    assert_eq!(photos(&ctx, &s).await.len(), 1);
+}

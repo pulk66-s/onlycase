@@ -97,15 +97,15 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*`, `request-body` | — | 93 |
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 61 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/revenue-share`, `lib/legal/company` | 23 | 235 |
-| catalog | `storage`, `storage-quota` (+ `lib/storage-quota`), `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `model-releases`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators,model-releases,release-crypto}` | 29 | 200 (+1 ignoré) |
+| catalog | `storage`, `storage-quota` (+ `lib/storage-quota`), `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `model-releases`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators,model-releases,release-crypto}` | 29 | 202 (+1 ignoré) |
 | moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `client-errors` (+ `lib/client-errors`), admin des flags, ouverture des autorisations signées, rapports CSP | 21 | 129 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 189 |
 | identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`), `two-factor` (+ `lib/totp`), `login-alerts` | 37 | 178 |
-| demo | `demo`, `demo-creators`, `demo-fans`, `demo-media`, `demo-exif` | — | 42 |
+| demo | `demo`, `demo-creators`, `demo-fans`, `demo-media`, `demo-exif` | — | 45 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 19 |
 
-Total : **1242 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 164 points d'entrée sont
+Total : **1247 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 164 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage
