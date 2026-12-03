@@ -249,6 +249,7 @@ lui-même.
 | `records_answers_then_delivers_in_the_background` | Réponse immédiate `{ id, recipients: 4 }`, envoi en arrière-plan, historique SENT avec 4 envois et compteurs d'audience |
 | `refusals_over_http` | Audience inconnue : 400 `INVALID_BODY` ; sujet vide : 400 « Write a subject. » ; envoi en cours : 409 |
 | `recipients_and_test_send` | Recherche de destinataires, envoi test `{ to }` personnalisé, corps incomplet : 400 |
+| `the_largest_honest_draft_fits_the_broadcast_cap` | Le plus long brouillon (200 + 20 000 caractères de 3 octets, 1 000 destinataires) dépasse 64 Kio et passe ; au-delà de 256 Kio : 413 `PAYLOAD_TOO_LARGE` |
 | `lists_the_recipients_of_a_sent_broadcast` | `GET /api/admin/broadcasts/{id}/recipients` : super admin seulement (404 pour un autre modérateur), `{ recipients }` lus dans le journal, 404 pour un envoi inconnu |
 
 ## `retention.rs`, la purge des données expirées

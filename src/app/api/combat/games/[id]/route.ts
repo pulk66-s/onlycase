@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth";
 import { playMove } from "@/server/combat";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 
 const index = z.number().int().min(0).max(4);
 const body = z.union([
@@ -15,5 +16,5 @@ export const POST = handle(async (req, ctx: RouteContext<"/api/combat/games/[id]
   await requireFlag("combat");
   const user = await requireUser();
   const { id } = await ctx.params;
-  return Response.json(await playMove(user.id, id, body.parse(await req.json())));
+  return Response.json(await playMove(user.id, id, body.parse(await readJson(req))));
 });

@@ -6,6 +6,7 @@ import { handle } from "@/server/http";
 import { checkout, paymentProviderName } from "@/server/payments";
 import { createPurchase } from "@/server/purchases";
 import { limitOpenings } from "@/server/ratelimit";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({ quantity: z.union([z.literal(1), z.literal(10)]) });
 
@@ -20,7 +21,7 @@ export const POST = handle(async (req, ctx: RouteContext<"/api/cases/[slug]/open
   await limitOpenings(user.id);
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");
-  const { quantity } = body.parse(await req.json());
+  const { quantity } = body.parse(await readJson(req));
 
   const purchase = await createPurchase({
     userId: user.id,

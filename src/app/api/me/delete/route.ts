@@ -3,6 +3,7 @@ import { deleteAccount } from "@/server/account-deletion";
 import { endSession, requireUser } from "@/server/auth";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
+import { readOptionalJson } from "@/server/request-body";
 
 const body = z.object({ password: z.string().max(200).optional() });
 
@@ -10,7 +11,7 @@ const body = z.object({ password: z.string().max(200).optional() });
 export const POST = handle(async (req) => {
   const user = await requireUser();
   await rateLimit(`delete-account:${user.id}`, 5, 3_600_000);
-  const { password } = body.parse(await req.json().catch(() => ({})));
+  const { password } = body.parse(await readOptionalJson(req));
   await deleteAccount(user.id, password);
   await endSession();
   return Response.json({ ok: true });

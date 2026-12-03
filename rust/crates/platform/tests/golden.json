@@ -299,6 +299,16 @@
    "code": "STORAGE_QUOTA_REACHED",
    "status": 409,
    "message": "STORAGE_QUOTA_REACHED"
+  },
+  {
+   "code": "PAYLOAD_TOO_LARGE",
+   "status": 413,
+   "message": "PAYLOAD_TOO_LARGE"
+  },
+  {
+   "code": "INVALID_JSON",
+   "status": 400,
+   "message": "INVALID_JSON"
   }
  ],
  "interpolations": [

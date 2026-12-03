@@ -6,12 +6,13 @@ import { prisma } from "@/server/db";
 import { LOCALE_COOKIE, LOCALES } from "@/i18n/config";
 import { AppError } from "@/server/errors";
 import { enabledLocales } from "@/server/locales";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({ locale: z.enum(LOCALES) });
 
 /** Chooses the interface language: a cookie for everyone, plus the account (used for emails) when signed in. */
 export const PUT = handle(async (req) => {
-  const { locale } = body.parse(await req.json());
+  const { locale } = body.parse(await readJson(req));
   // A language still behind its flag cannot be chosen yet.
   if (!(await enabledLocales()).includes(locale)) throw new AppError("FEATURE_DISABLED", "This feature is temporarily unavailable.");
   (await cookies()).set(LOCALE_COOKIE, locale, { path: "/", maxAge: 365 * 86_400, sameSite: "lax" });

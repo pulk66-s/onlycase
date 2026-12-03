@@ -16,6 +16,7 @@ use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use platform::auth::{may_moderate, require_user};
 use platform::http::json_body;
+use platform::request_body::{CappedBody, KYC_WEBHOOK_MAX_BYTES};
 use platform::media_url::{check_media_signature, MediaSize, MediaUrls};
 use platform::ratelimit::rate_limit;
 use platform::{AppState, Error, ErrorCode, Flag};
@@ -209,7 +210,7 @@ fn form_text(fields: &[FormField], name: &str, max: usize) -> Result<Option<Stri
 
 /* ---------- creator mode ---------- */
 
-async fn enable(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn enable(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Studio).await?;
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
@@ -239,8 +240,8 @@ async fn refresh_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult
 }
 
 /// Called by the KYC provider when a verification changes (signed: see the provider's module).
-async fn kyc_webhook(State(p): State<AppState>, Path(provider): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    crate::kyc::handle_kyc_webhook(&p, &provider, &body, &headers).await?;
+async fn kyc_webhook(State(p): State<AppState>, Path(provider): Path<String>, headers: HeaderMap, body: CappedBody<KYC_WEBHOOK_MAX_BYTES>) -> ApiResult {
+    crate::kyc::handle_kyc_webhook(&p, &provider, body.bytes()?, &headers).await?;
     Ok(ok())
 }
 
@@ -257,7 +258,7 @@ async fn dashboard(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
 }
 
 /// Shows or hides the creator's public web page (/creators/<handle>).
-async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let enabled = req_bool(object(&v)?, "enabled")?;
@@ -267,7 +268,7 @@ async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
 
 /* ---------- collections ---------- */
 
-async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Studio).await?;
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
@@ -278,7 +279,7 @@ async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: Byte
     Ok(Json(json!({ "id": id, "slug": slug })).into_response())
 }
 
-async fn update_series(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_series(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -295,7 +296,7 @@ async fn delete_series(State(p): State<AppState>, Path(id): Path<String>, header
     Ok(ok())
 }
 
-async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -370,7 +371,7 @@ fn depicted_list(v: &Value, path: &[&str]) -> Result<Vec<DepictedInput>, Error> 
 }
 
 /// `depicted`: the people depicted, required while the `modelReleases` flag is on (ignored otherwise).
-async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -381,7 +382,7 @@ async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: Hea
 }
 
 /// Replaces the list of the people depicted in a collection, attested again (flag `modelReleases`).
-async fn attest_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn attest_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let list = match object(&v)?.get("depicted") {
@@ -418,7 +419,7 @@ async fn withdraw(State(p): State<AppState>, Path(id): Path<String>, headers: He
 }
 
 /// Replaces a draft collection's rarities (name, color, shards, order).
-async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -444,7 +445,7 @@ async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers
     Ok(Json(json!({ "ratesReset": reset })).into_response())
 }
 
-async fn update_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -467,7 +468,7 @@ async fn delete_case(State(p): State<AppState>, Path(id): Path<String>, headers:
     Ok(ok())
 }
 
-async fn update_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;

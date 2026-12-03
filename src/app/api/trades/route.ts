@@ -3,6 +3,7 @@ import { requireUser } from "@/server/auth";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { createOffer, listTrades, MAX_PER_SIDE } from "@/server/trades";
+import { readJson } from "@/server/request-body";
 
 /** My trading page: opt-in state, offers received and sent, history. */
 export const GET = handle(async () => {
@@ -18,5 +19,5 @@ const body = z.object({ to: z.string().min(1).max(40), give: ids, take: ids });
 export const POST = handle(async (req) => {
   await requireFlag("trading");
   const user = await requireUser();
-  return Response.json(await createOffer(user.id, body.parse(await req.json())));
+  return Response.json(await createOffer(user.id, body.parse(await readJson(req))));
 });

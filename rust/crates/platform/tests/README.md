@@ -216,7 +216,7 @@ repart pas de zéro en changeant d'adresse), une adresse IPv4 mappée compte com
 - les erreurs sont rendues en JSON et traduites dans la langue de la requête ;
 - tout ce qui est inattendu donne un 500 nu ;
 - une requête qui modifie quelque chose depuis un autre site est refusée ;
-- un corps qui n'est pas du JSON donne un 500, comme `await req.json()`.
+- un corps qui n'est pas du JSON donne 400 `INVALID_JSON`, comme `readJson(req)` (`src/server/request-body.ts`).
 
 | Test | Comportement attendu |
 |---|---|
@@ -227,9 +227,23 @@ repart pas de zéro en changeant d'adresse), une adresse IPv4 mappée compte com
 | `state_changing_requests_from_other_sites_are_refused` | Origine étrangère ou `null` : 403 traduit ; hôte de la requête ou d'`APP_URL` accepté ; pas d'Origin : accepté ; GET jamais refusé |
 | `the_origin_check_follows_node` | GET / HEAD / OPTIONS jamais contrôlés ; `APP_URL` invalide : 500 si une Origin est présente |
 | `url_host_matches_new_url` | `new URL().host` sur 12 entrées (ports par défaut, IPv6, sans hôte, invalide) |
-| `bodies_must_be_json` | JSON accepté ; corps vide ou invalide : 500 |
+| `bodies_must_be_json` | JSON accepté ; corps vide ou invalide : 400 `INVALID_JSON` |
 | `integers_are_recognised_like_zod` | `z.int()` : 2 et 2.0 acceptés, 2.5, chaînes et nombres trop grands refusés |
 | `headers_are_read_like_node` | En-têtes nettoyés comme `Headers.get` ; plusieurs `Cookie` joints par « ; » |
+
+## `src/request_body.rs` (tests unitaires), les corps de requête plafonnés
+
+**Fonctionnalité.** `src/server/request-body.ts` : un corps n'est jamais lu au-delà de son plafond (64 Kio par défaut ;
+256 Kio pour les annonces, 1 Mio pour le webhook KYC). Une taille déclarée trop grande est refusée sans rien lire, un
+corps sans taille (chunked) cesse d'être lu au-delà ; le refus (413 `PAYLOAD_TOO_LARGE`) ne sort que quand le handler lit
+le corps, après la session, comme dans Node. `cargo test -p platform --lib request_body`.
+
+| Test | Comportement attendu |
+|---|---|
+| `a_declared_size_over_the_cap_is_refused_unread` | Content-Length au-delà du plafond ou non numérique : 413, corps jamais lu |
+| `a_chunked_body_stops_being_read_past_the_cap` | Corps sans fin : 413 après au plus 2 morceaux de 1 Mio |
+| `an_honest_body_of_exactly_the_cap_is_read` | Exactement le plafond, déclaré ou en morceaux : lu ; un octet de plus : 413 |
+| `a_body_that_is_not_json_is_400_invalid_json` | 400 `INVALID_JSON` ; corps optionnel : `{}`, mais toujours 413 au-delà du plafond |
 
 ## `mail_transport.rs`, l'envoi des e-mails
 

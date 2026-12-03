@@ -85,6 +85,8 @@ error_codes! {
     RELEASE_KEY_UNAVAILABLE = 503,
     RELEASE_UNREADABLE = 500,
     STORAGE_QUOTA_REACHED = 409,
+    PAYLOAD_TOO_LARGE = 413,
+    INVALID_JSON = 400,
 }
 
 /// `{placeholder}` values of a message template, in insertion order.

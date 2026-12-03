@@ -60,7 +60,9 @@ export type ErrorCode =
   | "INVALID_SIGNATURE"
   | "RELEASE_KEY_UNAVAILABLE"
   | "RELEASE_UNREADABLE"
-  | "STORAGE_QUOTA_REACHED";
+  | "STORAGE_QUOTA_REACHED"
+  | "PAYLOAD_TOO_LARGE"
+  | "INVALID_JSON";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -123,6 +125,8 @@ const STATUS: Record<ErrorCode, number> = {
   RELEASE_KEY_UNAVAILABLE: 503,
   RELEASE_UNREADABLE: 500,
   STORAGE_QUOTA_REACHED: 409,
+  PAYLOAD_TOO_LARGE: 413,
+  INVALID_JSON: 400,
 };
 
 export class AppError extends Error {

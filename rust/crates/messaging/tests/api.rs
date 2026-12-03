@@ -4,7 +4,7 @@
 //! - every route needs a session (401 `UNAUTHENTICATED`); the admin routes answer 404 to non-moderators;
 //! - `POST /api/messages` and `POST /api/messages/{id}` check the `messaging` flag first (503 even signed out); reading,
 //!   blocking and reporting stay available while it is off;
-//! - bodies follow the zod schemas (400 `INVALID_BODY`), a body that is not JSON is a 500 as in Node;
+//! - bodies follow the zod schemas (400 `INVALID_BODY`), a body that is not JSON is 400 `INVALID_JSON`;
 //! - errors are translated with the `oc_locale` cookie.
 //!
 //! ## What is tested
@@ -112,7 +112,7 @@ async fn the_messaging_flag_only_stops_writing() {
     assert_eq!(send(&ctx.p, "POST", &format!("/api/messages/{}/report", ctx.conv), &lea, Some(r#"{"reason":"SPAM"}"#)).await.0, StatusCode::OK);
 }
 
-/// Bodies follow the zod schemas: 400 INVALID_BODY on a wrong shape; a body that is not JSON is a 500 as in Node.
+/// Bodies follow the zod schemas: 400 INVALID_BODY on a wrong shape; a body that is not JSON is 400 `INVALID_JSON`.
 #[tokio::test]
 async fn bodies_are_validated_like_the_zod_schemas() {
     let ctx = setup().await;
@@ -143,7 +143,7 @@ async fn bodies_are_validated_like_the_zod_schemas() {
         assert_eq!((status, code(&json)), (StatusCode::BAD_REQUEST, "INVALID_BODY"), "{body}");
     }
     let (status, json) = send(&ctx.p, "POST", "/api/messages", &fan, Some("{not json")).await;
-    assert_eq!((status, json), (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": { "code": "INTERNAL" } })));
+    assert_eq!((status, code(&json)), (StatusCode::BAD_REQUEST, "INVALID_JSON"));
 }
 
 /// Domain errors keep their status and message, translated with `oc_locale=fr`.
