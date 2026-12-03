@@ -163,8 +163,13 @@ test("twoFactor: a member turns it on, then signs in with a code; a recovery cod
   const row = page.locator(".set-row", { hasText: "Two-factor authentication" });
   await expect(row).toBeVisible();
   const status = await (await page.request.get("/api/me/two-factor")).json();
+  // In CI the server has a throwaway key (deploy/ci/e2e-keys.sh, also in this process's environment): the whole path must
+  // run there, a missing key fails instead of silently testing only the refusal.
+  if (process.env.CI || process.env.TWO_FACTOR_KEY) {
+    expect(status.available, "the server under test has no TWO_FACTOR_KEY (CI: see deploy/ci/e2e-keys.sh)").toBe(true);
+  }
   if (!status.available) {
-    // A server without TWO_FACTOR_KEY (the CI smoke job until the key is added to its env): the clear refusal, nothing else.
+    // A server without TWO_FACTOR_KEY (a local run without the key): the clear refusal, nothing else.
     await expect(row).toContainText("Not available yet: the server has no encryption key for it.");
     await expect(row.getByRole("button", { name: "Turn on" })).toHaveCount(0);
     return;

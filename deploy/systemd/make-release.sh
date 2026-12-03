@@ -148,3 +148,7 @@ fi
 tar -C "$R" -czf "$OUT" .
 sha256sum "$OUT" | cut -d' ' -f1 >"$OUT.sha256"
 echo "$OUT: $(du -h "$OUT" | cut -f1), sha256 $(cat "$OUT.sha256"), $(wc -l <"$R/SHA256SUMS") files"
+
+# CI only, a no-op anywhere else (production included): a throwaway TWO_FACTOR_KEY for this job's e2e, written to
+# $GITHUB_ENV after the tarball so it can't be in it (deploy/ci/e2e-keys.sh).
+"$(dirname "${BASH_SOURCE[0]}")/../ci/e2e-keys.sh"
