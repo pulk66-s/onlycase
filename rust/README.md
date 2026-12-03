@@ -101,11 +101,11 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `client-errors` (+ `lib/client-errors`), admin des flags, ouverture des autorisations signées, rapports CSP | 21 | 129 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 189 |
-| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`), `two-factor` (+ `lib/totp`) | 37 | 165 |
+| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`), `two-factor` (+ `lib/totp`), `login-alerts` | 37 | 178 |
 | demo | `demo`, `demo-creators`, `demo-fans`, `demo-media`, `demo-exif` | — | 42 |
 | server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 19 |
 
-Total : **1229 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 164 points d'entrée sont
+Total : **1242 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 164 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage

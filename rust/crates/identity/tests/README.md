@@ -2,7 +2,7 @@
 
 Ces tests vérifient les comptes : inscription par mot de passe ou Google, vérification de l'adresse, connexion, mot de
 passe oublié, bêta fermée (demandes d'accès, décisions, invitations), profil et réglages, export des données et
-suppression du compte, double authentification (flag `twoFactor`), avec les 37 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
+suppression du compte, double authentification (flag `twoFactor`), alertes de nouvelle connexion (flag `loginAlerts`), avec les 37 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
 `access-requests.test.ts`, `account-deletion.test.ts` et `profile.test.ts`, plus ce qui concerne l'identité dans
 `flags.test.ts` (Google et `signups`), `moderation.test.ts` (connexion refusée après bannissement), `referrals.test.ts`
 (parrainage à l'inscription) et `beta.test.ts` (invitations, export et effacement des données bêta).
@@ -324,6 +324,30 @@ annulé) n'est pas journalisée. Les jetons d'API (`token`) restent côté Node 
 | `google_sign_ins_and_refusals_are_logged` | Réussite, puis ACCOUNT_BANNED avec le compte ; Google annulé et limite atteinte : rien |
 | `a_google_failure_without_a_profile_has_no_account` | Profil incomplet : ligne sans compte, motif ERROR |
 | `long_browsers_are_cut_and_a_broken_log_never_fails` | Navigateur coupé à 300, adresse `local` sans proxy ; une ligne impossible à écrire n'échoue pas |
+
+## `login_alerts.rs`, alertes de nouvelle connexion (flag `loginAlerts`)
+
+**Fonctionnalité.** Après une connexion réussie (mot de passe, Google, ou l'étape du code de double authentification),
+un e-mail si l'appareil n'a pas servi sur ce compte depuis 90 jours. Un appareil : famille de navigateur, système (tirés
+du User-Agent, sans versions) et réseau (IPv4 /24, IPv6 /64), comparés au journal des connexions (lignes réussies
+`password`, `google`, `register`) ; rien de nouveau n'est stocké. Pas d'e-mail pour la première connexion après
+l'inscription, au plus un par compte et par heure (limiteur `login-alert:<compte>`), envoyé après la réponse ; aucune
+partie de l'adresse IP dans l'e-mail. Flag coupé (défaut) : rien n'est écrit ni envoyé. Port de `login-alerts.test.ts`.
+
+| Test | Comportement attendu |
+|---|---|
+| `browser_family_and_system_without_versions` | Chrome, Firefox, Safari, Edge, Samsung Internet, Opera ; Windows, Linux, iOS, macOS, Android, ChromeOS ; rien pour curl ou un User-Agent vide |
+| `the_network_is_a_slash_24_or_a_slash_64` | `203.0.113.0/24`, `2001:db8:1:2::/64`, IPv4 mappée comme son IPv4, `local` et une adresse invalide telles quelles |
+| `the_device_key` | Une mise à jour du navigateur ou une adresse renumérotée dans le même /24 : même appareil ; autre navigateur, système ou réseau : nouveau |
+| `the_email` | Date en heure de Paris (été, hiver), appareil approximatif, méthode, lien `/?forgot=1`, texte seul ; français (tutoiement) et espagnol |
+| `with_the_flag_off_nothing_changes` | Réponses `{"ok":true}` identiques, rien dans `EmailLog` ni `RateLimitHit`, aucun e-mail |
+| `first_sign_in_skipped_known_device_quiet_new_device_alerted` | Première connexion : rien ; appareil connu : rien ; nouvel appareil : un e-mail, journalisé `LOGIN_ALERT`, sans l'adresse |
+| `register_rows_failures_and_tokens` | Compte créé depuis une invitation : première connexion ignorée, son appareil connu ; échecs et jetons d'API ne comptent pas |
+| `the_ninety_day_window` | Vu il y a 91 jours : nouveau ; il y a 89 jours : connu |
+| `one_email_per_hour` | Trois nouveaux appareils de suite : un seul e-mail (`Burst`) ; une heure plus tard, le suivant part |
+| `two_factor_completion` | L'alerte part à l'étape du code, avec « then a two-factor code » |
+| `google_sign_in` | Première connexion Google (création du compte) ignorée ; nouvel appareil : méthode « Google account » |
+| `account_deletion` | La suppression du compte efface le compteur horaire et le journal des e-mails ; plus aucune alerte (`Gone`) |
 
 ## Écarts connus
 

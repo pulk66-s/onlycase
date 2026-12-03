@@ -103,5 +103,15 @@ const dict: Record<string, string> = {
   "The cases already credited stay usable: {n} cases left to open, whenever you like.": "Las cajas ya acreditadas siguen disponibles: te quedan {n} cajas por abrir, cuando quieras.",
   "The cases already credited stay usable, and everything you opened stays in your collection.": "Las cajas ya acreditadas siguen disponibles, y todo lo que has abierto se queda en tu colección.",
   "See your subscriptions: {link}": "Ver tus suscripciones: {link}",
+  // Alerta de nuevo inicio de sesión (flag loginAlerts, src/server/login-alerts.ts)
+  "New sign-in to your OnlyCase account": "Nuevo inicio de sesión en tu cuenta de OnlyCase",
+  "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: {date} (Paris time)\nDevice (approximate): {device}\nMethod: {method}\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\n{link}\nChanging it signs out every open session.":
+    "Alguien acaba de iniciar sesión en tu cuenta de OnlyCase desde un dispositivo que no se había usado en ella en los últimos 90 días.\n\nFecha: {date} (hora de París)\nDispositivo (aproximado): {device}\nMétodo: {method}\n\nSi has sido tú, no tienes que hacer nada.\n\nSi no has sido tú, cambia tu contraseña ahora mismo con este enlace:\n{link}\nAl cambiarla se cierran todas las sesiones abiertas.",
+  "{browser} on {os}": "{browser} en {os}",
+  "Unknown browser": "Navegador desconocido",
+  "unknown system": "sistema desconocido",
+  "Google account": "Cuenta de Google",
+  "Email and password": "Correo electrónico y contraseña",
+  "{method}, then a two-factor code": "{method} y después un código de verificación en dos pasos",
 };
 export default dict;

@@ -87,6 +87,8 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
         r#"DELETE FROM "TwoFactorRecoveryCode" WHERE "userId" = $1"#,
         r#"DELETE FROM "TwoFactor" WHERE "userId" = $1"#,
         r#"DELETE FROM "EmailToken" WHERE "userId" = $1"#,
+        // The new sign-in alert's hourly counter (flag loginAlerts).
+        r#"DELETE FROM "RateLimitHit" WHERE "key" = 'login-alert:' || $1"#,
     ] {
         sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
     }

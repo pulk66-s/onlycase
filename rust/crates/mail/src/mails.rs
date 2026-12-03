@@ -418,3 +418,37 @@ pub fn spend_alert(p: &Platform, to: &str, level: SpendAlertLevel, spent_cents: 
         None,
     )
 }
+
+/// What a new sign-in alert says about the sign-in (`mails.loginAlert`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginAlertInfo {
+    pub at: NaiveDateTime,
+    pub browser: Option<String>,
+    pub os: Option<String>,
+    /// `"password"` or `"google"`.
+    pub method: String,
+    /// Completed by the two-factor code step.
+    pub two_factor: bool,
+}
+
+/// `mails.loginAlert`: a sign-in from a device the account hasn't used for 90 days (flag loginAlerts). Plain text, no
+/// tracking pixel; the date in Paris time, the browser and system, the method; never the address, not even part of it.
+pub fn login_alert(p: &Platform, to: &str, a: &LoginAlertInfo, locale: Locale) -> Mail {
+    let date = date_time_long_short(style_of(locale), &a.at, chrono_tz::Europe::Paris);
+    let browser = a.browser.clone().unwrap_or_else(|| t(locale, "Unknown browser"));
+    let os = a.os.clone().unwrap_or_else(|| t(locale, "unknown system"));
+    let device = translate(locale, "{browser} on {os}", &vars! { "browser" => browser, "os" => os });
+    let first = if a.method == "google" { t(locale, "Google account") } else { t(locale, "Email and password") };
+    let method = if a.two_factor { translate(locale, "{method}, then a two-factor code", &vars! { "method" => first }) } else { first };
+    mail(
+        to,
+        "LOGIN_ALERT",
+        t(locale, "New sign-in to your OnlyCase account"),
+        translate(
+            locale,
+            "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: {date} (Paris time)\nDevice (approximate): {device}\nMethod: {method}\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\n{link}\nChanging it signs out every open session.",
+            &vars! { "date" => date, "device" => device, "method" => method, "link" => format!("{}/?forgot=1", app_url(p)) },
+        ),
+        None,
+    )
+}

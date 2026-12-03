@@ -797,6 +797,46 @@
    }
   },
   {
+   "name": "loginAlert",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "at": 1782907500000,
+     "browser": "Firefox",
+     "os": "Linux",
+     "method": "password",
+     "twoFactor": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "LOGIN_ALERT",
+    "subject": "New sign-in to your OnlyCase account",
+    "text": "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: July 1, 2026 at 2:05 PM (Paris time)\nDevice (approximate): Firefox on Linux\nMethod: Email and password\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\nhttps://onlycase.fr/?forgot=1\nChanging it signs out every open session."
+   }
+  },
+  {
+   "name": "loginAlert",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "at": 1798759800000,
+     "browser": null,
+     "os": null,
+     "method": "google",
+     "twoFactor": true
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "LOGIN_ALERT",
+    "subject": "New sign-in to your OnlyCase account",
+    "text": "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: January 1, 2027 at 12:30 AM (Paris time)\nDevice (approximate): Unknown browser on unknown system\nMethod: Google account, then a two-factor code\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\nhttps://onlycase.fr/?forgot=1\nChanging it signs out every open session."
+   }
+  },
+  {
    "name": "broadcast",
    "locale": "en",
    "input": {
@@ -1653,6 +1693,46 @@
     "kind": "SPEND_ALERT",
     "subject": "Alerte de dépenses sur OnlyCase",
     "text": "Vous avez dépensé 100,00 € au cours des 7 derniers jours et vous n'avez pas défini de limite de dépenses.\n\nVous dépensez plus que prévu ? Vous pouvez baisser votre limite, ou vous auto-exclure pendant un temps, depuis votre profil : https://onlycase.fr/#limite\nJoueurs Info Service : 09 74 75 13 13 (France, 7 jours sur 7).\n\nVous pouvez désactiver ces alertes dans votre profil."
+   }
+  },
+  {
+   "name": "loginAlert",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "at": 1782907500000,
+     "browser": "Firefox",
+     "os": "Linux",
+     "method": "password",
+     "twoFactor": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "LOGIN_ALERT",
+    "subject": "Nouvelle connexion à ton compte OnlyCase",
+    "text": "Quelqu'un vient de se connecter à ton compte OnlyCase depuis un appareil qui n'y avait pas été utilisé ces 90 derniers jours.\n\nDate : 1 juillet 2026 à 14:05 (heure de Paris)\nAppareil (approximatif) : Firefox sur Linux\nMéthode : E-mail et mot de passe\n\nSi c'était toi, tu n'as rien à faire.\n\nSi ce n'était pas toi, change ton mot de passe tout de suite avec ce lien :\nhttps://onlycase.fr/?forgot=1\nLe changer ferme toutes les sessions ouvertes."
+   }
+  },
+  {
+   "name": "loginAlert",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "alert": {
+     "at": 1798759800000,
+     "browser": null,
+     "os": null,
+     "method": "google",
+     "twoFactor": true
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "LOGIN_ALERT",
+    "subject": "Nouvelle connexion à ton compte OnlyCase",
+    "text": "Quelqu'un vient de se connecter à ton compte OnlyCase depuis un appareil qui n'y avait pas été utilisé ces 90 derniers jours.\n\nDate : 1 janvier 2027 à 00:30 (heure de Paris)\nAppareil (approximatif) : Navigateur inconnu sur système inconnu\nMéthode : Compte Google, puis un code de double authentification\n\nSi c'était toi, tu n'as rien à faire.\n\nSi ce n'était pas toi, change ton mot de passe tout de suite avec ce lien :\nhttps://onlycase.fr/?forgot=1\nLe changer ferme toutes les sessions ouvertes."
    }
   },
   {

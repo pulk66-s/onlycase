@@ -3,6 +3,7 @@ import { login, normalizeEmail } from "@/server/accounts";
 import { startSession, startTwoFactorChallenge } from "@/server/auth";
 import { clientOf, recordConnection, recordPasswordFailure } from "@/server/connection-log";
 import { handle } from "@/server/http";
+import { alertIfNewDevice } from "@/server/login-alerts";
 import { limitIp, rateLimit } from "@/server/ratelimit";
 import { readJson } from "@/server/request-body";
 import { needsSecondFactor } from "@/server/two-factor";
@@ -24,6 +25,7 @@ export const POST = handle(async (req) => {
     return Response.json({ twoFactor: true });
   }
   await startSession(user.id, req);
-  await recordConnection(client, { method: "password", success: true, userId: user.id });
+  // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+  alertIfNewDevice(await recordConnection(client, { method: "password", success: true, userId: user.id }));
   return Response.json({ ok: true });
 });
