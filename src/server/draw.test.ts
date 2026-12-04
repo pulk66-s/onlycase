@@ -354,8 +354,14 @@ describe("provably fair draw", () => {
     await buyAndOpen(10);
     const seedId = (await prisma.serverSeed.findFirstOrThrow({ where: { userId, revealedAt: null } })).id;
     await rotateSeed(userId);
-    const o = await prisma.opening.findFirstOrThrow({ where: { serverSeedId: seedId }, orderBy: { nonce: "asc" } });
-    const other = await prisma.photo.findFirstOrThrow({ where: { rarity: o.rarity, isBonus: false, id: { not: o.photoId } } });
+    // The first opening whose rarity has another photo to swap in (a rarity with a single photo, e.g. one legendary, has none).
+    let swap: { o: { id: string }; other: { id: string } } | null = null;
+    for (const o of await prisma.opening.findMany({ where: { serverSeedId: seedId }, orderBy: { nonce: "asc" } })) {
+      const other = await prisma.photo.findFirst({ where: { rarity: o.rarity, isBonus: false, id: { not: o.photoId } } });
+      if (other) { swap = { o, other }; break; }
+    }
+    if (!swap) throw new Error("no opening has another photo of its rarity");
+    const { o, other } = swap;
     // The trigger forbids modification: we disable it for the duration of the test to simulate a tampered database.
     await prisma.$executeRawUnsafe('ALTER TABLE "Opening" DISABLE TRIGGER "Opening_append_only"');
     try {
