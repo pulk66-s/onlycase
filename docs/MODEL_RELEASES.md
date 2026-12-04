@@ -148,25 +148,43 @@ Le script n'a pas été lancé ailleurs que sur les données de test.
 | `GET /api/admin/series/{id}/depicted` | modérateur | liste |
 | `POST /api/admin/releases/{id}` `{ reason }` | modérateur | ouvre une autorisation |
 
-## Conservation [À DÉCIDER]
+## Conservation (décidée le 4 décembre 2026)
 
-- Les autorisations sont gardées tant que la collection est en ligne (ou en revue), puis pendant une durée **à décider**
-  (prescription des actions liées au droit à l'image / à la publication). Rien n'est purgé automatiquement pour l'instant.
+- Attestations et autorisations sont gardées tant que les photos de la collection restent accessibles sur OnlyCase (en vente, ou dans les collections des membres : `LIVE`, `ARCHIVED`, `SUSPENDED` restaurable, `IN_REVIEW`), puis **6 ans** après
+  que plus aucune photo de la collection n'y est accessible.
+- **Pourquoi 6 ans** : c'est la prescription de l'action publique pour les délits (art. 8 CPP), dont la diffusion de
+  l'image d'une personne sans son consentement (C. pén. art. 226-1, 226-2-1) ; elle couvre aussi la prescription civile
+  de 5 ans (C. civ. art. 2224, atteinte au droit à l'image). L'autorisation est la preuve du consentement, pour la personne
+  représentée comme pour la plateforme : la détruire plus tôt nous priverait de notre défense.
+- **Pourquoi pas dès le retrait de la vente** : une collection `ARCHIVED` reste dans les collections des membres (échanges,
+  combat), une `SUSPENDED` est restaurable : les photos sont toujours diffusées, la preuve doit rester.
 - Une collection brouillon supprimée par son créateur emporte ses autorisations (elle n'a jamais été en ligne).
-- Crochet prévu : `releasesDeletable` (`src/server/model-releases.ts`, `catalog::model_releases::releases_deletable`).
-  Quand la branche « demandes des autorités » arrivera, une **conservation légale** (legal hold) devra l'emporter sur
-  toute purge.
+- Aucune purge automatique aujourd'hui : rien ne retire les photos d'une collection publiée de la plateforme, donc le délai
+  de 6 ans ne démarre jamais. Le jour où une suppression définitive des photos existera, elle devra dater la fin de
+  diffusion et brancher la purge sur `releasesDeletable` (`src/server/model-releases.ts`,
+  `catalog::model_releases::releases_deletable`). Une **conservation légale** (legal hold, branche « demandes des
+  autorités ») l'emporte toujours sur toute purge.
+- La politique de confidentialité (FR et EN) reprend cette durée : à changer en même temps.
 
 ## Avant d'activer le flag
 
-- [ ] Générer `MODEL_RELEASE_KEY`, la mettre en production, faire la sauvegarde hors ligne (gestionnaire + papier).
-- [ ] Politique de confidentialité : ajouter une mention (à publier **seulement** au moment de l'activation) : données
-      des personnes représentées (pseudo/nom, attestation du créateur, autorisation signée), finalité (preuve du
-      consentement et de la majorité, réponse aux signalements et aux autorités), accès limité aux modérateurs et
-      journalisé, chiffrement, durée de conservation [À DÉCIDER], droits des personnes représentées (qui ne sont pas
-      membres).
-- [ ] Conditions créateurs : l'obligation de lister les personnes représentées et de détenir leur accord écrit.
-- [ ] Décider la durée de conservation après retrait de la collection.
+- [x] `MODEL_RELEASE_KEY` générée et mise en production le 4 décembre 2026 (`/srv/onlycase/.env`, ancien fichier gardé
+      en `.env.bak-20261204-releases`), **keyId `5e511b71cbd01516`** (vérifié avec `loadKeyring`). Copie hors ligne
+      remise à Hugo dans `~/onlycase-MODEL_RELEASE_KEY.txt` sur son poste (mode 600).
+- [ ] **Hugo** : recopier la clé dans le gestionnaire de mots de passe (entrée « OnlyCase MODEL_RELEASE_KEY », keyId,
+      date) et sur papier, puis supprimer `~/onlycase-MODEL_RELEASE_KEY.txt`.
+- [x] Politique de confidentialité (FR et EN) : ligne du tableau et section « Personnes représentées dans les
+      collections » (données, finalité, chiffrement, accès des modérateurs journalisé, 6 ans, droits des personnes
+      représentées). Affichées **seulement quand le flag est actif** (`<WithFlag flag="modelReleases">`,
+      `src/app/[lang]/legal/with-flag.tsx`) : publiées au moment de l'activation, retirées si on recoupe le flag.
+- [x] Conditions créateurs (FR et EN) : lister les personnes représentées à chaque soumission et photo ajoutée,
+      attestation inexacte = manquement grave, dépôt chiffré facultatif, informer les personnes représentées. Même
+      affichage conditionnel.
+- [x] Durée de conservation décidée (voir « Conservation »).
+
+Activer le flag ne demande donc plus rien d'autre. Les textes affichés changent avec lui, sans changer
+`TERMS_VERSIONS` : la clause créateur ne fait que détailler l'obligation déjà écrite (consentement écrit, justificatifs
+fournis sur demande), les membres n'ont pas à ré-accepter.
 
 ## Plus tard (hors de cette première étape)
 

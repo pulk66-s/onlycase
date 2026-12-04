@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { V } from "./content";
+import { WithFlag } from "./with-flag";
 
 /** French versions of: mentions-legales, cgu, cgv, confidentialite. */
 export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
@@ -141,6 +142,9 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
           <tr><td>Tirages, collection, éclats et graines qui ont servi à vos tirages</td><td>Faire fonctionner le service et prouver l’équité</td><td>Contrat, intérêt légitime</td><td>Conservés sans limite de durée (journal des tirages en ajout seul), rattachés à un compte anonymisé après la suppression du vôtre ; une graine révélée qui n’a servi à aucun tirage : 30 jours</td></tr>
           <tr><td>Messages privés</td><td>Échanger avec les créateurs</td><td>Contrat</td><td>Supprimés avec votre compte ; sinon 3 ans après le dernier message de la conversation, sauf si elle fait l’objet d’un signalement</td></tr>
           <tr><td>Signalements (envoyés par vous ou vous concernant), avec la copie du message signalé</td><td>Modérer la plateforme, traiter les contenus illicites</td><td>Obligation légale, intérêt légitime</td><td>Jusqu’à la décision, puis 1 an ; 5 ans pour un message signalé pour menace ou mise en danger d’un mineur</td></tr>
+          <WithFlag flag="modelReleases">
+            <tr><td>Personnes représentées dans les collections : nom ou pseudo indiqué par le créateur, son attestation qu’elles sont majeures et ont consenti (date, version du texte), autorisation signée si le créateur la dépose, journal des consultations</td><td>Prouver la majorité et le consentement des personnes représentées, traiter les signalements, répondre aux autorités</td><td>Obligation légale, intérêt légitime (constatation et défense de droits)</td><td>Tant que les photos de la collection restent accessibles sur OnlyCase, y compris dans les collections des membres, puis 6 ans ; supprimées avec un brouillon de collection jamais publié</td></tr>
+          </WithFlag>
           <tr><td>Journal des actions de modération</td><td>Prouver les décisions de modération en cas de contestation</td><td>Intérêt légitime</td><td>5 ans</td></tr>
           <tr><td>Journal des e-mails envoyés (adresse, type, objet, réussite ; jamais le contenu)</td><td>Vérifier qu’un e-mail est bien parti</td><td>Intérêt légitime</td><td>180 jours</td></tr>
           <tr><td>Bêta : demande d’accès (prénom, nom, e-mail, message), retours, fichiers joints aux demandes de fonctionnalités</td><td>Gérer l’accès à la bêta et améliorer le service</td><td>Intérêt légitime</td><td>Demande non devenue un compte : 1 an après la décision ; retour traité : 2 ans (durée du compte s’il vous a rapporté des points) ; fichiers : 1 an après la livraison ou le refus de la demande ; tout est supprimé avec le compte</td></tr>
@@ -165,6 +169,32 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         administrateurs y ont accès, pour répondre à une réquisition judiciaire ou administrative ou pour traiter un incident
         de sécurité.
       </p>
+      <WithFlag flag="modelReleases">
+        <h2>Personnes représentées dans les collections</h2>
+        <p>
+          Quand un créateur soumet une collection ou ajoute une photo à une collection en ligne, il indique chaque personne
+          représentée (nom ou pseudo) et atteste qu’elle est majeure et a donné son accord écrit. Il peut y joindre
+          l’autorisation signée de chaque personne. Ces informations nous viennent du créateur : les personnes représentées
+          ne sont pas forcément membres d’OnlyCase.
+        </p>
+        <p>
+          Les autorisations signées sont chiffrées dès leur réception, avec une clé qui n’est conservée dans aucune de nos
+          sauvegardes. Seuls nos modérateurs peuvent en ouvrir une, en indiquant un motif (signalement, vérification, demande
+          d’une autorité) ; chaque ouverture est journalisée. Elles ne sont communiquées qu’aux autorités qui les demandent
+          légalement.
+        </p>
+        <p>
+          Nous les conservons tant que les photos restent accessibles sur OnlyCase, puis 6 ans, le délai de prescription des
+          délits (art. 8 du Code de procédure pénale), dont la diffusion de l’image d’une personne sans son consentement
+          (art. 226-1 et 226-2-1 du Code pénal) : elles servent alors de preuve, pour la personne représentée comme pour nous.
+        </p>
+        <p>
+          Une personne représentée peut exercer ses droits en écrivant à <V>{C.dpoEmail}</V>. Si elle retire son accord ou
+          conteste sa présence dans une collection, elle peut aussi signaler la collection (« Signaler un contenu ») : nous
+          examinons sa demande en priorité et retirons les photos dont la diffusion n’est pas ou plus couverte par son accord.
+          L’attestation et l’autorisation restent alors conservées pendant le délai ci-dessus, comme preuve.
+        </p>
+      </WithFlag>
       <h2>Vos droits</h2>
       <p>
         Accès, rectification, effacement, limitation, opposition et portabilité. Vous pouvez télécharger vos données depuis votre profil
