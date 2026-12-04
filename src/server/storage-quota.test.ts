@@ -15,7 +15,7 @@ import { prisma } from "./db";
 import { setFlag } from "./flags";
 import { uploadRelease } from "./model-releases";
 import { createSession } from "./session";
-import { storedBytes } from "./storage-quota";
+import { alertModerators, storedBytes } from "./storage-quota";
 import { createUser } from "./users";
 
 /*
@@ -27,11 +27,16 @@ import { createUser } from "./users";
 let sessionToken: string | undefined;
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (sessionToken ? { value: sessionToken } : undefined) }) }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
-vi.mock("./mail", () => ({
-  appUrl: () => "http://app.test",
-  mails: { featureRequested: (to: string) => ({ to, subject: "request", text: "" }) },
-  sendMail: async () => {},
-}));
+type Sent = { to: string; kind: string; subject: string; text: string };
+const sent: Sent[] = [];
+vi.mock("./mail", async () => {
+  const real = await vi.importActual<typeof import("./mail")>("./mail");
+  return {
+    appUrl: () => "http://app.test",
+    mails: { ...real.mails, featureRequested: (to: string) => ({ to, kind: "FEATURE_REQUESTED", subject: "request", text: "" }) },
+    sendMail: async (m: Sent) => { sent.push(m); },
+  };
+});
 
 const ENV = ["STORAGE_QUOTA_DAILY_MB", "STORAGE_QUOTA_TOTAL_MB", "STORAGE_QUOTA_DRAFTS", "SUPER_ADMIN_EMAIL", "MODEL_RELEASE_KEY"] as const;
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
@@ -42,6 +47,7 @@ afterEach(() => { for (const k of ENV) if (saved[k] === undefined) delete proces
 let creatorId: string, adminId: string, seriesId: string;
 beforeEach(async () => {
   await resetDb();
+  sent.length = 0;
   for (const k of ENV) delete process.env[k];
   const mk = async (email: string, username: string) => (await createUser({ email, username, ageVerifiedAt: new Date(), withdrawalWaivedAt: new Date() })).id;
   creatorId = await mk("c@test.local", "lea");
@@ -266,5 +272,103 @@ describe("flag on", () => {
     expect((await uploadPhoto()).status).toBe(409);
     process.env.SUPER_ADMIN_EMAIL = "c@test.local";
     expect((await uploadPhoto()).status).toBe(200);
+  });
+});
+
+describe("emails to the moderators", () => {
+  /** The quota emails sent so far (other emails, such as the feature-request one, left out). */
+  const alerts = () => sent.filter((m) => m.kind.startsWith("STORAGE_QUOTA"));
+  /** Waits until `n` quota emails were sent: they leave without the member's answer waiting for them. */
+  const alerted = (n: number) => vi.waitFor(() => expect(alerts()).toHaveLength(n));
+  /** Lets an email that should not go have the time to go, then checks it didn't. */
+  const quiet = async (n: number) => { await new Promise((r) => setTimeout(r, 150)); expect(alerts()).toHaveLength(n); };
+
+  it("total: a refusal emails the moderator which limit, the use, and links to the Accounts tab", async () => {
+    await quotaOn();
+    process.env.STORAGE_QUOTA_TOTAL_MB = "1";
+    await holding(MB);
+    expect((await uploadPhoto()).status).toBe(409);
+    await alerted(1);
+    expect(alerts()[0]).toMatchObject({ to: "a@test.local", kind: "STORAGE_QUOTA_REACHED", subject: "@lea reached the storage limit" });
+    expect(alerts()[0].text).toBe([
+      "@lea's files take up 1 MB of their 1 MB. Their uploads are refused until they delete files.",
+      "",
+      "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.",
+      "",
+      "Review it in the moderation panel:\nhttp://app.test/#admin=users",
+    ].join("\n"));
+  });
+
+  it("daily: a refusal emails when uploads will go through again, in the moderator's language", async () => {
+    await quotaOn();
+    await prisma.user.update({ where: { id: adminId }, data: { locale: "fr" } });
+    process.env.STORAGE_QUOTA_DAILY_MB = "1";
+    await counted([[MB, 2]]);
+    const oldest = (await prisma.storageUpload.findFirstOrThrow()).createdAt;
+    expect((await uploadPhoto()).status).toBe(409);
+    await alerted(1);
+    expect(alerts()[0]).toMatchObject({ kind: "STORAGE_QUOTA_REACHED", subject: "@lea a atteint la limite d'envoi quotidienne" });
+    expect(alerts()[0].text).toMatch(new RegExp(`^@lea a envoyé 1 Mo sur ses 1 Mo des dernières 24 heures\\. Ses envois sont refusés jusqu'au ${utc(new Date(oldest.getTime() + 24 * 3600_000))}\\.`));
+  });
+
+  it("drafts: a refused new collection emails the count and the maximum", async () => {
+    await quotaOn();
+    process.env.STORAGE_QUOTA_DRAFTS = "1";
+    expect((await newSeries()).status).toBe(409);
+    await alerted(1);
+    expect(alerts()[0]).toMatchObject({ kind: "STORAGE_QUOTA_REACHED", subject: "@lea reached the draft limit" });
+    expect(alerts()[0].text).toMatch(/^@lea has 1 draft collections \(maximum 1\)\. New collections are refused/);
+  });
+
+  it("near: an upload that brings the files to 80 % of the total limit emails the share, below it nothing", async () => {
+    await quotaOn();
+    process.env.STORAGE_QUOTA_TOTAL_MB = "1";
+    await holding(0.5 * MB);
+    expect((await uploadPhoto()).status).toBe(200);
+    await quiet(0);
+    await holding(0.3 * MB);
+    expect((await uploadPhoto("en", 1)).status).toBe(200);
+    await alerted(1);
+    expect(alerts()[0]).toMatchObject({ kind: "STORAGE_QUOTA_NEAR", subject: "@lea has used 80% of their storage" });
+    expect(alerts()[0].text).toMatch(/^@lea's files take up 1 MB of their 1 MB\. Uploads will be refused past 1 MB\./);
+  });
+
+  it("at most one email per member and limit in any 24 hours; other limits and other members are counted apart", async () => {
+    await alertModerators(creatorId, "total", { used: 5, limit: 5 });
+    await alertModerators(creatorId, "total", { used: 5, limit: 5 });
+    expect(alerts()).toHaveLength(1);
+    await alertModerators(creatorId, "drafts", { count: 1, max: 1 });
+    await alertModerators(adminId, "total", { used: 5, limit: 5 });
+    expect(alerts()).toHaveLength(3);
+    // 24 hours later the same limit emails again.
+    await prisma.storageQuotaAlert.updateMany({ where: { userId: creatorId, kind: "total" }, data: { sentAt: new Date(Date.now() - 24 * 3600_000) } });
+    await alertModerators(creatorId, "total", { used: 5, limit: 5 });
+    expect(alerts()).toHaveLength(4);
+    // Two refusals at the same moment: one email.
+    await Promise.all([1, 2, 3].map(() => alertModerators(creatorId, "daily", { used: 1, limit: 1, freesAt: "x" })));
+    expect(alerts()).toHaveLength(5);
+  });
+
+  it("a refused member keeps getting the error, without a second email the same day", async () => {
+    await quotaOn();
+    process.env.STORAGE_QUOTA_TOTAL_MB = "1";
+    await holding(MB);
+    expect((await uploadPhoto()).status).toBe(409);
+    await alerted(1);
+    expect((await uploadPhoto()).status).toBe(409);
+    await quiet(1);
+  });
+
+  it("flag off and moderators: no email", async () => {
+    process.env.STORAGE_QUOTA_TOTAL_MB = "1";
+    process.env.STORAGE_QUOTA_DRAFTS = "1";
+    await holding(MB);
+    expect((await uploadPhoto()).status).toBe(200);
+    await quotaOn();
+    await prisma.user.update({ where: { id: creatorId }, data: { role: "ADMIN" } });
+    expect((await uploadPhoto()).status).toBe(200);
+    expect((await newSeries()).status).toBe(200);
+    await quiet(0);
+    expect(await prisma.storageQuotaAlert.count()).toBe(0);
   });
 });

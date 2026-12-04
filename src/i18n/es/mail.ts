@@ -113,5 +113,15 @@ const dict: Record<string, string> = {
   "Google account": "Cuenta de Google",
   "Email and password": "Correo electrónico y contraseña",
   "{method}, then a two-factor code": "{method} y después un código de verificación en dos pasos",
+  // storage quota, emails to the moderators (src/lib/storage-quota.ts, QUOTA_ALERTS)
+  "@{user} has used {percent}% of their storage": "@{user} ha usado el {percent} % de su almacenamiento",
+  "@{user}'s files take up {used} MB of their {limit} MB. Uploads will be refused past {limit} MB.": "Los archivos de @{user} ocupan {used} MB de sus {limit} MB. Sus subidas se rechazarán por encima de {limit} MB.",
+  "@{user} reached the daily upload limit": "@{user} ha alcanzado el límite diario de subida",
+  "@{user} uploaded {used} MB of their {limit} MB in the last 24 hours. Their uploads are refused until {freesAt}.": "@{user} ha subido {used} MB de sus {limit} MB en las últimas 24 horas. Sus subidas se rechazan hasta el {freesAt}.",
+  "@{user} reached the storage limit": "@{user} ha alcanzado el límite de almacenamiento",
+  "@{user}'s files take up {used} MB of their {limit} MB. Their uploads are refused until they delete files.": "Los archivos de @{user} ocupan {used} MB de sus {limit} MB. Sus subidas se rechazan hasta que borre archivos.",
+  "@{user} reached the draft limit": "@{user} ha alcanzado el límite de borradores",
+  "@{user} has {count} draft collections (maximum {max}). New collections are refused until they submit or delete a draft.": "@{user} tiene {count} colecciones en borrador (máximo {max}). Sus nuevas colecciones se rechazan hasta que envíe o borre un borrador.",
+  "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.": "Los límites se configuran en el servidor: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. Como máximo un correo por miembro y límite cada 24 horas.",
 };
 export default dict;

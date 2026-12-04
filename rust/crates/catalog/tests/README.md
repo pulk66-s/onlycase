@@ -114,7 +114,9 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 octets stockés en tout (20480 Mo : photos, vidéos, couvertures, autorisations signées, pièces jointes des demandes de
 fonctionnalités) et collections en brouillon à la fois (10), réglables par `STORAGE_QUOTA_DAILY_MB`,
 `STORAGE_QUOTA_TOTAL_MB`, `STORAGE_QUOTA_DRAFTS`. Au-delà : 409 `STORAGE_QUOTA_REACHED`, un message qui dit quelle limite,
-l'usage et quand ça se libère, rien n'est stocké. Les modérateurs sont exemptés. Flag coupé : rien ne change. Tests
+l'usage et quand ça se libère, rien n'est stocké. Les modérateurs sont exemptés ; ils reçoivent un e-mail (lien vers
+l'onglet Accounts) quand les fichiers d'un membre atteignent 80 % du total et à chaque refus, au plus un par membre et par
+limite sur 24 heures (`StorageQuotaAlert`). Flag coupé : rien ne change. Tests
 unitaires de l'arithmétique dans `src/storage_quota.rs` (défauts et surcharges, Mo arrondis, heure UTC, libération).
 
 | Test | Comportement attendu |
@@ -127,6 +129,13 @@ unitaires de l'arithmétique dans `src/storage_quota.rs` (défauts et surcharges
 | `draft_limit` | Au plus `STORAGE_QUOTA_DRAFTS` brouillons (10 par défaut) ; une collection sortie du brouillon libère une place |
 | `moderators_are_exempt` | Modérateur exempté et non compté ; avec `SUPER_ADMIN_EMAIL`, seul ce compte l'est |
 | `model_releases_count` | Une autorisation signée compte (taille chiffrée) ; au-delà du total, refusée sans fichier chiffré laissé |
+| `total_refusal_emails_the_moderator` | Un refus sur le total envoie un e-mail au modérateur : limite, usage, lien vers l'onglet Accounts |
+| `daily_refusal_emails_when_room_frees_up_in_french` | Un refus sur 24 h dit jusqu'à quand les envois sont refusés, dans la langue du modérateur |
+| `draft_refusal_emails_the_count` | Un refus de brouillon donne le nombre de brouillons et le maximum |
+| `near_the_total_limit_emails_the_share` | Un envoi qui amène les fichiers à 80 % du total envoie la part utilisée ; en dessous, rien |
+| `at_most_one_email_per_member_and_limit_a_day` | Au plus un e-mail par membre et par limite sur 24 h ; limites et membres comptés à part ; refus simultanés : un seul e-mail |
+| `a_second_refusal_the_same_day_sends_nothing` | Le membre refusé de nouveau reçoit l'erreur, sans second e-mail le même jour |
+| `no_email_with_the_flag_off_or_for_moderators` | Flag coupé ou modérateur : aucun e-mail, rien d'enregistré |
 
 ## `storage.rs`, le stockage privé des médias
 
