@@ -6,8 +6,8 @@
 //! version of the text accepted (kept word for word in `ReleaseAttestationText`). A signed release can be attached to
 //! each person: encrypted at once ([`crate::release_crypto`]), only a moderator opens it, with a reason, journaled twice.
 //!
-//! Retention [À DÉCIDER]: kept while the collection is online, then for a period still to decide; legal holds win
-//! ([`releases_deletable`]).
+//! Retention (docs/MODEL_RELEASES.md): kept while any photo of the collection is still accessible, then 6 years; legal
+//! holds win ([`releases_deletable`]).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -140,12 +140,12 @@ pub fn check_depicted(input: Option<&[DepictedInput]>) -> Result<Vec<DepictedInp
     Ok(list)
 }
 
-/// `releasesDeletable`: hook for a future retention purge (nothing calls it yet). Kept while the collection is online
-/// or in review, then for a period [À DÉCIDER]; a legal hold must always win.
+/// `releasesDeletable`: hook for a future retention purge (nothing calls it yet). Kept while any photo of the collection
+/// is still accessible (LIVE, IN_REVIEW, ARCHIVED, SUSPENDED), then 6 years; a legal hold must always win.
 pub async fn releases_deletable(p: &Platform, series_id: &str) -> Result<bool> {
     let status: Option<String> = sqlx::query_scalar(r#"SELECT "status"::text FROM "Series" WHERE "id" = $1"#).bind(series_id).fetch_optional(&p.pool).await?;
     // TODO(legal holds): when the authority-requests branch lands, false while a hold covers this collection.
-    // TODO(retention): once the period is decided, a SUSPENDED / ARCHIVED collection becomes deletable after it.
+    // TODO(retention): once photos of a published collection can be deleted for good, deletable 6 years after that date.
     Ok(status.is_none_or(|s| s == "DRAFT"))
 }
 

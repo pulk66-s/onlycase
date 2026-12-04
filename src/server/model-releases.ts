@@ -18,9 +18,9 @@ import { openUpload } from "./storage-quota";
  * it is encrypted at once (src/lib/release-crypto.ts) and only a moderator can open it, with a reason, journaled twice
  * (ReleaseAccessLog and the moderation journal).
  *
- * Retention [À DÉCIDER]: releases are kept while the collection is online, then for a period still to decide. Nothing is
- * purged automatically yet; when that period is set, the purge must skip anything under a legal hold (see
- * `releasesDeletable`).
+ * Retention (decided 2026-12-04, docs/MODEL_RELEASES.md): kept while any photo of the collection is still accessible on
+ * OnlyCase (on sale or in members' collections), then 6 years (limitation period for offences). Nothing purges them yet:
+ * no published photo is ever deleted for good. A future purge goes through `releasesDeletable` and skips legal holds.
  */
 
 const MIN_REASON = 5;
@@ -73,13 +73,14 @@ export function checkDepicted(input: DepictedInput[] | undefined): DepictedInput
 }
 
 /**
- * Hook for a future retention purge of releases (nothing calls it yet): a collection's releases are kept while it is online
- * or in review, then for a period [À DÉCIDER]. A legal hold (authority request) must always win.
+ * Hook for a future retention purge of releases (nothing calls it yet): a collection's releases are kept while any of its
+ * photos is still accessible (LIVE, IN_REVIEW, ARCHIVED and SUSPENDED all keep them), then 6 years. A legal hold
+ * (authority request) must always win.
  */
 export async function releasesDeletable(seriesId: string): Promise<boolean> {
   const s = await prisma.series.findUnique({ where: { id: seriesId }, select: { status: true } });
   // TODO(legal holds): when the authority-requests branch lands, return false while a hold covers this collection.
-  // TODO(retention): once the period is decided, a SUSPENDED / ARCHIVED collection becomes deletable after it.
+  // TODO(retention): once photos of a published collection can be deleted for good, deletable 6 years after that date.
   return !s || s.status === "DRAFT";
 }
 

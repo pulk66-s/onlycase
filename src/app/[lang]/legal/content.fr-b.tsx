@@ -3,6 +3,7 @@ import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { V } from "./content";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { FoilOdds, Odds } from "./odds";
+import { WithFlag } from "./with-flag";
 
 /** French versions of: cookies, jeu-responsable, conditions-createurs, signalement. */
 export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
@@ -83,6 +84,16 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
         <li>Vous certifiez détenir tous les droits sur les photos que vous publiez.</li>
         <li>Toutes les personnes représentées sont majeures et ont donné leur consentement écrit à la publication et à la vente de leur image. Vous conservez ces justificatifs et les fournissez sur demande.</li>
         <li>Sont interdits : tout contenu impliquant un mineur, non consenti, violent, discriminatoire, ou portant atteinte à la vie privée ou aux droits d&apos;un tiers.</li>
+        <WithFlag flag="modelReleases">
+          <li>
+            À chaque soumission d’une collection, et avec chaque photo ajoutée à une collection en ligne, vous indiquez dans le
+            studio chaque personne représentée (nom ou pseudo) et attestez qu’elle est majeure et a donné son accord écrit. Une
+            attestation inexacte est un manquement grave (section 5). Vous pouvez déposer l’autorisation signée de chaque
+            personne : elle est chiffrée dès sa réception et seuls nos modérateurs peuvent l’ouvrir, pour un motif précis,
+            chaque ouverture étant journalisée. Vous conservez les originaux.
+          </li>
+          <li>Vous informez les personnes représentées que leur nom ou pseudo et leur autorisation sont transmis à OnlyCase, et leur indiquez notre politique de confidentialité.</li>
+        </WithFlag>
         <li>L&apos;image de couverture d&apos;une collection est publique : elle ne doit pas être explicite.</li>
       </ul>
       <h2>3. Collections, raretés et prix</h2>

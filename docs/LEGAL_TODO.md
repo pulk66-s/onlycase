@@ -35,9 +35,9 @@
   - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation)
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
   - [x] Liste attestée des personnes représentées (pseudo/nom, majeur·e, accord écrit, texte versionné) à chaque nouvelle soumission et à chaque photo ajoutée à une collection en ligne ; dépôt facultatif de l'autorisation signée, chiffrée (AES-256-GCM, clé `MODEL_RELEASE_KEY`), ouverte seulement par un modérateur avec motif, journalisée (flag `modelReleases`, coupé ; miroir Rust ; docs/MODEL_RELEASES.md, 4 décembre 2026)
-  - [ ] Générer `MODEL_RELEASE_KEY` en production et la sauvegarder hors ligne (gestionnaire de mots de passe + papier) avant d'activer le flag
-  - [ ] [À DÉCIDER] Durée de conservation des autorisations après retrait de la collection ; les conservations légales (demandes des autorités) doivent primer (crochet `releasesDeletable`)
-  - [ ] Politique de confidentialité : mention des personnes représentées et des autorisations, à publier seulement à l'activation du flag (texte listé dans docs/MODEL_RELEASES.md)
+  - [x] `MODEL_RELEASE_KEY` générée en production (4 décembre 2026, keyId `5e511b71cbd01516`) ; copie hors ligne remise à Hugo (gestionnaire de mots de passe + papier à faire par lui)
+  - [x] Durée de conservation : tant que les photos restent accessibles sur OnlyCase, puis 6 ans (prescription des délits, art. 8 CPP ; C. pén. 226-1, 226-2-1) ; les conservations légales priment (crochet `releasesDeletable`) ; docs/MODEL_RELEASES.md
+  - [x] Politique de confidentialité et conditions créateurs (FR et EN) : passages affichés seulement quand le flag `modelReleases` est actif (4 décembre 2026)
   - [ ] Vérification Didit de chaque personne représentée (option c)
 - [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)

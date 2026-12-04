@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { FoilOdds, Odds } from "./odds";
+import { WithFlag } from "./with-flag";
 
 /** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
@@ -146,6 +147,9 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <tr><td>Draws, collection, shards and the seeds your draws used</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Kept with no time limit (append-only draw log), attached to an anonymised account once yours is deleted; a revealed seed no draw used: 30 days</td></tr>
           <tr><td>Private messages</td><td>Talk with creators</td><td>Contract</td><td>Deleted with your account; otherwise 3 years after the conversation’s last message, unless it is the subject of a report</td></tr>
           <tr><td>Reports (sent by you or about you), with a copy of the reported message</td><td>Moderate the platform, handle illegal content</td><td>Legal obligation, legitimate interest</td><td>Until the decision, then 1 year; 5 years for a message reported as a threat or as endangering a minor</td></tr>
+          <WithFlag flag="modelReleases">
+            <tr><td>People depicted in collections: name or alias given by the creator, the creator’s attestation that they are adults and consented (date, version of the text), signed model release if the creator uploads it, log of who opened it</td><td>Prove that the people depicted are adults and consented, handle reports, answer the authorities</td><td>Legal obligation, legitimate interest (establishing and defending rights)</td><td>As long as the collection’s photos remain accessible on OnlyCase, including in members’ collections, then 6 years; deleted with a collection draft that was never published</td></tr>
+          </WithFlag>
           <tr><td>Log of moderation actions</td><td>Prove moderation decisions if they are disputed</td><td>Legitimate interest</td><td>5 years</td></tr>
           <tr><td>Log of the emails sent (address, type, subject, outcome; never the content)</td><td>Check that an email went out</td><td>Legitimate interest</td><td>180 days</td></tr>
           <tr><td>Beta: access request (first name, last name, email, message), feedback, files attached to feature requests</td><td>Run access to the beta and improve the service</td><td>Legitimate interest</td><td>Request that did not become an account: 1 year after the decision; handled feedback: 2 years (lifetime of the account if it earned you points); files: 1 year after the request is shipped or turned down; all deleted with the account</td></tr>
@@ -169,6 +173,30 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
         requisition or to handle a security incident.
       </p>
+      <WithFlag flag="modelReleases">
+        <h2>People depicted in collections</h2>
+        <p>
+          When a creator submits a collection or adds a photo to a live collection, they list each person depicted (name or
+          alias) and certify that the person is an adult and gave their written consent. They may attach each person’s signed
+          model release. This information comes from the creator: the people depicted are not necessarily OnlyCase members.
+        </p>
+        <p>
+          Signed releases are encrypted as soon as they are received, with a key that is kept in none of our backups. Only our
+          moderators can open one, stating a reason (a report, a check, a request from an authority); every opening is logged.
+          They are disclosed only to authorities that lawfully request them.
+        </p>
+        <p>
+          We keep them as long as the photos remain accessible on OnlyCase, then 6 years, the limitation period for offences
+          under French law (art. 8 of the Code of Criminal Procedure), including distributing a person’s image without their
+          consent (art. 226-1 and 226-2-1 of the Criminal Code): they then serve as evidence, for the person depicted as well as for us.
+        </p>
+        <p>
+          A person depicted can exercise their rights by writing to <V>{C.dpoEmail}</V>. If they withdraw their consent or
+          dispute their presence in a collection, they can also report the collection (“Report content”): we review the request
+          as a priority and remove the photos whose distribution their consent does not, or no longer, covers. The attestation
+          and the release are then kept for the period above, as evidence.
+        </p>
+      </WithFlag>
       <h2>Your rights</h2>
       <p>
         Access, rectification, erasure, restriction, objection and portability. You can download your data from your profile
@@ -259,6 +287,16 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         <li>You certify that you hold all rights to the photos you publish.</li>
         <li>All persons depicted are adults and have given their written consent to the publication and sale of their image. You keep these records and provide them on request.</li>
         <li>Forbidden: any content involving a minor, that is non-consensual, violent, discriminatory, or that infringes the privacy or rights of a third party.</li>
+        <WithFlag flag="modelReleases">
+          <li>
+            Each time you submit a collection, and with each photo you add to a live collection, you list in the studio every
+            person depicted (name or alias) and certify that they are an adult and gave their written consent. A false
+            attestation is a serious breach (section 5). You may upload each person’s signed release: it is encrypted as soon
+            as it is received and only our moderators can open it, for a stated reason, every opening being logged. You still
+            keep the originals.
+          </li>
+          <li>You tell the people depicted that their name or alias and their release are passed on to OnlyCase, and point them to our privacy policy.</li>
+        </WithFlag>
         <li>A collection’s cover image is public: it must not be explicit.</li>
       </ul>
       <h2>3. Collections, rarities and prices</h2>
