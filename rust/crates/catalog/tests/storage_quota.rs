@@ -5,17 +5,23 @@
 //! message saying which limit, the use and when it frees up (in the member's language), and nothing stored. Flag off:
 //! every upload answers as before and nothing is counted. Moderators are exempt.
 //!
+//! The moderators are emailed (link to the Accounts tab, in their language) when a member's files reach 80 % of the total
+//! limit and when a limit refuses something, at most once per member and limit in any 24 hours.
+//!
 //! ## How
 //! Real requests through the router (`common::send`), the limits lowered with `STORAGE_QUOTA_*`, uploads already counted
-//! and stored bytes inserted in SQL (an attachment row stands for stored bytes, without a file).
+//! and stored bytes inserted in SQL (an attachment row stands for stored bytes, without a file). The quota emails leave
+//! without the answer waiting for them: the tests wait for them in the captured emails and the email log.
 
 mod common;
 
 use axum::http::StatusCode;
-use catalog::storage_quota::{format_utc, stored_bytes, MB};
+use catalog::storage_quota::{alert_moderators, format_utc, stored_bytes, MB};
 use chrono::NaiveDateTime;
 use common::*;
+use platform::vars;
 use serde_json::{json, Value};
+use std::time::Duration;
 
 async fn quota_ctx(vars: &[(&str, &str)]) -> Ctx {
     let vars: Vec<(String, String)> = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
@@ -233,4 +239,171 @@ async fn model_releases_count() {
     assert_eq!(code(refused), platform::ErrorCode::STORAGE_QUOTA_REACHED);
     assert_eq!(files(&ctx, "releases"), 1);
     assert_eq!(scalar_i64(&ctx, r#"SELECT count(*) FROM "ModelRelease""#).await, 1);
+}
+
+/// The moderator who gets the quota emails (no `SUPER_ADMIN_EMAIL`: every admin), in `locale`.
+async fn moderator(ctx: &Ctx, locale: &str) -> String {
+    let id = new_user(&ctx.p, "a@test.local", "admin").await;
+    exec(ctx, &format!(r#"UPDATE "User" SET "role" = 'ADMIN', "locale" = '{locale}' WHERE "id" = '{id}'"#)).await;
+    id
+}
+
+/// The quota emails sent so far: `(to, kind, subject, text)`, oldest first.
+async fn alerts(ctx: &Ctx) -> Vec<(String, String, String, String)> {
+    let logged: Vec<(String, String)> = sqlx::query_as(r#"SELECT "subject", "kind" FROM "EmailLog" WHERE "kind" LIKE 'STORAGE_QUOTA%' ORDER BY "createdAt", "id""#).fetch_all(&ctx.p.pool).await.unwrap();
+    ctx.p
+        .mailer
+        .sent()
+        .into_iter()
+        .filter_map(|m| logged.iter().find(|(subject, _)| *subject == m.subject).map(|(_, kind)| (m.to, kind.clone(), m.subject, m.text)))
+        .collect()
+}
+
+/// Waits (up to 3 s) until `n` quota emails were sent and logged.
+async fn alerted(ctx: &Ctx, n: usize) -> Vec<(String, String, String, String)> {
+    for _ in 0..300 {
+        let sent = alerts(ctx).await;
+        if sent.len() >= n {
+            assert_eq!(sent.len(), n);
+            return sent;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("expected {n} quota emails, got {:?}", alerts(ctx).await);
+}
+
+/// Lets an email that should not go have the time to go, then checks it didn't.
+async fn quiet(ctx: &Ctx, n: usize) {
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(alerts(ctx).await.len(), n);
+}
+
+/// Total: a refusal emails the moderator which limit and the use, and links to the Accounts tab.
+#[tokio::test]
+async fn total_refusal_emails_the_moderator() {
+    let ctx = quota_ctx(&[("STORAGE_QUOTA_TOTAL_MB", "1")]).await;
+    moderator(&ctx, "en").await;
+    set_flag(&ctx, "storageQuota", true).await;
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let s = new_series(&ctx, &cookie).await.json()["id"].as_str().unwrap().to_string();
+    holding(&ctx, &ctx.creator, MB).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 1).await.status, StatusCode::CONFLICT);
+    let sent = alerted(&ctx, 1).await;
+    assert_eq!((sent[0].0.as_str(), sent[0].1.as_str(), sent[0].2.as_str()), ("a@test.local", "STORAGE_QUOTA_REACHED", "@lea reached the storage limit"));
+    assert_eq!(
+        sent[0].3,
+        [
+            "@lea's files take up 1 MB of their 1 MB. Their uploads are refused until they delete files.",
+            "",
+            "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.",
+            "",
+            &format!("Review it in the moderation panel:\n{}/#admin=users", mail::app_url(&ctx.p)),
+        ]
+        .join("\n")
+    );
+}
+
+/// Daily: a refusal emails when uploads go through again, in the moderator's language.
+#[tokio::test]
+async fn daily_refusal_emails_when_room_frees_up_in_french() {
+    let ctx = quota_ctx(&[("STORAGE_QUOTA_DAILY_MB", "1")]).await;
+    moderator(&ctx, "fr").await;
+    set_flag(&ctx, "storageQuota", true).await;
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let s = new_series(&ctx, &cookie).await.json()["id"].as_str().unwrap().to_string();
+    counted(&ctx, &ctx.creator, &[(MB, 2)]).await;
+    let frees = format_utc(oldest_counted(&ctx).await + chrono::Duration::hours(24));
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 1).await.status, StatusCode::CONFLICT);
+    let sent = alerted(&ctx, 1).await;
+    assert_eq!((sent[0].1.as_str(), sent[0].2.as_str()), ("STORAGE_QUOTA_REACHED", "@lea a atteint la limite d'envoi quotidienne"));
+    assert!(sent[0].3.starts_with(&format!("@lea a envoyé 1 Mo sur ses 1 Mo des dernières 24 heures. Ses envois sont refusés jusqu'au {frees}.")), "{}", sent[0].3);
+}
+
+/// Drafts: a refused new collection emails the count and the maximum.
+#[tokio::test]
+async fn draft_refusal_emails_the_count() {
+    let ctx = quota_ctx(&[("STORAGE_QUOTA_DRAFTS", "1")]).await;
+    moderator(&ctx, "en").await;
+    set_flag(&ctx, "storageQuota", true).await;
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    assert_eq!(new_series(&ctx, &cookie).await.status, StatusCode::OK);
+    assert_eq!(new_series(&ctx, &cookie).await.status, StatusCode::CONFLICT);
+    let sent = alerted(&ctx, 1).await;
+    assert_eq!(sent[0].2, "@lea reached the draft limit");
+    assert!(sent[0].3.starts_with("@lea has 1 draft collections (maximum 1). New collections are refused"), "{}", sent[0].3);
+}
+
+/// Near: an upload that brings the files to 80 % of the total limit emails the share; below it, nothing.
+#[tokio::test]
+async fn near_the_total_limit_emails_the_share() {
+    let ctx = quota_ctx(&[("STORAGE_QUOTA_TOTAL_MB", "1")]).await;
+    moderator(&ctx, "en").await;
+    set_flag(&ctx, "storageQuota", true).await;
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let s = new_series(&ctx, &cookie).await.json()["id"].as_str().unwrap().to_string();
+    holding(&ctx, &ctx.creator, MB / 2).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 1).await.status, StatusCode::OK);
+    quiet(&ctx, 0).await;
+    holding(&ctx, &ctx.creator, MB * 3 / 10).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 2).await.status, StatusCode::OK);
+    let sent = alerted(&ctx, 1).await;
+    assert_eq!((sent[0].1.as_str(), sent[0].2.as_str()), ("STORAGE_QUOTA_NEAR", "@lea has used 80% of their storage"));
+    assert!(sent[0].3.starts_with("@lea's files take up 1 MB of their 1 MB. Uploads will be refused past 1 MB."), "{}", sent[0].3);
+}
+
+/// At most one email per member and limit in any 24 hours; other limits and other members are counted apart; refusals
+/// at the same moment send one email.
+#[tokio::test]
+async fn at_most_one_email_per_member_and_limit_a_day() {
+    let ctx = setup().await;
+    let admin = moderator(&ctx, "en").await;
+    let total = || vars! { "used" => 5, "limit" => 5 };
+    alert_moderators(&ctx.p, &ctx.creator, "total", total()).await;
+    alert_moderators(&ctx.p, &ctx.creator, "total", total()).await;
+    assert_eq!(alerts(&ctx).await.len(), 1);
+    alert_moderators(&ctx.p, &ctx.creator, "drafts", vars! { "count" => 1, "max" => 1 }).await;
+    alert_moderators(&ctx.p, &admin, "total", total()).await;
+    assert_eq!(alerts(&ctx).await.len(), 3);
+    exec(&ctx, &format!(r#"UPDATE "StorageQuotaAlert" SET "sentAt" = "sentAt" - interval '24 hours' WHERE "userId" = '{}' AND "kind" = 'total'"#, ctx.creator)).await;
+    alert_moderators(&ctx.p, &ctx.creator, "total", total()).await;
+    assert_eq!(alerts(&ctx).await.len(), 4);
+    let daily = || vars! { "used" => 1, "limit" => 1, "freesAt" => "x" };
+    tokio::join!(
+        alert_moderators(&ctx.p, &ctx.creator, "daily", daily()),
+        alert_moderators(&ctx.p, &ctx.creator, "daily", daily()),
+        alert_moderators(&ctx.p, &ctx.creator, "daily", daily()),
+    );
+    assert_eq!(alerts(&ctx).await.len(), 5);
+}
+
+/// A refused member keeps getting the error, without a second email the same day.
+#[tokio::test]
+async fn a_second_refusal_the_same_day_sends_nothing() {
+    let ctx = quota_ctx(&[("STORAGE_QUOTA_TOTAL_MB", "1")]).await;
+    moderator(&ctx, "en").await;
+    set_flag(&ctx, "storageQuota", true).await;
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let s = new_series(&ctx, &cookie).await.json()["id"].as_str().unwrap().to_string();
+    holding(&ctx, &ctx.creator, MB).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 1).await.status, StatusCode::CONFLICT);
+    alerted(&ctx, 1).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 1).await.status, StatusCode::CONFLICT);
+    quiet(&ctx, 1).await;
+}
+
+/// Flag off and moderators: no email, nothing recorded.
+#[tokio::test]
+async fn no_email_with_the_flag_off_or_for_moderators() {
+    let ctx = quota_ctx(&[("STORAGE_QUOTA_TOTAL_MB", "1"), ("STORAGE_QUOTA_DRAFTS", "1")]).await;
+    moderator(&ctx, "en").await;
+    let cookie = cookie_for(&ctx, &ctx.creator).await;
+    let s = new_series(&ctx, &cookie).await.json()["id"].as_str().unwrap().to_string();
+    holding(&ctx, &ctx.creator, MB).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 1).await.status, StatusCode::OK);
+    set_flag(&ctx, "storageQuota", true).await;
+    exec(&ctx, &format!(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = '{}'"#, ctx.creator)).await;
+    assert_eq!(upload(&ctx, &cookie, &s, "photos", 2).await.status, StatusCode::OK);
+    assert_eq!(new_series(&ctx, &cookie).await.status, StatusCode::OK);
+    quiet(&ctx, 0).await;
+    assert_eq!(scalar_i64(&ctx, r#"SELECT count(*) FROM "StorageQuotaAlert""#).await, 0);
 }

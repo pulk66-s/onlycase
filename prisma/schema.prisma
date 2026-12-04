@@ -167,71 +167,72 @@ model User {
   tipsOff                      Boolean   @default(false)
   createdAt                    DateTime  @default(now())
 
-  creator           Creator?
-  purchases         Purchase[]
-  openings          Opening[]
-  seeds             ServerSeed[]
-  pity              PityState[]
-  inventory         InventoryItem[]
-  shardBalances     ShardBalance[]
-  shardTransactions ShardTransaction[]
-  completions       SeriesCompletion[]
-  sessions          Session[]
-  apiTokens         ApiToken[]
-  emailTokens       EmailToken[]
-  conversations     Conversation[]
-  messages          Message[]
-  reports           Report[]           @relation("Reporter")
-  seriesReports     SeriesReport[]
-  moderationLog     ModerationLog[]
-  broadcasts        Broadcast[]
-  broadcastCopies   BroadcastRecipient[]
-  messageReports    MessageReport[]    @relation("MessageReporter")
-  messageReported   MessageReport[]    @relation("MessageReported")
-  blocksGiven       UserBlock[]        @relation("Blocker")
-  blocksReceived    UserBlock[]        @relation("Blocked")
-  spendAlerts       SpendAlert[]
-  invoices          Invoice[]
-  budgetRequests    BudgetRequest[]
-  subscriptions     Subscription[]
-  streaks           CreatorStreak[]
-  streakRewards     StreakReward[]
-  tradesSent        TradeOffer[]       @relation("TradeSender")
-  tradesReceived    TradeOffer[]       @relation("TradeRecipient")
-  accessRequest     AccessRequest?
-  accessDecisions   AccessRequest[]    @relation("AccessDecider")
-  feedback          Feedback[]
-  feedbackResolved  Feedback[]         @relation("FeedbackResolver")
-  referees          User[]             @relation("Referrals")
-  referralsGiven    Referral[]         @relation("Referrer")
-  referralReceived  Referral?          @relation("Referee")
-  accessReferrals   AccessRequest[]    @relation("AccessReferrer")
-  featureRequests   FeatureRequest[]
-  featureDecisions  FeatureRequest[]   @relation("FeatureStatusChanger")
-  featureVotes      FeatureVote[]
-  featureComments   FeatureComment[]
-  featureFollows    FeatureFollow[]
-  betaPoints        BetaPoint[]
-  favourites        Favourite[]
-  connectionLogs    ConnectionLog[]
-  combatGames       CombatGame[]
-  storageUploads    StorageUpload[]
+  creator            Creator?
+  purchases          Purchase[]
+  openings           Opening[]
+  seeds              ServerSeed[]
+  pity               PityState[]
+  inventory          InventoryItem[]
+  shardBalances      ShardBalance[]
+  shardTransactions  ShardTransaction[]
+  completions        SeriesCompletion[]
+  sessions           Session[]
+  apiTokens          ApiToken[]
+  emailTokens        EmailToken[]
+  conversations      Conversation[]
+  messages           Message[]
+  reports            Report[]             @relation("Reporter")
+  seriesReports      SeriesReport[]
+  moderationLog      ModerationLog[]
+  broadcasts         Broadcast[]
+  broadcastCopies    BroadcastRecipient[]
+  messageReports     MessageReport[]      @relation("MessageReporter")
+  messageReported    MessageReport[]      @relation("MessageReported")
+  blocksGiven        UserBlock[]          @relation("Blocker")
+  blocksReceived     UserBlock[]          @relation("Blocked")
+  spendAlerts        SpendAlert[]
+  invoices           Invoice[]
+  budgetRequests     BudgetRequest[]
+  subscriptions      Subscription[]
+  streaks            CreatorStreak[]
+  streakRewards      StreakReward[]
+  tradesSent         TradeOffer[]         @relation("TradeSender")
+  tradesReceived     TradeOffer[]         @relation("TradeRecipient")
+  accessRequest      AccessRequest?
+  accessDecisions    AccessRequest[]      @relation("AccessDecider")
+  feedback           Feedback[]
+  feedbackResolved   Feedback[]           @relation("FeedbackResolver")
+  referees           User[]               @relation("Referrals")
+  referralsGiven     Referral[]           @relation("Referrer")
+  referralReceived   Referral?            @relation("Referee")
+  accessReferrals    AccessRequest[]      @relation("AccessReferrer")
+  featureRequests    FeatureRequest[]
+  featureDecisions   FeatureRequest[]     @relation("FeatureStatusChanger")
+  featureVotes       FeatureVote[]
+  featureComments    FeatureComment[]
+  featureFollows     FeatureFollow[]
+  betaPoints         BetaPoint[]
+  favourites         Favourite[]
+  connectionLogs     ConnectionLog[]
+  combatGames        CombatGame[]
+  storageUploads     StorageUpload[]
+  storageQuotaAlerts StorageQuotaAlert[]
 
   // Two-factor authentication (flag twoFactor).
   twoFactor       TwoFactor?
   twoFactorCodes  TwoFactorRecoveryCode[]
   twoFactorLogins TwoFactorChallenge[]
-  combatProgress    CombatProgress?
+  combatProgress  CombatProgress?
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
 model Session {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
   /// When the sign-in passed two-factor authentication (flag twoFactor): its code step, or the enrolment made from this
   /// session. While the flag is on, the moderation tools need it on the current session.
   twoFactorAt DateTime?
@@ -1083,19 +1084,19 @@ enum BroadcastStatus {
 /// An email written by the super admin and sent to members. Recipients are resolved when it is sent (BroadcastRecipient);
 /// the counters move as the messages leave (one by one after the response, resumed after a restart, see src/server/broadcasts.ts).
 model Broadcast {
-  id             String            @id @default(cuid())
+  id             String               @id @default(cuid())
   adminId        String?
-  admin          User?             @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  admin          User?                @relation(fields: [adminId], references: [id], onDelete: SetNull)
   subject        String
   body           String
   /// The body is a complete HTML email, sent as written (the plain-text part is derived from it). Otherwise plain text, framed by us.
-  html           Boolean           @default(false)
+  html           Boolean              @default(false)
   audience       BroadcastAudience
-  status         BroadcastStatus   @default(SENDING)
+  status         BroadcastStatus      @default(SENDING)
   recipientCount Int
-  sentCount      Int               @default(0)
-  failedCount    Int               @default(0)
-  createdAt      DateTime          @default(now())
+  sentCount      Int                  @default(0)
+  failedCount    Int                  @default(0)
+  createdAt      DateTime             @default(now())
   finishedAt     DateTime?
   recipients     BroadcastRecipient[]
 
@@ -1484,6 +1485,19 @@ model StorageUpload {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Last email to the moderators about one member's storage quota (flag storageQuota, src/server/storage-quota.ts): a member
+/// near the total limit, or refused by a limit. At most one email per member and kind in any 24 hours: a member who keeps
+/// trying doesn't flood the moderators' inbox.
+model StorageQuotaAlert {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// near (80 % of the total limit), daily, total or drafts.
+  kind   String
+  sentAt DateTime
+
+  @@id([userId, kind])
 }
 
 /// Two-factor authentication of a member (flag twoFactor, src/server/two-factor.ts): a TOTP secret (RFC 6238, 6 digits,

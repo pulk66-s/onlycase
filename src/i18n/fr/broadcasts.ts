@@ -65,6 +65,8 @@ const dict: Record<string, string> = {
   "Message reported": "Message signalé",
   "Collection to review": "Collection à examiner",
   "Test budget request": "Demande de budget de test",
+  "Storage nearly full": "Stockage presque plein",
+  "Storage limit reached": "Limite de stockage atteinte",
   "Spending alert": "Alerte de dépense",
   "Subscription ended": "Fin d'abonnement",
   "Format": "Format",

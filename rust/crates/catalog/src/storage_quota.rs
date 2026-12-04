@@ -6,14 +6,22 @@
 //!   and feature-request attachments (`size`);
 //! - draft collections at once.
 //!
+//! The moderators are emailed (`notify_review`, link to the Accounts tab) when a member's stored files reach 80 % of the
+//! total limit and when a limit refuses something: at most one email per member and kind in any 24 hours
+//! (`StorageQuotaAlert`).
+//!
 //! Moderators (`may_moderate`) are exempt. While the flag is off nothing here reads or writes anything but the flag, so
 //! every upload behaves exactly as before. Defaults (and why) in `src/lib/storage-quota.ts`; each can be overridden by
 //! `STORAGE_QUOTA_DAILY_MB`, `STORAGE_QUOTA_TOTAL_MB`, `STORAGE_QUOTA_DRAFTS`.
 
+use std::sync::Arc;
+
 use chrono::{DateTime, NaiveDateTime};
+use mail::review_alerts::{notify_review, ReviewAlert, ReviewSection};
 use platform::auth::is_super_admin;
 use platform::db::new_id;
-use platform::{vars, Error, ErrorCode, Flag, Platform, Result, Settings};
+use platform::i18n::{t, translate};
+use platform::{vars, Error, ErrorCode, Flag, Flags, Platform, Result, Settings, Vars};
 
 use crate::storage::stored_size;
 
@@ -23,6 +31,33 @@ pub const DEFAULT_DAILY_MB: i64 = 2048;
 pub const DEFAULT_TOTAL_MB: i64 = 20480;
 pub const DEFAULT_DRAFTS: i64 = 10;
 pub const WINDOW_MS: i64 = 24 * 3_600_000;
+/// `STORAGE_QUOTA_NEAR_PERCENT`: the moderators are emailed when a member's files reach this share of the total limit.
+pub const NEAR_PERCENT: i64 = 80;
+
+/// `nearLimit`: `used` bytes reach [`NEAR_PERCENT`] of `limit`.
+pub fn near_limit(used: i64, limit: i64) -> bool {
+    used * 100 >= limit * NEAR_PERCENT
+}
+
+/// One email of `QUOTA_ALERTS` (English templates, translated like every email).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlertText {
+    pub subject: &'static str,
+    pub line: &'static str,
+}
+
+/// `QUOTA_ALERTS[kind]`: `near`, `daily`, `total` or `drafts`.
+pub fn alert_text(kind: &str) -> AlertText {
+    match kind {
+        "near" => AlertText { subject: "@{user} has used {percent}% of their storage", line: "@{user}'s files take up {used} MB of their {limit} MB. Uploads will be refused past {limit} MB." },
+        "daily" => AlertText { subject: "@{user} reached the daily upload limit", line: "@{user} uploaded {used} MB of their {limit} MB in the last 24 hours. Their uploads are refused until {freesAt}." },
+        "total" => AlertText { subject: "@{user} reached the storage limit", line: "@{user}'s files take up {used} MB of their {limit} MB. Their uploads are refused until they delete files." },
+        _ => AlertText { subject: "@{user} reached the draft limit", line: "@{user} has {count} draft collections (maximum {max}). New collections are refused until they submit or delete a draft." },
+    }
+}
+
+/// `QUOTA_ALERTS.settings`: the last line of every quota email.
+pub const ALERT_SETTINGS: &str = "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.";
 
 /// `QUOTA_MESSAGES` (English templates, translated like every error).
 pub const DAILY_MESSAGE: &str = "Daily upload limit reached: you have uploaded {used} MB of your {limit} MB in the last 24 hours. This file will fit from {freesAt}.";
@@ -149,12 +184,12 @@ pub async fn open_upload(p: &Platform, user_id: &str, kind: &'static str, estima
     let Some(quota) = quota_for(p, user_id).await? else { return Ok(None) };
     let stored = stored_bytes(p, user_id).await?;
     if stored >= quota.total_bytes {
-        return Err(total_error(stored, quota.total_bytes));
+        return Err(refused(p, user_id, "total", total_error(stored, quota.total_bytes)));
     }
     let mut conn = p.pool.acquire().await?;
     let uploads = window_uploads(&mut conn, user_id, p.now()).await?;
     if uploads.iter().map(|u| u.0).sum::<i64>() >= quota.daily_bytes {
-        return Err(daily_error(&uploads, estimate.max(1), quota.daily_bytes));
+        return Err(refused(p, user_id, "daily", daily_error(&uploads, estimate.max(1), quota.daily_bytes)));
     }
     Ok(Some(UploadGate { user_id: user_id.to_string(), kind, quota }))
 }
@@ -167,12 +202,12 @@ impl UploadGate {
         let mut tx = p.pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(format!("storage-quota:{}", self.user_id)).execute(&mut *tx).await?;
         if total + bytes > self.quota.total_bytes {
-            return Err(total_error(total, self.quota.total_bytes));
+            return Err(refused(p, &self.user_id, "total", total_error(total, self.quota.total_bytes)));
         }
         let now = p.now();
         let window = window_uploads(&mut tx, &self.user_id, now).await?;
         if window.iter().map(|u| u.0).sum::<i64>() + bytes > self.quota.daily_bytes {
-            return Err(daily_error(&window, bytes, self.quota.daily_bytes));
+            return Err(refused(p, &self.user_id, "daily", daily_error(&window, bytes, self.quota.daily_bytes)));
         }
         sqlx::query(r#"INSERT INTO "StorageUpload" ("id", "userId", "kind", "bytes", "createdAt") VALUES ($1, $2, $3, $4, $5)"#)
             .bind(new_id())
@@ -189,6 +224,11 @@ impl UploadGate {
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
+        // Counted: the moderators hear when the member's files now reach 80 % of the total limit.
+        let after = total + bytes;
+        if near_limit(after, self.quota.total_bytes) {
+            spawn_alert(p, &self.user_id, "near", vars! { "used" => to_mb(after), "limit" => to_mb(self.quota.total_bytes), "percent" => after * 100 / self.quota.total_bytes });
+        }
         Ok(())
     }
 }
@@ -198,9 +238,70 @@ pub async fn assert_draft_room(p: &Platform, user_id: &str, creator_id: &str) ->
     let Some(quota) = quota_for(p, user_id).await? else { return Ok(()) };
     let count: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "Series" WHERE "creatorId" = $1 AND "status" = 'DRAFT'"#).bind(creator_id).fetch_one(&p.pool).await?;
     if count >= quota.drafts {
-        return Err(Error::with_vars(ErrorCode::STORAGE_QUOTA_REACHED, DRAFTS_MESSAGE, vars! { "count" => count, "max" => quota.drafts }));
+        return Err(refused(p, user_id, "drafts", Error::with_vars(ErrorCode::STORAGE_QUOTA_REACHED, DRAFTS_MESSAGE, vars! { "count" => count, "max" => quota.drafts })));
     }
     Ok(())
+}
+
+/// `claimAlert`: at most one email per member and kind in any 24 hours; records this one and answers true when it may go.
+/// One statement, so two refusals at the same moment send a single email.
+async fn claim_alert(p: &Platform, user_id: &str, kind: &str, now: NaiveDateTime) -> Result<bool> {
+    let row: Option<String> = sqlx::query_scalar(
+        r#"INSERT INTO "StorageQuotaAlert" ("userId", "kind", "sentAt") VALUES ($1, $2, $3)
+           ON CONFLICT ("userId", "kind") DO UPDATE SET "sentAt" = EXCLUDED."sentAt"
+           WHERE "StorageQuotaAlert"."sentAt" <= $4
+           RETURNING "userId""#,
+    )
+    .bind(user_id)
+    .bind(kind)
+    .bind(now)
+    .bind(now - chrono::Duration::milliseconds(WINDOW_MS))
+    .fetch_optional(&p.pool)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// `alertModerators`: emails the moderators that a member is near the total limit (`near`) or was refused by a limit
+/// (`daily`, `total`, `drafts`). Never fails: a problem is only logged.
+pub async fn alert_moderators(p: &Platform, user_id: &str, kind: &str, vars: Vars) {
+    let result: Result<()> = async {
+        let username: Option<String> = sqlx::query_scalar(r#"SELECT "username" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
+        let Some(username) = username else { return Ok(()) };
+        if !claim_alert(p, user_id, kind, p.now()).await? {
+            return Ok(());
+        }
+        let text = alert_text(kind);
+        let v = vars.with("user", username);
+        let (subject_vars, line_vars) = (v.clone(), v);
+        let alert = ReviewAlert {
+            kind: if kind == "near" { "STORAGE_QUOTA_NEAR" } else { "STORAGE_QUOTA_REACHED" },
+            section: ReviewSection::Users,
+            subject: Box::new(move |l| translate(l, text.subject, &subject_vars)),
+            lines: Box::new(move |l| vec![Some(translate(l, text.line, &line_vars)), Some(String::new()), Some(t(l, ALERT_SETTINGS))]),
+        };
+        notify_review(p, &alert).await;
+        Ok(())
+    }
+    .await;
+    if let Err(e) = result {
+        eprintln!("storage quota alert failed {e:?}");
+    }
+}
+
+/// `void alertModerators(…)`: the member's answer never waits for the mail server. The upload functions only hold a
+/// `&Platform`, so the task gets its own handle on the same pool, settings, clock and mail transport.
+fn spawn_alert(p: &Platform, user_id: &str, kind: &'static str, vars: Vars) {
+    let p = Arc::new(Platform { pool: p.pool.clone(), settings: p.settings.clone(), flags: Flags::new(p.pool.clone()), clock: p.clock.clone(), mailer: p.mailer.clone() });
+    let user_id = user_id.to_string();
+    tokio::spawn(async move { alert_moderators(&p, &user_id, kind, vars).await });
+}
+
+/// `refused`: the moderators hear of a refusal (without waiting), the member gets the error.
+fn refused(p: &Platform, user_id: &str, kind: &'static str, error: Error) -> Error {
+    if let Error::App { vars, .. } = &error {
+        spawn_alert(p, user_id, kind, vars.clone());
+    }
+    error
 }
 
 #[cfg(test)]
