@@ -88,7 +88,7 @@ async fn the_email_link_only_shows_a_confirmation_page() {
     assert!(res.text().contains(&format!("name=\"t\" value=\"{t}\"")));
     assert_eq!(status(&ctx).await, "PENDING");
     let decline = ctx.call(req("GET", format!("/api/access-requests/decide?t={}", token(&ctx, &id, AccessAction::Reject))).cookie("oc_locale=fr")).await;
-    assert_page(&decline, StatusCode::OK, &platform::i18n::t(platform::Locale::Fr, "Decline this request?"));
+    assert_page(&decline, StatusCode::OK, &platform::i18n::t(platform::Locale::FR, "Decline this request?"));
 }
 
 /// The button's POST decides: approval emails the invitation ("Access granted" + note), refusal says "Request

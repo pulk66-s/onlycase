@@ -8,8 +8,8 @@
 //!
 //! ## What is tested
 //! `cookie`, `decode_uri_component`, `current_user`, `require_user`, `require_admin`, `require_super_admin`,
-//! `may_moderate`, `is_super_admin`, `promote_if_super_admin`, `demote_other_admins`, `start_session`, `end_session`
-//! (src/auth.rs).
+//! `may_moderate`, `is_super_admin`, `promote_if_super_admin`, `demote_other_admins`, `start_session`, `end_session`,
+//! `current_user_or_stale` (src/auth.rs).
 //!
 //! ## How
 //! Cookie parsing is compared with Next.js's own `RequestCookies` (golden vectors); the rest runs on a real database
@@ -21,7 +21,7 @@ use axum::http::HeaderMap;
 use chrono::Duration;
 use common::{cookie_headers, golden, platform};
 use platform::auth::{
-    cookie, current_user, decode_uri_component, demote_other_admins, end_session, is_super_admin, may_moderate, require_admin,
+    cookie, current_user, current_user_or_stale, decode_uri_component, demote_other_admins, end_session, is_super_admin, may_moderate, require_admin,
     require_super_admin, require_user, start_session,
 };
 use platform::{ErrorCode, Settings};
@@ -177,5 +177,33 @@ async fn session_cookies_have_the_nextjs_attributes() {
         assert_eq!(cleared.to_str().unwrap(), format!("oc_session=; Path=/; Max-Age=0{secure}; HttpOnly; SameSite=lax"));
         assert!(current_user(&p, &session_cookie(token)).await.unwrap().is_none());
         assert!(end_session(&p, &HeaderMap::new()).await.is_ok());
+    }
+}
+
+/// `current_user_or_stale` (for `GET /api/me` only): a session cookie the server no longer knows (unknown, revoked,
+/// expired) comes with the `Set-Cookie` that clears it (`Max-Age=0`). A valid session, an unverified member's, an empty
+/// cookie or none: no `Set-Cookie`.
+#[tokio::test]
+async fn a_stale_session_cookie_comes_with_its_clearing_cookie() {
+    let (db, p) = platform(Settings::development()).await;
+    let pool = &db.pool;
+    let fan = create_fan(pool, "fan@test.local", "fan").await;
+    let cleared = "oc_session=; Path=/; Max-Age=0; HttpOnly; SameSite=lax";
+
+    let revoked = create_session(pool, &fan, now() + Duration::days(1)).await;
+    sqlx::query(r#"DELETE FROM "Session" WHERE "tokenHash" = $1"#).bind(platform::session::sha256(&revoked)).execute(pool).await.unwrap();
+    let expired = create_session(pool, &fan, now() - Duration::seconds(1)).await;
+    for token in ["forged", revoked.as_str(), expired.as_str()] {
+        let (user, clear) = current_user_or_stale(&p, &session_cookie(token)).await.unwrap();
+        assert!(user.is_none(), "{token}");
+        assert_eq!(clear.as_ref().map(|c| c.to_str().unwrap()), Some(cleared), "{token}");
+    }
+
+    let ok = create_session(pool, &fan, now() + Duration::days(1)).await;
+    let unverified = create_user(pool, NewUser { email: "u@test.local", username: "u", ..Default::default() }).await;
+    let unverified = create_session(pool, &unverified, now() + Duration::days(1)).await;
+    for (headers, signed_in) in [(session_cookie(&ok), true), (session_cookie(&unverified), false), (cookie_headers("oc_session="), false), (HeaderMap::new(), false)] {
+        let (user, clear) = current_user_or_stale(&p, &headers).await.unwrap();
+        assert_eq!((user.is_some(), clear), (signed_in, None), "{headers:?}");
     }
 }

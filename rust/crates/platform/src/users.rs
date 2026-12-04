@@ -40,6 +40,10 @@ pub struct User {
     pub referred_by_id: Option<String>,
     pub referral_credits: i32,
     pub created_at: NaiveDateTime,
+    /// Not a column: set by `current_user` (flag twoFactor) when a moderator's session did not pass two-factor
+    /// authentication; [`crate::auth::may_moderate`] then sees a member.
+    #[sqlx(skip)]
+    pub two_factor_locked: bool,
 }
 
 impl User {

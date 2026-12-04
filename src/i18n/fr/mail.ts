@@ -103,5 +103,25 @@ const dict: Record<string, string> = {
   "The cases already credited stay usable: {n} cases left to open, whenever you like.": "Les cases déjà créditées restent utilisables : {n} cases à ouvrir, quand vous voulez.",
   "The cases already credited stay usable, and everything you opened stays in your collection.": "Les cases déjà créditées restent utilisables, et tout ce que vous avez ouvert reste dans votre collection.",
   "See your subscriptions: {link}": "Voir vos abonnements : {link}",
+  // Alerte de nouvelle connexion (flag loginAlerts, src/server/login-alerts.ts)
+  "New sign-in to your OnlyCase account": "Nouvelle connexion à ton compte OnlyCase",
+  "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: {date} (Paris time)\nDevice (approximate): {device}\nMethod: {method}\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\n{link}\nChanging it signs out every open session.":
+    "Quelqu'un vient de se connecter à ton compte OnlyCase depuis un appareil qui n'y avait pas été utilisé ces 90 derniers jours.\n\nDate : {date} (heure de Paris)\nAppareil (approximatif) : {device}\nMéthode : {method}\n\nSi c'était toi, tu n'as rien à faire.\n\nSi ce n'était pas toi, change ton mot de passe tout de suite avec ce lien :\n{link}\nLe changer ferme toutes les sessions ouvertes.",
+  "{browser} on {os}": "{browser} sur {os}",
+  "Unknown browser": "Navigateur inconnu",
+  "unknown system": "système inconnu",
+  "Google account": "Compte Google",
+  "Email and password": "E-mail et mot de passe",
+  "{method}, then a two-factor code": "{method}, puis un code de double authentification",
+  // storage quota, emails to the moderators (src/lib/storage-quota.ts, QUOTA_ALERTS)
+  "@{user} has used {percent}% of their storage": "@{user} a utilisé {percent} % de son stockage",
+  "@{user}'s files take up {used} MB of their {limit} MB. Uploads will be refused past {limit} MB.": "Les fichiers de @{user} occupent {used} Mo sur ses {limit} Mo. Ses envois seront refusés au-delà de {limit} Mo.",
+  "@{user} reached the daily upload limit": "@{user} a atteint la limite d'envoi quotidienne",
+  "@{user} uploaded {used} MB of their {limit} MB in the last 24 hours. Their uploads are refused until {freesAt}.": "@{user} a envoyé {used} Mo sur ses {limit} Mo des dernières 24 heures. Ses envois sont refusés jusqu'au {freesAt}.",
+  "@{user} reached the storage limit": "@{user} a atteint la limite de stockage",
+  "@{user}'s files take up {used} MB of their {limit} MB. Their uploads are refused until they delete files.": "Les fichiers de @{user} occupent {used} Mo sur ses {limit} Mo. Ses envois sont refusés tant que des fichiers ne sont pas supprimés.",
+  "@{user} reached the draft limit": "@{user} a atteint la limite de brouillons",
+  "@{user} has {count} draft collections (maximum {max}). New collections are refused until they submit or delete a draft.": "@{user} a {count} collections en brouillon (maximum {max}). Ses nouvelles collections sont refusées tant qu'aucun brouillon n'est soumis ou supprimé.",
+  "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.": "Les limites se règlent sur le serveur : STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. Au plus un e-mail par membre et par limite toutes les 24 heures.",
 };
 export default dict;

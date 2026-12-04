@@ -21,6 +21,8 @@ export const tierOf = tierLookup;
 let uiLocale: Locale = "en";
 export const setUiLocale = (l: Locale) => { uiLocale = l; };
 export const eur = (cents: number) => (cents / 100).toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "currency", currency: "EUR" });
+/** A whole amount of euros, without cents, in the interface's format ("€10", "10 €"). */
+export const wholeEur = (euros: number) => euros.toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 export const pct = (x: number, d = 1) => x.toLocaleString(LOCALE_FORMAT_TAGS[uiLocale], { style: "percent", maximumFractionDigits: d });
 
 /** Random client seed, generated in the browser: the server cannot know it before the hash of its seed is published. */
@@ -81,6 +83,8 @@ export type Photo = {
   id: string; number: number; title: string; rarity: string; isBonus: boolean; quantity: number;
   /** How many of the copies are foil (never decrafted). */
   foils: number;
+  /** Spare copies already paid at draw time (flag `shardsOnDecraftOnly`): decrafted last, they give nothing. */
+  paidSpares?: number;
   imageUrl: string | null; kind: MediaKind; thumbUrl: string | null;
   /** Taken down by moderation: still counted as owned, but the image is no longer available. */
   removed: boolean;
@@ -102,6 +106,8 @@ export type Collection = {
 export type Opening = {
   index: number; rarity: string; tier: TierFx; photo: { id: string; number: number; title: string; imageUrl: string; kind: MediaKind };
   isNew: boolean; shardsGained: number;
+  /** Only while `shardsOnDecraftOnly` is on: what decrafting this duplicate gives (the draw itself credited nothing). */
+  decraftValue?: number;
   /** The shiny version of the photo (1 draw in 20). */
   foil: boolean;
 };
@@ -242,9 +248,11 @@ export type StudioCase = {
   ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
   openingFx: OpeningFx | null;
 };
+/** A person depicted in a collection (flag `modelReleases`): how many signed releases are on file, never their content. */
+export type StudioDepicted = { id: string; alias: string; isCreator: boolean; attestedAt: string; attestationVersion: string; releases: number };
 export type StudioSeries = {
   id: string; slug: string; title: string; description: string | null; status: "DRAFT" | "IN_REVIEW" | "LIVE" | "ARCHIVED" | "SUSPENDED"; reviewNote: string | null;
-  coverUrl: string | null; rightsAttested: boolean; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
+  coverUrl: string | null; rightsAttested: boolean; combatAllowed: boolean; depicted: StudioDepicted[]; tiers: TierDef[]; suggested: { ratesPercent: number[]; pity: PityCfgInput };
   photos: StudioPhoto[]; cases: StudioCase[];
 };
 export type Studio = {

@@ -155,14 +155,18 @@ pub struct CaseStats {
 }
 
 /// `getCaseStats`: public stats of a case. No personal data.
-pub async fn get_case_stats(p: &Platform, case_slug: &str) -> Result<CaseStats> {
-    let kase: Option<(String, String, String, Value, Value)> = sqlx::query_as(
-        r#"SELECT c."id", c."slug", c."name", c."drawConfig", s."rarities" FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" WHERE c."slug" = $1"#,
+pub async fn get_case_stats(p: &Platform, case_slug: &str, viewer: Option<&platform::users::User>) -> Result<CaseStats> {
+    let kase: Option<(String, String, String, Value, Value, String, String)> = sqlx::query_as(
+        r#"SELECT c."id", c."slug", c."name", c."drawConfig", s."rarities", s."status"::text, cr."userId"
+           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1"#,
     )
     .bind(case_slug)
     .fetch_optional(&p.pool)
     .await?;
-    let (case_id, slug, name, draw_config, rarities) = kase.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    // A draft's case is nobody's to see, one in review only its creator's and the moderators' (the case page's rule).
+    let (case_id, slug, name, draw_config, rarities, _, _) = kase
+        .filter(|k| k.5 != "DRAFT" && !platform::auth::hidden_in_review(p, &k.5, &k.6, viewer))
+        .ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let cfg = DrawConfig::parse(&draw_config)?;
     let tiers = parse_tiers(&rarities)?;
     let top_key = &tiers[tiers.len() - 1].key;

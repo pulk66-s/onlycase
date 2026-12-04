@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_REWARDED_REFERRALS, REFERRAL_CODE_RE, REFERRAL_CREDITS } from "@/lib/referral";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "./background";
 import { decideAccessRequest, listAccessRequests, requestAccess } from "./access-requests";
 import { loginWithGoogle, register, verifyEmail } from "./accounts";
 import { addPhoto, createCase, createSeries, enableCreator, publishSeries } from "./creator";
@@ -29,8 +30,10 @@ beforeAll(() => { process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "oc-
 
 const verifyToken = (to: string) => new URL(sent.filter((m) => m.to === to && m.subject === "verify").at(-1)!.text).searchParams.get("token")!;
 const inviteOf = (to: string) => new URL(sent.filter((m) => m.to === to && m.subject === "approved").at(-1)!.text.split(" ").at(-1)!).searchParams.get("invite")!;
-const signup = (email: string, username: string, referralCode: string | null) =>
-  register({ email, username, password: "a-strong-password", acceptTerms: true, adult: true, referralCode });
+const signup = async (email: string, username: string, referralCode: string | null) => {
+  await register({ email, username, password: "a-strong-password", acceptTerms: true, adult: true, referralCode });
+  await settleBackground(); // the verification email leaves after the answer
+};
 const credits = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { referralCredits: true } })).referralCredits;
 
 let referrerId: string, code: string;
@@ -114,6 +117,7 @@ describe("closed beta", () => {
     await decideAccessRequest(req.id, true, null);
     // The invitation is opened on another device, without the referral cookie.
     await register({ email: "", username: "jeanne", password: "a-strong-password", acceptTerms: true, adult: true, inviteToken: inviteOf("jeanne@test.local") });
+    await settleBackground();
     expect((await prisma.user.findUniqueOrThrow({ where: { email: "jeanne@test.local" } })).referredById).toBe(referrerId);
     expect(await credits(referrerId)).toBe(REFERRAL_CREDITS);
   });

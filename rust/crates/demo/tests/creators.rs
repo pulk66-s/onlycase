@@ -126,7 +126,7 @@ async fn seeds_a_new_demo_creator_with_collections_pictures_and_drops() {
     .fetch_one(ctx.pool())
     .await
     .unwrap();
-    assert_eq!((role.as_str(), verified, terms.as_deref()), ("CREATOR", true, Some(economy::company::TERMS_VERSION)));
+    assert_eq!((role.as_str(), verified, terms.as_deref()), ("CREATOR", true, Some(economy::company::terms_version_for("en"))));
     assert!(platform::password::verify_password("onlycase-dev", hash.as_deref()).await);
     assert_eq!(ctx.count(r#"SELECT count(*) FROM "Creator" WHERE "displayName" = '[Bot] Testeur Fou' AND "kycVerifiedAt" IS NOT NULL"#).await, 1);
 

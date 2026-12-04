@@ -2,8 +2,9 @@
 //! accounts.
 
 use chrono::NaiveDateTime;
-use economy::company::TERMS_VERSION;
+use economy::company::terms_version_for;
 use mail::{app_url, mails, send_mail};
+use platform::background::in_background;
 use platform::password::{assert_strong_password, hash_password, verify_password};
 use platform::session::{new_token, sha256};
 use platform::text::js_trim;
@@ -97,6 +98,13 @@ async fn send_verification(p: &Platform, user_id: &str, email: &str, locale: &st
     send_mail(p, mails::verify(email, &link, platform::i18n::as_locale(Some(locale)))).await
 }
 
+/// `sendVerificationLater`: the verification email, sent after the answer, so its timing and failures never depend on the
+/// address.
+fn send_verification_later(p: &AppState, user_id: &str, email: &str, locale: &str) {
+    let (p, user_id, email, locale) = (p.clone(), user_id.to_string(), email.to_string(), locale.to_string());
+    in_background("verification email", async move { send_verification(&p, &user_id, &email, &locale).await });
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SignUp<'a> {
     pub email: &'a str,
@@ -121,15 +129,22 @@ pub async fn register(p: &AppState, input: SignUp<'_>) -> Result<Option<String>>
     }
     let email = normalize_email(input.email);
     assert_strong_password(input.password, &email)?;
+    // Before looking the address up: during the closed beta an unapproved address is refused whether or not it has an account.
+    assert_may_register(p, &email).await?;
 
     if let Some(existing) = find_user_by_email(p, &email).await? {
-        // Same response in every case so as not to reveal which addresses have an account.
+        // Same response, status and (roughly) time as a new account, so as not to reveal which addresses have one: a taken
+        // username is refused the same way, the password is hashed all the same, and the link is sent after the answer.
+        let taken: Option<String> = sqlx::query_scalar(r#"SELECT "id" FROM "User" WHERE "username" = $1"#).bind(input.username).fetch_optional(&p.pool).await?;
+        if taken.is_some() {
+            return Err(Error::msg(ErrorCode::USERNAME_TAKEN, "This username is already taken."));
+        }
+        hash_password(input.password).await;
         if existing.email_verified_at.is_none() && existing.password_hash.is_some() {
-            send_verification(p, &existing.id, &existing.email, &existing.locale).await?;
+            send_verification_later(p, &existing.id, &existing.email, &existing.locale);
         }
         return Ok(None);
     }
-    assert_may_register(p, &email).await?;
     let referred_by_id = {
         let mut conn = p.pool.acquire().await?;
         engagement::referrals::referrer_for_signup(p, &mut conn, &email, input.referral_code).await?
@@ -152,12 +167,12 @@ pub async fn register(p: &AppState, input: SignUp<'_>) -> Result<Option<String>>
     .bind(hash_password(input.password).await)
     .bind(locale)
     .bind(now)
-    .bind(TERMS_VERSION)
+    .bind(terms_version_for(locale))
     .bind(&referred_by_id)
     .execute(&p.pool)
     .await?;
     mark_access_used(p, &email, &user.id).await?;
-    send_verification(p, &user.id, &user.email, locale).await?;
+    send_verification_later(p, &user.id, &user.email, locale);
     spawn_beta_welcome(p, &email);
     Ok(None)
 }
@@ -182,7 +197,7 @@ async fn register_invited(p: &AppState, input: &SignUp<'_>, token: &str) -> Resu
         .bind(&password_hash)
         .bind(locale)
         .bind(now)
-        .bind(TERMS_VERSION)
+        .bind(terms_version_for(locale))
         .bind(&referred_by_id)
         .execute(&mut *tx)
         .await?;
@@ -223,11 +238,11 @@ pub async fn verify_email(p: &Platform, token: &str) -> Result<()> {
     Ok(())
 }
 
-/// `resendVerification`: only for an unverified password account (silent otherwise).
-pub async fn resend_verification(p: &Platform, email_raw: &str) -> Result<()> {
+/// `resendVerification`: only for an unverified password account (silent otherwise); the link leaves after the answer.
+pub async fn resend_verification(p: &AppState, email_raw: &str) -> Result<()> {
     if let Some(user) = find_user_by_email(p, &normalize_email(email_raw)).await? {
         if user.email_verified_at.is_none() && user.password_hash.is_some() {
-            send_verification(p, &user.id, &user.email, &user.locale).await?;
+            send_verification_later(p, &user.id, &user.email, &user.locale);
         }
     }
     Ok(())
@@ -256,14 +271,19 @@ pub async fn login(p: &Platform, email_raw: &str, password: &str) -> Result<User
     Ok(user)
 }
 
-/// `requestPasswordReset`: only verified addresses get the 1-hour link.
-pub async fn request_password_reset(p: &Platform, email_raw: &str) -> Result<()> {
+/// `requestPasswordReset`: only verified addresses get the 1-hour link. The token and the email are made after the answer,
+/// so a known and an unknown address get the same status in the same time.
+pub async fn request_password_reset(p: &AppState, email_raw: &str) -> Result<()> {
     let Some(user) = find_user_by_email(p, &normalize_email(email_raw)).await? else { return Ok(()) };
     if user.email_verified_at.is_none() {
         return Ok(());
     }
-    let token = issue_token(p, &user.id, "RESET_PASSWORD", RESET_TTL_MS).await?;
-    send_mail(p, mails::reset(&user.email, &format!("{}/?reset={token}", app_url(p)), user.locale())).await
+    let p = p.clone();
+    in_background("password reset email", async move {
+        let token = issue_token(&p, &user.id, "RESET_PASSWORD", RESET_TTL_MS).await?;
+        send_mail(&p, mails::reset(&user.email, &format!("{}/?reset={token}", app_url(&p)), user.locale())).await
+    });
+    Ok(())
 }
 
 /// `resetPassword`: new password, address verified by the link, every session signed out.
@@ -280,6 +300,7 @@ pub async fn reset_password(p: &Platform, token: &str, password: &str) -> Result
         .execute(&mut *tx)
         .await?;
     sqlx::query(r#"DELETE FROM "Session" WHERE "userId" = $1"#).bind(&user_id).execute(&mut *tx).await?;
+    sqlx::query(r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#).bind(&user_id).execute(&mut *tx).await?;
     tx.commit().await?;
     if user.email_verified_at.is_none() {
         reward_referrer(p, &user_id).await;
@@ -380,7 +401,7 @@ pub async fn login_with_google(p: &AppState, g: &GoogleProfile, consent: bool, r
             .bind(&user.id)
             .bind(&g.sub)
             .bind(now)
-            .bind(TERMS_VERSION)
+            .bind(terms_version_for(&user.locale))
             .bind(age_mock(p).then_some(now))
             .bind(&referred_by_id)
             .fetch_one(&p.pool)
@@ -424,7 +445,7 @@ pub async fn create_dev_account(p: &Platform) -> Result<User> {
     ))
     .bind(&user.id)
     .bind(now)
-    .bind(TERMS_VERSION)
+    .bind(terms_version_for(&user.locale))
     .fetch_one(&p.pool)
     .await?)
 }

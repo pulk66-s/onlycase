@@ -13,8 +13,12 @@ export const RETENTION_DAYS = {
   apiToken: 7,
   /** Email links (address verification, password reset), counted from their expiry or their use. */
   emailToken: 7,
+  /** Sign-ins waiting for their two-factor code (10 minutes), counted from their expiry. */
+  twoFactorChallenge: 1,
   /** Rate-limiter hits (no limit looks further back than a day). */
   rateLimitHit: 2,
+  /** Storage-quota counter (one row per stored file; only the last 24 hours are ever read). */
+  storageUpload: 2,
   /** Log of the emails sent (recipient, subject, status). */
   emailLog: 180,
   /** Sign-in attempts (LCEN: 1 year). */
@@ -42,6 +46,12 @@ export const RETENTION_DAYS = {
   spendAlert: 365,
   /** Play-money requests decided (closed beta). */
   decidedBudgetRequest: 365,
+  /** Finished card-combat games (move logs), counted from their end. The game in progress and the badges stay. */
+  finishedCombatGame: 365,
+  /** Card-combat games left in progress with no move for this long (deleted: nothing is lost, no progress counted). */
+  idleCombatGame: 30,
+  /** Browser error reports (flag `clientErrors`), counted from the last report of the error that day. */
+  clientError: 30,
   /** Moderation journal (evidence for disputes: 5-year civil limitation period, art. 2224 Code civil). */
   moderationLog: 5 * 365,
 } as const;

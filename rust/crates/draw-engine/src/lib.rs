@@ -14,6 +14,6 @@ pub mod foil;
 pub mod rarity;
 
 pub use config::{case_craft_cost, ConfigError, DrawConfig, PityConfig, ShardConfig};
-pub use foil::{is_foil, spare_foils, spare_regular, FOIL_CHANCE};
+pub use foil::{credited_left, is_foil, paid_spares, spare_foils, spare_regular, FOIL_CHANCE};
 pub use engine::{legendary_chance, next_pity, pick_photo, roll_rarity, simulate, Pity, Simulation};
 pub use rarity::{tier_info, Tier, TierInfo};

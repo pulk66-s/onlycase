@@ -24,6 +24,9 @@ import theme from "./theme";
 import explore from "./explore";
 import tips from "./tips";
 import topCreators from "./top-creators";
+import combat from "./combat";
+import modelReleases from "./model-releases";
+import twoFactor from "./two-factor";
 
 /** French dictionary: English source text → French. Each area has its own file. */
-export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace, ...landing, ...creatorPages, ...quests, ...help, ...adminScores, ...theme, ...tips, ...explore, ...topCreators };
+export const fr: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace, ...landing, ...creatorPages, ...quests, ...help, ...adminScores, ...theme, ...tips, ...explore, ...topCreators, ...combat, ...modelReleases, ...twoFactor };

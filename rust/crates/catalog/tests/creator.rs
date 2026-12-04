@@ -247,7 +247,7 @@ async fn a_creator_only_touches_their_own_items() {
     assert_eq!(code(create_case(&ctx.p, &other, &s, case("Intrus", 300.0, 2500.0)).await), ErrorCode::NOT_FOUND);
     assert_eq!(code(update_case(&ctx.p, &other, &case_id, UpdateCaseInput::default()).await), ErrorCode::NOT_FOUND);
     assert_eq!(code(delete_case(&ctx.p, &other, &case_id).await), ErrorCode::NOT_FOUND);
-    assert_eq!(code(update_series(&ctx.p, &other, &s, Some("Nope"), None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(update_series(&ctx.p, &other, &s, Some("Nope"), None, None).await), ErrorCode::NOT_FOUND);
     assert_eq!(code(delete_series(&ctx.p, &other, &s).await), ErrorCode::NOT_FOUND);
     assert_eq!(code(publish_series(&ctx.p, &ctx.buyer, &s, true).await), ErrorCode::CREATOR_REQUIRED);
     disable_creator(&ctx.p, &other).await.unwrap();
@@ -269,15 +269,50 @@ async fn collection_titles_and_descriptions() {
     };
     let (title, description, status) = row().await;
     assert_eq!((title.as_str(), description.map(|d| d.len()), status.as_str()), ("Été à Paris !", Some(500), "DRAFT"));
-    update_series(&ctx.p, &ctx.creator, &s, Some(" New "), None).await.unwrap();
+    update_series(&ctx.p, &ctx.creator, &s, Some(" New "), None, None).await.unwrap();
     assert_eq!(row().await.0, "New");
     assert!(row().await.1.is_some());
-    update_series(&ctx.p, &ctx.creator, &s, None, Some(None)).await.unwrap();
+    update_series(&ctx.p, &ctx.creator, &s, None, Some(None), None).await.unwrap();
     assert_eq!(row().await.1, None);
-    assert_eq!(code(update_series(&ctx.p, &ctx.creator, &s, Some("a"), None).await), ErrorCode::INVALID_INPUT);
+    assert_eq!(code(update_series(&ctx.p, &ctx.creator, &s, Some("a"), None, None).await), ErrorCode::INVALID_INPUT);
     // A title made only of symbols still gets a slug.
     let (_, slug) = create_series(&ctx.p, &ctx.creator, "!!!", None).await.unwrap();
     assert!(slug.starts_with("serie-"), "{slug}");
+}
+
+/// Card combat consent (`combatAllowed`): off by default; only the collection's creator switches it; the date is kept while
+/// unchanged and cleared when off; the studio shows it.
+#[tokio::test]
+async fn only_the_creator_allows_card_combat() {
+    let ctx = setup().await;
+    let (s, _) = create_series(&ctx.p, &ctx.creator, "Combat", None).await.unwrap();
+    let at = || async { sqlx::query_scalar::<_, Option<chrono::NaiveDateTime>>(r#"SELECT "combatAllowedAt" FROM "Series" WHERE "id" = $1"#).bind(&s).fetch_one(&ctx.p.pool).await.unwrap() };
+    assert_eq!(at().await, None);
+    assert_eq!(code(update_series(&ctx.p, &ctx.buyer, &s, None, None, Some(true)).await), ErrorCode::CREATOR_REQUIRED);
+    let other = new_user(&ctx.p, "o2@test.local", "otherc2").await;
+    enable_creator(&ctx.p, &other, enable("other_c2", "Other", true)).await.unwrap();
+    assert_eq!(code(update_series(&ctx.p, &other, &s, None, None, Some(true)).await), ErrorCode::NOT_FOUND);
+    assert_eq!(at().await, None);
+    update_series(&ctx.p, &ctx.creator, &s, None, None, Some(true)).await.unwrap();
+    let first = at().await;
+    assert!(first.is_some());
+    update_series(&ctx.p, &ctx.creator, &s, Some("Combat 2"), None, Some(true)).await.unwrap();
+    assert_eq!(at().await, first);
+    update_series(&ctx.p, &ctx.creator, &s, Some("Combat 3"), None, None).await.unwrap();
+    assert_eq!(at().await, first);
+    let studio = serde_json::to_value(creator::get_studio(&ctx.p, &ctx.creator).await.unwrap()).unwrap();
+    assert_eq!(studio["series"][0]["combatAllowed"], true);
+    update_series(&ctx.p, &ctx.creator, &s, None, None, Some(false)).await.unwrap();
+    assert_eq!(at().await, None);
+    // Every real switch is recorded (a refused try or an unchanged value records nothing): collection, creator, who, on/off.
+    let creator_id: String = sqlx::query_scalar(r#"SELECT "creatorId" FROM "Series" WHERE "id" = $1"#).bind(&s).fetch_one(&ctx.p.pool).await.unwrap();
+    let log: Vec<(String, String, String, bool, chrono::NaiveDateTime)> =
+        sqlx::query_as(r#"SELECT "seriesId", "creatorId", "userId", "allowed", "createdAt" FROM "CombatConsent" ORDER BY "createdAt", "allowed" DESC"#).fetch_all(&ctx.p.pool).await.unwrap();
+    assert_eq!(
+        log.iter().map(|(a, b, c, d, _)| (a.clone(), b.clone(), c.clone(), *d)).collect::<Vec<_>>(),
+        vec![(s.clone(), creator_id.clone(), ctx.creator.clone(), true), (s.clone(), creator_id, ctx.creator.clone(), false)]
+    );
+    assert_eq!(Some(log[0].4), first);
 }
 
 /// A draft without purchases is deleted with its photos, drops and files; not once submitted or once it has sold.
@@ -650,7 +685,8 @@ async fn several_drops_per_collection_and_sales_figures() {
 
     let studio = get_studio(&ctx.p, &ctx.creator).await.unwrap();
     let stats = studio.series[0].cases.iter().find(|x| x.id == b).unwrap();
-    assert_eq!((stats.purchases, stats.openings, stats.gross_cents, stats.creator_share_cents, stats.locked), (1, 10, 9000, 7200, true));
+    // 80 % of 90 € excluding VAT (75 €): 60 € (on the price incl. VAT it was 72 €).
+    assert_eq!((stats.purchases, stats.openings, stats.gross_cents, stats.creator_share_cents, stats.locked), (1, 10, 9000, 6000, true));
 }
 
 /// Port of "draw verification works on a creator collection".

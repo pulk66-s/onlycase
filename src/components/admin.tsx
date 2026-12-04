@@ -7,7 +7,7 @@ import { reasonLabel } from "./report";
 import { DayBars, Trend, type DayPoint } from "./charts";
 import { FEEDBACK_RATINGS } from "@/lib/beta-score";
 import type { FlagState } from "@/lib/flags";
-import { setFlagsLocally } from "./flags";
+import { setFlagsLocally, useFlags } from "./flags";
 import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
@@ -76,7 +76,8 @@ const ACTION_LABEL: Record<string, string> = {
   DISMISS_REPORTS: "Reports dismissed", HIDE_PHOTO: "Photo hidden", RESTORE_PHOTO: "Photo restored", SUSPEND_SERIES: "Collection suspended",
   RESTORE_SERIES: "Collection restored", APPROVE_SERIES: "Collection approved", REJECT_SERIES: "Collection sent back", APPROVE_PHOTO: "Added photo approved", REJECT_PHOTO: "Added photo refused", BAN_USER: "Account banned", UNBAN_USER: "Ban lifted",
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
-  SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge",
+  SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge", VIEW_MODEL_RELEASE: "Model release opened",
+  RESET_TWO_FACTOR: "Two-factor authentication reset",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -86,8 +87,13 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
   const [section, setSection] = useState<Section>(SECTIONS.includes(initialSection as Section) ? initialSection as Section : "overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [version, setVersion] = useState(0);
+  /** Flag twoFactor: this moderator has not turned on two-factor authentication yet (every moderation route refuses). */
+  const [needsTwoFactor, setNeedsTwoFactor] = useState<string | null>(null);
   const loadOverview = useCallback(() => {
-    api<Overview>("/api/admin/overview").then(setOverview).catch((e) => toast((e as Error).message));
+    api<Overview>("/api/admin/overview").then((o) => { setOverview(o); setNeedsTwoFactor(null); }).catch((e) => {
+      if ((e as { code?: string }).code === "TWO_FACTOR_REQUIRED") setNeedsTwoFactor((e as Error).message);
+      else toast((e as Error).message);
+    });
   }, [toast]);
   useEffect(() => { queueMicrotask(loadOverview); }, [loadOverview, version]);
   /** Runs an action, then refreshes the counters and the lists. */
@@ -95,6 +101,16 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
     try { await fn(); toast(typeof ok === "function" ? ok() : ok); setVersion((v) => v + 1); } catch (e) { toast((e as Error).message); }
   }, [toast]);
 
+  if (needsTwoFactor) {
+    return (
+      <div className="admin">
+        <section className="section">
+          <h2>{t("Moderation")}</h2>
+          <p className="note" role="alert">{needsTwoFactor}</p>
+        </section>
+      </div>
+    );
+  }
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
     ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
@@ -122,7 +138,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "collections" && <SeriesReports key={version} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
-      {section === "users" && <Users key={version} run={run} />}
+      {section === "users" && <Users key={version} run={run} superAdmin={!!overview?.superAdmin} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
       {section === "mail" && <Broadcasts toast={toast} />}
       {section === "sent" && <EmailLog key={version} toast={toast} />}
@@ -151,7 +167,7 @@ function Overview({ go, run, beta }: { go: (s: Section) => void; run: Run; beta:
   const hours = (h: number | null) => (h === null ? "—" : h < 48 ? t("{n} h", { n: Math.round(h) }) : t("{n} d", { n: Math.round(h / 24) }));
   const queue = (section: Section, n: number, label: string, oldest: number | null, urgent = 0) => (
     <button className={`kpi${n > 0 ? " alert" : ""}`} onClick={() => go(section)}>
-      <b>{n}</b><span>{label}{urgent > 0 && ` · ${t("{n} urgent", { n: urgent })}`}{n > 0 && oldest !== null && ` · ${age(oldest)}`}</span>
+      <b>{n}</b><span>{label}{urgent > 0 && ` · ${t.plural(urgent, "{n} urgent")}`}{n > 0 && oldest !== null && ` · ${age(oldest)}`}</span>
     </button>
   );
   const actions = Object.entries(m.actionsLast7Days).sort((x, y) => y[1] - x[1]);
@@ -241,13 +257,14 @@ function AddedPhotosCard({ s, run }: { s: PendingPhotos; run: Run }) {
 
 function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
   const t = useT();
+  const flags = useFlags();
   const locale = useLocale();
   const [note, setNote] = useState("");
   return (
     <section className="section report">
       <h3>{s.title}</h3>
       <p className="note">
-        {t("by @{handle} ({name})", { handle: s.creator, name: s.creatorName })} · {s.kycVerified ? t("identity verified") : t("identity NOT verified")} · {t(s.photos.length === 1 ? "{n} photo" : "{n} photos", { n: s.photos.length })} · {s.cases.map((k) => `${k.name} ${(k.priceCents / 100).toFixed(2)} €`).join(", ") || t("no draw")}
+        {t("by @{handle} ({name})", { handle: s.creator, name: s.creatorName })} · {s.kycVerified ? t("identity verified") : t("identity NOT verified")} · {t.plural(s.photos.length, { one: "{n} photo", other: "{n} photos" })} · {s.cases.map((k) => `${k.name} ${(k.priceCents / 100).toFixed(2)} €`).join(", ") || t("no draw")}
         {s.submittedAt && ` · ${t("submitted {date}", { date: fmtDate(locale, s.submittedAt) })}`}
       </p>
       {s.description && <p>{s.description}</p>}
@@ -257,12 +274,70 @@ function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
           <a key={p.id} href={p.fullUrl} target="_blank" rel="noreferrer" title={`#${p.number} ${p.title}${p.isBonus ? ` (${t("bonus")})` : ""}`}><img src={p.imageUrl} alt={p.title} loading="lazy" /></a>
         ))}
       </div>
+      {flags.modelReleases && <DepictedReview seriesId={s.id} />}
       <input type="text" value={note} maxLength={MAX_NOTE_LEN} onChange={(e) => setNote(e.target.value)} placeholder={t("Note (required to send back, shown to the creator)")} aria-label={t("Review note")} />
       <div className="row">
         <button className="btn btn-primary btn-sm" onClick={() => void run(() => post(`/api/admin/series/${s.id}`, { action: "approve", note: note.trim() || null }), t("Collection approved ✓"))}>{t("Approve")}</button>
         <button className="btn btn-outline btn-sm danger" disabled={!note.trim()} onClick={() => void run(() => post(`/api/admin/series/${s.id}`, { action: "reject", note: note.trim() }), t("Sent back to the creator"))}>{t("Send back")}</button>
       </div>
     </section>
+  );
+}
+
+type DepictedPerson = {
+  id: string; alias: string; isCreator: boolean; adult: boolean; consent: boolean; attestedAt: string; attestationVersion: string;
+  releases: { id: string; mimeType: string; sizeBytes: number; createdAt: string; views: number }[];
+};
+
+/**
+ * The people the creator listed (flag modelReleases). Opening a release asks for a reason; the server journals the access
+ * before decrypting, and the file comes back as a download (never cached).
+ */
+function DepictedReview({ seriesId }: { seriesId: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const [people, setPeople] = useState<DepictedPerson[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api<{ people: DepictedPerson[] }>(`/api/admin/series/${seriesId}/depicted`).then((r) => setPeople(r.people)).catch((e) => setError((e as Error).message));
+  }, [seriesId]);
+  useEffect(() => { queueMicrotask(load); }, [load]);
+  async function open(releaseId: string) {
+    const reason = window.prompt(t("Why do you open this release? (recorded in the journal)"));
+    if (!reason?.trim()) return;
+    const res = await fetch(`/api/admin/releases/${releaseId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setError(body?.error?.message ?? t("This release can't be read."));
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "release";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    load();
+  }
+  if (error) return <p className="auth-msg error">{error}</p>;
+  if (!people) return null;
+  if (people.length === 0) return <p className="note">{t("No one listed as depicted (submitted before the list existed).")}</p>;
+  return (
+    <div className="depicted">
+      <p className="note"><b>{t("Who is depicted?")}</b></p>
+      <ul className="depicted-releases">
+        {people.map((p) => (
+          <li key={p.id}>
+            {p.alias}{p.isCreator && ` (${t("the creator")})`} · {p.adult && p.consent ? t("adult, consent certified") : t("NOT certified")} · {t("certified {date}", { date: fmtDate(locale, p.attestedAt) })}
+            {p.releases.map((r) => (
+              <button key={r.id} className="btn btn-outline btn-sm" style={{ marginLeft: 8 }} onClick={() => void open(r.id)}>
+                {t("Open release")} ({r.mimeType.split("/")[1]}{r.views > 0 && `, ${t.plural(r.views, { one: "opened {n} time", other: "opened {n} times" })}`})
+              </button>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -360,7 +435,7 @@ function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open"
         <a href={it.series.coverUrl} target="_blank" rel="noreferrer" className="report-img"><img src={it.series.coverUrl} alt={it.series.title} loading="lazy" /></a>
         <div>
           <b>{it.series.title}</b>
-          <p className="note">{t("by {name} (@{handle})", { name: it.creator.displayName, handle: it.creator.handle })} · {it.series.photoCount === 1 ? t("{n} photo", { n: 1 }) : t("{n} photos", { n: it.series.photoCount })}</p>
+          <p className="note">{t("by {name} (@{handle})", { name: it.creator.displayName, handle: it.creator.handle })} · {t.plural(it.series.photoCount, { one: "{n} photo", other: "{n} photos" })}</p>
           <div>
             {it.urgent && <span className="status ko">{t("Serious")}</span>}{" "}
             {it.series.status === "SUSPENDED" && <span className="status ko">{t("Collection suspended")}</span>} {it.creator.banned && <span className="status ko">{t("Creator banned")}</span>}
@@ -491,9 +566,10 @@ function Takedowns({ overview, run }: { overview: Overview | null; run: Run }) {
   );
 }
 
-function Users({ run }: { run: Run }) {
+function Users({ run, superAdmin }: { run: Run; superAdmin: boolean }) {
   const t = useT();
   const locale = useLocale();
+  const flags = useFlags();
   const [q, setQ] = useState("");
   const [banned, setBanned] = useState(false);
   const [data, setData] = useState<{ users: AdminUser[]; total: number } | null>(null);
@@ -511,6 +587,14 @@ function Users({ run }: { run: Run }) {
     void run(async () => { await post(`/api/admin/users/${u.id}`, { action: "ban", note: reason }); refresh(); }, t("Account banned"));
   };
   const unban = (u: AdminUser) => run(async () => { await post(`/api/admin/users/${u.id}`, { action: "unban" }); refresh(); }, t("Ban lifted"));
+  /** Flag twoFactor, super admin only: a member who lost their phone and their recovery codes signs in with their password again. */
+  const resetTwoFactor = (u: AdminUser) => {
+    if (!window.confirm(t("Reset the two-factor authentication of @{username}? They will sign in with their password alone until they set it up again.", { username: u.username }))) return;
+    void run(async () => {
+      const r = await api<{ reset: boolean }>(`/api/admin/users/${u.id}/two-factor`, { method: "DELETE" });
+      if (!r.reset) throw new Error(t("This account has no two-factor authentication."));
+    }, t("Two-factor authentication reset"));
+  };
   const pick = (onlyBanned: boolean) => { setBanned(onlyBanned); search(q, onlyBanned); };
   return (
     <section className="section">
@@ -522,7 +606,7 @@ function Users({ run }: { run: Run }) {
         <button className={`fchip${!banned ? " on" : ""}`} onClick={() => pick(false)}>{t("All members")}</button>
         <button className={`fchip${banned ? " on" : ""}`} onClick={() => pick(true)}>{t("Banned accounts")}</button>
       </div>
-      {data && <p className="note">{t(data.total === 1 ? "{n} account" : "{n} accounts", { n: data.total })}</p>}
+      {data && <p className="note">{t.plural(data.total, { one: "{n} account", other: "{n} accounts" })}</p>}
       {data?.users.length === 0 && <p className="note">{t("No account found.")}</p>}
       {data?.users.map((u) => (
         <div key={u.id} className="admin-row">
@@ -535,6 +619,7 @@ function Users({ run }: { run: Run }) {
           {u.role !== "ADMIN" && !u.deleted && (u.banned
             ? <button className="btn btn-outline btn-sm" onClick={() => unban(u)}>{t("Lift ban")}</button>
             : <button className="btn btn-outline btn-sm danger" onClick={() => ban(u)}>{t("Ban")}</button>)}
+          {flags.twoFactor && superAdmin && !u.deleted && <button className="btn btn-outline btn-sm" onClick={() => resetTwoFactor(u)}>{t("Reset 2FA")}</button>}
         </div>
       ))}
       {data && data.users.length < data.total && (

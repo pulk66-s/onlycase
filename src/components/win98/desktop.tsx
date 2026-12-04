@@ -9,6 +9,7 @@ import { Icon, type IconName } from "./icons";
 import { BlueScreen, Eula, revealMsg, Setup, Viewer } from "./setup";
 import { fileOf, OsProvider, quickOpen, Window, type App, type Job, type Msg, type Os, type Shot, type Win } from "./wm";
 import { spareRegular } from "@/lib/draw/foil";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /* ---------- Routing: each main window has its address in the hash ---------- */
 
@@ -155,7 +156,7 @@ function Desktop({ me, setMe, reloadMe }: { me: Profile; setMe: (p: Profile) => 
       res.openings.forEach((o, i) => setTimeout(() => view({
         file: fileOf(o.photo.number, o.photo.title, o.photo.kind), title: o.photo.title, url: o.photo.imageUrl, kind: o.photo.kind,
         number: o.photo.number, series: job.seriesTitle, tier: o.tier,
-        note: o.isNew ? "Nouveau fichier" : `Doublon, +${o.shardsGained} éclats`,
+        note: o.isNew ? "Nouveau fichier" : creditedOr(o, (n) => `Doublon, +${n} éclats`, "Doublon"),
       }), i * 140 * slow));
     };
     const box = revealMsg(job, res, { again: () => install(job), folder: () => open({ k: "coll", slug: job.seriesSlug }) });

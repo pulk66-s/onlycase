@@ -101,6 +101,10 @@ enum ModerationActionType {
   SEND_BROADCAST
   /// The daily retention purge deleted expired data (counts per table in the note, see src/server/retention.ts).
   RETENTION_PURGE
+  /// A moderator opened a model release (decrypted for that one response), with a reason; see ReleaseAccessLog.
+  VIEW_MODEL_RELEASE
+  /// The super admin reset a member's two-factor authentication (lost phone and recovery codes), see TwoFactor.
+  RESET_TWO_FACTOR
 }
 
 enum ShardReason {
@@ -125,7 +129,7 @@ model User {
   googleId                     String?   @unique
   /// Proof of acceptance of the terms of use/sale and of the age declaration at sign-up.
   termsAcceptedAt              DateTime?
-  /// Version (date) of the legal texts accepted; when it differs from TERMS_VERSION the user must accept again.
+  /// Version (ISO date) of the legal texts accepted; older than termsVersionFor(locale) (src/lib/legal/company.ts) means the user must accept again.
   termsVersion                 String?
   adultDeclaredAt              DateTime?
   /// Express request for immediate delivery and waiver of the right of withdrawal (L.221-28 13°), required before the first paid opening.
@@ -163,63 +167,75 @@ model User {
   tipsOff                      Boolean   @default(false)
   createdAt                    DateTime  @default(now())
 
-  creator           Creator?
-  purchases         Purchase[]
-  openings          Opening[]
-  seeds             ServerSeed[]
-  pity              PityState[]
-  inventory         InventoryItem[]
-  shardBalances     ShardBalance[]
-  shardTransactions ShardTransaction[]
-  completions       SeriesCompletion[]
-  sessions          Session[]
-  apiTokens         ApiToken[]
-  emailTokens       EmailToken[]
-  conversations     Conversation[]
-  messages          Message[]
-  reports           Report[]           @relation("Reporter")
-  seriesReports     SeriesReport[]
-  moderationLog     ModerationLog[]
-  broadcasts        Broadcast[]
-  broadcastCopies   BroadcastRecipient[]
-  messageReports    MessageReport[]    @relation("MessageReporter")
-  messageReported   MessageReport[]    @relation("MessageReported")
-  blocksGiven       UserBlock[]        @relation("Blocker")
-  blocksReceived    UserBlock[]        @relation("Blocked")
-  spendAlerts       SpendAlert[]
-  invoices          Invoice[]
-  budgetRequests    BudgetRequest[]
-  subscriptions     Subscription[]
-  streaks           CreatorStreak[]
-  streakRewards     StreakReward[]
-  tradesSent        TradeOffer[]       @relation("TradeSender")
-  tradesReceived    TradeOffer[]       @relation("TradeRecipient")
-  accessRequest     AccessRequest?
-  accessDecisions   AccessRequest[]    @relation("AccessDecider")
-  feedback          Feedback[]
-  feedbackResolved  Feedback[]         @relation("FeedbackResolver")
-  referees          User[]             @relation("Referrals")
-  referralsGiven    Referral[]         @relation("Referrer")
-  referralReceived  Referral?          @relation("Referee")
-  accessReferrals   AccessRequest[]    @relation("AccessReferrer")
-  featureRequests   FeatureRequest[]
-  featureDecisions  FeatureRequest[]   @relation("FeatureStatusChanger")
-  featureVotes      FeatureVote[]
-  featureComments   FeatureComment[]
-  featureFollows    FeatureFollow[]
-  betaPoints        BetaPoint[]
-  favourites        Favourite[]
-  connectionLogs    ConnectionLog[]
+  creator            Creator?
+  purchases          Purchase[]
+  openings           Opening[]
+  seeds              ServerSeed[]
+  pity               PityState[]
+  inventory          InventoryItem[]
+  shardBalances      ShardBalance[]
+  shardTransactions  ShardTransaction[]
+  completions        SeriesCompletion[]
+  sessions           Session[]
+  apiTokens          ApiToken[]
+  emailTokens        EmailToken[]
+  conversations      Conversation[]
+  messages           Message[]
+  reports            Report[]             @relation("Reporter")
+  seriesReports      SeriesReport[]
+  moderationLog      ModerationLog[]
+  broadcasts         Broadcast[]
+  broadcastCopies    BroadcastRecipient[]
+  messageReports     MessageReport[]      @relation("MessageReporter")
+  messageReported    MessageReport[]      @relation("MessageReported")
+  blocksGiven        UserBlock[]          @relation("Blocker")
+  blocksReceived     UserBlock[]          @relation("Blocked")
+  spendAlerts        SpendAlert[]
+  invoices           Invoice[]
+  budgetRequests     BudgetRequest[]
+  subscriptions      Subscription[]
+  streaks            CreatorStreak[]
+  streakRewards      StreakReward[]
+  tradesSent         TradeOffer[]         @relation("TradeSender")
+  tradesReceived     TradeOffer[]         @relation("TradeRecipient")
+  accessRequest      AccessRequest?
+  accessDecisions    AccessRequest[]      @relation("AccessDecider")
+  feedback           Feedback[]
+  feedbackResolved   Feedback[]           @relation("FeedbackResolver")
+  referees           User[]               @relation("Referrals")
+  referralsGiven     Referral[]           @relation("Referrer")
+  referralReceived   Referral?            @relation("Referee")
+  accessReferrals    AccessRequest[]      @relation("AccessReferrer")
+  featureRequests    FeatureRequest[]
+  featureDecisions   FeatureRequest[]     @relation("FeatureStatusChanger")
+  featureVotes       FeatureVote[]
+  featureComments    FeatureComment[]
+  featureFollows     FeatureFollow[]
+  betaPoints         BetaPoint[]
+  favourites         Favourite[]
+  connectionLogs     ConnectionLog[]
+  combatGames        CombatGame[]
+  storageUploads     StorageUpload[]
+  storageQuotaAlerts StorageQuotaAlert[]
+
+  // Two-factor authentication (flag twoFactor).
+  twoFactor       TwoFactor?
+  twoFactorCodes  TwoFactorRecoveryCode[]
+  twoFactorLogins TwoFactorChallenge[]
+  combatProgress  CombatProgress?
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
 model Session {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  /// When the sign-in passed two-factor authentication (flag twoFactor): its code step, or the enrolment made from this
+  /// session. While the flag is on, the moderation tools need it on the current session.
+  twoFactorAt DateTime?
 
   @@index([userId])
   /// Retention purge (expired sessions).
@@ -331,10 +347,16 @@ model Series {
   reviewNote       String?
   /// ShardConfig (src/lib/draw/config.ts) : shards per duplicate (crafting a case costs ten average duplicates, see caseCraftCost).
   shardConfig      Json
+  /// The creator allowed card combat with this collection's photos (src/lib/combat/engine.ts). Null: not allowed (the default).
+  /// Only the creator switches it, from the studio; withdrawing it takes the photos out of new games, without any loss.
+  combatAllowedAt  DateTime?
   createdAt        DateTime     @default(now())
 
   photos            Photo[]
   cases             Case[]
+  combatConsents    CombatConsent[]
+  depicted          DepictedPerson[]
+  attestations      DepictedAttestation[]
   shardBalances     ShardBalance[]
   shardTransactions ShardTransaction[]
   completions       SeriesCompletion[]
@@ -512,6 +534,10 @@ model InventoryItem {
   quantity        Int
   /// How many of these copies are foil (0..quantity). Foil copies are never decrafted.
   foils           Int        @default(0)
+  /// Spare copies (beyond the one kept) whose shards were already credited at draw time: a foil duplicate drawn while
+  /// `shardsOnDecraftOnly` was on and a foil was already held (0..quantity-1). While that flag is on, decrafting pays
+  /// only for the other copies, so such a copy, even traded, is never paid twice (src/server/decraft.ts).
+  creditedCopies  Int        @default(0)
   /// How the photo was obtained the first time.
   source          ItemSource
   firstObtainedAt DateTime   @default(now())
@@ -1058,19 +1084,19 @@ enum BroadcastStatus {
 /// An email written by the super admin and sent to members. Recipients are resolved when it is sent (BroadcastRecipient);
 /// the counters move as the messages leave (one by one after the response, resumed after a restart, see src/server/broadcasts.ts).
 model Broadcast {
-  id             String            @id @default(cuid())
+  id             String               @id @default(cuid())
   adminId        String?
-  admin          User?             @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  admin          User?                @relation(fields: [adminId], references: [id], onDelete: SetNull)
   subject        String
   body           String
   /// The body is a complete HTML email, sent as written (the plain-text part is derived from it). Otherwise plain text, framed by us.
-  html           Boolean           @default(false)
+  html           Boolean              @default(false)
   audience       BroadcastAudience
-  status         BroadcastStatus   @default(SENDING)
+  status         BroadcastStatus      @default(SENDING)
   recipientCount Int
-  sentCount      Int               @default(0)
-  failedCount    Int               @default(0)
-  createdAt      DateTime          @default(now())
+  sentCount      Int                  @default(0)
+  failedCount    Int                  @default(0)
+  createdAt      DateTime             @default(now())
   finishedAt     DateTime?
   recipients     BroadcastRecipient[]
 
@@ -1270,4 +1296,249 @@ model Favourite {
   @@id([userId, caseId])
   @@index([userId, createdAt])
   @@index([caseId])
+}
+
+enum CombatStatus {
+  ACTIVE
+  WON
+  LOST
+  DRAW
+  /// Given up, or replaced by a new game.
+  FORFEIT
+}
+
+/// One card-combat game against a trainer (src/server/combat.ts). No stake: nothing of value is won or lost.
+/// Finished games are purged after a year (docs/RETENTION.md).
+model CombatGame {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Trainer faced, 1 to 3.
+  trainerLevel Int
+  rulesVersion String
+  /// SHA-256 of the game's combat seed (HMAC of the server key and "combat-v1|" + id, never a draw seed), shown from the start.
+  seedHash     String
+  /// Both decks with their stats frozen at the start: { player: [{ ref, atk, hp, … }], trainer: [{ atk, hp }] }.
+  decks        Json
+  /// Every move, in order: [{ side, attacker, target }]. Replayed and checked on each new move.
+  moves        Json         @default("[]")
+  status       CombatStatus @default(ACTIVE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  finishedAt   DateTime?
+
+  @@index([userId, status])
+  @@index([finishedAt])
+}
+
+/// A member's combat progress: badges and the highest trainer unlocked. Nothing else.
+model CombatProgress {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Highest trainer level the member may face (1 to 3).
+  level     Int      @default(1)
+  wins      Int      @default(0)
+  played    Int      @default(0)
+  badges    String[] @default([])
+  updatedAt DateTime @updatedAt
+}
+
+/// Every switch of a collection's card-combat consent (Series.combatAllowedAt), kept as proof of the creator's consent:
+/// the collection, its creator, the member who switched it, on or off, and when. Never purged.
+model CombatConsent {
+  id        String   @id @default(cuid())
+  seriesId  String
+  series    Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  creatorId String
+  userId    String
+  allowed   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([seriesId, createdAt])
+}
+
+/// A person depicted in a collection, as attested by its creator (flag `modelReleases`, docs/MODEL_RELEASES.md): an alias
+/// or name, whether it is the creator, and the creator's attestation that the person is an adult and consented. Each
+/// attestation (submission, photos added to a live collection) stamps `attestedAt` and the version of the text accepted.
+model DepictedPerson {
+  id                 String         @id @default(cuid())
+  seriesId           String
+  series             Series         @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  /// Alias or name, as the creator knows the person (never shown to members).
+  alias              String
+  isCreator          Boolean        @default(false)
+  adultAttested      Boolean
+  consentAttested    Boolean
+  attestedAt         DateTime
+  /// ReleaseAttestationText.version of the text the creator accepted.
+  attestationVersion String
+  createdAt          DateTime       @default(now())
+  releases           ModelRelease[]
+
+  @@index([seriesId])
+}
+
+/// One attestation of one person depicted, append-only (never updated): what the creator certified about them, when, under
+/// which text version and from which account. `personId` has no foreign key so the history outlives a person removed from
+/// the list; the rows go only with the collection (a deleted draft).
+model DepictedAttestation {
+  id                 String   @id @default(cuid())
+  seriesId           String
+  series             Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  personId           String
+  alias              String
+  isCreator          Boolean
+  adultAttested      Boolean
+  consentAttested    Boolean
+  attestationVersion String
+  attestedAt         DateTime
+  attestedById       String
+
+  @@index([personId, attestedAt])
+  @@index([seriesId, attestedAt])
+}
+
+/// Every version of the attestation text creators accept for the people depicted, kept word for word (proof of what was certified).
+model ReleaseAttestationText {
+  version   String   @id
+  textEn    String
+  textFr    String
+  createdAt DateTime @default(now())
+}
+
+/// A signed model release (PDF, JPEG or PNG) of a depicted person. The file lives in STORAGE_DIR/releases/, encrypted with
+/// AES-256-GCM under its own random data key; the data key is stored here wrapped by MODEL_RELEASE_KEY (`keyId` names which
+/// key), so neither the file nor this row can be read without that key (src/server/release-crypto.ts).
+/// Retention: kept while the collection is online, then for a period still to decide (docs/MODEL_RELEASES.md).
+model ModelRelease {
+  id               String         @id
+  depictedPersonId String
+  depictedPerson   DepictedPerson @relation(fields: [depictedPersonId], references: [id], onDelete: Cascade)
+  /// Same as depictedPerson.seriesId; part of the encryption's authenticated data.
+  seriesId         String
+  storageKey       String         @unique
+  /// Sniffed at upload: application/pdf, image/jpeg or image/png.
+  mimeType         String
+  sizeBytes        Int
+  /// Fingerprint of the key-encryption key (MODEL_RELEASE_KEY) that wraps `wrappedKey`.
+  keyId            String
+  /// The file's data key, encrypted with that key: IV (12 bytes) + GCM tag (16) + ciphertext (32).
+  wrappedKey       Bytes
+  uploadedById     String
+  createdAt        DateTime       @default(now())
+
+  @@index([depictedPersonId])
+  @@index([keyId])
+}
+
+/// Every opening of a model release by a moderator: who, when, which file and why. Append-only, never purged.
+model ReleaseAccessLog {
+  id        String   @id @default(cuid())
+  releaseId String
+  adminId   String
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@index([releaseId, createdAt])
+}
+
+/// Browser errors (flag `clientErrors`, src/server/client-errors.ts): one row per error fingerprint and UTC day, its count
+/// going up on each report, so a storm never adds rows. Never personal data: the message is scrubbed (emails, URLs, tokens,
+/// numbers) and cut, the frames are file:line:col of the site's own /_next/static chunks, the path is reduced (no query,
+/// token-like segments as :id), the browser is a family and a major version; no user, no address, no input.
+/// Purged 30 days after `lastSeen` (src/server/retention.ts, `clientError`).
+model ClientError {
+  id            Int      @id @default(autoincrement())
+  /// sha256 of kind + message + frames, first 16 hex characters.
+  fingerprint   String
+  /// UTC day.
+  day           DateTime @db.Date
+  /// error (window error, error boundary), rejection (unhandled promise rejection)
+  kind          String
+  message       String
+  frames        String[]
+  /// The page of the first report of the day.
+  path          String
+  /// The browser of the first report of the day (« Chrome 131 »).
+  browser       String
+  count         Int      @default(1)
+  /// How many of the reports came from a signed-in session (a count of booleans, never who).
+  signedInCount Int      @default(0)
+  firstSeen     DateTime @default(now())
+  lastSeen      DateTime @default(now())
+
+  @@unique([fingerprint, day])
+  @@index([lastSeen])
+}
+
+/// One file a member stored (flag storageQuota, src/server/storage-quota.ts): the rolling 24-hour upload quota sums the
+/// `bytes` of the member's rows of the last 24 hours. Written only while the flag is on and only for members it applies to
+/// (moderators are exempt). A row older than 24 hours no longer counts: the member's next upload deletes it.
+model StorageUpload {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// photo, cover, release or attachment.
+  kind      String
+  /// Bytes written to the disk (the stored file, after re-encoding or encryption).
+  bytes     Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// Last email to the moderators about one member's storage quota (flag storageQuota, src/server/storage-quota.ts): a member
+/// near the total limit, or refused by a limit. At most one email per member and kind in any 24 hours: a member who keeps
+/// trying doesn't flood the moderators' inbox.
+model StorageQuotaAlert {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// near (80 % of the total limit), daily, total or drafts.
+  kind   String
+  sentAt DateTime
+
+  @@id([userId, kind])
+}
+
+/// Two-factor authentication of a member (flag twoFactor, src/server/two-factor.ts): a TOTP secret (RFC 6238, 6 digits,
+/// 30 s, SHA-1), encrypted with TWO_FACTOR_KEY. A row without `enabledAt` is an enrolment waiting for its first code.
+model TwoFactor {
+  userId    String    @id
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// AES-256-GCM: IV(12) ‖ tag(16) ‖ encrypted secret; the authenticated data binds it to `keyId` and `userId`.
+  secret    Bytes
+  /// Fingerprint of the TWO_FACTOR_KEY that encrypted `secret` (never the key).
+  keyId     String
+  enabledAt DateTime?
+  /// Last accepted 30-second time step: a code of that step or an earlier one is refused (no replay).
+  lastStep  BigInt?
+  createdAt DateTime  @default(now())
+}
+
+/// The 10 single-use recovery codes of a member's two-factor authentication, shown once, stored as SHA-256.
+model TwoFactorRecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, codeHash])
+}
+
+/// A sign-in waiting for its two-factor code: the password (or Google) step passed, no session yet. The browser holds the
+/// token in the `oc_2fa` cookie (only its SHA-256 here) for 10 minutes; the code step deletes the row and opens the session.
+model TwoFactorChallenge {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "password" or "google": the connection log records the sign-in under this method once the code is accepted.
+  method    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }

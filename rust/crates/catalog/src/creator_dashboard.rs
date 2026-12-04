@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use economy::draw::FREE_PROVIDERS;
+use economy::revenue_share::{creator_share_of_sales, ShareConfig};
 use platform::{Error, ErrorCode, Platform, Result};
 use serde::Serialize;
 
@@ -63,7 +64,6 @@ pub async fn creator_dashboard(p: &Platform, user_id: &str, days: i64) -> Result
     let since = now - chrono::Duration::days(days);
     let before = since - chrono::Duration::days(days);
     let free: Vec<String> = FREE_PROVIDERS.iter().map(|s| s.to_string()).collect();
-    let share = |cents: i64| (cents * i64::from(share_bps)).div_euclid(10_000);
 
     let period = |from: &'static str| format!(r#"SELECT COALESCE(SUM(p."amountCents"), 0)::bigint, count(*) {FROM_PURCHASES} WHERE {PAID} {from}"#);
     let (revenue, purchases): (i64, i64) =
@@ -75,6 +75,16 @@ pub async fn creator_dashboard(p: &Platform, user_id: &str, days: i64) -> Result
         .bind(since)
         .fetch_one(&p.pool)
         .await?;
+    // The share is taken per purchase, excluding VAT (the invoiced one when there is an invoice) and PSP fees.
+    let sales: Vec<(i64, Option<i64>, i64)> = sqlx::query_as(&format!(
+        r#"SELECT p."amountCents"::bigint, i."netCents"::bigint, count(*) {FROM_PURCHASES} LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
+           WHERE {PAID} AND p."createdAt" >= $3 GROUP BY 1, 2"#
+    ))
+    .bind(&creator_id)
+    .bind(&free)
+    .bind(since)
+    .fetch_all(&p.pool)
+    .await?;
     let daily: Vec<(DateTime<Utc>, i64, i64)> = sqlx::query_as(&format!(
         r#"SELECT date_trunc('day', p."createdAt" AT TIME ZONE 'UTC') AS day, COALESCE(SUM(p."amountCents"), 0)::bigint, COUNT(*)
            {FROM_PURCHASES} WHERE {PAID} AND p."createdAt" >= $3 GROUP BY 1"#
@@ -137,7 +147,7 @@ pub async fn creator_dashboard(p: &Platform, user_id: &str, days: i64) -> Result
     Ok(CreatorDashboard {
         days,
         revenue_cents: revenue,
-        share_cents: share(revenue),
+        share_cents: creator_share_of_sales(&sales, share_bps, &ShareConfig::from_settings(&p.settings)),
         revenue_trend: trend(revenue as f64, prev_revenue as f64),
         purchases,
         purchases_trend: trend(purchases as f64, prev_purchases as f64),

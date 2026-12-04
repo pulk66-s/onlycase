@@ -540,11 +540,19 @@ async fn count_of(p: &Platform, user_id: &str) -> Result<i64> {
     .await?)
 }
 
-/// `addFavourite`: stars a case whose page can be seen (not a draft); starring it again keeps the first date.
+/// `addFavourite`: stars a case whose page can be seen (not a draft; in review only by its creator); starring it again keeps
+/// the first date.
 pub async fn add_favourite(p: &Platform, user_id: &str, case_slug: &str) -> Result<FavouriteState> {
-    let case_id: Option<(String, String)> =
-        sqlx::query_as(r#"SELECT c."id", s."status"::text FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" WHERE c."slug" = $1"#).bind(case_slug).fetch_optional(&p.pool).await?;
-    let case_id = case_id.filter(|(_, status)| status != "DRAFT").ok_or(Error::app(ErrorCode::NOT_FOUND))?.0;
+    let case_id: Option<(String, String, String)> = sqlx::query_as(
+        r#"SELECT c."id", s."status"::text, cr."userId" FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1"#,
+    )
+    .bind(case_slug)
+    .fetch_optional(&p.pool)
+    .await?;
+    let case_id = case_id
+        .filter(|(_, status, creator)| status != "DRAFT" && !platform::auth::hidden_in_review_for(status, creator, user_id))
+        .ok_or(Error::app(ErrorCode::NOT_FOUND))?
+        .0;
     sqlx::query(r#"INSERT INTO "Favourite" ("userId", "caseId", "createdAt") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"#)
         .bind(user_id)
         .bind(&case_id)

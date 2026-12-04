@@ -121,7 +121,7 @@ pub async fn request_test_budget(p: &std::sync::Arc<Platform>, user_id: &str, am
     .await?;
     let username: String = sqlx::query_scalar(r#"SELECT "username" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_one(&mut *tx).await?;
     tx.commit().await?;
-    let amount = crate::format::money(amount_cents as i64, "EUR", platform::Locale::Fr);
+    let amount = crate::format::money(amount_cents as i64, "EUR", platform::Locale::FR);
     let text = text.to_string();
     let v = move || vars! { "user" => &username, "amount" => &amount };
     let (subject_vars, line_vars) = (v.clone(), v);

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import type { Locale } from "@/i18n/config";
-import { translator } from "@/i18n/translate";
+import { STATIC_LOCALES, type Locale } from "@/i18n/config";
+import { translate, translator } from "@/i18n/translate";
 import { DEFAULT_TIERS } from "@/lib/rarity";
-import { HOME_PATHS, HOME_SEO, SITE_NAME, SITE_URL } from "@/lib/site";
+import { localeHref } from "@/lib/public-paths";
+import { homePath, homeSeo, SITE_NAME, SITE_URL } from "@/lib/site";
 import { art, creatorPath } from "./public-creator";
 
 /** A creator linked from the home page (see listPublicCreators). */
@@ -11,11 +12,8 @@ export type FeaturedCreator = { handle: string; displayName: string; seriesCount
 /** Odds of the default rarity ladder (README, "Draw rules"): base rate and actual rate once pity is counted. */
 const ODDS = [["60 %", "57.1 %"], ["25 %", "23.8 %"], ["10 %", "12.3 %"], ["4 %", "5.0 %"], ["1 %", "1.8 %"]];
 
-/** Names of the default rarities ("Rare" alone is already a plural label elsewhere in the dictionary). */
-const TIER_NAMES: Record<Locale, string[]> = {
-  en: ["Common", "Uncommon", "Rare", "Epic", "Legendary"],
-  fr: ["Commune", "Peu commune", "Rare", "Épique", "Légendaire"],
-};
+/** Names of the default rarities, in one key ("Rare" alone is already a plural label elsewhere in the dictionary). */
+const tierNames = (t: (key: string) => string) => t("Common · Uncommon · Rare · Epic · Legendary").split(" · ");
 
 const STEPS = [
   ["Pick a creator's case", "Every creator publishes their own photo collections, chooses the rarity of each photo and the price of each case."],
@@ -47,17 +45,18 @@ const json = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
  * Public presentation of OnlyCase, rendered on the server under the sign-in screen: it is what search engines and link
  * previews see of the site, since everything else requires an account.
  */
-export function Landing({ locale, creators = [] }: { locale: Locale; creators?: FeaturedCreator[] }) {
+export function Landing({ locale, creators = [], enabled = STATIC_LOCALES }: { locale: Locale; creators?: FeaturedCreator[]; enabled?: readonly Locale[] }) {
   const t = translator(locale);
-  const home = `${SITE_URL}${HOME_PATHS[locale] === "/" ? "" : HOME_PATHS[locale]}`;
+  const href = (path: string) => localeHref(locale, path);
+  const home = `${SITE_URL}${homePath(locale) === "/" ? "" : homePath(locale)}`;
   const structured = {
     "@context": "https://schema.org",
     "@graph": [
       { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon` },
-      { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: SITE_NAME, url: SITE_URL, inLanguage: ["en", "fr"], publisher: { "@id": `${SITE_URL}/#organization` } },
+      { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: SITE_NAME, url: SITE_URL, inLanguage: [...enabled], publisher: { "@id": `${SITE_URL}/#organization` } },
       {
         "@type": "WebApplication", "@id": `${home}#app`, name: SITE_NAME, url: home, inLanguage: locale,
-        description: HOME_SEO[locale].description, applicationCategory: "EntertainmentApplication", operatingSystem: "Web",
+        description: homeSeo(locale).description, applicationCategory: "EntertainmentApplication", operatingSystem: "Web",
         audience: { "@type": "PeopleAudience", suggestedMinAge: 18 }, publisher: { "@id": `${SITE_URL}/#organization` },
       },
       {
@@ -93,14 +92,14 @@ export function Landing({ locale, creators = [] }: { locale: Locale; creators?: 
             <tbody>
               {DEFAULT_TIERS.map((tier, i) => (
                 <tr key={tier.key}>
-                  <th scope="row"><span className="landing-dot" style={{ background: tier.color }} />{TIER_NAMES[locale][i]}</th>
+                  <th scope="row"><span className="landing-dot" style={{ background: tier.color }} />{tierNames(t)[i]}</th>
                   <td>{ODDS[i][0]}</td><td>{ODDS[i][1]}</td><td>{tier.shards}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p><Link href="/legal/jeu-responsable">{t("Read how the odds and the verifiable draw work →")}</Link></p>
+        <p><Link href={href("/legal/jeu-responsable")}>{t("Read how the odds and the verifiable draw work →")}</Link></p>
       </section>
 
       <section aria-labelledby="landing-features">
@@ -113,7 +112,7 @@ export function Landing({ locale, creators = [] }: { locale: Locale; creators?: 
       <section aria-labelledby="landing-creators" className="landing-creators">
         <h2 id="landing-creators">{t("For creators")}</h2>
         <p>{t("Turn your photos into collectible series. Upload a collection, set the rarity of each photo, your own rarity names and colours and the price of each case. Your dashboard follows your sales, revenue and best sellers, and you can message your community.")}</p>
-        <p><Link href="/legal/conditions-createurs">{t("Creator terms")}</Link></p>
+        <p><Link href={href("/legal/conditions-createurs")}>{t("Creator terms")}</Link></p>
       </section>
 
       {creators.length > 0 && (
@@ -122,14 +121,14 @@ export function Landing({ locale, creators = [] }: { locale: Locale; creators?: 
           <ul className="landing-creator-list">
             {creators.map((c) => (
               <li key={c.handle}>
-                <Link href={creatorPath(c.handle)}>
+                <Link href={href(creatorPath(c.handle))}>
                   <span className="pub-avatar" style={art(c.handle)} aria-hidden="true">{c.displayName.replace(/^\[Bot\]\s*/, "").slice(0, 2).toUpperCase()}</span>
-                  <span><b>{c.displayName}</b><small>{t(c.seriesCount === 1 ? "{n} collection" : "{n} collections", { n: c.seriesCount })}</small></span>
+                  <span><b>{c.displayName}</b><small>{t.plural(c.seriesCount, { one: "{n} collection", other: "{n} collections" })}</small></span>
                 </Link>
               </li>
             ))}
           </ul>
-          <p><Link href="/creators">{t("See all creators →")}</Link></p>
+          <p><Link href={href("/creators")}>{t("See all creators →")}</Link></p>
         </section>
       )}
 
@@ -141,7 +140,8 @@ export function Landing({ locale, creators = [] }: { locale: Locale; creators?: 
       </section>
 
       <p className="landing-langs">
-        {locale === "fr" ? <Link href={HOME_PATHS.en} hrefLang="en" lang="en">OnlyCase in English</Link> : <Link href={HOME_PATHS.fr} hrefLang="fr" lang="fr">OnlyCase en français</Link>}
+        {/* "OnlyCase in English" reads "OnlyCase en français" in French: each link is written in its own language. */}
+        {enabled.filter((l) => l !== locale).map((l) => <Link key={l} href={homePath(l)} hrefLang={l} lang={l}>{translate(l, "OnlyCase in English")}</Link>)}
       </p>
     </main>
   );

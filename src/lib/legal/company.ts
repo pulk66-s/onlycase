@@ -1,3 +1,6 @@
+import { asLocale, localeDef, type Locale } from "@/i18n/config";
+import { LEGAL_SOURCE_LOCALE } from "@/i18n/locales";
+
 /**
  * Publisher's legal information. Everything in square brackets must be filled in before going live:
  * these texts are a template and must be reviewed by a lawyer.
@@ -21,8 +24,35 @@ export const COMPANY = {
   updatedAt: "December 1, 2026",
 } as const;
 
-/** Bump together with `updatedAt` whenever the terms change: every user is then asked to accept them again. */
-export const TERMS_VERSION = "2026-12-01";
+/**
+ * Version (ISO date) of the legal texts in force, per language of the texts. A member accepts the version of the texts
+ * they read: those of their language when it has validated ones (`legalValidated` in src/i18n/locales.ts), the French
+ * ones otherwise. Bump a language's date (and `updatedAt`) when its texts change: only the members reading that version
+ * are asked to accept again; a change to the French texts, which prevail, should bump every language.
+ */
+export const TERMS_VERSIONS: Record<string, string> & Record<typeof LEGAL_SOURCE_LOCALE, string> = {
+  en: "2026-12-01",
+  fr: "2026-12-01",
+};
+
+/** The language whose legal texts a member reads: their own when validated, the French texts otherwise. */
+export function legalTextLocale(locale: Locale): Locale {
+  return localeDef(locale).legalValidated && TERMS_VERSIONS[locale] ? locale : LEGAL_SOURCE_LOCALE;
+}
+
+/** The version a member of this language accepts (and must have accepted, see `termsOutdated`). */
+export const termsVersionFor = (locale: string): string => TERMS_VERSIONS[legalTextLocale(asLocale(locale))];
+
+/**
+ * True when the member must accept the terms again: they never did, or accepted an older version than the one in force
+ * for their language. Versions are ISO dates, so a later date is a newer version; a member who accepted a newer version
+ * (another language bumped first) is not asked twice.
+ */
+export const termsOutdated = (acceptedVersion: string | null | undefined, locale: string): boolean =>
+  !acceptedVersion || acceptedVersion < termsVersionFor(locale);
+
+/** The most recent version in force in any language: the sitemap's `lastModified` of the legal pages. */
+export const LATEST_TERMS_VERSION = Object.values(TERMS_VERSIONS).sort().at(-1)!;
 
 export const LEGAL_PAGES = [
   { slug: "mentions-legales", title: "Legal notice" },

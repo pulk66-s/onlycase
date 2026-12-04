@@ -34,6 +34,7 @@ peut aussi être servi seul, ou avec d'autres, sur sa propre machine (`SERVICES`
 | `a_subset_of_services_only_serves_their_routes` | `SERVICES=messaging` : la messagerie répond, l'économie n'est pas servie, `/healthz` reste disponible |
 | `an_unknown_service_is_refused` | Chaque nom de service a son routeur ; un nom inconnu fait échouer le démarrage |
 | `the_common_layers_apply_to_every_service` | Erreurs traduites avec `oc_locale=fr`, requête d'un autre site refusée (403) |
+| `request_bodies_are_capped` | Corps plafonnés (`src/server/request-body.test.ts`) : taille déclarée trop grande 413 traduit, corps chunked coupé, JSON invalide 400 `INVALID_JSON`, corps honnête du plafond exact lu ; sans session 401 d'abord ; webhook KYC jusqu'à 1 Mio |
 
 ## `jobs.rs`, les tâches de fond
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api, randomClientSeed, type Opening, type OpenResult } from "../types";
 import { eur, frameNo, Media } from "../lab/shared";
 import { postedAt, SHOUT, Sparkles, Star, WordArt } from "./kit";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /** One comment posted: a paid opening (1 or 10) or a free one bought with paillettes (shards). */
 export type Job = {
@@ -201,7 +202,7 @@ function Print({ o, big = false }: { o: Opening; big?: boolean }) {
       <figcaption>
         <span className="skb-print-no">#{frameNo(o.photo.number)}</span> {o.photo.title}
         <span className="skb-print-tier"><i />{o.tier.label}</span>
-        <span className={`skb-print-what${o.isNew ? " is-new" : ""}`}>{o.isNew ? "NOUVELLE !" : `déjà dans l'album · +${o.shardsGained} paillettes`}</span>
+        <span className={`skb-print-what${o.isNew ? " is-new" : ""}`}>{o.isNew ? "NOUVELLE !" : creditedOr(o, (n) => `déjà dans l'album · +${n} paillettes`, "déjà dans l'album")}</span>
       </figcaption>
     </figure>
   );

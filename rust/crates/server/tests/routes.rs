@@ -73,3 +73,59 @@ async fn the_common_layers_apply_to_every_service() {
     let res = browser.send("POST", "/api/auth/login", Some((b"{}".to_vec(), "application/json")), &[("origin", "https://evil.example")]).await;
     assert_eq!((res.status, res.json()["error"]["code"].clone()), (StatusCode::FORBIDDEN, serde_json::json!("FORBIDDEN_ORIGIN")));
 }
+
+/// Request bodies are read capped on every service (`src/server/request-body.test.ts`): a declared size over the cap is
+/// refused unread (413 `PAYLOAD_TOO_LARGE`, translated), a chunked body stops being read past it, a body that is not JSON
+/// is 400 `INVALID_JSON`, an honest body of exactly the cap goes through. As in Node, the session is checked before the
+/// body is read: an oversized request without one still gets its 401. The KYC webhook has its own larger cap.
+#[tokio::test]
+async fn request_bodies_are_capped() {
+    use platform::request_body::{JSON_BODY_MAX_BYTES, KYC_WEBHOOK_MAX_BYTES};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+    let ctx = setup().await;
+    let mut browser = Browser::new(app(&ctx.p, server::SERVICES));
+    let json = |b: &str| Some((b.as_bytes().to_vec(), "application/json"));
+    let over = (JSON_BODY_MAX_BYTES + 1).to_string();
+
+    let res = browser.send("POST", "/api/auth/login", json("{}"), &[("content-length", &over), ("cookie", "oc_locale=fr")]).await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(res.json(), serde_json::json!({ "error": { "code": "PAYLOAD_TOO_LARGE", "message": "La requête est trop volumineuse." } }));
+    let res = browser.send("POST", "/api/auth/login", json("{nope"), &[]).await;
+    assert_eq!((res.status, res.json()["error"]["code"].clone()), (StatusCode::BAD_REQUEST, serde_json::json!("INVALID_JSON")));
+
+    // Exactly the cap: read, then validated (no email: INVALID_BODY, not a size refusal).
+    let mut honest = serde_json::json!({ "password": "é".repeat(100) }).to_string();
+    honest.push_str(&" ".repeat(JSON_BODY_MAX_BYTES - honest.len()));
+    let res = browser.send("POST", "/api/auth/login", json(&honest), &[]).await;
+    assert_eq!((res.status, res.json()["error"]["code"].clone()), (StatusCode::BAD_REQUEST, serde_json::json!("INVALID_BODY")));
+
+    // Chunked, endless: cut off after the cap.
+    let pulled = Arc::new(AtomicUsize::new(0));
+    let counter = pulled.clone();
+    let chunks = futures_util::stream::repeat_with(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Ok::<_, std::io::Error>(axum::body::Bytes::from(vec![b' '; 1024 * 1024]))
+    });
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/api/auth/register")
+        .header("host", "app.test")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from_stream(chunks))
+        .unwrap();
+    let res = app(&ctx.p, server::SERVICES).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(pulled.load(Ordering::SeqCst) <= 2, "{} chunks read", pulled.load(Ordering::SeqCst));
+
+    // No session: 401 first, as in Node.
+    let res = browser.send("PUT", "/api/me/username", json("{}"), &[("content-length", &over)]).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+
+    // The KYC webhook: up to 1 MiB.
+    let res = browser.send("POST", "/api/kyc/webhook/didit", json("{}"), &[("content-length", &(KYC_WEBHOOK_MAX_BYTES + 1).to_string())]).await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+    let res = browser.send("POST", "/api/kyc/webhook/didit", json("{}"), &[("content-length", &over)]).await;
+    assert_ne!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+}

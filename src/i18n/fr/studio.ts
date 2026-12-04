@@ -27,7 +27,7 @@ const dict: Record<string, string> = {
   "collections": "collections",
   "purchase": "achat",
   "purchases": "achats",
-  "your share ({pct}%)": "votre part ({pct} %)",
+  "your share ({pct}% excl. VAT)": "votre part ({pct} % du HT)",
   "Payouts are not connected yet: this amount is indicative.": "Les versements ne sont pas encore connectés : ce montant est indicatif.",
   "My public page": "Ma page publique",
   "Switch back to a regular account? Your drops will be taken off sale. Collections already obtained by buyers remain intact.": "Revenir à un compte classique ? Vos tirages seront retirés de la vente. Les collections déjà obtenues par les acheteurs restent intactes.",

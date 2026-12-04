@@ -56,7 +56,9 @@ pub const RULES: &[Rule] = &[
     rule("Session", Period::Session, r#"t."expiresAt" < $1"#),
     rule("ApiToken", Period::ApiToken, r#"t."expiresAt" < $1"#),
     rule("EmailToken", Period::EmailToken, r#"(t."expiresAt" < $1 OR t."usedAt" < $1)"#),
+    rule("TwoFactorChallenge", Period::TwoFactorChallenge, r#"t."expiresAt" < $1"#),
     rule("RateLimitHit", Period::RateLimitHit, r#"t."at" < $1"#),
+    rule("StorageUpload", Period::StorageUpload, r#"t."createdAt" < $1"#),
     rule("EmailLog", Period::EmailLog, r#"t."createdAt" < $1"#),
     rule("ConnectionLog", Period::ConnectionLog, r#"t."createdAt" < $1"#),
     rule("ServerSeed", Period::UnusedRevealedSeed, r#"t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")"#),
@@ -90,6 +92,9 @@ pub const RULES: &[Rule] = &[
     },
     rule("SpendAlert", Period::SpendAlert, r#"t."createdAt" < $1"#),
     rule("BudgetRequest", Period::DecidedBudgetRequest, r#"t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1"#),
+    rule("CombatGame", Period::FinishedCombatGame, r#"t."status" <> 'ACTIVE' AND t."finishedAt" < $1"#),
+    rule("CombatGame", Period::IdleCombatGame, r#"t."status" = 'ACTIVE' AND t."updatedAt" < $1"#),
+    rule("ClientError", Period::ClientError, r#"t."lastSeen" < $1"#),
     rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1"#),
 ];
 

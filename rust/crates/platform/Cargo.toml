@@ -29,5 +29,6 @@ lettre.workspace = true
 test-support.workspace = true
 tower.workspace = true
 http-body-util.workspace = true
+futures-util = { version = "0.3", default-features = false }
 # Exact float parsing: golden numbers must round-trip bit for bit.
 serde_json = { version = "1", features = ["float_roundtrip"] }

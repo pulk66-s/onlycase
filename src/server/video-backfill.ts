@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
-import { open, readdir, readFile, rename, stat, unlink } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { replaceAtomically } from "./atomic-replace";
 import { prisma } from "./db";
 import { stripVideoMetadataIsolated } from "./video-metadata";
 
@@ -92,41 +92,4 @@ export async function backfillVideoMetadata({ dryRun = false, limit, log = conso
   }
   log(`${dryRun ? "[dry run] " : ""}scanned ${summary.scanned}, ${dryRun ? "to clean" : "cleaned"} ${summary.cleaned}, already clean ${summary.alreadyClean}, failed ${summary.failed}, missing ${summary.missing}`);
   return summary;
-}
-
-/**
- * Writes `bytes` next to `file` with its mode (and owner when running as root), fsyncs it, checks `stillValid`, renames it
- * over `file` and fsyncs the folder. A folder fsync failure after the rename doesn't undo anything: reported, not thrown.
- */
-async function replaceAtomically(file: string, bytes: Buffer, original: { mode: number; uid: number; gid: number }, asRoot: boolean, stillValid: () => Promise<string | null>) {
-  const mode = original.mode & 0o777;
-  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString("hex")}.tmp`);
-  try {
-    const fh = await open(tmp, "wx", mode);
-    try {
-      await fh.writeFile(bytes);
-      await fh.chmod(mode); // the umask may have narrowed it
-      if (asRoot) await fh.chown(original.uid, original.gid);
-      await fh.sync();
-    } finally {
-      await fh.close();
-    }
-    const why = await stillValid();
-    if (why) throw new Error(why);
-    await rename(tmp, file);
-  } catch (e) {
-    await unlink(tmp).catch(() => {});
-    throw e;
-  }
-  try {
-    const dir = await open(path.dirname(file), "r");
-    try {
-      await dir.sync();
-    } finally {
-      await dir.close();
-    }
-    return { dirSynced: true };
-  } catch {
-    return { dirSynced: false };
-  }
 }

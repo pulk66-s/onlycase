@@ -27,7 +27,12 @@ pub const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const TOP_CREATORS_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// Start-up: demotes the other moderators when a super admin is configured; logs how many, like the Node server.
+/// Also checks the model release keyring (`reportKeyring`): ids and positions only, never key material.
 pub async fn on_startup(p: &AppState) -> usize {
+    let keys = catalog::release_crypto::load_keyring(&p.settings);
+    if let Err(e) = catalog::model_releases::report_keyring(p, &keys).await {
+        eprintln!("model release key check failed {e:?}");
+    }
     match platform::auth::demote_other_admins(p).await {
         Ok(demoted) => {
             if demoted > 0 {

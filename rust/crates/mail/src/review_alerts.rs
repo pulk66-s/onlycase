@@ -1,5 +1,5 @@
 //! Emails to the moderators about something new to review (`src/server/review-alerts.ts`): beta feedback, photo,
-//! collection and message reports, collections or photos submitted for review, test budget requests.
+//! collection and message reports, collections or photos submitted for review, test budget requests, storage quotas.
 
 use std::sync::Arc;
 
@@ -16,6 +16,7 @@ pub enum ReviewSection {
     Messages,
     Feedback,
     Budgets,
+    Users,
 }
 
 impl ReviewSection {
@@ -27,6 +28,7 @@ impl ReviewSection {
             Self::Messages => "messages",
             Self::Feedback => "feedback",
             Self::Budgets => "budgets",
+            Self::Users => "users",
         }
     }
 }
@@ -38,7 +40,7 @@ type Lines = Box<dyn Fn(Locale) -> Vec<Option<String>> + Send + Sync>;
 /// `lines(t)` in the TS: here the closures receive the locale and translate with it).
 pub struct ReviewAlert {
     /// Template name in the email log: FEEDBACK_RECEIVED, PHOTO_REPORTED, SERIES_REPORTED, MESSAGE_REPORTED, SERIES_SUBMITTED,
-    /// PHOTOS_SUBMITTED or BUDGET_REQUESTED.
+    /// PHOTOS_SUBMITTED, BUDGET_REQUESTED, STORAGE_QUOTA_NEAR or STORAGE_QUOTA_REACHED.
     pub kind: &'static str,
     pub section: ReviewSection,
     pub subject: Text,

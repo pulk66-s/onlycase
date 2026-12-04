@@ -205,7 +205,7 @@ async fn an_invoice_is_private_to_its_customer_and_escapes_what_it_prints() {
     let other = create_user(ctx.pool(), NewUser { email: "o@test.local", username: "o", ..Default::default() }).await;
     assert_eq!(get_invoice(p, &other, &inv.id).await.unwrap(), None);
     assert_eq!(get_invoice(p, &ctx.user, &inv.id).await.unwrap().unwrap().id, inv.id);
-    let html = invoice_html(&economy::invoices::Invoice { description: "<script>alert(1)</script>".into(), ..inv.clone() }, Locale::Fr);
+    let html = invoice_html(&economy::invoices::Invoice { description: "<script>alert(1)</script>".into(), ..inv.clone() }, Locale::FR);
     assert!(!html.contains("<script>alert"));
     assert!(html.contains("Total TTC"));
     assert!(html.contains(&inv.number));

@@ -4,6 +4,7 @@ import { requireAdmin } from "@/server/auth";
 import { clientOf } from "@/server/connection-log";
 import { deleteFeatureRequest, FEATURE_STATUSES, MAX_RESPONSE, updateFeatureRequest } from "@/server/feature-requests";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({ status: z.enum(FEATURE_STATUSES), response: z.string().max(MAX_RESPONSE).nullish() });
 
@@ -11,7 +12,7 @@ const body = z.object({ status: z.enum(FEATURE_STATUSES), response: z.string().m
  * Session or `Bearer oc_pat_…` (admin:write); without `response` the current answer is kept, `null` clears it. */
 export const POST = handle(async (req, ctx: RouteContext<"/api/admin/feature-requests/[id]">) => {
   const admin = await requireAdminWriter(req.headers.get("authorization"), requireAdmin, clientOf(req));
-  await updateFeatureRequest(admin.id, (await ctx.params).id, body.parse(await req.json()));
+  await updateFeatureRequest(admin.id, (await ctx.params).id, body.parse(await readJson(req)));
   return Response.json({ ok: true });
 });
 

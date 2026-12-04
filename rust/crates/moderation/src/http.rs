@@ -1,17 +1,17 @@
 //! HTTP routes of moderation, with the same contract as the Next.js routes (`src/app/api/admin/**`, `src/app/api/flags`,
-//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`). Each handler checks in the order of its Next.js twin: session/role first, then
+//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`, `src/app/api/csp-report`, `src/app/api/client-errors`). Each handler checks in the order of its Next.js twin: session/role first, then
 //! the body.
 
 use std::collections::HashMap;
 
-use axum::body::Bytes;
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use platform::auth::{is_super_admin, require_admin, require_super_admin, require_user};
-use platform::http::json_body;
+use platform::http::{json_body, optional_json_body};
+use platform::request_body::{CappedBody, BROADCAST_BODY_MAX_BYTES};
 use platform::text::js_len;
 use platform::{AppState, Error, ErrorCode, Flag, Platform};
 use serde_json::{json, Map, Value};
@@ -29,6 +29,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/series-reports/{seriesId}", post(decide_on_series))
         .route("/api/admin/photos/{id}", post(decide_on_pending_photo).delete(restore_photo))
         .route("/api/admin/series/{id}", post(series_action))
+        .route("/api/admin/series/{id}/depicted", get(series_depicted))
+        .route("/api/admin/releases/{id}", post(open_release))
         .route("/api/admin/users", get(search_users))
         .route("/api/admin/users/{id}", post(user_action))
         .route("/api/admin/log", get(moderation_log))
@@ -36,6 +38,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/overview", get(overview))
         .route("/api/admin/flags", get(list_flags).put(set_flag))
         .route("/api/flags", get(public_flags))
+        .route("/api/csp-report", post(crate::csp_report::csp_report))
+        .route("/api/client-errors", post(crate::client_errors::client_errors))
         .route("/api/photos/{id}/report", post(report_photo))
         .route("/api/series/{slug}/report", post(report_series))
         .route("/api/admin/broadcasts", get(list_broadcasts).post(create_broadcast))
@@ -78,7 +82,7 @@ async fn report_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Q
 }
 
 /// Settles all the open reports of a photo.
-async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -96,7 +100,7 @@ async fn series_report_queue(State(p): State<AppState>, headers: HeaderMap, Quer
 }
 
 /// Settles all the open reports of a collection.
-async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -107,7 +111,7 @@ async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<Strin
 }
 
 /// Decides on a photo added to a live collection: `{ action: "approve" | "reject", note? }`.
-async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -122,15 +126,48 @@ async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<Strin
 }
 
 /// Shows a hidden photo again. The body is optional: anything that is not JSON counts as `{}`.
-async fn restore_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn restore_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
-    let v: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let v = optional_json_body(&body)?;
     let note = nullish_string(object(&v)?, "note", MAX_NOTE)?;
     m::restore_photo(&p, &admin.id, &id, note.as_deref()).await?;
     Ok(ok())
 }
 
-async fn series_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// Moderators: the people depicted in a collection and their releases (metadata only, never the files).
+async fn series_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let people = catalog::model_releases::list_depicted_for_moderation(&p, &id).await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({ "people": people }))).into_response())
+}
+
+/// Moderators: opens a model release with a reason (POST: the reason never lands in a URL). Journaled before the file is
+/// decrypted in memory; answered as a download nothing may cache or sniff.
+async fn open_release(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let reason = match object(&v)?.get("reason") {
+        Some(Value::String(r)) if js_len(r) <= 1000 => r.clone(),
+        Some(Value::String(_)) => return Err(Error::invalid(&["reason"], "Too big: expected string to have <=1000 characters")),
+        Some(_) => return Err(Error::invalid(&["reason"], "Invalid input: expected string")),
+        None => return Err(Error::invalid(&["reason"], "Invalid input: expected string, received undefined")),
+    };
+    let opened = catalog::model_releases::open_release(&p, &admin.id, &id, &reason).await?;
+    let len = opened.body.len().to_string();
+    Ok((
+        [
+            (header::CONTENT_TYPE, opened.mime_type),
+            (header::CONTENT_LENGTH, len),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", opened.filename)),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        opened.body,
+    )
+        .into_response())
+}
+
+async fn series_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -175,7 +212,7 @@ async fn broadcast_recipients(State(p): State<AppState>, Path(id): Path<String>,
     Ok(Json(json!({ "recipients": broadcasts::broadcast_recipients(&p, &id).await? })).into_response())
 }
 
-async fn user_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn user_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -236,7 +273,7 @@ async fn list_flags(State(p): State<AppState>, headers: HeaderMap) -> ApiResult 
     Ok(Json(json!({ "flags": p.flags.list().await? })).into_response())
 }
 
-async fn set_flag(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_flag(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -253,7 +290,7 @@ async fn public_flags(State(p): State<AppState>) -> ApiResult {
 }
 
 /// A member reports a photo they own.
-async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -263,7 +300,7 @@ async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers
 }
 
 /// A member reports a whole collection, owned or not.
-async fn report_series(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn report_series(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -281,7 +318,7 @@ async fn list_broadcasts(State(p): State<AppState>, headers: HeaderMap) -> ApiRe
 }
 
 /// Records the broadcast, answers with the recipient count, then sends the messages in the background (`after()`).
-async fn create_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_broadcast(State(p): State<AppState>, headers: HeaderMap, body: CappedBody<BROADCAST_BODY_MAX_BYTES>) -> ApiResult {
     let admin = require_super_admin(&p, &headers).await?;
     let input = parse_broadcast_body(&json_body(&body)?)?;
     let (broadcast, recipients) = broadcasts::create_broadcast(&p, &admin.id, &input).await?;
@@ -304,7 +341,7 @@ async fn search_recipients(State(p): State<AppState>, headers: HeaderMap, Query(
 }
 
 /// Sends the draft to the super admin's own address, to check how it looks.
-async fn test_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn test_broadcast(State(p): State<AppState>, headers: HeaderMap, body: CappedBody<BROADCAST_BODY_MAX_BYTES>) -> ApiResult {
     let admin = require_super_admin(&p, &headers).await?;
     let input = parse_broadcast_body(&json_body(&body)?)?;
     let me = Recipient { email: admin.email.clone(), username: admin.username.clone(), locale: admin.locale.clone() };

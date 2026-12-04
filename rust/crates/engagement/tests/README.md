@@ -5,20 +5,23 @@ Ces tests vérifient l'engagement sur une vraie base PostgreSQL :
 - **séries de visites** (streaks) : objectifs, check-ins, récompenses ;
 - **parrainage** : lien, récompense, ouvertures avec crédits ;
 - **espace bêta** : retours, demandes de fonctionnalités, score bêta, quêtes et arbre de quêtes ;
-- **page d'une caisse**, et toutes les routes HTTP correspondantes.
+- **page d'une caisse** ;
+- **combat de cartes** contre trois entraîneurs (moteur déterministe, consentement des créateurs, badges et niveaux),
+  et toutes les routes HTTP correspondantes.
 
 Ils reprennent tous les tests de :
 - `src/server/subscriptions.test.ts`, `streaks.test.ts`, `quests.test.ts`, `beta-score.test.ts`, `feature-requests.test.ts` ;
 - la partie retours de `beta.test.ts` et la partie parrainage de `referrals.test.ts` ;
-- `src/lib/streak.test.ts` et `src/lib/quests.test.ts`.
+- `src/lib/streak.test.ts`, `src/lib/quests.test.ts`, `src/lib/combat/engine.test.ts` et `src/server/combat.test.ts`.
 
 Ils couvrent aussi chaque branche du TypeScript que ces fichiers n'atteignaient pas.
 
 ```bash
 npm run db:start                                  # le Postgres de dev
-cargo test -p engagement                          # tout (140 tests)
+cargo test -p engagement                          # tout (188 tests)
 cargo test -p engagement --test subscriptions     # un seul fichier
 npx tsx rust/tools/engagement-golden.ts           # régénérer golden.json (depuis la racine du dépôt)
+npx tsx rust/tools/combat-golden.ts               # régénérer combat_golden.json
 ```
 
 ## Comment ça marche
@@ -114,7 +117,7 @@ valeur attendue n'est écrite à la main.
 | `plans_are_limited_to_five_open_at_once` | 5 formules ouvertes au plus ; rouvrir une 6ᵉ est refusé aussi |
 | `plans_are_edited_withdrawn_and_deleted_only_without_subscribers` | Les abonnés gardent leurs conditions ; avec abonnés : `SERIES_LOCKED` ; retirée : plus proposée ; vide : supprimée |
 | `plan_edits_are_checked_and_cleaned` | Une modification est vérifiée comme une création ; `description: null` l'efface, absente la garde ; formule d'un autre : `NOT_FOUND` |
-| `plans_report_subscribers_and_revenue` | Abonnés actifs, recette brute 4,99 €, part du créateur 80 % arrondie vers le bas |
+| `plans_report_subscribers_and_revenue` | Abonnés actifs, recette brute 4,99 €, part du créateur 80 % du HT arrondie vers le bas (3,32 €, avant 3,99 €) |
 | `public_plans_only_list_what_can_be_bought` | Seulement les formules dont la caisse est en vente, la moins chère d'abord |
 | `subscribing_charges_the_first_period_and_credits_its_cases` | Période facturée (facture, dépense), abonnement ACTIVE 7 jours avec 2 crédits, aucun tirage |
 | `subscribing_is_idempotent_and_refuses_a_second_active_subscription` | Même clé = même période ; confirmation rejouée sans crédit en plus ; 2ᵉ abonnement actif : `ALREADY_SUBSCRIBED` |
@@ -317,7 +320,50 @@ série et de parrainage (0 sur sa propre caisse).
 | `signed_out_the_page_shows_the_drop_and_its_odds` | Champs exacts de la caisse, de la collection, des raretés, de la pity ; rien de personnel |
 | `signed_in_the_page_adds_the_viewer_state` | Dépense, pity, collection, crédits de parrainage (0 sur sa caisse), `series.canReport` (faux sur sa collection ou une collection suspendue) |
 | `teasers_availability_effects_and_drafts` | Aperçus masqués exclus ; caisse indisponible signalée ; effets normalisés (invalides → null) ; brouillon : `NOT_FOUND` |
+| `a_collection_in_review_is_only_for_its_creator_and_moderators` | Audit d'autorisation : collection en revue → `NOT_FOUND` pour un visiteur et un autre membre ; visible pour son créateur et un modérateur |
 | `photos_waiting_for_review_are_left_out` | Une photo ajoutée à la collection publiée et en attente de validation n'apparaît pas : ni dans les comptes de photos, ni comme aperçu |
+
+## `combat.rs`, le moteur du combat de cartes
+
+**Fonctionnalité.** Chaque carte vaut 10 points répartis par SHA-256(« combat-v1: » + collection + « : » + numéro) :
+ATK = 2 + (h mod 5), PV = 2 × (10 − ATK), quelle que soit la rareté ou une copie brillante. Le membre joue en premier ; la
+cible perd l'ATK de l'attaquante et riposte si elle survit ; 12 tours chacun au plus, puis le total de PV départage.
+L'entraîneur met hors jeu s'il peut, sinon frappe la carte qui riposte le moins ; seules ses égalités exactes suivent la
+graine du combat (HMAC de la clé serveur et « combat-v1| » + id, jamais une graine de tirage). Valeurs de référence
+calculées par le moteur TypeScript (`combat_golden.json`).
+
+| Test | Comportement attendu |
+|---|---|
+| `stats_seeds_and_ties_match_typescript` | 35 stats de cartes, 3 graines et leur hachage, 5 départages : valeurs du TS |
+| `whole_games_match_typescript` | 52 parties entières : 36 contre les entraîneurs (3 decks × 3 entraîneurs × 2 graines × 2 façons de jouer) et 16 décidées à la limite des 12 tours (victoire, défaite, égalité) : mêmes coups, événements, PV et issue ; chacune se rejoue. Le JSON est vérifié à jour par `src/lib/combat/golden.test.ts` |
+| `rewards_match_typescript` | 13 parties de suite : même progression, mêmes badges gagnés, mêmes niveaux débloqués |
+| `ten_points_per_card_whatever_the_rarity` | 10 points par carte, les 5 profils existent ; entraîneurs à 45, 50, 55 points ; ni rareté ni brillance dans le calcul |
+| `illegal_moves_are_refused` | Mauvais camp, carte hors jeu, carte inexistante, deck de 4 : refusés |
+| `a_tampered_log_is_refused` | Coup modifié, ajouté, retiré, inversé, decks changés : le rejeu échoue |
+| `combat_seeds_are_not_draw_seeds` | La graine de combat diffère de la graine de tirage de la même entrée ; le moteur n'utilise rien du tirage |
+| `the_combat_module_never_touches_money_or_draws` | Fil-piège : ni achat, ni ouverture, ni éclats, ni abonnement, ni facture, ni montant, ni série (streak), collection complétée, pity, échange, parrainage ou point bêta dans le code du combat ; il n'écrit que `CombatGame` et `CombatProgress` |
+| `rewards_are_badges_and_levels_only` | Une victoire donne badges et entraîneur suivant ; défaite, égalité, abandon ne comptent que la partie ; niveau 3 au plus |
+
+## `api_combat.rs`, le combat de cartes (flag `combat`)
+
+**Fonctionnalité.** `GET /api/combat`, `POST /api/combat/games`, `POST /api/combat/games/{id}` : flag, puis session, puis
+corps. Seules les photos possédées des collections dont le créateur a autorisé le combat se jouent ; les cartes
+d'entraînement complètent tout deck. Le serveur rejoue chaque partie. Une victoire ne donne que badges et niveaux.
+
+| Test | Comportement attendu |
+|---|---|
+| `the_flag_is_off_by_default` | Flag coupé par défaut : les trois routes répondent 503 `FEATURE_DISABLED`, avec ou sans session |
+| `the_routes` | 401 sans session ; écran (entraîneurs, cartes d'entraînement) ; corps invalides → 400 `INVALID_BODY` ; un coup et la réponse de l'entraîneur ; abandon |
+| `creator_consent` | Sans consentement : aucune carte jouable, `INVALID_INPUT` au départ ; autorisée : jouable ; retirée : hors des nouveaux decks, rien n'est perdu ; photo masquée, en attente, non possédée ou collection suspendue : refusée |
+| `foil_and_rarity_give_the_same_stats` | Copie brillante et rareté ne changent pas les stats ; la brillance reste un indicateur visuel |
+| `games_are_replayed_and_validated` | Hachage de la graine publié ; tour rejoué `IDEMPOTENCY_CONFLICT` ; coup illégal `INVALID_INPUT` ; partie d'un autre `NOT_FOUND` ; journal modifié en base refusé |
+| `a_game_in_progress_rechecks_its_photos` | Partie en cours : photo masquée, en relecture, collection non autorisée ou suspendue → ni photo, ni titre, ni numéro (« ? ») ; les stats figées restent et la partie continue |
+| `a_new_game_racing_the_last_move` | Nouvelle partie lancée pendant le coup qui termine la précédente (6 fois) : la partie gagnée reste `WON` (ou le coup est refusé et elle est `FORFEIT`) ; parties jouées et victoires comptées une fois chacune |
+| `one_game_at_a_time_and_trainers_in_order` | Niveau 2 verrouillé (`FORBIDDEN`) ; 5 cartes différentes ; une nouvelle partie abandonne la précédente |
+| `a_finished_game_reveals_its_seed` | Graine révélée à la fin ; le journal stocké se rejoue vers le même résultat |
+| `wins_only_grant_badges_and_levels` | Une victoire donne « first-win », « trainer-1 » et le niveau 2 ; achats, ouvertures, éclats, abonnements, factures, points bêta, séries et leurs récompenses, collections complétées, pity, échanges, parrainages, copies, graines de tirage et argent de test inchangés ; l'abandon ne prend rien |
+| `self_exclusion_pauses_combat` | Auto-exclusion : écran calme sans cartes ni partie, `SELF_EXCLUDED` avec le message du combat |
+| `needs_a_verified_age` | Âge non vérifié (vérification active) : `ageRequired`, `AGE_NOT_VERIFIED` |
 
 ## Fichiers `api_*.rs`, les routes HTTP
 
@@ -331,7 +377,7 @@ traduction.
 | `api_subscriptions.rs` | Formules du créateur (entiers exigés, champs inconnus ignorés, `null` interdit sur un champ optionnel) ; souscrire, rejouer, lister, ouvrir, annuler, reprendre ; ordre flag → session → clé → corps ; 503 sans fournisseur de paiement |
 | `api_streaks_referrals.rs` | Objectifs, check-ins, profil, ouverture de récompense ; flag avant session ; 60 check-ins par minute ; visite de parrainage (cookie `oc_ref` exact, Secure en prod, 404, 30 par heure et par IP) ; `GET /api/me/referrals` ; ouverture avec crédits |
 | `api_beta.rs` | Quêtes et score (flags, sauf admins) ; variantes du corps de réclamation et corps invalides ; retours (navigateur enregistré, enum) ; routes admin (`status` par défaut OPEN, invalide → 400, 404 pour les membres) ; messages traduits avec `oc_locale=fr` |
-| `api_feature_requests.rs` | Multipart (fichiers vides ignorés, fichier à la place du titre, > 8 fichiers, corps non multipart → 500) ; en-têtes de téléchargement (inline WebP, zip nommé en ASCII et UTF-8, cache privé, nosniff) ; flag sauf admins ; routes admin |
+| `api_feature_requests.rs` | Multipart (fichiers vides ignorés, fichier à la place du titre, > 8 fichiers, corps non multipart → 500 ; taille annoncée au-delà de 50 Mo + l'enveloppe → 400 `INVALID_INPUT` sans lecture du corps) ; quota de stockage (flag `storageQuota`) : pièces jointes comptées sur 24 h, au-delà 409 `STORAGE_QUOTA_REACHED` sans rien créer, une demande sans fichier passe ; en-têtes de téléchargement (inline WebP, zip nommé en ASCII et UTF-8, cache privé, nosniff) ; flag sauf admins ; routes admin |
 | `api_feature_discussion.rs` | Vote, suivi, fil et suppression de commentaire : 401 sans session (avant le flag), 503 flag coupé pour un membre mais pas pour un admin ; corps invalides (vote hors -1/0/1 ou en chaîne, booléen manquant, commentaire > 2 000, `parentId` > 64) → 400, corps non JSON → 500 ; JSON exact (`{ score, myVote }`, `{ following }`, commentaire, `{ comments }`, `{ ok: true }`) ; 403 / 404 ; 300 votes et 30 commentaires par heure, vérifiés avant le corps |
 
 ---

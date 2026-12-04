@@ -494,7 +494,7 @@ pub fn demo_cases(spec: &SeriesSpec, tiers: &[Tier]) -> Result<Vec<DemoCase>> {
         .map(|c| {
             let bundle = c.bundle.unwrap_or(c.price * 9);
             let cfg = draw_config_for(tiers.len(), c, spec.steep)?;
-            let problem = price_error(c.price as f64, bundle as f64, Locale::En).or_else(|| case_issues(tiers, &counts, &cfg).into_iter().next());
+            let problem = price_error(c.price as f64, bundle as f64, Locale::EN).or_else(|| case_issues(tiers, &counts, &cfg).into_iter().next());
             if let Some(problem) = problem {
                 return Err(Error::internal(format!("{} / {}: {problem}", spec.slug, c.name)));
             }
@@ -693,7 +693,7 @@ pub async fn seed_creators(p: &AppState, specs: &[CreatorSpec], password: &str, 
         .bind(&user.id)
         .bind(&password_hash)
         .bind(now)
-        .bind(economy::company::TERMS_VERSION)
+        .bind(economy::company::terms_version_for(&user.locale))
         .execute(&mut *conn)
         .await?;
         let creator_id = new_id();

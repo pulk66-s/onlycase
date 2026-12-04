@@ -54,7 +54,7 @@ async fn replaying_an_opening_with_the_same_key_returns_the_same_draws() {
 }
 
 /// No key: 409 "Missing Idempotency-Key header". Quantity 3, a string or missing: 400 INVALID_BODY. A body that is
-/// not JSON: 500 INTERNAL (as in Node). A key too short: 409 IDEMPOTENCY_CONFLICT.
+/// not JSON: 400 INVALID_JSON. A key too short: 409 IDEMPOTENCY_CONFLICT.
 #[tokio::test]
 async fn opening_checks_its_header_and_body() {
     let api = setup().await;
@@ -66,9 +66,9 @@ async fn opening_checks_its_header_and_body() {
         let (status, body) = api.as_user(api.open().key().json(bad)).await;
         assert_eq!((status, body["error"]["code"].clone()), (StatusCode::BAD_REQUEST, json!("INVALID_BODY")));
     }
-    // `await req.json()` throws on a body that is not JSON: an uncaught exception, so a 500 in Node, kept as is.
+    // `readJson(req)`: a body that is not JSON is 400 `INVALID_JSON`.
     let (status, body) = api.as_user(api.open().key().raw("{not json")).await;
-    assert_eq!((status, body), (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": { "code": "INTERNAL" } })));
+    assert_eq!((status, body["error"]["code"].clone()), (StatusCode::BAD_REQUEST, json!("INVALID_JSON")));
     let (status, body) = api.as_user(api.open().header("idempotency-key", "short").json(json!({ "quantity": 1 }))).await;
     assert_eq!((status, body["error"]["code"].clone()), (StatusCode::CONFLICT, json!("IDEMPOTENCY_CONFLICT")));
 }

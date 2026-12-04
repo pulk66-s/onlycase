@@ -95,6 +95,57 @@ async fn bad_forms_are_refused() {
     assert_eq!((status, err_code(&body)), (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL"));
 }
 
+/// Upload audit (src/server/upload-audit.test.ts): a body declared larger than every file together may weigh (50 MB +
+/// the multipart envelope) is refused before it is read (400 `INVALID_INPUT`), nothing created; the same form with its
+/// real size goes through.
+#[tokio::test]
+async fn a_body_over_the_total_is_refused_unread() {
+    let ctx = setup().await;
+    let fan = ctx.cookie(&ctx.fan).await;
+    let body = multipart(&[("title", "Dark mode"), ("description", "Please.")], &[("files", "mockup.png", png(40, 30))]);
+    let send = |length: String| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/feature-requests")
+            .header("host", "localhost:4001")
+            .header("cookie", &fan)
+            .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={BOUNDARY}"))
+            .header(header::CONTENT_LENGTH, length)
+            .body(Body::from(body.clone()))
+            .unwrap()
+    };
+    let over = engagement::feature_requests::MAX_TOTAL_BYTES + catalog::upload_body::MULTIPART_ENVELOPE_BYTES + 1;
+    let (status, res, _) = ctx.send(send(over.to_string())).await;
+    assert_eq!((status, err_code(&res), res["error"]["message"].clone()), (StatusCode::BAD_REQUEST, "INVALID_INPUT", json!("Attachments are too large (50 MB in total).")));
+    assert_eq!(ctx.count("FeatureRequest", "").await, 0);
+    let (status, res, _) = ctx.send(send(body.len().to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+    assert_eq!(ctx.count("FeatureRequestAttachment", "").await, 1);
+}
+
+/// Storage quota (flag `storageQuota`, src/server/storage-quota.test.ts): attachments count toward the member's daily
+/// upload limit; over it, 409 `STORAGE_QUOTA_REACHED` with the message, nothing created; a request without files is
+/// never refused. Flag off: the same request goes through and nothing is counted.
+#[tokio::test]
+async fn attachments_count_toward_the_storage_quota() {
+    let ctx = common::setup_with(platform::Settings::development().with("STORAGE_QUOTA_DAILY_MB", "1")).await;
+    let fan = ctx.cookie(&ctx.fan).await;
+    ctx.exec(&format!(r#"INSERT INTO "StorageUpload" ("id", "userId", "kind", "bytes", "createdAt") VALUES ('u1', '{}', 'photo', 1048576, now() - interval '1 hour')"#, ctx.fan)).await;
+    let with_file = || multipart(&[("title", "Dark mode"), ("description", "Please.")], &[("files", "mockup.png", png(40, 30))]);
+    let (status, res) = post(&ctx, &fan, with_file()).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+    assert_eq!(ctx.count("StorageUpload", "").await, 1);
+
+    ctx.set_flag("storageQuota", true).await;
+    let (status, res) = post(&ctx, &fan, with_file()).await;
+    assert_eq!((status, err_code(&res)), (StatusCode::CONFLICT, "STORAGE_QUOTA_REACHED"));
+    assert!(res["error"]["message"].as_str().unwrap().starts_with("Daily upload limit reached: you have uploaded 1 MB of your 1 MB in the last 24 hours."), "{res}");
+    assert_eq!(ctx.count("FeatureRequest", "").await, 1);
+    assert_eq!(ctx.count("FeatureRequestAttachment", "").await, 1);
+    let (status, res) = post(&ctx, &fan, multipart(&[("title", "Dark mode"), ("description", "Please.")], &[])).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+}
+
 /// The flag: members are refused while it is off (posting even before the session), admins still see the board;
 /// admins move and delete requests; members get 404 on admin routes.
 #[tokio::test]

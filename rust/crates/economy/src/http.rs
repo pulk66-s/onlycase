@@ -4,7 +4,6 @@
 
 use std::time::Duration;
 
-use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -12,6 +11,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use platform::auth::require_user;
 use platform::http::{as_int, json_body};
+use platform::request_body::CappedBody;
 use platform::{AppState, Error, ErrorCode, Flag};
 use serde_json::{json, Value};
 
@@ -71,7 +71,7 @@ fn idempotency_key(headers: &HeaderMap) -> Result<String, Error> {
 
 /// Buys and opens 1 or 10 cases. The Idempotency-Key header is required: replaying the same request returns the same
 /// result without paying or drawing again.
-async fn open_cases(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn open_cases(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let eco = Economy::new(p.clone());
     p.flags.require(Flag::Purchases).await?;
     let user = require_user(&p, &headers).await?;
@@ -117,7 +117,7 @@ fn decraft_items(body: &Value) -> Option<Vec<DecraftItem>> {
 }
 
 /// Decrafts spare copies: `items` lists, per photo, how many copies to turn into shards (the last copy always stays).
-async fn decraft(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decraft(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let eco = Economy::new(p.clone());
     p.flags.require(Flag::Decraft).await?;
     let user = require_user(&p, &headers).await?;
@@ -136,7 +136,7 @@ async fn fairness(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     Ok(Json(Economy::new(p).fairness_state(&user.id).await?).into_response())
 }
 
-async fn set_client_seed(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_client_seed(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
     let client_seed = body.get("clientSeed").and_then(Value::as_str).ok_or_else(|| Error::invalid(&["clientSeed"], "Invalid input: expected string"))?;
@@ -174,7 +174,7 @@ fn trade_ids(body: &Value, key: &str) -> Result<Vec<String>, Error> {
 }
 
 /// Sends an offer: my spare copies `give` for the other member's spare copies `take`.
-async fn create_offer(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_offer(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Trading).await?;
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
@@ -184,7 +184,7 @@ async fn create_offer(State(p): State<AppState>, headers: HeaderMap, body: Bytes
 }
 
 /// Answers an offer: accept or decline (recipient), cancel (sender).
-async fn answer_offer(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn answer_offer(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Trading).await?;
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
@@ -215,7 +215,7 @@ async fn pending_trades(State(p): State<AppState>, headers: HeaderMap) -> ApiRes
 }
 
 /// Turns trading on or off for my account. Turning it off is always allowed, even while the feature is switched off.
-async fn trade_settings(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn trade_settings(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let opt_in = json_body(&body)?.get("optIn").and_then(Value::as_bool).ok_or_else(|| Error::invalid(&["optIn"], "Invalid input: expected boolean"))?;
     if opt_in {
@@ -227,9 +227,10 @@ async fn trade_settings(State(p): State<AppState>, headers: HeaderMap, body: Byt
 
 /* ---------- Stats ---------- */
 
-/// Public stats of a case (no session needed).
-async fn case_stats(State(p): State<AppState>, Path(slug): Path<String>) -> ApiResult {
-    Ok(Json(crate::stats::get_case_stats(&p, &slug).await?).into_response())
+/// Public stats of a case (no session needed); a case in review only for its creator and the moderators.
+async fn case_stats(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
+    let viewer = platform::auth::current_user(&p, &headers).await?;
+    Ok(Json(crate::stats::get_case_stats(&p, &slug, viewer.as_ref()).await?).into_response())
 }
 
 /* ---------- Invoices ---------- */
@@ -269,7 +270,7 @@ async fn my_invoice(State(p): State<AppState>, Path(id): Path<String>, headers: 
     let user = require_user(&p, &headers).await?;
     let inv = crate::invoices::get_invoice(&p, &user.id, &id).await?.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let download = search_param(&query, "download").as_deref() == Some("1");
-    let html = crate::invoice_html::invoice_html(&inv, platform::i18n::locale_of(&headers));
+    let html = crate::invoice_html::invoice_html(&inv, platform::i18n::request_locale(&p.flags, &headers).await?);
     let disposition = format!("{}; filename=\"invoice-{}.html\"", if download { "attachment" } else { "inline" }, inv.number);
     Ok((
         [
@@ -291,7 +292,7 @@ async fn my_test_budget(State(p): State<AppState>, headers: HeaderMap) -> ApiRes
 }
 
 /// Asks the super admin for play money (TEST_BUDGET=1 only).
-async fn request_test_budget(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn request_test_budget(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
     let amount = body.get("amountCents").and_then(as_int).ok_or_else(|| Error::invalid(&["amountCents"], "Invalid input: expected int"))?;
@@ -308,7 +309,7 @@ async fn budget_requests(State(p): State<AppState>, headers: HeaderMap, RawQuery
 }
 
 /// Only the super admin approves or refuses a budget request.
-async fn decide_budget_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_budget_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     platform::auth::require_super_admin(&p, &headers).await?;
     let body = json_body(&body)?;
     let approve = match body.get("action").and_then(Value::as_str) {
@@ -327,7 +328,7 @@ async fn decide_budget_request(State(p): State<AppState>, Path(id): Path<String>
 /* ---------- Spending alerts ---------- */
 
 /// Turns the spending alert emails on or off: `{ enabled }`.
-async fn set_spend_alerts(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_spend_alerts(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let enabled = json_body(&body)?.get("enabled").and_then(Value::as_bool).ok_or_else(|| Error::invalid(&["enabled"], "Invalid input: expected boolean"))?;
     crate::spend_alerts::set_spend_alert_emails(&p, &user.id, enabled).await?;

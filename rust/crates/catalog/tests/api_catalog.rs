@@ -442,3 +442,25 @@ async fn grace_period_warnings() {
         }
     }
 }
+
+/// Authorization audit: a collection in review: its cover and starring its case answer only its creator (and, for the
+/// cover, the moderators); another member gets a 404, as for a draft.
+#[tokio::test]
+async fn a_collection_in_review_is_only_for_its_creator_and_moderators() {
+    let ctx = setup().await;
+    let (s, slug) = catalog::creator::create_series(&ctx.p, &ctx.creator, "Review", None).await.unwrap();
+    catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(4)).await.unwrap();
+    exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'IN_REVIEW' WHERE "id" = '{s}'"#)).await;
+    let uri = format!("/api/series/{slug}/cover");
+    let (buyer, creator) = (cookie_for(&ctx, &ctx.buyer).await, cookie_for(&ctx, &ctx.creator).await);
+    assert_eq!(get(&ctx, &uri, Some(&buyer)).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(get(&ctx, &uri, Some(&creator)).await.header("content-type"), Some("image/webp"));
+    assert_eq!(get(&ctx, &uri, Some(&admin_cookie(&ctx).await)).await.header("content-type"), Some("image/webp"));
+
+    let demo = create_demo_series(&ctx.p.pool, "", None).await;
+    exec(&ctx, &format!(r#"UPDATE "Series" SET "status" = 'IN_REVIEW' WHERE "id" = '{}'"#, demo.series_id)).await;
+    let star = format!("/api/me/favourites/{}", demo.case_slug);
+    assert_eq!(send(&ctx, "PUT", &star, Some(&buyer), None, Vec::new(), &[]).await.status, StatusCode::NOT_FOUND);
+    let own = cookie_for(&ctx, &demo.creator_user_id).await;
+    assert_eq!(send(&ctx, "PUT", &star, Some(&own), None, Vec::new(), &[]).await.status, StatusCode::OK);
+}

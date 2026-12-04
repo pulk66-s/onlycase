@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { api, PITY_DISABLED, randomClientSeed, tierOf, type CaseData, type Collection, type CraftCase, type Opening, type OpenResult, type Photo, type Profile, type TierRef } from "../types";
 import { eur, frameNo, Media, pct } from "../lab/shared";
 import { hrefOf, NO_VOTES, useStored, variant } from "./shared";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /* ---------- Small pieces shared by listings and threads ---------- */
 
@@ -251,7 +252,7 @@ export function DrawnPost({ post, me }: { post: Drawn; me: Profile }) {
           </>
         }
       >
-        <p>{ops.length} tirages dans <b>{post.caseName}</b>. {ops.filter((o) => o.isNew).length} nouvelles, {ops.reduce((n, o) => n + o.shardsGained, 0)} éclats de doublons.</p>
+        <p>{ops.length} tirages dans <b>{post.caseName}</b>. {ops.filter((o) => o.isNew).length} nouvelles{creditedOr({ shardsGained: ops.reduce((n, o) => n + o.shardsGained, 0) }, (n) => `, ${n} éclats de doublons`, "")}.</p>
       </Cmt>
     </>
   );
@@ -270,7 +271,7 @@ function OpeningCmt({ o, me, open, onOpen, depth = 0, delay = 0, craft = false, 
       head={<>
         <a className="author you" href={hrefOf({ v: "user", tab: "apercu" })}>{me.username}</a>{" "}
         {open ? <Flair t={o.tier}>{o.tier.label}</Flair> : <span className="flair unknown">?</span>}{" "}
-        <span className="score">{open ? (o.isNew ? "nouvelle" : `doublon, +${o.shardsGained} éclats`) : "1 point"}</span>{" "}
+        <span className="score">{open ? (o.isNew ? "nouvelle" : creditedOr(o, (n) => `doublon, +${n} éclats`, "doublon")) : "1 point"}</span>{" "}
         <time>à l&apos;instant</time>{craft && <span className="tag-bonus">éclats</span>}
         {open && <Awards level={lvl} />}
       </>}
