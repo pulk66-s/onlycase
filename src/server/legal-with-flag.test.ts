@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement } from "react";
 import { resetDb } from "../../test/db";
 import { WithFlag } from "@/app/[lang]/legal/with-flag";
 import { prisma } from "./db";
 import { setFlag } from "./flags";
+
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
 
 beforeEach(resetDb);
 
