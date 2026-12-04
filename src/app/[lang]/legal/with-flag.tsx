@@ -1,12 +1,23 @@
-import type { ReactNode } from "react";
+import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
 import type { FlagKey } from "@/lib/flags";
 import { isEnabled } from "@/server/flags";
 
 /**
  * A passage of the legal texts that only applies once a feature is switched on (e.g. the people depicted and their model
  * releases, flag `modelReleases`): it is published at the moment the flag is turned on, never before, and withdrawn if the
- * flag is turned off again. Rendered on the server, inside the page's Suspense boundary (the flags are read from the database).
+ * flag is turned off again. The flag is read at request time (`connection()`, like `FoilOdds`), inside its own Suspense
+ * boundary, so the rest of the legal page stays prerendered.
  */
-export async function WithFlag({ flag, children }: { flag: FlagKey; children: ReactNode }) {
+export function WithFlag({ flag, children }: { flag: FlagKey; children: ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <FlagGate flag={flag}>{children}</FlagGate>
+    </Suspense>
+  );
+}
+
+export async function FlagGate({ flag, children }: { flag: FlagKey; children: ReactNode }) {
+  await connection();
   return (await isEnabled(flag)) ? <>{children}</> : null;
 }
