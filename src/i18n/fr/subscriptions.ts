@@ -85,5 +85,25 @@ const dict: Record<string, string> = {
   "Free subscription: you give these cases away, subscribers never pay": "Abonnement gratuit : vous offrez ces cases, les abonnés ne paient jamais",
   "Subscribers get {cases} {every}, for free.": "Les abonnés reçoivent {cases} {every}, gratuitement.",
   "This subscription is free: you never pay anything. A self-exclusion stops it.": "Cet abonnement est gratuit : vous ne payez jamais rien. Une auto-exclusion l'arrête.",
+
+  // résiliation en ligne (flag subscriptionCancellation, L.215-1-1 et D.215-1 C. conso)
+  "Cancel your subscription": "Résilier votre abonnement",
+  "Cancellation recorded: a confirmation is on its way to {email}": "Résiliation enregistrée : une confirmation est envoyée à {email}",
+  "Check the details below, then confirm to notify your cancellation.": "Vérifiez les informations ci-dessous, puis confirmez pour notifier votre résiliation.",
+  "Subscription": "Abonnement",
+  "Reference": "Référence",
+  "Confirmation sent to": "Confirmation envoyée à",
+  "Takes effect": "Prise d'effet",
+  "immediately (the first payment has not gone through)": "immédiate (le premier paiement n'a pas abouti)",
+  "{date} (Paris time), at the end of the current period": "le {date} (heure de Paris), à la fin de la période en cours",
+  "Nothing will be charged for this subscription.": "Rien ne vous sera facturé pour cet abonnement.",
+  "After that date it will not be renewed: no more free cases will be credited.": "Après cette date, il ne sera pas renouvelé : plus aucune case offerte ne sera créditée.",
+  "After that date it will not be renewed and you will not be charged for it any more.": "Après cette date, il ne sera pas renouvelé et ne vous sera plus facturé.",
+  "The cases already credited stay yours.": "Les cases déjà créditées restent à vous.",
+  "Until that date you can resume the subscription from this page.": "Jusqu'à cette date, vous pouvez reprendre l'abonnement depuis cette page.",
+  "Wrong email address? Change it in your account settings before confirming.": "Adresse e-mail erronée ? Modifiez-la dans les réglages de votre compte avant de confirmer.",
+  "Keep my subscription": "Garder mon abonnement",
+  "Confirm the cancellation": "Notifier la résiliation",
+  "Cancel a subscription": "Résilier un abonnement",
 };
 export default dict;

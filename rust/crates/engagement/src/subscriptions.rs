@@ -18,7 +18,9 @@ use economy::Economy;
 use platform::db::new_id;
 use platform::text::{js_len, js_trim};
 use platform::time::iso;
-use platform::{vars, AppState, Error, ErrorCode, Platform, Result};
+use mail::mails::{subscription_cancelled, CancellationInfo};
+use platform::i18n::as_locale;
+use platform::{vars, AppState, Error, ErrorCode, Flag, Platform, Result};
 use serde::Serialize;
 use sqlx::PgConnection;
 
@@ -534,18 +536,57 @@ async fn owned_subscription(p: &Platform, user_id: &str, subscription_id: &str) 
 }
 
 /// `cancelSubscription`: at the end of the current period (credited cases stay usable). A subscription never paid ends at once.
+/// With the flag subscriptionCancellation, the member then gets the confirmation L.215-1-1 C. conso asks for (an email): when
+/// it was received, the date it takes effect and its effects. Only the request that actually cancelled sends it; a failed
+/// email is logged and never undoes the cancellation.
 pub async fn cancel_subscription(p: &Platform, user_id: &str, subscription_id: &str) -> Result<()> {
     let (status, _) = owned_subscription(p, user_id, subscription_id).await?;
-    if status == "ACTIVE" {
-        sqlx::query(r#"UPDATE "Subscription" SET "cancelAtPeriodEnd" = true WHERE "id" = $1"#).bind(subscription_id).execute(&p.pool).await?;
+    let now = p.now();
+    let effective_at: Option<NaiveDateTime> = if status == "ACTIVE" {
+        sqlx::query_scalar::<_, Option<NaiveDateTime>>(
+            r#"UPDATE "Subscription" SET "cancelAtPeriodEnd" = true WHERE "id" = $1 AND "status" = 'ACTIVE' AND NOT "cancelAtPeriodEnd" RETURNING "currentPeriodEnd""#,
+        )
+        .bind(subscription_id)
+        .fetch_optional(&p.pool)
+        .await?
+        .map(|end| end.unwrap_or(now))
     } else if status == "INCOMPLETE" {
-        sqlx::query(r#"UPDATE "Subscription" SET "status" = 'ENDED', "endedAt" = $2, "endReason" = 'CANCELED' WHERE "id" = $1"#)
+        let ended = sqlx::query(r#"UPDATE "Subscription" SET "status" = 'ENDED', "endedAt" = $2, "endReason" = 'CANCELED' WHERE "id" = $1 AND "status" = 'INCOMPLETE'"#)
             .bind(subscription_id)
-            .bind(p.now())
+            .bind(now)
             .execute(&p.pool)
             .await?;
+        (ended.rows_affected() > 0).then_some(now)
+    } else {
+        None
+    };
+    let Some(effective_at) = effective_at else { return Ok(()) };
+    if !p.flags.is_enabled(Flag::SubscriptionCancellation).await? {
+        return Ok(());
+    }
+    if let Err(e) = notify_cancellation(p, subscription_id, now, effective_at, status == "INCOMPLETE").await {
+        eprintln!("subscription cancellation mail failed {subscription_id} {e:?}");
     }
     Ok(())
+}
+
+/// The cancellation confirmation (flag subscriptionCancellation), in the member's language.
+async fn notify_cancellation(p: &Platform, subscription_id: &str, received_at: NaiveDateTime, effective_at: NaiveDateTime, immediate: bool) -> Result<()> {
+    let (credits, price_cents, email, locale, deleted, plan, creator): (i32, i32, String, String, bool, String, String) = sqlx::query_as(
+        r#"SELECT s."credits", s."priceCents", u."email", u."locale", u."deletedAt" IS NOT NULL, pl."name", c."displayName"
+           FROM "Subscription" s JOIN "User" u ON u."id" = s."userId" JOIN "SubscriptionPlan" pl ON pl."id" = s."planId"
+           JOIN "Creator" c ON c."id" = pl."creatorId" WHERE s."id" = $1"#,
+    )
+    .bind(subscription_id)
+    .fetch_one(&p.pool)
+    .await?;
+    if deleted {
+        return Ok(());
+    }
+    let info = CancellationInfo {
+        reference: subscription_id.to_string(), plan, creator, credits: credits.into(), free: price_cents == 0, received_at, effective_at, immediate,
+    };
+    mail::send_mail(p, subscription_cancelled(p, &email, &info, as_locale(Some(&locale)))).await
 }
 
 /// `resumeSubscription`: undoes a cancellation before the period ends.

@@ -1264,6 +1264,9 @@ select.locale-switch { width: auto; border-radius: 999px; padding: 6px 30px 6px 
 .mysub p { margin: 2px 0 0; }
 .mysub-main { min-width: 0; flex: 1 1 240px; }
 .mysub-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cancel-summary { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.cancel-summary b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+.cancel-summary code { word-break: break-all; }
 .studio-plans { display: flex; flex-direction: column; margin: 10px 0 12px; }
 .studio-plan { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
 .studio-plan:first-child { border-top: 0; }

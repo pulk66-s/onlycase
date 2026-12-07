@@ -399,6 +399,31 @@ async fn cancel_and_resume() {
     cancel_subscription(&ctx.p, &fan, &unpaid).await.unwrap(); // ended: nothing happens
 }
 
+/// Flag subscriptionCancellation (L.215-1-1 C. conso): the cancellation is confirmed by email once, by the request that
+/// actually cancelled (paid or never paid); nothing is sent while the flag is off. The text is checked by the mail goldens.
+#[tokio::test]
+async fn a_cancellation_is_confirmed_by_email_with_the_flag() {
+    let ctx = setup().await;
+    let mails = r#""kind" = 'SUBSCRIPTION_CANCELLED' AND "status" = 'SENT'"#;
+    let p = plan(&ctx, |_| {}).await.unwrap();
+    let s = subscribe_and_pay(&ctx, &ctx.fan, &p.id).await;
+    cancel_subscription(&ctx.p, &ctx.fan, &s).await.unwrap();
+    assert_eq!(ctx.count("EmailLog", mails).await, 0);
+
+    resume_subscription(&ctx.p, &ctx.fan, &s).await.unwrap();
+    ctx.set_flag("subscriptionCancellation", true).await;
+    cancel_subscription(&ctx.p, &ctx.fan, &s).await.unwrap();
+    cancel_subscription(&ctx.p, &ctx.fan, &s).await.unwrap(); // already cancelled: nothing sent
+    assert!(sub(&ctx, &s).await.2);
+    assert_eq!(ctx.count("EmailLog", mails).await, 1);
+
+    let fan = ctx.buyer("f@test.local", "fan2").await;
+    let unpaid = subscribe_as(&ctx, &fan, &p.id).await.unwrap().subscription_id.unwrap();
+    cancel_subscription(&ctx.p, &fan, &unpaid).await.unwrap();
+    assert_eq!(sub(&ctx, &unpaid).await, ("ENDED".into(), 0, false, Some("CANCELED".into())));
+    assert_eq!(ctx.count("EmailLog", &format!(r#"{mails} AND "to" = 'f@test.local'"#)).await, 1);
+}
+
 /* ---------- renewals ---------- */
 
 /// Two sweeps at once bill the next period once, following on from the previous one; credits accumulate; each period

@@ -85,5 +85,25 @@ const dict: Record<string, string> = {
   "Free subscription: you give these cases away, subscribers never pay": "Suscripción gratuita: tú regalas estas cajas, los suscriptores nunca pagan",
   "Subscribers get {cases} {every}, for free.": "Los suscriptores reciben {cases} {every}, gratis.",
   "This subscription is free: you never pay anything. A self-exclusion stops it.": "Esta suscripción es gratuita: nunca pagas nada. Una autoexclusión la detiene.",
+
+  // cancelación en línea (flag subscriptionCancellation, L.215-1-1 y D.215-1 C. conso)
+  "Cancel your subscription": "Cancelar tu suscripción",
+  "Cancellation recorded: a confirmation is on its way to {email}": "Cancelación registrada: se envía una confirmación a {email}",
+  "Check the details below, then confirm to notify your cancellation.": "Comprueba los datos de abajo y confirma para notificar tu cancelación.",
+  "Subscription": "Suscripción",
+  "Reference": "Referencia",
+  "Confirmation sent to": "Confirmación enviada a",
+  "Takes effect": "Surte efecto",
+  "immediately (the first payment has not gone through)": "de inmediato (el primer pago no se ha completado)",
+  "{date} (Paris time), at the end of the current period": "el {date} (hora de París), al final del periodo en curso",
+  "Nothing will be charged for this subscription.": "No se te cobrará nada por esta suscripción.",
+  "After that date it will not be renewed: no more free cases will be credited.": "Después de esa fecha no se renovará: no se abonarán más cajas gratuitas.",
+  "After that date it will not be renewed and you will not be charged for it any more.": "Después de esa fecha no se renovará y no se te cobrará nada más.",
+  "The cases already credited stay yours.": "Las cajas ya abonadas siguen siendo tuyas.",
+  "Until that date you can resume the subscription from this page.": "Hasta esa fecha puedes reanudar la suscripción desde esta página.",
+  "Wrong email address? Change it in your account settings before confirming.": "¿Dirección de correo incorrecta? Cámbiala en los ajustes de tu cuenta antes de confirmar.",
+  "Keep my subscription": "Mantener mi suscripción",
+  "Confirm the cancellation": "Notificar la cancelación",
+  "Cancel a subscription": "Cancelar una suscripción",
 };
 export default dict;

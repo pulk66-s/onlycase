@@ -239,15 +239,27 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>What is stored on your device</h2>
       <table>
-        <thead><tr><th>Name</th><th>Purpose</th><th>Duration</th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th>Purpose</th><th>Duration</th></tr></thead>
         <tbody>
-          <tr><td><code>oc-sound</code></td><td>Remember your choice to turn sound on or off</td><td>Until deleted</td></tr>
-          <tr><td><code>oc_session</code></td><td>Keep you signed in (strictly necessary cookie, not accessible to JavaScript)</td><td>30 days maximum, or until sign-out</td></tr>
-          <tr><td><code>oc_oauth</code></td><td>Secure the Google sign-in (temporary cookie, only during sign-in)</td><td>10 minutes</td></tr>
-          <tr><td><code>oc_age</code></td><td>Remember that you confirmed being 18 or older on the public pages (only when the age gate is on)</td><td>1 year</td></tr>
+          <tr><td><code>oc_session</code></td><td>Cookie</td><td>Keep you signed in (strictly necessary cookie, not accessible to JavaScript)</td><td>30 days maximum, or until sign-out</td></tr>
+          <tr><td><code>oc_oauth</code></td><td>Cookie</td><td>Secure the Google sign-in (temporary cookie, only during sign-in)</td><td>10 minutes</td></tr>
+          <WithFlag flag="twoFactor"><tr><td><code>oc_2fa</code></td><td>Cookie</td><td>Hold a sign-in that still has to be confirmed with the two-factor code (not accessible to JavaScript)</td><td>10 minutes</td></tr></WithFlag>
+          <tr><td><code>oc_locale</code></td><td>Cookie</td><td>Remember the interface language you chose (or your account&apos;s, when you sign in)</td><td>1 year</td></tr>
+          <tr><td><code>oc_age</code></td><td>Cookie</td><td>Remember that you confirmed being 18 or older on the public pages (only when the age gate is on)</td><td>1 year</td></tr>
+          <WithFlag flag="referrals"><tr><td><code>oc_ref</code></td><td>Cookie</td><td>Keep the code of the referral link you followed, to reward the person who invited you if you create an account (only set when you arrive through such a link, not accessible to JavaScript)</td><td>30 days</td></tr></WithFlag>
+          <tr><td><code>oc-sound</code></td><td>Local storage</td><td>Remember your choice to turn sound on or off</td><td>Until deleted</td></tr>
+          <tr><td><code>oc-theme</code></td><td>Local storage</td><td>Remember the interface colours and light or dark mode (a combination is picked at random on the first visit)</td><td>Until deleted</td></tr>
+          <WithFlag flag="combat"><tr><td><code>oc-combat-deck</code></td><td>Local storage</td><td>Remember the combat deck you are building</td><td>Until deleted</td></tr></WithFlag>
+          <WithFlag flag="clientErrors"><tr><td><code>oc_client_errors</code></td><td>Session storage</td><td>Keep fingerprints of the technical errors already reported from this tab, to send each one only once (no personal data)</td><td>Until the tab is closed</td></tr></WithFlag>
+          <tr><td><code>oc-ui</code>, <code>oc-irc-theme</code>, <code>oc-chan-style</code>, <code>oc-forum-…</code>, <code>skb-…</code></td><td>Local storage</td><td>Interface comparator reserved for the moderation team: the chosen version and its display preferences</td><td>Until deleted</td></tr>
         </tbody>
       </table>
       <p>These items are necessary for the service or purely functional, and exempt from consent. You can delete them in your browser settings.</p>
+      <h2>Third-party services</h2>
+      <p>
+        Our pages load no third-party content: scripts, fonts and images are served by {C.brand}. If you choose to sign in with Google, or verify
+        your identity to become a creator, you are redirected to that provider&apos;s site, which sets its own cookies under its own policy.
+      </p>
     </>
   ),
 

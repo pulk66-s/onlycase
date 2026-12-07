@@ -22,7 +22,7 @@ use mail::access_email::{access_requested_html, decision_page_html, esc, sign_ac
 use mail::beta_welcome_email::{beta_welcome_html, beta_welcome_text, BETA_WELCOME_SUBJECT};
 use mail::dsa_email;
 use mail::broadcast_email::{broadcast_footer, broadcast_html, html_to_text, personalize, rich_text};
-use mail::mails::{self, BroadcastMessage, BroadcastRecipient, FeatureCommentInfo, FeatureRequestInfo, FeatureStatusInfo, LoginAlertInfo, Receipt, SellerSnapshot, SpendAlertLevel};
+use mail::mails::{self, BroadcastMessage, BroadcastRecipient, CancellationInfo, FeatureCommentInfo, FeatureRequestInfo, FeatureStatusInfo, LoginAlertInfo, Receipt, SellerSnapshot, SpendAlertLevel};
 use mail::Mail;
 use platform::{Locale, Settings};
 use serde_json::{json, Value};
@@ -113,6 +113,20 @@ fn render(name: &str, loc: Option<Locale>, input: &Value) -> Mail {
             };
             mails::login_alert(&p, to, &info, loc.unwrap())
         }
+        "subscriptionCancelled" => {
+            let c = &input["cancellation"];
+            let info = CancellationInfo {
+                reference: s(c, "reference").into(),
+                plan: s(c, "plan").into(),
+                creator: s(c, "creator").into(),
+                credits: c["credits"].as_i64().unwrap(),
+                free: c["free"].as_bool().unwrap(),
+                received_at: date(&c["receivedAt"]),
+                effective_at: date(&c["effectiveAt"]),
+                immediate: c["immediate"].as_bool().unwrap(),
+            };
+            mails::subscription_cancelled(&p, to, &info, loc.unwrap())
+        }
         "broadcast" => {
             let to: BroadcastRecipient = serde_json::from_value(from(&input["to"])).unwrap();
             let msg: BroadcastMessage = serde_json::from_value(from(&input["msg"])).unwrap();
@@ -168,13 +182,13 @@ fn review_alert(a: &Value) -> mail::review_alerts::ReviewAlert {
     }
 }
 
-/// Every template, in both languages and with several inputs (123 emails): same `to`, `kind`, `subject`, `text`, `html`.
+/// Every template, in both languages and with several inputs (129 emails): same `to`, `kind`, `subject`, `text`, `html`.
 #[tokio::test]
 async fn every_template_matches_the_typescript_email() {
     let g = golden();
     assert_eq!((g["tz"].as_str(), g["appUrl"].as_str()), (Some("Europe/Paris"), Some("https://onlycase.fr")));
     let templates = g["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 123);
+    assert_eq!(templates.len(), 129);
     for t in templates {
         let name = s(t, "name");
         let loc = t["locale"].as_str().map(|l| Locale::parse(l).unwrap());

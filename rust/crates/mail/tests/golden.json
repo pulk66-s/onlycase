@@ -837,6 +837,75 @@
    }
   },
   {
+   "name": "subscriptionCancelled",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_1",
+     "plan": "Weekly fan",
+     "creator": "Léa",
+     "credits": 2,
+     "free": false,
+     "receivedAt": 1796666700000,
+     "effectiveAt": 1797271200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Cancellation of your subscription “Weekly fan” confirmed",
+    "text": "We received your cancellation of the subscription “Weekly fan” to Léa on December 7, 2026 at 7:05 PM (Paris time).\n\nSubscription reference: sub_1\nCancellation takes effect on: December 14, 2026 at 7:00 PM (Paris time)\n\nUntil then the subscription stays as it is; after that date it will not be renewed. You will not be charged for it any more.\nThe cases already credited stay usable: 2 cases left to open, whenever you like.\nChanged your mind? You can resume the subscription from your profile until that date.\n\nSee your subscriptions: https://onlycase.fr/#abonnements\nKeep this email: it confirms your cancellation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_2",
+     "plan": "Daily gift",
+     "creator": "Bob",
+     "credits": 1,
+     "free": true,
+     "receivedAt": 1798759800000,
+     "effectiveAt": 1798846200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Cancellation of your subscription “Daily gift” confirmed",
+    "text": "We received your cancellation of the subscription “Daily gift” to Bob on January 1, 2027 at 12:30 AM (Paris time).\n\nSubscription reference: sub_2\nCancellation takes effect on: January 2, 2027 at 12:30 AM (Paris time)\n\nUntil then the subscription stays as it is; after that date it will not be renewed. No more free cases will be credited.\nThe case already credited stays usable: 1 case left to open, whenever you like.\nChanged your mind? You can resume the subscription from your profile until that date.\n\nSee your subscriptions: https://onlycase.fr/#abonnements\nKeep this email: it confirms your cancellation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_3",
+     "plan": "Pending",
+     "creator": "Léa",
+     "credits": 0,
+     "free": false,
+     "receivedAt": 1782896400000,
+     "effectiveAt": 1782896400000,
+     "immediate": true
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Cancellation of your subscription “Pending” confirmed",
+    "text": "We received your cancellation of the subscription “Pending” to Léa on July 1, 2026 at 11:00 AM (Paris time).\n\nSubscription reference: sub_3\nCancellation takes effect on: July 1, 2026 at 11:00 AM (Paris time)\n\nIts first payment had not gone through: the subscription ended at once and nothing will be charged for it.\nThe cases already credited stay usable, and everything you opened stays in your collection.\n\nSee your subscriptions: https://onlycase.fr/#abonnements\nKeep this email: it confirms your cancellation."
+   }
+  },
+  {
    "name": "broadcast",
    "locale": "en",
    "input": {
@@ -1999,6 +2068,75 @@
     "kind": "LOGIN_ALERT",
     "subject": "Nouvelle connexion à ton compte OnlyCase",
     "text": "Quelqu'un vient de se connecter à ton compte OnlyCase depuis un appareil qui n'y avait pas été utilisé ces 90 derniers jours.\n\nDate : 1 janvier 2027 à 00:30 (heure de Paris)\nAppareil (approximatif) : Navigateur inconnu sur système inconnu\nMéthode : Compte Google, puis un code de double authentification\n\nSi c'était toi, tu n'as rien à faire.\n\nSi ce n'était pas toi, change ton mot de passe tout de suite avec ce lien :\nhttps://onlycase.fr/?forgot=1\nLe changer ferme toutes les sessions ouvertes."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_1",
+     "plan": "Weekly fan",
+     "creator": "Léa",
+     "credits": 2,
+     "free": false,
+     "receivedAt": 1796666700000,
+     "effectiveAt": 1797271200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Résiliation de votre abonnement « Weekly fan » confirmée",
+    "text": "Nous avons bien reçu la résiliation de votre abonnement « Weekly fan » à Léa le 7 décembre 2026 à 19:05 (heure de Paris).\n\nRéférence de l'abonnement : sub_1\nDate de prise d'effet de la résiliation : 14 décembre 2026 à 19:00 (heure de Paris)\n\nD'ici là, l'abonnement reste inchangé ; après cette date, il ne sera pas renouvelé. Il ne vous sera plus facturé.\nLes cases déjà créditées restent utilisables : 2 cases à ouvrir, quand vous voulez.\nVous changez d'avis ? Vous pouvez reprendre l'abonnement depuis votre profil jusqu'à cette date.\n\nVoir vos abonnements : https://onlycase.fr/#abonnements\nConservez cet e-mail : il confirme votre résiliation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_2",
+     "plan": "Daily gift",
+     "creator": "Bob",
+     "credits": 1,
+     "free": true,
+     "receivedAt": 1798759800000,
+     "effectiveAt": 1798846200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Résiliation de votre abonnement « Daily gift » confirmée",
+    "text": "Nous avons bien reçu la résiliation de votre abonnement « Daily gift » à Bob le 1 janvier 2027 à 00:30 (heure de Paris).\n\nRéférence de l'abonnement : sub_2\nDate de prise d'effet de la résiliation : 2 janvier 2027 à 00:30 (heure de Paris)\n\nD'ici là, l'abonnement reste inchangé ; après cette date, il ne sera pas renouvelé. Plus aucune case offerte ne sera créditée.\nLa case déjà créditée reste utilisable : 1 case à ouvrir, quand vous voulez.\nVous changez d'avis ? Vous pouvez reprendre l'abonnement depuis votre profil jusqu'à cette date.\n\nVoir vos abonnements : https://onlycase.fr/#abonnements\nConservez cet e-mail : il confirme votre résiliation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_3",
+     "plan": "Pending",
+     "creator": "Léa",
+     "credits": 0,
+     "free": false,
+     "receivedAt": 1782896400000,
+     "effectiveAt": 1782896400000,
+     "immediate": true
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Résiliation de votre abonnement « Pending » confirmée",
+    "text": "Nous avons bien reçu la résiliation de votre abonnement « Pending » à Léa le 1 juillet 2026 à 11:00 (heure de Paris).\n\nRéférence de l'abonnement : sub_3\nDate de prise d'effet de la résiliation : 1 juillet 2026 à 11:00 (heure de Paris)\n\nSon premier paiement n'avait pas abouti : l'abonnement a pris fin immédiatement et rien ne vous sera facturé.\nLes cases déjà créditées restent utilisables, et tout ce que vous avez ouvert reste dans votre collection.\n\nVoir vos abonnements : https://onlycase.fr/#abonnements\nConservez cet e-mail : il confirme votre résiliation."
    }
   },
   {

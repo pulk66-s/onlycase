@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstan
 import { resetDb } from "../../test/db";
 import { addPhoto, createCase, createSeries, disableCreator, enableCreator, publishSeries } from "./creator";
 import { prisma } from "./db";
+import { resetFlagCache } from "./flags";
 import * as mail from "./mail";
 import { approveSeries } from "./moderation";
 import { checkoutSubscription } from "./payments";
@@ -401,6 +402,76 @@ describe("end of subscription email", () => {
       const { ended } = await endWith("unlucky", ({ planId }) => updatePlan(creatorUserId, planId, { active: false }));
       expect(ended).toMatchObject({ status: "ENDED", endReason: "PLAN_WITHDRAWN", credits: 2 });
       expect(errors).toHaveBeenCalledWith("subscription ended mail failed", ended.id, expect.any(Error));
+    } finally {
+      errors.mockRestore();
+    }
+  });
+});
+
+describe("cancellation confirmation (flag subscriptionCancellation, L.215-1-1 C. conso)", () => {
+  let sendMail: MockInstance<typeof mail.sendMail>;
+  const flag = (enabled: boolean) => prisma.featureFlag.upsert({ where: { key: "subscriptionCancellation" }, create: { key: "subscriptionCancellation", enabled }, update: { enabled } }).then(resetFlagCache);
+  beforeEach(() => { sendMail = vi.spyOn(mail, "sendMail").mockResolvedValue(undefined); });
+  afterEach(() => { sendMail.mockRestore(); resetFlagCache(); });
+  const cancelMails = () => sendMail.mock.calls.map((c) => c[0]).filter((m) => m.kind === "SUBSCRIPTION_CANCELLED");
+
+  it("is not sent while the flag is off: the cancellation works as before", async () => {
+    const sub = await subscribeAndPay((await plan()).id);
+    await cancelSubscription(buyerId, sub.id);
+    expect(await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: "ACTIVE", cancelAtPeriodEnd: true });
+    expect(cancelMails()).toHaveLength(0);
+  });
+
+  it("confirms once, on a durable medium, when it was received, the date it takes effect and its effects", async () => {
+    await flag(true);
+    const sub = await subscribeAndPay((await plan()).id);
+    await cancelSubscription(buyerId, sub.id);
+    await cancelSubscription(buyerId, sub.id); // a second click changes nothing and sends nothing
+    const mails = cancelMails();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: "b@test.local", subject: "Cancellation of your subscription “Weekly fan” confirmed" });
+    const effective = new Intl.DateTimeFormat("en", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(sub.currentPeriodEnd!);
+    expect(mails[0].text).toContain(`Subscription reference: ${sub.id}`);
+    expect(mails[0].text).toContain(`Cancellation takes effect on: ${effective} (Paris time)`);
+    expect(mails[0].text).toContain("We received your cancellation of the subscription “Weekly fan” to Lea on ");
+    expect(mails[0].text).toContain("You will not be charged for it any more.");
+    expect(mails[0].text).toContain("2 cases left to open");
+    expect(mails[0].text).toContain("resume the subscription from your profile");
+
+    // Resumed then cancelled again: a new cancellation, a new confirmation.
+    await resumeSubscription(buyerId, sub.id);
+    await cancelSubscription(buyerId, sub.id);
+    expect(cancelMails()).toHaveLength(2);
+    // The renewal sweep then ends it without another email.
+    await expire(sub.id);
+    await renewDueSubscriptions();
+    expect(await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ status: "ENDED", endReason: "CANCELED" });
+    expect(cancelMails()).toHaveLength(2);
+    expect(sendMail.mock.calls.filter((c) => c[0].kind === "SUBSCRIPTION_ENDED")).toHaveLength(0);
+  });
+
+  it("is in the member's language, and says an unpaid subscription ended at once", async () => {
+    await flag(true);
+    await prisma.user.update({ where: { id: buyerId }, data: { locale: "fr" } });
+    const p = await plan();
+    const period = await subscribe({ userId: buyerId, planId: p.id, idempotencyKey: randomUUID(), provider: "mock" });
+    await cancelSubscription(buyerId, period.subscriptionId!);
+    expect(await prisma.subscription.findUniqueOrThrow({ where: { id: period.subscriptionId! } })).toMatchObject({ status: "ENDED", endReason: "CANCELED" });
+    const [m] = cancelMails();
+    expect(m.subject).toBe("Résiliation de votre abonnement « Weekly fan » confirmée");
+    expect(m.text).toContain("Son premier paiement n'avait pas abouti");
+    expect(m.text).not.toContain("reprendre l'abonnement");
+  });
+
+  it("failing does not undo the cancellation", async () => {
+    await flag(true);
+    sendMail.mockRejectedValue(new Error("SMTP down"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const sub = await subscribeAndPay((await plan()).id);
+      await expect(cancelSubscription(buyerId, sub.id)).resolves.toBeUndefined();
+      expect(await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).toMatchObject({ cancelAtPeriodEnd: true });
+      expect(errors).toHaveBeenCalledWith("subscription cancellation mail failed", sub.id, expect.any(Error));
     } finally {
       errors.mockRestore();
     }

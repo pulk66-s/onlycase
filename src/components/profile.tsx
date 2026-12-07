@@ -126,7 +126,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
         </div>
       </section>
 
-      <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} />
+      <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} email={p.email} />
       <MyStreaksSection onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} />
       <ReferralSection toast={toast} />
 

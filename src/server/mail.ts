@@ -239,6 +239,39 @@ export const mails = {
       ].join("\n"),
     };
   },
+  /**
+   * Confirms a cancellation the member asked for (flag subscriptionCancellation, L.215-1-1 C. conso): when it was received, the date
+   * it takes effect and its effects, on a durable medium. Dates and times in Paris time.
+   */
+  subscriptionCancelled: (to: string, c: {
+    reference: string; plan: string; creator: string; credits: number; free: boolean; receivedAt: Date; effectiveAt: Date; immediate: boolean;
+  }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const when = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(d);
+    const vars = { plan: c.plan, creator: c.creator, received: when(c.receivedAt), effective: when(c.effectiveAt), reference: c.reference, link: `${appUrl()}/#abonnements` };
+    return {
+      to,
+      kind: "SUBSCRIPTION_CANCELLED",
+      subject: t("Cancellation of your subscription “{plan}” confirmed", vars),
+      text: [
+        t("We received your cancellation of the subscription “{plan}” to {creator} on {received} (Paris time).", vars),
+        "",
+        t("Subscription reference: {reference}", vars),
+        t("Cancellation takes effect on: {effective} (Paris time)", vars),
+        "",
+        c.immediate
+          ? t("Its first payment had not gone through: the subscription ended at once and nothing will be charged for it.")
+          : `${t("Until then the subscription stays as it is; after that date it will not be renewed.")} ${c.free ? t("No more free cases will be credited.") : t("You will not be charged for it any more.")}`,
+        c.credits > 0
+          ? t.plural(c.credits, { one: "The case already credited stays usable: {n} case left to open, whenever you like.", other: "The cases already credited stay usable: {n} cases left to open, whenever you like." })
+          : t("The cases already credited stay usable, and everything you opened stays in your collection."),
+        ...(c.immediate ? [] : [t("Changed your mind? You can resume the subscription from your profile until that date.")]),
+        "",
+        t("See your subscriptions: {link}", vars),
+        t("Keep this email: it confirms your cancellation."),
+      ].join("\n"),
+    };
+  },
   spendAlert: (to: string, a: { level: SpendAlertLevel; spentCents: number; limitCents: number | null }, locale: Locale = "en"): Mail => {
     const t = translator(locale);
     const fmt = (c: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(c / 100);
