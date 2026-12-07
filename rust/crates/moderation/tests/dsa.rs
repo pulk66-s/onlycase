@@ -57,12 +57,12 @@ fn notice(ctx: &Ctx) -> NoticeInput {
 }
 
 async fn submit(p: &Arc<Platform>, n: &NoticeInput, ip: &str) -> platform::Result<String> {
-    submit_notice(p, n, ip, None, Locale::En).await.map(|r| r.id)
+    submit_notice(p, n, ip, None, Locale::EN).await.map(|r| r.id)
 }
 
 /// Same, by a signed-in member (private messages can only be reported by a participant).
 async fn submit_as(p: &Arc<Platform>, n: &NoticeInput, ip: &str, user: &str) -> platform::Result<String> {
-    submit_notice(p, n, ip, Some(user), Locale::En).await.map(|r| r.id)
+    submit_notice(p, n, ip, Some(user), Locale::EN).await.map(|r| r.id)
 }
 
 /// A conversation between `fan0` and the creator, with one message from the fan (`m1`).
@@ -139,7 +139,7 @@ async fn post_with_host(p: &Arc<Platform>, host: &str, origin: &str, body: Value
 #[tokio::test]
 async fn notices_are_accepted_without_an_account_and_journaled() {
     let ctx = dsa_on(setup().await).await;
-    let r = submit_notice(&ctx.p, &notice(&ctx), "203.0.113.1", None, Locale::En).await.unwrap();
+    let r = submit_notice(&ctx.p, &notice(&ctx), "203.0.113.1", None, Locale::EN).await.unwrap();
     let (target_type, label, notifier, location): (String, String, Option<String>, String) =
         sqlx::query_as(r#"SELECT "targetType"::text, "targetLabel", "notifierId", "location" FROM "Notice""#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!((target_type.as_str(), label.as_str(), notifier), ("PHOTO", "#1 Morning coffee (Golden Hour)", None));
@@ -200,7 +200,7 @@ async fn the_notifier_gets_an_acknowledgement_without_their_text_a_few_a_day() {
     let ctx = dsa_on(setup().await).await;
     let lure = "https://evil.example/login click here";
     let n = NoticeInput { location: Some(lure.into()), explanation: format!("Win a prize at {lure}"), ..notice(&ctx) };
-    let r = submit_notice(&ctx.p, &n, "1", None, Locale::Fr).await.unwrap();
+    let r = submit_notice(&ctx.p, &n, "1", None, Locale::FR).await.unwrap();
     submit(&ctx.p, &NoticeInput { reason: "CHILD_SEXUAL_ABUSE".into(), name: None, email: None, ..notice(&ctx) }, "1").await.unwrap();
     let acks = mails(&ctx.p, "ana@x.fr", "");
     assert_eq!(acks.len(), 1);
