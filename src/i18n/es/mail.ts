@@ -123,5 +123,17 @@ const dict: Record<string, string> = {
   "@{user} reached the draft limit": "@{user} ha alcanzado el límite de borradores",
   "@{user} has {count} draft collections (maximum {max}). New collections are refused until they submit or delete a draft.": "@{user} tiene {count} colecciones en borrador (máximo {max}). Sus nuevas colecciones se rechazan hasta que envíe o borre un borrador.",
   "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.": "Los límites se configuran en el servidor: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. Como máximo un correo por miembro y límite cada 24 horas.",
+
+  // Confirmación de cancelación (flag subscriptionCancellation, L.215-1-1 C. conso)
+  "Cancellation of your subscription “{plan}” confirmed": "Cancelación de tu suscripción «{plan}» confirmada",
+  "We received your cancellation of the subscription “{plan}” to {creator} on {received} (Paris time).": "Hemos recibido la cancelación de tu suscripción «{plan}» a {creator} el {received} (hora de París).",
+  "Subscription reference: {reference}": "Referencia de la suscripción: {reference}",
+  "Cancellation takes effect on: {effective} (Paris time)": "La cancelación surte efecto el: {effective} (hora de París)",
+  "Its first payment had not gone through: the subscription ended at once and nothing will be charged for it.": "Su primer pago no se había completado: la suscripción terminó de inmediato y no se te cobrará nada.",
+  "Until then the subscription stays as it is; after that date it will not be renewed.": "Hasta entonces la suscripción sigue igual; después de esa fecha no se renovará.",
+  "No more free cases will be credited.": "No se abonarán más cajas gratuitas.",
+  "You will not be charged for it any more.": "No se te cobrará nada más por ella.",
+  "Changed your mind? You can resume the subscription from your profile until that date.": "¿Has cambiado de opinión? Puedes reanudar la suscripción desde tu perfil hasta esa fecha.",
+  "Keep this email: it confirms your cancellation.": "Conserva este correo: confirma tu cancelación.",
 };
 export default dict;

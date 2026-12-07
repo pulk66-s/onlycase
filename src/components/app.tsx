@@ -28,7 +28,7 @@ import type { OpeningFx } from "@/lib/opening-fx";
 import { isFreePlan } from "@/lib/creator-rules";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { StudioView } from "./studio";
-import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, useMySubscriptions } from "./subscriptions";
+import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, SUBSCRIPTIONS_ANCHOR, useMySubscriptions } from "./subscriptions";
 import { ThemeMenu } from "./theme-picker";
 import { CaseTip, CollectionTip, DuplicateTip, ExploreTip, TipsProvider, useTips, useTipsState, WelcomeTip } from "./tips";
 import { TIP_HELP, tipToShow, type TipId, type TipsAction, type TipSurface } from "@/lib/tips";
@@ -441,6 +441,12 @@ export function App({ onLogout }: { onLogout: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stageCase]);
   const flags = useFlags();
+  // Links to the subscriptions (#abonnements: footer, emails) with the flag subscriptionCancellation: the profile, where
+  // MySubscriptionsSection scrolls itself into view. Waits for the flag (read after the first render), hence its own effect.
+  const legalCancellation = flags.subscriptionCancellation;
+  useEffect(() => {
+    if (legalCancellation && window.location.hash === `#${SUBSCRIPTIONS_ANCHOR}`) queueMicrotask(() => setTab("profile"));
+  }, [legalCancellation]);
   const unavailable = <p className="section note">{t("This feature is temporarily unavailable.")}</p>;
   const betaOpen = flags.feedback || flags.featureRequests || flags.betaScore || me?.role === "ADMIN";
   const questsOn = (flags.betaScore && flags.quests) || me?.role === "ADMIN";

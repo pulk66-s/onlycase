@@ -129,6 +129,7 @@ valeur attendue n'est écrite à la main.
 | `several_credits_open_at_once` | 10 crédits s'ouvrent d'un coup |
 | `opening_credits_checks_quantity_key_seed_and_drop` | Quantité 1 à 10, clé valide et pas déjà utilisée ailleurs, caisse en vente, graine client |
 | `cancel_and_resume` | Payé : annulé en fin de période (annulation réversible) ; jamais payé : terminé tout de suite ; terminé ou formule retirée : pas de reprise |
+| `a_cancellation_is_confirmed_by_email_with_the_flag` | Flag `subscriptionCancellation` : un seul e-mail de confirmation par résiliation effective (payé ou jamais payé), aucun e-mail flag coupé |
 | `renewals_bill_the_next_period_once` | Deux balayages simultanés : une seule facturation, à la suite de la précédente ; crédits cumulés ; une facture par période |
 | `renewals_never_bill_missed_periods` | Après une longue panne : un seul renouvellement, la période repart maintenant |
 | `renewals_stop_after_a_cancellation` | Annulé : terminé `CANCELED`, crédits gardés ; se réabonner réutilise l'abonnement |
