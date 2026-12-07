@@ -48,3 +48,14 @@ export function applyTipsAction(state: TipsState, action: TipsAction): { seen: s
   if (action.seen && !seen.includes(action.seen)) seen.push(action.seen);
   return { seen, off };
 }
+
+/** Changes sent to the account so far (`seq`) and how many of them are still on their way (`pending`). */
+export type TipsSync = { seq: number; pending: number };
+
+/**
+ * Whether an account read (GET /api/me) may replace the tips on screen. Only when no change was made since the read
+ * started and none was still on its way then: otherwise the server may have answered before storing it, and the read
+ * would bring a dismissed tip back. In that case the answer of the latest PUT /api/me/tips sets the state; with nothing
+ * pending, the account stays the authority.
+ */
+export const accountReadApplies = (atStart: TipsSync, now: TipsSync) => atStart.pending === 0 && atStart.seq === now.seq;

@@ -8,6 +8,7 @@
 pub mod data;
 pub mod demo;
 pub mod demo_creators;
+pub mod demo_exif;
 pub mod demo_fans;
 pub mod demo_media;
 pub mod http;

@@ -52,7 +52,9 @@ export const RULES: Rule[] = [
   { table: "Session", period: "session", where: `t."expiresAt" < $1` },
   { table: "ApiToken", period: "apiToken", where: `t."expiresAt" < $1` },
   { table: "EmailToken", period: "emailToken", where: `(t."expiresAt" < $1 OR t."usedAt" < $1)` },
+  { table: "TwoFactorChallenge", period: "twoFactorChallenge", where: `t."expiresAt" < $1` },
   { table: "RateLimitHit", period: "rateLimitHit", where: `t."at" < $1` },
+  { table: "StorageUpload", period: "storageUpload", where: `t."createdAt" < $1` },
   { table: "EmailLog", period: "emailLog", where: `t."createdAt" < $1` },
   { table: "ConnectionLog", period: "connectionLog", where: `t."createdAt" < $1` },
   { table: "ServerSeed", period: "unusedRevealedSeed", where: `t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")` },
@@ -84,6 +86,9 @@ export const RULES: Rule[] = [
   },
   { table: "SpendAlert", period: "spendAlert", where: `t."createdAt" < $1` },
   { table: "BudgetRequest", period: "decidedBudgetRequest", where: `t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1` },
+  { table: "CombatGame", period: "finishedCombatGame", where: `t."status" <> 'ACTIVE' AND t."finishedAt" < $1` },
+  { table: "CombatGame", period: "idleCombatGame", where: `t."status" = 'ACTIVE' AND t."updatedAt" < $1` },
+  { table: "ClientError", period: "clientError", where: `t."lastSeen" < $1` },
   { table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1` },
 ];
 

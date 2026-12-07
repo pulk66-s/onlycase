@@ -40,6 +40,7 @@ async fn wipes_personal_data_and_keeps_the_row_and_needs_the_password() {
     assert_eq!(ctx.count("Session", &format!(r#""userId" = '{}'"#, u.id)).await, 0);
     assert_eq!(code(delete_account(&ctx.p, &u.id, None).await), ErrorCode::NOT_FOUND);
     identity::accounts::register(&ctx.p, signup("ann@test.local", "ann")).await.unwrap();
+    platform::background::settle().await;
 }
 
 /// Messages and conversations are deleted, but those a report relies on are kept (body blanked, snapshot intact).
@@ -109,6 +110,7 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
     let ctx = common::setup_with(common::settings().with("STORAGE_DIR", dir.to_str().unwrap())).await;
     ctx.set_flag("beta", false).await;
     identity::accounts::register(&ctx.p, signup("jeanne@test.local", "jeanne")).await.unwrap();
+    platform::background::settle().await;
     let u = ctx.user("jeanne@test.local").await;
     let other = ctx.member("other", None).await;
     let demo = test_support::create_demo_series(ctx.pool(), "", None).await;
@@ -133,13 +135,16 @@ async fn erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscripti
         format!(r#"INSERT INTO "FeatureFollow" ("requestId", "userId") VALUES ('fr2', '{id}'), ('fr2', '{oid}')"#),
         // Favourite cases: hers go, the other member's stay.
         format!(r#"INSERT INTO "Favourite" ("userId", "caseId") VALUES ('{id}', '{0}'), ('{oid}', '{0}')"#, demo.case_id),
+        // Card combat: her games and her progress go.
+        format!(r#"INSERT INTO "CombatGame" ("id", "userId", "trainerLevel", "rulesVersion", "seedHash", "decks", "updatedAt") VALUES ('cg', '{id}', 1, 'combat-v1', 'h', '{{}}', now())"#),
+        format!(r#"INSERT INTO "CombatProgress" ("userId", "badges", "updatedAt") VALUES ('{id}', ARRAY['first-win'], now())"#),
     ] {
         ctx.exec(&sql).await;
     }
     assert!(ctx.count("EmailLog", r#""to" = 'jeanne@test.local'"#).await > 0);
     assert!(ctx.count("EmailToken", "").await > 0);
     delete_account(&ctx.p, id, Some(PASSWORD)).await.unwrap();
-    for table in ["AccessRequest", "Feedback", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken", "FeatureVote"] {
+    for table in ["AccessRequest", "Feedback", "FeatureRequestAttachment", "BetaPoint", "UserBlock", "EmailToken", "FeatureVote", "CombatGame", "CombatProgress"] {
         assert_eq!(ctx.count(table, "").await, 0, "{table}");
     }
     assert_eq!(ctx.count("FeatureRequest", &format!(r#""userId" = '{id}'"#)).await, 0);
@@ -174,6 +179,7 @@ async fn erases_the_request_on_account_deletion_and_includes_it_in_the_data_expo
     identity::access_requests::decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
     let user_id = identity::accounts::register(&ctx.p, identity::accounts::SignUp { invite_token: Some(&token), ..signup("", "jeanne") }).await.unwrap().unwrap();
+    platform::background::settle().await;
     engagement::beta::send_feedback(&ctx.p, &user_id, engagement::beta::FeedbackInput { kind: "IDEA", message: "More collections", page: None, user_agent: None }).await.unwrap();
     let data = identity::profile::export_user_data(&ctx.p, &user_id).await.unwrap();
     assert_eq!(data.beta_access_request.as_ref().unwrap().first_name, "Jeanne");

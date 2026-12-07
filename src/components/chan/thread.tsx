@@ -9,6 +9,7 @@ import { api, PITY_DISABLED, randomClientSeed, type CaseData, type Collection, t
 import { eur, pct } from "../lab/shared";
 import { Waiver } from "./waiver";
 import { bare, fileName, getNo, GETS, hash, hrefOf, repeats, stamp } from "./lib";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 type Line = HistoryItem & { caseName: string };
 /** A post made during this visit: its number is drawn from the pulled rarity. */
@@ -238,7 +239,7 @@ export function Thread({ slug, me, cases, boards, onPosted }: { slug: string; me
               file={src ? { thumb: src, full: ph!.imageUrl ?? src, kind: ph!.thumbUrl ? "image" : ph!.kind, fullKind: ph!.kind, name: fileName(h.photo.number, h.photo.title, ph!.kind) } : undefined}>
               <QuoteLink no={nums.photo.get(h.photo.number)} /><br />
               <b style={{ color: h.rarity.color }}>{h.rarity.label}</b><br />
-              <Q>{h.isNew ? "nouvelle" : `doublon, +${h.shardsGained} éclats`}</Q>
+              <Q>{h.isNew ? "nouvelle" : creditedOr(h, (n) => `doublon, +${n} éclats`, "doublon")}</Q>
               {level > 0 && <Q>{GETS[level]}</Q>}
             </Post>
           );
@@ -384,7 +385,7 @@ function FreshPost({ f, photoNo }: { f: Fresh; photoNo?: number }) {
         {landed ? (
           <>
             <b style={{ color: o.tier.color }}>{o.tier.label}</b><br />
-            <Q>{o.isNew ? "nouvelle" : `doublon, +${o.shardsGained} éclats`}</Q>
+            <Q>{o.isNew ? "nouvelle" : creditedOr(o, (n) => `doublon, +${n} éclats`, "doublon")}</Q>
             {level > 0 && <Q>{level > 1 ? `${GETS[level]}, check 'em` : GETS[level]}</Q>}
             {f.complete && <span className="banned">(L&apos;UTILISATEUR A COMPLÉTÉ CETTE SÉRIE)</span>}
           </>

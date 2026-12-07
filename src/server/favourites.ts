@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { hiddenInReview } from "./review-visibility";
 import { searchCatalog } from "./search";
 
 /**
@@ -7,10 +8,13 @@ import { searchCatalog } from "./search";
  * no purchase, no reminder. A starred case stays listed once it is off sale (`onSale: false`). Only the member sees them.
  */
 
-/** The case behind a slug, as long as its page can be seen (the same rule as `GET /api/cases/[slug]`: not a draft). */
-async function visibleCaseId(slug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, series: { select: { status: true } } } });
-  if (!kase || kase.series.status === "DRAFT") throw new AppError("NOT_FOUND");
+/**
+ * The case behind a slug, as long as its page can be seen (the same rule as `GET /api/cases/[slug]`: not a draft, and a
+ * collection in review only by its creator).
+ */
+async function visibleCaseId(userId: string, slug: string) {
+  const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, series: { select: { status: true, creator: { select: { userId: true } } } } } });
+  if (!kase || kase.series.status === "DRAFT" || hiddenInReview(kase.series.status, kase.series.creator.userId, userId)) throw new AppError("NOT_FOUND");
   return kase.id;
 }
 
@@ -18,7 +22,7 @@ const countOf = (userId: string) => prisma.favourite.count({ where: { userId, ca
 
 /** Stars a case. Starring it again keeps the first date. */
 export async function addFavourite(userId: string, caseSlug: string) {
-  const caseId = await visibleCaseId(caseSlug);
+  const caseId = await visibleCaseId(userId, caseSlug);
   await prisma.favourite.createMany({ data: [{ userId, caseId }], skipDuplicates: true });
   return { favourite: true, count: await countOf(userId) };
 }

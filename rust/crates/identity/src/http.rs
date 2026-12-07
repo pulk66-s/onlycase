@@ -8,17 +8,19 @@ use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use engagement::referrals::REFERRAL_COOKIE;
 use mail::access_email::{decision_page_html, verify_access_action, AccessAction, DecisionForm, DecisionPage, RequestInfo};
 use mail::{app_url, dev_links_enabled};
-use platform::auth::{cookie, current_user, end_session, require_admin, require_user, start_session};
+use platform::auth::{cookie, current_session, current_user, current_user_or_stale, end_session, require_admin, require_super_admin, require_user, start_session_with};
+use platform::i18n::{enabled_locales, member_locale, offered_cookie_locale, request_locale};
 use platform::connection_log::{self, client_of, failure_reason};
-use platform::http::{assert_same_origin, json_body};
+use platform::http::{assert_same_origin, json_body, optional_json_body};
+use platform::request_body::{BodyBytes, CappedBody};
 use platform::i18n::{locale_of, t, translate, Locale, LOCALE_COOKIE};
 use platform::list_query::{end_of_day, list_params, query_of};
-use platform::ratelimit::{client_ip, rate_limit};
+use platform::ratelimit::{limit_ip, rate_limit};
 use platform::{vars, AppState, Error, ErrorCode, Flag, Result};
 use serde_json::{json, Value};
 
@@ -26,10 +28,16 @@ use crate::access_requests::{decide_access_request, invitation, invite_only, lis
 use crate::accounts::{create_dev_account, login, login_with_google, normalize_email, register, request_password_reset, resend_verification, reset_password, verify_email, SignUp};
 use crate::cookies::{next_cookie, CookieOptions};
 use crate::google::{fetch_google_profile, google_configured, start_google_flow};
+use crate::login_alerts::alert_if_new_device;
 use crate::profile::{
     accept_current_terms, change_password, change_username, export_user_data, get_profile, search_history, self_exclude, set_weekly_limit, waive_withdrawal, HistoryQuery,
 };
 use crate::tips::{update_tips, TipsAction, TIP_IDS};
+use crate::two_factor::{
+    assert_first_password_allowed, assert_reauthenticated, check_second_factor, confirm_enrolment, consume_challenge, create_challenge, disable_two_factor, find_challenge,
+    limit_account_code_attempts, limit_code_attempts, needs_second_factor, reset_two_factor, start_enrolment, two_factor_status, CODE_ATTEMPTS_PER_IP,
+    WINDOW as TWO_FACTOR_WINDOW,
+};
 use crate::validate::{boolean, email, int, len_between, nullish_string, object, optional_string, string};
 
 type ApiResult = Result<Response>;
@@ -44,6 +52,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/access-requests/decide", get(decide_get).post(decide_post))
         .route("/api/admin/access-requests", get(admin_list))
         .route("/api/admin/access-requests/{id}", post(admin_decide))
+        .route("/api/admin/users/{id}/two-factor", delete(admin_reset_two_factor))
         .route("/api/auth/config", get(auth_config))
         .route("/api/auth/dev-bypass", post(dev_bypass))
         .route("/api/auth/forgot-password", post(forgot_password))
@@ -55,6 +64,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/request-access", post(request_access_route))
         .route("/api/auth/resend-verification", post(resend_route))
         .route("/api/auth/reset-password", post(reset_route))
+        .route("/api/auth/two-factor", post(two_factor_route))
         .route("/api/auth/verify-email", get(verify_email_route))
         .route("/api/beta/invite", get(beta_invite))
         .route("/api/dev/accounts", get(dev_accounts))
@@ -69,6 +79,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/me/self-exclusion", post(me_self_exclusion))
         .route("/api/me/terms", post(me_terms))
         .route("/api/me/tips", put(me_tips))
+        .route("/api/me/two-factor", get(me_two_factor))
+        .route("/api/me/two-factor/disable", post(me_two_factor_disable))
+        .route("/api/me/two-factor/enable", post(me_two_factor_enable))
+        .route("/api/me/two-factor/setup", post(me_two_factor_setup))
         .route("/api/me/username", put(me_username))
         .route("/api/me/withdrawal-waiver", post(me_withdrawal_waiver))
 }
@@ -85,6 +99,44 @@ fn with_cookies(mut res: Response, cookies: impl IntoIterator<Item = HeaderValue
         res.headers_mut().append(header::SET_COOKIE, c);
     }
     res
+}
+
+/// `startSession`: the session cookie, then, when this browser has no language cookie yet, the account's language, so a
+/// member signing in on a new device finds the interface in their language.
+async fn session_cookies(p: &AppState, headers: &HeaderMap, user_id: &str) -> Result<Vec<HeaderValue>> {
+    session_cookies_with(p, headers, user_id, false).await
+}
+
+/// [`session_cookies`]; `two_factor`: the session passed the two-factor code step.
+async fn session_cookies_with(p: &AppState, headers: &HeaderMap, user_id: &str, two_factor: bool) -> Result<Vec<HeaderValue>> {
+    let mut cookies = vec![start_session_with(p, user_id, two_factor).await?];
+    cookies.extend(settle_member_locale(p, headers, user_id, None).await?);
+    Ok(cookies)
+}
+
+/// `settleMemberLocale`: when the browser has no usable `oc_locale` (none, unknown, or a language whose flag is now
+/// off), the member's language (browser if offered, else account) goes into both the cookie and `User.locale`; the
+/// returned `Set-Cookie`. A valid cookie is the member's choice and is left alone.
+async fn settle_member_locale(p: &AppState, headers: &HeaderMap, user_id: &str, stored: Option<&str>) -> Result<Option<HeaderValue>> {
+    let enabled = enabled_locales(&p.flags).await?;
+    if offered_cookie_locale(headers, &enabled).is_some() {
+        return Ok(None);
+    }
+    let current: Option<String> = match stored {
+        Some(s) => Some(s.to_string()),
+        None => sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?,
+    };
+    let accept = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok());
+    let locale = member_locale(accept, current.as_deref(), &enabled);
+    if current.as_deref() != Some(locale.as_str()) {
+        sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(user_id).bind(locale.as_str()).execute(&p.pool).await?;
+    }
+    Ok(Some(locale_cookie(p, locale)))
+}
+
+/// The one-year `oc_locale` cookie.
+fn locale_cookie(p: &AppState, locale: Locale) -> HeaderValue {
+    next_cookie(LOCALE_COOKIE, locale.as_str(), &CookieOptions { path: Some("/"), max_age: Some(365 * 86_400), same_site: Some("lax"), ..Default::default() }, p.now())
 }
 
 fn ok() -> Response {
@@ -108,7 +160,7 @@ fn referral_code(headers: &HeaderMap) -> Option<String> {
 }
 
 /// `body.parse(await req.json())` of an object schema.
-fn parse_object(body: &Bytes) -> Result<serde_json::Map<String, Value>> {
+fn parse_object(body: &impl BodyBytes) -> Result<serde_json::Map<String, Value>> {
     Ok(object(&json_body(body)?)?.clone())
 }
 
@@ -141,7 +193,7 @@ struct DecideRow {
 /// Accept / decline buttons of the "new access request" email. GET only shows a confirmation page (mail scanners
 /// open links by themselves); the POST of its button decides.
 async fn decide_respond(p: &AppState, method: &Method, headers: &HeaderMap, token: Option<String>, confirm: bool) -> Response {
-    let locale = locale_of(headers);
+    let locale = request_locale(&p.flags, headers).await.unwrap_or_else(|_| locale_of(headers));
     let home = app_url(p);
     let outcome = async {
         if confirm {
@@ -227,8 +279,12 @@ async fn form_token(headers: &HeaderMap, body: Bytes) -> Option<String> {
     None
 }
 
-async fn decide_post(State(p): State<AppState>, method: Method, headers: HeaderMap, body: Bytes) -> Response {
-    let token = form_token(&headers, body).await;
+async fn decide_post(State(p): State<AppState>, method: Method, headers: HeaderMap, body: CappedBody) -> Response {
+    // `readForm(req).catch(() => null)`: a body over the cap reads as no form.
+    let token = match body.bytes() {
+        Ok(b) => form_token(&headers, b.clone()).await,
+        Err(_) => None,
+    };
     decide_respond(&p, &method, &headers, token, true).await
 }
 
@@ -242,7 +298,7 @@ async fn admin_list(State(p): State<AppState>, headers: HeaderMap, RawQuery(quer
     Ok(Json(json!({ "requests": list_access_requests(&p, &status).await? })).into_response())
 }
 
-async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let b = parse_object(&body)?;
     let approve = match b.get("action").and_then(Value::as_str) {
@@ -260,19 +316,19 @@ async fn auth_config(State(p): State<AppState>) -> ApiResult {
 }
 
 /// Development only (MAIL_DEV_LINKS=1): an already-verified test account, signed in at once.
-async fn dev_bypass(State(p): State<AppState>) -> ApiResult {
+async fn dev_bypass(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     if !dev_links_enabled(&p) {
         return Ok(not_found_empty());
     }
     let user = create_dev_account(&p).await?;
-    let session = start_session(&p, &user.id).await?;
-    Ok(with_cookies(Json(json!({ "ok": true, "email": user.email })).into_response(), [session]))
+    let session = session_cookies(&p, &headers, &user.id).await?;
+    Ok(with_cookies(Json(json!({ "ok": true, "email": user.email })).into_response(), session))
 }
 
-async fn forgot_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn forgot_password(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
-    rate_limit(&p, &format!("forgot-ip:{}", client_ip(&headers)), 10, HOUR).await?;
+    rate_limit(&p, &format!("forgot-ip:{}", limit_ip(&headers)), 10, HOUR).await?;
     rate_limit(&p, &format!("forgot:{}", normalize_email(address)), 3, HOUR).await?;
     request_password_reset(&p, address).await?;
     Ok(ok())
@@ -350,23 +406,29 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
         return Err(Error::internal("Cannot read properties of null (reading 'state')"));
     }
     let state = saved.get("state");
-    let state_ok = truthy(state) && matches!((state, param(&query, "state")), (Some(Value::String(s)), Some(q)) if *s == q);
+    let state_ok = truthy(state) && matches!((state, param(&query, "state")), (Some(Value::String(s)), Some(q)) if platform::session::same_secret(s, &q));
     if !state_ok {
         return Ok(respond(back(Some("google_failed"))));
     }
     let client = client_of(&headers);
     let mut profile = None;
     let outcome = async {
-        rate_limit(&p, &format!("google-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
+        rate_limit(&p, &format!("google-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
         let g = profile.insert(fetch_google_profile(&p, &code, &js_string(saved.get("verifier"))).await?);
         let user = login_with_google(&p, g, truthy(saved.get("consent")), referral_code(&headers).as_deref()).await?;
-        Ok::<_, Error>((start_session(&p, &user.id).await?, user.id))
+        // Two-factor authentication (flag twoFactor): back to the sign-in screen, on its code step; no session yet.
+        if needs_second_factor(&p, &user.id).await? {
+            return Ok::<_, Error>(GoogleOutcome::SecondFactor(two_factor_cookie(&p, &create_challenge(&p, &user.id, "google").await?, TWO_FACTOR_TTL_S)));
+        }
+        Ok(GoogleOutcome::Session(session_cookies(&p, &headers, &user.id).await?, user.id))
     }
     .await;
     Ok(match outcome {
-        Ok((session, user_id)) => {
-            connection_log::record(&p, &client, "google", true, Some(&user_id), None).await;
-            with_cookies(back(None), [clear.clone(), session])
+        Ok(GoogleOutcome::SecondFactor(pending)) => with_cookies(see_other(&format!("{}/?twofactor=1", app_url(&p))), [clear.clone(), pending]),
+        Ok(GoogleOutcome::Session(session, user_id)) => {
+            // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+            alert_if_new_device(&p, connection_log::record(&p, &client, "google", true, Some(&user_id), None).await, false);
+            with_cookies(back(None), std::iter::once(clear.clone()).chain(session))
         }
         Err(e) => {
             // Connection log: every refused Google sign-in past the rate limit, with the account it matched if any.
@@ -404,12 +466,18 @@ async fn google_callback(State(p): State<AppState>, headers: HeaderMap, RawQuery
     })
 }
 
-async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// What a Google sign-in that went through gives: a session, or the code step of two-factor authentication.
+enum GoogleOutcome {
+    Session(Vec<HeaderValue>, String),
+    SecondFactor(HeaderValue),
+}
+
+async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
     let password = string(&b, "password")?;
     len_between("password", password, 1, 200)?;
-    rate_limit(&p, &format!("login-ip:{}", client_ip(&headers)), 30, QUARTER).await?;
+    rate_limit(&p, &format!("login-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
     rate_limit(&p, &format!("login:{}", normalize_email(address)), 8, QUARTER).await?;
     let client = client_of(&headers);
     let user = match login(&p, address, password).await {
@@ -419,9 +487,15 @@ async fn login_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
             return Err(e);
         }
     };
-    let session = start_session(&p, &user.id).await?;
-    connection_log::record(&p, &client, "password", true, Some(&user.id), None).await;
-    Ok(with_cookies(ok(), [session]))
+    // Two-factor authentication (flag twoFactor): no session yet, the code step (POST /api/auth/two-factor) opens it.
+    if needs_second_factor(&p, &user.id).await? {
+        let pending = two_factor_cookie(&p, &create_challenge(&p, &user.id, "password").await?, TWO_FACTOR_TTL_S);
+        return Ok(with_cookies(Json(json!({ "twoFactor": true })).into_response(), [pending]));
+    }
+    let session = session_cookies(&p, &headers, &user.id).await?;
+    // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+    alert_if_new_device(&p, connection_log::record(&p, &client, "password", true, Some(&user.id), None).await, false);
+    Ok(with_cookies(ok(), session))
 }
 
 async fn logout(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
@@ -438,9 +512,9 @@ fn username_field(b: &serde_json::Map<String, Value>) -> Result<String> {
     Ok(username.to_string())
 }
 
-async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Signups).await?;
-    rate_limit(&p, &format!("register:{}", client_ip(&headers)), 10, HOUR).await?;
+    rate_limit(&p, &format!("register:{}", limit_ip(&headers)), 10, HOUR).await?;
     let referral = referral_code(&headers);
     let b = parse_object(&body)?;
     // With an invitation, the invited address is used and this field is ignored.
@@ -457,6 +531,10 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
     if let Some(t) = invite_token {
         len_between("inviteToken", t, 0, 200)?;
     }
+    // Per address too (a typed address only: an invitation brings its own), before anything tells whether it is known.
+    if invite_token.is_none_or(str::is_empty) && !address.is_empty() {
+        rate_limit(&p, &format!("register-email:{}", normalize_email(address)), 5, HOUR).await?;
+    }
     let user_id = register(
         &p,
         SignUp {
@@ -465,7 +543,7 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
             password,
             accept_terms,
             adult,
-            locale: Some(locale_of(&headers)),
+            locale: Some(request_locale(&p.flags, &headers).await?),
             invite_token,
             referral_code: referral.as_deref(),
         },
@@ -474,16 +552,16 @@ async fn register_route(State(p): State<AppState>, headers: HeaderMap, body: Byt
     let body = Json(json!({ "ok": true, "signedIn": user_id.is_some() })).into_response();
     Ok(match user_id {
         Some(id) => {
-            let session = start_session(&p, &id).await?;
+            let session = session_cookies(&p, &headers, &id).await?;
             connection_log::record(&p, &client_of(&headers), "register", true, Some(&id), None).await;
-            with_cookies(body, [session])
+            with_cookies(body, session)
         }
         None => body,
     })
 }
 
-async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    rate_limit(&p, &format!("request-access:{}", client_ip(&headers)), 5, HOUR).await?;
+async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    rate_limit(&p, &format!("request-access:{}", limit_ip(&headers)), 5, HOUR).await?;
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
     let first_name = platform::text::js_trim(string(&b, "firstName")?).to_string();
@@ -502,26 +580,27 @@ async fn request_access_route(State(p): State<AppState>, headers: HeaderMap, bod
     if b.get("adult") != Some(&Value::Bool(true)) {
         return Err(Error::invalid(&["adult"], "You must be 18 or older."));
     }
+    rate_limit(&p, &format!("request-access-email:{}", normalize_email(address)), 3, HOUR).await?;
     let referral = referral_code(&headers);
     request_access(
         &p,
-        AccessInput { email: address, first_name: &first_name, last_name: &last_name, username: &username, creator, message, locale: Some(locale_of(&headers)), referral_code: referral.as_deref() },
+        AccessInput { email: address, first_name: &first_name, last_name: &last_name, username: &username, creator, message, locale: Some(request_locale(&p.flags, &headers).await?), referral_code: referral.as_deref() },
     )
     .await?;
     Ok(ok())
 }
 
-async fn resend_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn resend_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
     let address = email(&b, "email")?;
-    rate_limit(&p, &format!("resend-ip:{}", client_ip(&headers)), 10, HOUR).await?;
+    rate_limit(&p, &format!("resend-ip:{}", limit_ip(&headers)), 10, HOUR).await?;
     rate_limit(&p, &format!("resend:{}", normalize_email(address)), 3, HOUR).await?;
     resend_verification(&p, address).await?;
     Ok(ok())
 }
 
-async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    rate_limit(&p, &format!("reset-ip:{}", client_ip(&headers)), 20, HOUR).await?;
+async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    rate_limit(&p, &format!("reset-ip:{}", limit_ip(&headers)), 20, HOUR).await?;
     let b = parse_object(&body)?;
     let token = string(&b, "token")?;
     len_between("token", token, 10, 200)?;
@@ -531,10 +610,15 @@ async fn reset_route(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     Ok(ok())
 }
 
-/// The link of the verification email: validates the address, then back to the sign-in screen.
-async fn verify_email_route(State(p): State<AppState>, RawQuery(query): RawQuery) -> ApiResult {
+/// The link of the verification email: validates the address, then back to the sign-in screen. Past the per-address
+/// limit the answer is the same as for a wrong link.
+async fn verify_email_route(State(p): State<AppState>, headers: HeaderMap, RawQuery(query): RawQuery) -> ApiResult {
     let token = param(&query, "token").unwrap_or_default();
-    let result = match verify_email(&p, &token).await {
+    let checked = async {
+        rate_limit(&p, &format!("verify-ip:{}", limit_ip(&headers)), 30, QUARTER).await?;
+        verify_email(&p, &token).await
+    };
+    let result = match checked.await {
         Ok(()) => "verified=1",
         Err(Error::App { .. }) => "error=invalid_link",
         Err(e) => return Err(e),
@@ -544,7 +628,7 @@ async fn verify_email_route(State(p): State<AppState>, RawQuery(query): RawQuery
 
 /// Who an invitation link is for. 400 `INVALID_TOKEN` when invalid, used or expired.
 async fn beta_invite(State(p): State<AppState>, headers: HeaderMap, RawQuery(query): RawQuery) -> ApiResult {
-    rate_limit(&p, &format!("invite-check:{}", client_ip(&headers)), 30, QUARTER).await?;
+    rate_limit(&p, &format!("invite-check:{}", limit_ip(&headers)), 30, QUARTER).await?;
     let token = param(&query, "token").unwrap_or_default();
     let invite = if token.is_empty() { None } else { invitation(&p, &token).await? };
     let invite = invite.ok_or_else(|| Error::msg(ErrorCode::INVALID_TOKEN, "This invitation is invalid, already used or expired."))?;
@@ -577,7 +661,7 @@ async fn dev_accounts(State(p): State<AppState>, headers: HeaderMap) -> ApiResul
 }
 
 /// Development only (MAIL_DEV_LINKS=1): signs in as one of the local test accounts without a password.
-async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     if !dev_links_enabled(&p) {
         return Ok(not_found_empty());
     }
@@ -593,41 +677,62 @@ async fn dev_switch(State(p): State<AppState>, headers: HeaderMap, body: Bytes) 
     let id = found.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     end_session(&p, &headers).await?;
     // Next keeps one Set-Cookie per name: the new session's.
-    let session = start_session(&p, &id).await?;
-    Ok(with_cookies(ok(), [session]))
+    let session = session_cookies(&p, &headers, &id).await?;
+    Ok(with_cookies(ok(), session))
 }
 
 /* ---------- language ---------- */
 
 /// Chooses the interface language: a cookie for everyone, plus the account (used for emails) when signed in.
-async fn set_locale(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_locale(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let b = parse_object(&body)?;
-    let locale = b.get("locale").and_then(Value::as_str).and_then(Locale::parse).ok_or_else(|| Error::invalid(&["locale"], "Invalid option: expected one of \"en\"|\"fr\""))?;
-    let cookie = next_cookie(LOCALE_COOKIE, locale.as_str(), &CookieOptions { path: Some("/"), max_age: Some(365 * 86_400), same_site: Some("lax"), ..Default::default() }, p.now());
+    let locale = b.get("locale").and_then(Value::as_str).and_then(Locale::parse).ok_or_else(|| Error::invalid(&["locale"], &invalid_locale_message()))?;
+    // A language still behind its flag cannot be chosen yet.
+    if !enabled_locales(&p.flags).await?.contains(&locale) {
+        return Err(Error::msg(ErrorCode::FEATURE_DISABLED, "This feature is temporarily unavailable."));
+    }
+    let cookie = locale_cookie(&p, locale);
     if let Some(user) = current_user(&p, &headers).await? {
         sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(locale.as_str()).execute(&p.pool).await?;
     }
     Ok(with_cookies(Json(json!({ "locale": locale.as_str() })).into_response(), [cookie]))
 }
 
+/// zod's message for `z.enum(LOCALES)`: `Invalid option: expected one of "en"|"fr"`.
+fn invalid_locale_message() -> String {
+    let codes: Vec<String> = platform::i18n::locales().iter().map(|l| format!("\"{l}\"")).collect();
+    format!("Invalid option: expected one of {}", codes.join("|"))
+}
+
 /* ---------- me ---------- */
 
 async fn me(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
-    let user = require_user(&p, &headers).await?;
-    // The language shown is the language of our emails: keep the account in line with the visitor's cookie.
-    let locale = locale_of(&headers);
-    if user.locale != locale.as_str() {
-        sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(locale.as_str()).execute(&p.pool).await?;
+    // The bootstrap call of the app: the only one that clears a stale session cookie (`current_user_or_stale`).
+    let user = match current_user_or_stale(&p, &headers).await? {
+        (Some(user), _) => user,
+        (None, clear) => return Ok(with_cookies(Error::msg(ErrorCode::UNAUTHENTICATED, "Sign in to continue.").into_response(), clear)),
+    };
+    // The language shown is the language of our emails: keep the account in line with the visitor's explicit choice (the
+    // cookie). Without a usable cookie, the member's language (browser, else account) goes into both.
+    let enabled = enabled_locales(&p.flags).await?;
+    let mut set = None;
+    match offered_cookie_locale(&headers, &enabled) {
+        Some(l) => {
+            if user.locale != l.as_str() {
+                sqlx::query(r#"UPDATE "User" SET "locale" = $2 WHERE "id" = $1"#).bind(&user.id).bind(l.as_str()).execute(&p.pool).await?;
+            }
+        }
+        None => set = settle_member_locale(&p, &headers, &user.id, Some(&user.locale)).await?,
     }
-    Ok(Json(get_profile(&p, &user.id).await?).into_response())
+    Ok(with_cookies(Json(get_profile(&p, &user.id).await?).into_response(), set))
 }
 
 /// Erases the signed-in account (POST, so the confirmation password travels in a body).
-async fn me_delete(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_delete(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("delete-account:{}", user.id), 5, HOUR).await?;
     // `await req.json().catch(() => ({}))`: a body that is not JSON reads as `{}`.
-    let parsed = serde_json::from_slice::<Value>(&body).unwrap_or_else(|_| json!({}));
+    let parsed = optional_json_body(&body)?;
     let b = object(&parsed)?;
     let password = optional_string(b, "password")?;
     if let Some(pw) = password {
@@ -671,7 +776,7 @@ async fn me_history(State(p): State<AppState>, headers: HeaderMap, RawQuery(quer
     Ok(Json(search_history(&p, &user.id, &history).await?).into_response())
 }
 
-async fn me_limit(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_limit(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let b = parse_object(&body)?;
     let cents = int(&b, "weeklySpendLimitCents")?;
@@ -681,7 +786,7 @@ async fn me_limit(State(p): State<AppState>, headers: HeaderMap, body: Bytes) ->
     Ok(Json(set_weekly_limit(&p, &user.id, Some(cents)).await?).into_response())
 }
 
-async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("password:{}", user.id), 10, HOUR).await?;
     let b = parse_object(&body)?;
@@ -691,13 +796,17 @@ async fn me_password(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     }
     let password = string(&b, "password")?;
     len_between("password", password, 1, 200)?;
+    let session = current_session(&p, &headers).await?;
+    // Flag twoFactor: the first password of a Google account needs a recent sign-in (it would unlock the 2FA settings).
+    assert_first_password_allowed(&p, &user.id, session.as_ref()).await?;
     change_password(&p, &user.id, current, password).await?;
-    // Every session was revoked: keep this device signed in.
-    let session = start_session(&p, &user.id).await?;
-    Ok(with_cookies(ok(), [session]))
+    // Every session was revoked: keep this device signed in, with its two-factor mark (a moderator keeps moderating).
+    let passed = session.is_some_and(|s| s.two_factor_at.is_some());
+    let cookies = session_cookies_with(&p, &headers, &user.id, passed).await?;
+    Ok(with_cookies(ok(), cookies))
 }
 
-async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_self_exclusion(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let b = parse_object(&body)?;
     let days = int(&b, "days")?;
@@ -712,7 +821,7 @@ async fn me_terms(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
 
 /// The member's onboarding tips (`PUT /api/me/tips`): `{ seen?: TipId, off?: boolean, reset?: true }`, behind the
 /// `onboardingTips` flag, 120 per hour; answers `{ tipsSeen, tipsOff }` once stored.
-async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     p.flags.require(Flag::OnboardingTips).await?;
     rate_limit(&p, &format!("tips:{}", user.id), 120, HOUR).await?;
@@ -737,7 +846,7 @@ async fn me_tips(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> 
     Ok(Json(update_tips(&p, &user.id, &TipsAction { seen, off, reset }).await?).into_response())
 }
 
-async fn me_username(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn me_username(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let b = parse_object(&body)?;
     let username = string(&b, "username")?;
@@ -749,4 +858,116 @@ async fn me_withdrawal_waiver(State(p): State<AppState>, headers: HeaderMap) -> 
     let user = require_user(&p, &headers).await?;
     waive_withdrawal(&p, &user.id).await?;
     Ok(ok())
+}
+
+/* ---------- two-factor authentication (flag twoFactor, src/server/two-factor.ts) ---------- */
+
+/// A sign-in waiting for its two-factor code: only sent to the code step.
+const TWO_FACTOR_COOKIE: &str = "oc_2fa";
+const TWO_FACTOR_PATH: &str = "/api/auth/two-factor";
+const TWO_FACTOR_TTL_S: i64 = crate::two_factor::CHALLENGE_TTL_MS / 1000;
+
+/// The `oc_2fa` cookie (httpOnly, SameSite=Lax, path of the code step); `max_age` 0 clears it.
+fn two_factor_cookie(p: &AppState, value: &str, max_age: i64) -> HeaderValue {
+    next_cookie(
+        TWO_FACTOR_COOKIE,
+        value,
+        &CookieOptions { path: Some(TWO_FACTOR_PATH), max_age: Some(max_age), secure: p.production(), http_only: true, same_site: Some("lax") },
+        p.now(),
+    )
+}
+
+/// `code` of the 2FA bodies: a string of 1 to 40 characters.
+fn code_field(body: &impl BodyBytes) -> Result<String> {
+    Ok(code_and_password(body)?.0)
+}
+
+/// `{ code, password? }` of the 2FA settings bodies (`password`: at most 200 characters).
+fn code_and_password(body: &impl BodyBytes) -> Result<(String, Option<String>)> {
+    let b = parse_object(body)?;
+    let code = string(&b, "code")?;
+    len_between("code", code, 1, 40)?;
+    Ok((code.to_string(), password_field(&b)?))
+}
+
+fn password_field(b: &serde_json::Map<String, Value>) -> Result<Option<String>> {
+    let password = optional_string(b, "password")?;
+    if let Some(pw) = password {
+        len_between("password", pw, 0, 200)?;
+    }
+    Ok(password.map(str::to_string))
+}
+
+/// Second step of a sign-in with 2FA: the code for the pending sign-in of the `oc_2fa` cookie. Accepted: the session
+/// opens, logged under the first step's method; refused: INVALID_CODE, logged too; limited per account and per address.
+async fn two_factor_route(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let code = code_field(&body)?;
+    rate_limit(&p, &format!("2fa-ip:{}", limit_ip(&headers)), CODE_ATTEMPTS_PER_IP, TWO_FACTOR_WINDOW).await?;
+    let challenge = find_challenge(&p, cookie(&headers, TWO_FACTOR_COOKIE).as_deref()).await?;
+    let client = client_of(&headers);
+    let method = if challenge.method == "google" { "google" } else { "password" };
+    let checked = async {
+        limit_account_code_attempts(&p, &challenge.user_id).await?;
+        check_second_factor(&p, &challenge.user_id, &code).await
+    }
+    .await;
+    if let Err(e) = checked {
+        if e.code() != Some(ErrorCode::RATE_LIMITED) {
+            connection_log::record(&p, &client, method, false, Some(&challenge.user_id), Some(failure_reason(&e))).await;
+        }
+        return Err(e);
+    }
+    consume_challenge(&p, &challenge.id, &challenge.user_id).await?;
+    let mut cookies = vec![two_factor_cookie(&p, "", 0)];
+    cookies.extend(session_cookies_with(&p, &headers, &challenge.user_id, true).await?);
+    // New sign-in alert (flag loginAlerts): checked and emailed after the answer.
+    alert_if_new_device(&p, connection_log::record(&p, &client, method, true, Some(&challenge.user_id), None).await, true);
+    Ok(with_cookies(ok(), cookies))
+}
+
+async fn me_two_factor(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(two_factor_status(&p, &user).await?).into_response())
+}
+
+/// Setup: needs the password again (or, without one, a session opened less than 10 minutes ago).
+async fn me_two_factor_setup(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    let password = password_field(&parse_object(&body)?)?;
+    rate_limit(&p, &format!("2fa-setup:{}", user.id), 10, HOUR).await?;
+    assert_reauthenticated(&p, &user.id, password.as_deref(), current_session(&p, &headers).await?.as_ref()).await?;
+    Ok(Json(start_enrolment(&p, &user).await?).into_response())
+}
+
+/// Activation: a first code and the password again; this session passed 2FA, the other sessions are signed out.
+async fn me_two_factor_enable(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    let (code, password) = code_and_password(&body)?;
+    limit_code_attempts(&p, &limit_ip(&headers), &user.id).await?;
+    let session = current_session(&p, &headers).await?;
+    assert_reauthenticated(&p, &user.id, password.as_deref(), session.as_ref()).await?;
+    let codes = confirm_enrolment(&p, &user.id, &code, session.as_ref().map(|s| s.id.as_str())).await?;
+    Ok(Json(json!({ "recoveryCodes": codes })).into_response())
+}
+
+/// Deactivation: a current code (or a recovery code) AND the password again (or a fresh session).
+async fn me_two_factor_disable(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let user = require_user(&p, &headers).await?;
+    let (code, password) = code_and_password(&body)?;
+    limit_code_attempts(&p, &limit_ip(&headers), &user.id).await?;
+    assert_reauthenticated(&p, &user.id, password.as_deref(), current_session(&p, &headers).await?.as_ref()).await?;
+    disable_two_factor(&p, &user.id, &code).await?;
+    Ok(ok())
+}
+
+/// The super admin resets a member's 2FA (journaled); `{ reset }`: whether the account had any.
+async fn admin_reset_two_factor(State(p): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult {
+    p.flags.require(Flag::TwoFactor).await?;
+    let admin = require_super_admin(&p, &headers).await?;
+    Ok(Json(json!({ "reset": reset_two_factor(&p, &admin.id, &id).await? })).into_response())
 }

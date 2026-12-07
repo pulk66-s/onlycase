@@ -7,6 +7,7 @@ import { GET as listNoticesRoute } from "@/app/api/admin/notices/route";
 import { POST as decideNoticeRoute } from "@/app/api/admin/notices/[id]/route";
 import { GET as listComplaintsRoute } from "@/app/api/admin/complaints/route";
 import { POST as noticeRoute } from "@/app/api/dsa/notices/route";
+import { POST as complaintRoute } from "@/app/api/dsa/complaints/route";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import {
@@ -15,6 +16,7 @@ import {
 } from "./dsa";
 import { deleteAccount } from "./account-deletion";
 import { banUser, decideOnPhoto, listModerationLog, reportPhoto } from "./moderation";
+import { resetFlagCache } from "./flags";
 import { exportUserData } from "./profile";
 import { ipBucket } from "./ratelimit";
 import { createSession } from "./session";
@@ -38,10 +40,14 @@ const newUser = async (name: string) => {
   return (await prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: new Date() } })).id;
 };
 
+const flag = (key: string, enabled: boolean) => prisma.featureFlag.upsert({ where: { key }, create: { key, enabled }, update: { enabled } }).then(resetFlagCache);
+
 beforeEach(async () => {
   await resetDb();
   sent.length = 0;
   sessionToken = null;
+  // Every test below runs with the dsa flag on (off by default), except "with the dsa flag off".
+  await flag("dsa", true);
   const demo = await createDemoSeries();
   seriesId = demo.series.id;
   seriesSlug = demo.series.slug;
@@ -438,10 +444,10 @@ describe("personal data (GDPR)", () => {
     await decideOnNotice(adminId, id, { decision: "NO_ACTION" });
     await submitComplaint({ ...linkOf(mailsOf("DSA_NOTICE_DECIDED")[0].text), body: "Please look again" }, ctx("2"));
     const data = await exportUserData(fanId);
-    expect(data.dsa.noticesFiled).toHaveLength(1);
-    expect(data.dsa.noticesFiled[0]).toMatchObject({ id, notifierEmail: "fan@test.local", decision: "NO_ACTION" });
-    expect(data.dsa.complaints).toEqual([expect.objectContaining({ body: "Please look again", decisionRef: id })]);
-    expect(data.dsa.statementsReceived).toEqual([]);
+    expect(data.dsa!.noticesFiled).toHaveLength(1);
+    expect(data.dsa!.noticesFiled[0]).toMatchObject({ id, notifierEmail: "fan@test.local", decision: "NO_ACTION" });
+    expect(data.dsa!.complaints).toEqual([expect.objectContaining({ body: "Please look again", decisionRef: id })]);
+    expect(data.dsa!.statementsReceived).toEqual([]);
 
     await deleteAccount(fanId, undefined);
     expect(await prisma.notice.findUniqueOrThrow({ where: { id } })).toMatchObject({ notifierName: null, notifierEmail: null, status: "DECIDED" });
@@ -451,7 +457,7 @@ describe("personal data (GDPR)", () => {
     const p = await submitNotice(notice(), ctx());
     await decideOnNotice(adminId, p.id, { decision: "REMOVED", ground: "TERMS", clause: "c", facts: "Facts for you." });
     const data = await exportUserData(creatorUserId);
-    expect(data.dsa.statementsReceived).toEqual([expect.objectContaining({ decision: "REMOVED", facts: "Facts for you." })]);
+    expect(data.dsa!.statementsReceived).toEqual([expect.objectContaining({ decision: "REMOVED", facts: "Facts for you." })]);
   });
 });
 
@@ -500,5 +506,33 @@ describe("last review fixes", () => {
     expect(await decideOnComplaint(adminId, c.id, { outcome: "REVERSED", note: "n" })).toEqual({ restored: false });
     expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).not.toBeNull();
     expect(mailsOf("DSA_COMPLAINT_DECIDED")[0].text).toContain("the current state of the content results from another decision");
+  });
+});
+
+describe("with the dsa flag off (the default)", () => {
+  beforeEach(() => flag("dsa", false));
+
+  it("the public endpoints do not exist", async () => {
+    const before = await prisma.notice.count();
+    expect((await post({ targetType: "photo", targetId: photoId, reason: "PRIVACY", explanation: "x", name: "A", email: "a@x.fr", goodFaith: true })).status).toBe(404);
+    const complaint = await complaintRoute(new Request("http://app.test/api/dsa/complaints", {
+      method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000" }, body: JSON.stringify({ kind: "s", id: "x", token: "t", body: "b" }),
+    }), undefined);
+    expect(complaint.status).toBe(404);
+    expect(await prisma.notice.count()).toBe(before);
+    expect(sent).toEqual([]);
+  });
+
+  it("decisions on member reports work as before: no facts needed, no statement of reasons, nothing e-mailed", async () => {
+    await reportPhoto(fanId, photoId, { reason: "COPYRIGHT" });
+    await decideOnPhoto(adminId, photoId, "remove", "journal only");
+    expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).not.toBeNull();
+    expect(await prisma.statement.count()).toBe(0);
+    expect(sent.filter((m) => m.kind.startsWith("DSA_"))).toEqual([]);
+    expect((await listModerationLog()).map((l) => l.action)).not.toContain("SEND_STATEMENT");
+  });
+
+  it("the data export has no DSA section while there is nothing in it", async () => {
+    expect("dsa" in (await exportUserData(fanId))).toBe(false);
   });
 });

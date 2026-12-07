@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { readUiVersion, resetUiVersion, saveUiVersion, UI_VERSIONS } from "@/lib/ui-version";
 
-/** Full redesigns on the real data, one route each (src/app/demo). */
+/** Full redesigns on the real data, one route each (src/app/[lang]/demo). */
 const DEMOS = [
   { href: "/demo", name: "Le Labo", note: "Analog photo lab" },
   { href: "/demo/chan", name: "Le Board", note: "Imageboard" },

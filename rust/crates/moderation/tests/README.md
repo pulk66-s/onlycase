@@ -1,15 +1,15 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
-`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`),
+`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`), `src/server/client-errors.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
-`/api/flags`, `/api/photos/{id}/report` et `/api/series/{slug}/report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
+`/api/flags`, `/api/client-errors`, `/api/photos/{id}/report`, `/api/series/{slug}/report` et `/api/csp-report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
 chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (131 tests)
+cargo test -p moderation                    # tout (128 tests)
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -93,7 +93,7 @@ brouillon avec un motif obligatoire.
 
 ## `bans.rs`, bannir et débannir
 
-**Fonctionnalité.** Un bannissement révoque toutes les sessions, ferme les échanges en attente, désactive le mode
+**Fonctionnalité.** Un bannissement révoque toutes les sessions et les jetons d'API, ferme les échanges en attente, désactive le mode
 créateur (caisses hors vente, collections LIVE et ARCHIVED suspendues) et enregistre le motif. On ne bannit ni un
 modérateur ni soi-même. Lever le bannissement laisse les collections suspendues.
 
@@ -102,6 +102,7 @@ modérateur ni soi-même. Lever le bannissement laisse les collections suspendue
 | `bans_the_creator_then_unban_reopens_the_account` | Le portage du test TS : session supprimée et compte plus connecté, collection suspendue, créatrice et caisse désactivées, restauration refusée, liste des bannis, débannissement, journal complet |
 | `never_bans_a_moderator_or_oneself` | Modérateur : `FORBIDDEN` « Moderators cannot be banned. » ; soi-même : `FORBIDDEN` « You cannot ban yourself. » ; inconnu : `NOT_FOUND` |
 | `ban_closes_pending_trades_and_is_idempotent` | Les échanges en attente passent CANCELLED ; motif coupé à 300 ; un second bannissement ne change rien ; motif vide → null |
+| `ban_revokes_api_tokens` | Les jetons d'API (MCP) du membre banni sont supprimés, ceux des autres restent (comme `banUserTx`) |
 | `ban_suspends_only_public_collections` | Une collection en relecture n'est pas suspendue, mais les caisses passent hors vente |
 | `unban_needs_a_banned_account` | Compte non banni ou inconnu : `NOT_FOUND` |
 
@@ -222,7 +223,7 @@ lui-même.
 | `a_member_gets_not_found_on_admin_routes` | Un membre reçoit 404 `NOT_FOUND` partout sous `/api/admin` |
 | `with_a_super_admin_only_that_account_moderates` | Un ADMIN ordinaire : 404 ; le super admin (adresse comparée sans casse ni espaces) : 200, et il est promu ADMIN |
 | `broadcasts_are_for_the_super_admin_only` | Sans SUPER_ADMIN_EMAIL, même un ADMIN reçoit 404 ; le super admin : 200 |
-| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 16 flags |
+| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 31 flags |
 
 ## `api_moderation.rs`, les routes de modération
 
@@ -237,7 +238,7 @@ lui-même.
 | `listing_banning_and_unbanning_accounts` | `{ users, total }` avec `?q=` (première valeur d'un paramètre répété), `?banned=1`, `?skip=` (non numérique : 0 ; décimal : 500 comme Prisma) ; ban avec motif, unban, second unban : 404, action inconnue : 400, bannir un modérateur : 403 |
 | `the_journal_and_the_dashboard` | Le journal et le tableau de bord en JSON |
 | `the_overview_of_the_panel` | Compteurs fusionnés (modération dont les photos en attente, demandes d'accès, retours ouverts, accès en attente, budgets null), contenus retirés, file de relecture (collections et photos ajoutées après publication) ; super admin + TEST_BUDGET=1 : budgets visibles |
-| `the_flags_admin` | Liste des 16 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
+| `the_flags_admin` | Liste des 31 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
 | `reporting_a_photo_over_http` | Corps invalides : 400 ; OTHER sans détails : 400 avec le message ; MINOR : `hidden: true` ; doublon : 409 ; inconnu : 404 |
 | `a_foreign_origin_is_refused` | Origine étrangère : 403, rien ne change |
 
@@ -248,6 +249,7 @@ lui-même.
 | `records_answers_then_delivers_in_the_background` | Réponse immédiate `{ id, recipients: 4 }`, envoi en arrière-plan, historique SENT avec 4 envois et compteurs d'audience |
 | `refusals_over_http` | Audience inconnue : 400 `INVALID_BODY` ; sujet vide : 400 « Write a subject. » ; envoi en cours : 409 |
 | `recipients_and_test_send` | Recherche de destinataires, envoi test `{ to }` personnalisé, corps incomplet : 400 |
+| `the_largest_honest_draft_fits_the_broadcast_cap` | Le plus long brouillon (200 + 20 000 caractères de 3 octets, 1 000 destinataires) dépasse 64 Kio et passe ; au-delà de 256 Kio : 413 `PAYLOAD_TOO_LARGE` |
 | `lists_the_recipients_of_a_sent_broadcast` | `GET /api/admin/broadcasts/{id}/recipients` : super admin seulement (404 pour un autre modérateur), `{ recipients }` lus dans le journal, 404 pour un envoi inconnu |
 
 ## `retention.rs`, la purge des données expirées
@@ -263,7 +265,7 @@ fait que compter.
 
 | Test | Comportement attendu |
 |---|---|
-| `never_has_a_rule_on_protected_tables` | Aucune règle sur `Invoice`, `InvoiceCounter`, `Purchase`, `Opening`, `ShardTransaction`, `User` ; 17 durées, 365 jours pour les connexions, 5 ans pour les signalements graves ; résumé (échecs compris) ou « nothing » ; forme du DELETE par lot |
+| `never_has_a_rule_on_protected_tables` | Aucune règle sur `Invoice`, `InvoiceCounter`, `Purchase`, `Opening`, `ShardTransaction`, `User` ; 22 durées, 365 jours pour les connexions, 5 ans pour les signalements graves ; résumé (échecs compris) ou « nothing » ; forme du DELETE par lot |
 | `a_dry_run_counts_and_deletes_nothing` | Deux lignes par règle (un jour après / un jour avant l'échéance) : les comptes par table sont exacts, aucune ligne ni aucun fichier ne disparaît, aucune entrée de journal |
 | `a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent` | Lots d'une ligne : seules les lignes échues partent, le fichier joint purgé est effacé, le journal reçoit les comptes ; une deuxième passe ne trouve rien |
 | `the_daily_job_needs_the_flag_to_delete` | Flag coupé : comptes sans suppression ; flag activé : suppression |
@@ -307,6 +309,63 @@ Réclamation interne dans les 6 mois avec le lien signé de l'e-mail, sans compt
 | `two_complaints_at_once_file_only_one` | Deux réclamations simultanées sur la même décision : une enregistrée, l'autre `ALREADY_REPORTED` (index unique) |
 | `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin, d'un autre site, ou d'un site qui n'est pas APP_URL même avec un Host assorti, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
 | `the_moderation_routes_are_for_moderators_only` | Routes `/api/admin/notices` et `/api/admin/complaints` : 401 sans session, 404 pour un membre ; décision invalide 400 (le signalement reste ouvert) ; `?view=done` ; compteurs `openNotices`/`openComplaints` de `/api/admin/overview` |
+
+## `client_errors.rs`, les erreurs du navigateur
+
+**Fonctionnalité.** Flag `clientErrors`, coupé par défaut. Les pages envoient les erreurs JavaScript à
+`POST /api/client-errors`. Flag coupé : 204, rien de compté, stocké ni écrit. Activé : corps de plus de 8 Kio refusé
+(413, annoncé ou lu), limites par adresse (30 / 10 min) et par cookie de session (20 / 10 min) (429), autre site refusé
+(403 FORBIDDEN_ORIGIN), corps qui n'est pas un rapport : 204 sans rien stocker. Le rapport est réduit à nouveau (message
+nettoyé, frames `/_next/static` du site, chemin sans requête, navigateur et version majeure, jamais qui) et stocké en une
+ligne par empreinte et jour UTC (upsert : une avalanche ne fait monter que `count`). Purgé 30 jours après le dernier
+rapport. Les tests unitaires du module (`src/client_errors.rs`) reprennent ceux de `src/lib/client-errors.test.ts`
+(nettoyage, frames, chemins, navigateurs, lecture du corps, ligne de journal).
+
+| Test | Comportement attendu |
+|---|---|
+| `flag_off_stores_and_counts_nothing` | Flag coupé : 204, aucune ligne `ClientError` ni `RateLimitHit` |
+| `a_storm_raises_one_rows_count` | 10 rapports de la même erreur (dont un connecté) : une ligne, `count` 10, `signedInCount` 1, e-mail et requête retirés, navigateur « Chrome 131 », empreinte = `fingerprint_of` ; une autre erreur : une deuxième ligne |
+| `a_new_day_starts_a_new_row` | 23:59:00 et 23:59:30 : une ligne comptée 2 (premier et dernier vu) ; 00:00:10 le lendemain : une nouvelle ligne |
+| `a_body_over_the_cap_is_refused` | Plus de 8 Kio, annoncé (Content-Length) ou seulement lu : 413, rien de stocké |
+| `rate_limited_per_address_and_per_session` | 31e rapport d'une adresse : 429 RATE_LIMITED, une autre adresse passe ; 21e d'un même cookie de session sur des adresses différentes : 429 |
+| `other_sites_and_non_reports` | Origin d'un autre site : 403 FORBIDDEN_ORIGIN ; « garbage », `[]`, message vide : 204 sans ligne |
+| `rows_are_purged_after_thirty_days` | Vu il y a 31 jours : purgé ; il y a 29 jours : gardé |
+
+## `model_releases.rs`, l'ouverture des autorisations signées par les modérateurs
+
+**Fonctionnalité.** Flag `modelReleases` : seul un modérateur liste les personnes représentées d'une collection et ouvre
+une autorisation signée, avec un motif ; chaque ouverture est inscrite dans `ReleaseAccessLog` et le journal
+(`VIEW_MODEL_RELEASE`) avant le déchiffrement en mémoire. Partie « moderator access » de `src/server/model-releases.test.ts`.
+
+**Méthode.** La collection de démo, une personne « Alice » et son autorisation déposées par le code du catalogue, puis
+les requêtes passent par le routeur (réponse lue en octets).
+
+| Test | Comportement attendu |
+|---|---|
+| `only_moderators_open_releases` | Sans session 401 ; membre ou créateur 404 (ouverture et liste) ; rien de journalisé |
+| `a_moderator_opens_a_release_with_a_reason` | Motif trop court ou absent : 400 ; sinon le PDF d'origine, `attachment`, `nosniff`, `no-store` ; une ligne `ReleaseAccessLog` et une entrée de journal ; la liste compte l'ouverture et ne montre aucune clé |
+| `unreadable_releases_give_one_error` | Clé absente, mauvaise clé, fichier altéré, type stocké hors PDF/JPEG/PNG : la même `RELEASE_UNREADABLE`, chaque tentative journalisée ; autorisation inconnue 404 |
+
+## `csp_report.rs`, les rapports de la CSP
+
+**Fonctionnalité.** `POST /api/csp-report` (`src/server/csp-report.ts`) : les navigateurs y envoient les violations de
+la CSP en report-only, aux formats `report-uri` et `report-to`. Une ligne de journal compacte par violation (directive,
+origine bloquée, chemin de la page : jamais d'URL complète, de requête ni d'extrait de script), rien n'est stocké.
+Exemptée du contrôle d'origine (`ORIGIN_CHECK_EXEMPT`), comme la route Node, qui n'est pas enveloppée par `handle()`.
+Le corps est lu (16 Kio au plus) et analysé avant tout : sans violation, ou avec le seul bruit connu des coquilles
+statiques (`inline:react-shell`, `inline:next-shell`), la réponse est 204 sans toucher à la base ; la limite par
+adresse ne compte que ce qui sera journalisé.
+
+**Méthode.** Requêtes brutes à travers tout le routeur, avec leurs propres `Content-Type`, `Origin` et
+`X-Forwarded-For` ; les lignes du limiteur sont insérées en SQL. La réduction des champs est testée dans le module
+(`src/csp_report.rs`, `cargo test -p moderation --lib`).
+
+| Test | Comportement attendu |
+|---|---|
+| `takes_both_formats_whatever_the_origin` | `report-uri` avec `Origin: null`, lot `report-to` d'une autre origine, corps illisible : 204 |
+| `refuses_a_body_over_the_cap` | Plus de 16 Kio, annoncés par `Content-Length` ou non : 413 |
+| `is_rate_limited_per_address` | 61ᵉ rapport d'une adresse en 10 minutes : 429 ; une autre adresse passe |
+| `known_noise_is_answered_without_the_database` | Script de frontière de React ou script de coquille de Next (reconnus à leur extrait) : 204 sans compter, même pour une adresse déjà limitée |
 
 ## Écarts connus
 

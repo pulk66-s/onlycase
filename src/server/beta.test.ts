@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "./background";
 import { deleteAccount } from "./account-deletion";
 import { login, loginWithGoogle, register } from "./accounts";
 import { decideAccessRequest, invitation, listAccessRequests, requestAccess } from "./access-requests";
@@ -82,6 +83,7 @@ describe("private beta: access requests", () => {
     const fresh = inviteOf("jeanne@test.local");
     expect(fresh).not.toBe(token);
     await expect(register({ ...account, username: "jeanne_m", inviteToken: fresh })).resolves.toBeTruthy();
+    await settleBackground();
   });
 
   it("answers the same way for members and repeat requests, and emails a polite refusal", async () => {
@@ -112,6 +114,7 @@ describe("private beta: access requests", () => {
   it("opens sign-up to everyone again when the beta is switched off", async () => {
     await setFlag(adminId, "beta", false);
     await expect(register({ ...account, email: "free@test.local" })).resolves.toBeNull();
+    await settleBackground();
     expect(sent.at(-1)).toMatchObject({ to: "free@test.local", subject: "verify" });
     await new Promise((r) => setTimeout(r, 50));
     expect(sent.filter((m) => m.subject === "welcome")).toEqual([]); // the welcome email is for the closed beta only

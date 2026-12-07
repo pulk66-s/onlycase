@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, randomClientSeed, type OpenResult } from "../types";
 import { Icon, type IconName } from "./icons";
 import { cabOf, fileOf, Progress, Status, useOs, type Job, type Msg, type Shot } from "./wm";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const slowness = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.2 : 1);
@@ -202,7 +203,7 @@ export function revealMsg(job: Job, res: OpenResult, go: { again: () => void; fo
       </> : <>
         <p>{L >= 3 ? "Vous avez obtenu" : L === 2 ? "Attention : fichier peu commun." : "Fichier copié :"} <b>{best.photo.title}</b></p>
         <p className="w98-rarity" style={{ "--tc": best.tier.color } as React.CSSProperties}><i className="w98-swatch" />{best.tier.label}</p>
-        <p>{best.isNew ? "Nouveau dans votre collection." : `Doublon, +${best.shardsGained} éclats dans la Corbeille.`}</p>
+        <p>{best.isNew ? "Nouveau dans votre collection." : creditedOr(best, (n) => `Doublon, +${n} éclats dans la Corbeille.`, "Doublon.")}</p>
       </>}
       {res.seriesCompleted && <p><b>La collection « {job.seriesTitle} » est complète.</b></p>}
     </>

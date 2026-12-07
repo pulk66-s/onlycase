@@ -1,7 +1,6 @@
 //! HTTP routes of the messaging, with the same paths, checks order and JSON as the Next.js routes:
 //! `src/app/api/messages/**` and `src/app/api/admin/message-reports/**`.
 
-use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
@@ -9,6 +8,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use platform::auth::{require_admin, require_user};
 use platform::http::{json, json_body};
+use platform::request_body::CappedBody;
 use platform::text::js_len;
 use platform::{AppState, Error, Flag};
 use serde_json::{json, Value};
@@ -57,7 +57,7 @@ async fn list(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
 }
 
 /// Starts (or finds) the conversation with a creator: `{ creator: z.string().min(1).max(40) }`.
-async fn open(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn open(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Messaging).await?;
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
@@ -79,7 +79,7 @@ async fn thread(State(p): State<AppState>, Path(id): Path<String>, headers: Head
 }
 
 /// `{ body: z.string() }`.
-async fn send(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn send(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Messaging).await?;
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
@@ -98,7 +98,7 @@ async fn unblock(State(p): State<AppState>, Path(id): Path<String>, headers: Hea
 }
 
 /// `{ reason: enum, messageId: z.string().min(1).max(40).nullish(), details: z.string().max(500).nullish() }`.
-async fn report(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn report(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let body = json_body(&body)?;
     let o = object(&body)?;
@@ -125,7 +125,7 @@ async fn admin_list(State(p): State<AppState>, headers: HeaderMap, RawQuery(quer
 }
 
 /// `{ decision: enum, note: z.string().max(300).nullish(), facts: z.string().max(1000).nullish() }`.
-async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn admin_decide(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let body = json_body(&body)?;
     let o = object(&body)?;

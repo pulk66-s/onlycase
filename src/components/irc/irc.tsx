@@ -8,6 +8,7 @@ import { api, PITY_DISABLED, randomClientSeed, tierOf, type CaseData, type Colle
 import { eur, frameNo, pct } from "../lab/shared";
 import { Ansi, Banner, Dcc, LineView, Received, Spin, type Line } from "./lines";
 import { bar, BOT, COMMANDS, fileName, hashOf, nickOf, parseWin, SERVER, stamp, wait, type WinId } from "./lib";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 type Theme = "mirc" | "irssi";
 type Chan = { d: CaseData; col: Collection | null; topic?: ReactNode };
@@ -264,7 +265,7 @@ export function Irc() {
       const nick = user.username;
       const best = r.openings.reduce((a, o) => (o.tier.level > a.tier.level ? o : a), r.openings[0]);
       const open = (o: Opening) => setView({ src: o.photo.imageUrl, kind: o.photo.kind, title: o.photo.title, file: fileName(o.photo) });
-      const verdict = (o: Opening) => (o.isNew ? <span className="irc-new">nouvelle</span> : <span className="irc-dim">doublon, +{o.shardsGained} éclats</span>);
+      const verdict = (o: Opening) => (o.isNew ? <span className="irc-new">nouvelle</span> : <span className="irc-dim">{creditedOr(o, (n) => `doublon, +${n} éclats`, "doublon")}</span>);
 
       if (r.openings.length === 1) {
         const o = r.openings[0];
@@ -292,7 +293,7 @@ export function Irc() {
         const fresh = r.openings.filter((o) => o.isNew).length;
         const shards = r.openings.reduce((a, o) => a + o.shardsGained, 0);
         await wait(300 * slow);
-        notice(w, <>Fin du flood. 10 poses, {fresh} {fresh > 1 ? "nouvelles" : "nouvelle"}, +{shards} éclats. Meilleure : <Tier t={best.tier} /></>);
+        notice(w, <>Fin du flood. 10 poses, {fresh} {fresh > 1 ? "nouvelles" : "nouvelle"}{shards > 0 ? `, +${shards} éclats` : ""}. Meilleure : <Tier t={best.tier} /></>);
       }
 
       // The rarer the draw, the louder the channel gets.
@@ -459,7 +460,7 @@ export function Irc() {
             <tr key={h.id}>
               <td>{stamp(h.at)}</td><td>#{String(h.nonce).padStart(4, "0")}</td><td>{h.caseName}</td>
               <td>{frameNo(h.photo.number)} {h.photo.title}</td><td><Tier t={h.rarity} /></td>
-              <td>{h.isNew ? <span className="irc-new">nouvelle</span> : <span className="irc-dim">+{h.shardsGained} éclats</span>}{h.bundle > 1 ? <span className="irc-dim"> · lot</span> : null}</td>
+              <td>{h.isNew ? <span className="irc-new">nouvelle</span> : <span className="irc-dim">{creditedOr(h, (n) => `+${n} éclats`, "doublon")}</span>}{h.bundle > 1 ? <span className="irc-dim"> · lot</span> : null}</td>
             </tr>
           ))}
         </tbody>

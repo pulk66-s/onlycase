@@ -9,17 +9,19 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
+use catalog::upload_body::{read_upload, MULTIPART_ENVELOPE_BYTES};
 use platform::auth::{current_user, may_moderate, require_admin, require_user};
 use platform::http::{as_int, json_body};
-use platform::ratelimit::{client_ip, limit_openings, rate_limit};
+use platform::request_body::CappedBody;
+use platform::ratelimit::{limit_ip, limit_openings, rate_limit};
 use platform::{vars, AppState, Error, ErrorCode, Flag, Result};
 use serde_json::{json, Value};
 
 use crate::body::{is_word_1_32, object};
-use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_COMMENT, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE};
+use crate::feature_requests::{UploadedFile, FEATURE_STATUSES, MAX_ATTACHMENTS, MAX_COMMENT, MAX_DESCRIPTION, MAX_RESPONSE, MAX_TITLE, MAX_TOTAL_BYTES};
 use crate::rules::quests::QuestPeriod;
 use crate::util::to_json;
-use crate::{beta, beta_score, case_page, feature_requests, quests, referrals, streaks, subscriptions};
+use crate::{beta, beta_score, case_page, combat, feature_requests, quests, referrals, streaks, subscriptions};
 
 type ApiResult = Result<Response>;
 
@@ -59,6 +61,57 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/feedback/{id}", post(admin_feedback_status))
         .route("/api/admin/feedback/{id}/points", post(admin_feedback_points))
         .route("/api/admin/feature-requests/{id}", post(admin_update_feature_request).delete(admin_delete_feature_request))
+        .route("/api/combat", get(combat_screen))
+        .route("/api/combat/games", post(combat_start))
+        .route("/api/combat/games/{id}", post(combat_move))
+}
+
+/* ---------- card combat ---------- */
+
+/// The combat screen: may I play, my progress and badges, the trainers, my cards usable in combat, my game in progress.
+async fn combat_screen(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    p.flags.require(Flag::Combat).await?;
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(combat::get_combat(&p, &user.id).await?).into_response())
+}
+
+/// `{ trainer: int 1..3, deck: string(3..60)[5] }`.
+async fn combat_start(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::Combat).await?;
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let b = object(&v)?;
+    let trainer = b.int_range("trainer", 1, Some(3))?;
+    let deck = b.raw("deck").and_then(Value::as_array).ok_or_else(|| Error::invalid(&["deck"], "Invalid input: expected array"))?;
+    if deck.len() != 5 {
+        return Err(Error::invalid(&["deck"], "Invalid input: expected array of 5 items"));
+    }
+    let mut refs = Vec::new();
+    for (i, item) in deck.iter().enumerate() {
+        let i = i.to_string();
+        let s = item.as_str().ok_or_else(|| Error::invalid(&["deck", &i], "Invalid input: expected string"))?;
+        let n = platform::text::js_len(s);
+        if !(3..=60).contains(&n) {
+            return Err(Error::invalid(&["deck", &i], "Invalid input: expected string of 3 to 60 characters"));
+        }
+        refs.push(s.to_string());
+    }
+    Ok(Json(combat::start_game(&p, &user.id, trainer, &refs).await?).into_response())
+}
+
+/// `z.union([{ forfeit: true }, { ply: int 0..24, attacker: int 0..4, target: int 0..4 }])`: the first that matches wins.
+async fn combat_move(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    p.flags.require(Flag::Combat).await?;
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let b = object(&v)?;
+    let input = if b.raw("forfeit") == Some(&Value::Bool(true)) {
+        combat::PlayInput::Forfeit
+    } else {
+        let read = |k: &str, max: i64| b.int_range(k, 0, Some(max)).map_err(|_| Error::invalid(&[], "Invalid input"));
+        combat::PlayInput::Move { ply: read("ply", 24)?, attacker: read("attacker", 4)?, target: read("target", 4)? }
+    };
+    Ok(Json(combat::play_move(&p, &user.id, &id, input).await?).into_response())
 }
 
 fn ok() -> Response {
@@ -127,7 +180,7 @@ async fn check_in(State(p): State<AppState>, Path(handle): Path<String>, headers
     json_of(&streaks::check_in_streak(&p, &user.id, &handle, None).await?)
 }
 
-async fn create_goal(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_goal(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let b = object(&v)?;
@@ -136,7 +189,7 @@ async fn create_goal(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
     Ok(Json(json!({ "id": goal.id })).into_response())
 }
 
-async fn update_goal(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_goal(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let b = object(&v)?;
@@ -156,7 +209,7 @@ async fn my_streaks(State(p): State<AppState>, headers: HeaderMap) -> ApiResult 
     json_of(&streaks::list_my_streaks(&p, &user.id).await?)
 }
 
-async fn open_streak_reward(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn open_streak_reward(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Purchases).await?;
     let user = require_user(&p, &headers).await?;
     limit_openings(&p, &user.id).await?;
@@ -168,7 +221,7 @@ async fn open_streak_reward(State(p): State<AppState>, Path(id): Path<String>, h
 
 /* ---------- subscriptions ---------- */
 
-async fn create_plan(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_plan(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let b = object(&v)?;
@@ -185,7 +238,7 @@ async fn create_plan(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
 }
 
 /// Edits a plan (current subscribers keep their terms) or withdraws / reopens it with `active`.
-async fn update_plan(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_plan(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let b = object(&v)?;
@@ -208,7 +261,7 @@ async fn delete_plan(State(p): State<AppState>, Path(id): Path<String>, headers:
 }
 
 /// Subscribes to a creator's plan and pays its first period. The Idempotency-Key header is required.
-async fn subscribe(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn subscribe(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Purchases).await?;
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("subscribe:{}", user.id), 20, Duration::from_secs(3600)).await?;
@@ -238,7 +291,7 @@ async fn resume_subscription(State(p): State<AppState>, Path(id): Path<String>, 
     Ok(ok())
 }
 
-async fn open_subscription(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn open_subscription(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Purchases).await?;
     let user = require_user(&p, &headers).await?;
     limit_openings(&p, &user.id).await?;
@@ -255,7 +308,7 @@ async fn my_subscriptions(State(p): State<AppState>, headers: HeaderMap) -> ApiR
 
 /* ---------- referrals ---------- */
 
-async fn open_with_referral_credits(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn open_with_referral_credits(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Purchases).await?;
     let user = require_user(&p, &headers).await?;
     limit_openings(&p, &user.id).await?;
@@ -268,8 +321,8 @@ async fn open_with_referral_credits(State(p): State<AppState>, headers: HeaderMa
 }
 
 /// A visitor opened a referral link: the code is kept in a cookie until they create their account. Returns who invited them.
-async fn referral_visit(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    rate_limit(&p, &format!("referral-visit:{}", client_ip(&headers)), 30, Duration::from_secs(3600)).await?;
+async fn referral_visit(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    rate_limit(&p, &format!("referral-visit:{}", limit_ip(&headers)), 30, Duration::from_secs(3600)).await?;
     let v = json_body(&body)?;
     let code = object(&v)?.str("code", 32)?;
     let referrer = referrals::referrer_by_code(&p, Some(&code)).await?.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
@@ -310,7 +363,7 @@ async fn quest_board(State(p): State<AppState>, headers: HeaderMap) -> ApiResult
 }
 
 /// `z.union([{ period, key }, { tree }, { all: true }])`: the first schema that matches wins.
-async fn claim_quest(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn claim_quest(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     require_quests(&p, &user).await?;
     rate_limit(&p, &format!("quest-claim:{}", user.id), 60, Duration::from_secs(60)).await?;
@@ -340,7 +393,7 @@ async fn beta_score(State(p): State<AppState>, headers: HeaderMap) -> ApiResult 
 
 /* ---------- feedback ---------- */
 
-async fn send_feedback(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn send_feedback(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Feedback).await?;
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("feedback:{}", user.id), 20, Duration::from_secs(3600)).await?;
@@ -373,7 +426,7 @@ async fn admin_feedback(State(p): State<AppState>, RawQuery(query): RawQuery, he
     Ok(Json(json!({ "feedback": to_json(&beta::list_feedback(&p, &status).await?)? })).into_response())
 }
 
-async fn admin_feedback_status(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn admin_feedback_status(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let status = object(&v)?.one_of("status", &beta::FEEDBACK_STATUSES)?;
@@ -381,7 +434,7 @@ async fn admin_feedback_status(State(p): State<AppState>, Path(id): Path<String>
     Ok(ok())
 }
 
-async fn admin_feedback_points(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn admin_feedback_points(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let points = object(&v)?.int_range("points", 0, None)?;
@@ -448,10 +501,13 @@ fn form_text(fields: &[FormField], name: &str, max: usize) -> Result<String> {
 }
 
 /// A member suggests a feature (multipart: `title`, `description`, up to 8 `files`). The admin is emailed.
-async fn create_feature_request(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// A body larger than every file together may weigh (50 MB) is refused before it is buffered.
+async fn create_feature_request(State(p): State<AppState>, headers: HeaderMap, body: Body) -> ApiResult {
     p.flags.require(Flag::FeatureRequests).await?;
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("feature-request:{}", user.id), 10, Duration::from_secs(3600)).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_INPUT, "Attachments are too large (50 MB in total).");
+    let body = read_upload(&headers, body, MAX_TOTAL_BYTES + MULTIPART_ENVELOPE_BYTES, too_big).await?;
     let fields = form_data(&headers, body).await?;
     let title = form_text(&fields, "title", MAX_TITLE)?;
     let description = form_text(&fields, "description", MAX_DESCRIPTION)?;
@@ -502,7 +558,7 @@ async fn attachment(State(p): State<AppState>, Path(id): Path<String>, headers: 
 }
 
 /// Accepts, turns down, or moves a request to another step; the answer is shown on the board.
-async fn admin_update_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn admin_update_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let b = object(&v)?;
@@ -528,7 +584,7 @@ async fn board_member(p: &AppState, headers: &HeaderMap) -> Result<platform::use
 }
 
 /// Votes a request up (1) or down (-1), or takes the vote back (0). Returns the new score.
-async fn vote_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn vote_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = board_member(&p, &headers).await?;
     rate_limit(&p, &format!("feature-vote:{}", user.id), 300, Duration::from_secs(3600)).await?;
     let v = json_body(&body)?;
@@ -540,7 +596,7 @@ async fn vote_feature_request(State(p): State<AppState>, Path(id): Path<String>,
 }
 
 /// Follows a request (an email for each new comment or status) or stops following it.
-async fn follow_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn follow_feature_request(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = board_member(&p, &headers).await?;
     let v = json_body(&body)?;
     let following = object(&v)?.bool("following")?;
@@ -554,7 +610,7 @@ async fn list_feature_comments(State(p): State<AppState>, Path(id): Path<String>
 }
 
 /// Comments on the request (or replies to `parentId`). Its followers are emailed.
-async fn add_feature_comment(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn add_feature_comment(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = board_member(&p, &headers).await?;
     rate_limit(&p, &format!("feature-comment:{}", user.id), 30, Duration::from_secs(3600)).await?;
     let v = json_body(&body)?;

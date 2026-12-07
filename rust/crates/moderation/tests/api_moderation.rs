@@ -4,7 +4,7 @@
 //! decision on a photo, restoring a photo (optional body: anything that is not JSON counts as `{}`), actions on a
 //! collection and on an account, the user search, the journal, the dashboard, the overview of the panel, the flags
 //! admin, and a member's report of a photo. Bodies are validated like their zod schemas (400 INVALID_BODY; a body
-//! that is not JSON is a 500, as in Node), domain refusals keep their code and message, translated with the
+//! that is not JSON is a 400 `INVALID_JSON`), domain refusals keep their code and message, translated with the
 //! `oc_locale` cookie.
 //!
 //! ## What is tested
@@ -58,7 +58,7 @@ async fn the_report_queue_and_a_decision() {
     assert_eq!(body["error"]["message"], "Ces signalements ont déjà été traités.");
 }
 
-/// The decision body: decision in the enum, note a string of at most 300 or null; a body that is not JSON is a 500.
+/// The decision body: decision in the enum, note a string of at most 300 or null; a body that is not JSON is a 400 `INVALID_JSON`.
 #[tokio::test]
 async fn the_decision_body_is_validated() {
     let ctx = setup().await;
@@ -69,7 +69,7 @@ async fn the_decision_body_is_validated() {
         assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "INVALID_BODY"), "{bad}");
     }
     let (status, body, _) = send(&ctx.p, "POST", &uri, Some(&admin), Some("not json")).await;
-    assert_eq!((status, body), (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": { "code": "INTERNAL" } })));
+    assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "INVALID_JSON"));
     // A valid body without open reports: 404.
     let (status, _, _) = send(&ctx.p, "POST", &uri, Some(&admin), Some(r#"{"decision":"remove","note":null}"#)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -199,7 +199,7 @@ async fn the_flags_admin() {
     let ctx = setup().await;
     let admin = ctx.session_for(&ctx.admin).await;
     let (_, list, _) = send(&ctx.p, "GET", "/api/admin/flags", Some(&admin), None).await;
-    assert_eq!(list["flags"].as_array().unwrap().len(), 22);
+    assert_eq!(list["flags"].as_array().unwrap().len(), 31);
     assert_eq!(list["flags"][0], json!({ "key": "signups", "label": "New sign-ups", "description": "Anyone can create an account.", "enabled": true, "default": true }));
     let (status, after, _) = send(&ctx.p, "PUT", "/api/admin/flags", Some(&admin), Some(r#"{"key":"trading","enabled":false}"#)).await;
     assert_eq!(status, StatusCode::OK);

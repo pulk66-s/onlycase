@@ -75,6 +75,13 @@ for (const locale of LOCALES) {
   ]) {
     add("spendAlert", locale, { to: "a@x.fr", alert: a }, mails.spendAlert("a@x.fr", a, locale));
   }
+  // New sign-in alert: summer and winter time in Paris, a known and an unknown device, with and without the code step.
+  for (const a of [
+    { at: new Date(Date.UTC(2026, 6, 1, 12, 5)), browser: "Firefox", os: "Linux", method: "password" as const, twoFactor: false },
+    { at: new Date(Date.UTC(2026, 11, 31, 23, 30)), browser: null, os: null, method: "google" as const, twoFactor: true },
+  ]) {
+    add("loginAlert", locale, { to: "a@x.fr", alert: { ...a, at: ms(a.at) } }, mails.loginAlert("a@x.fr", a, locale));
+  }
   for (const msg of [
     { subject: "Hi {username}", body: "Hello {username}, see https://onlycase.fr/news.\nBye {username}!" },
     { subject: "<News> & co", body: '<b>"Hi"</b> https://a.fr/x?y=1&z=2.\n(see http://b.fr/«x»)', html: false },

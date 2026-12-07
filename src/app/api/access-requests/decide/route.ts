@@ -1,4 +1,4 @@
-import { localeOfRequest } from "@/i18n/server";
+import { requestLocale } from "@/server/locales";
 import { translator } from "@/i18n/translate";
 import { decisionPageHtml, verifyAccessAction } from "@/server/access-email";
 import { decideAccessRequest } from "@/server/access-requests";
@@ -6,6 +6,7 @@ import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { assertSameOrigin } from "@/server/http";
 import { appUrl } from "@/server/mail";
+import { readForm } from "@/server/request-body";
 
 /**
  * Accept / decline buttons of the "new access request" email (signed link, see access-email.ts).
@@ -16,7 +17,7 @@ const page = (html: string, status = 200) =>
   new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin" } });
 
 async function respond(req: Request, token: string | null, confirm: boolean) {
-  const locale = localeOfRequest(req);
+  const locale = await requestLocale(req);
   const t = translator(locale);
   const home = appUrl();
   try {
@@ -52,7 +53,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const form = await req.formData().catch(() => null);
+  const form = await readForm(req).catch(() => null);
   const token = form?.get("t");
   return respond(req, typeof token === "string" ? token : null, true);
 }

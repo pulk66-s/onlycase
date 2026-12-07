@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { MAX_ACCESS_MESSAGE, requestAccess } from "@/server/access-requests";
-import { localeOfRequest } from "@/i18n/server";
+import { normalizeEmail } from "@/server/accounts";
+import { requestLocale } from "@/server/locales";
 import { handle } from "@/server/http";
-import { clientIp, rateLimit } from "@/server/ratelimit";
+import { limitIp, rateLimit } from "@/server/ratelimit";
 import { REFERRAL_COOKIE } from "@/server/referrals";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({
   email: z.string().email().max(254),
@@ -18,8 +20,9 @@ const body = z.object({
 
 /** Closed beta: asks for an account. The response is the same whether or not the address is already known. */
 export const POST = handle(async (req) => {
-  await rateLimit(`request-access:${clientIp(req)}`, 5, 3_600_000);
-  const b = body.parse(await req.json());
-  await requestAccess({ ...b, locale: localeOfRequest(req), referralCode: (await cookies()).get(REFERRAL_COOKIE)?.value ?? null });
+  await rateLimit(`request-access:${limitIp(req)}`, 5, 3_600_000);
+  const b = body.parse(await readJson(req));
+  await rateLimit(`request-access-email:${normalizeEmail(b.email)}`, 3, 3_600_000);
+  await requestAccess({ ...b, locale: await requestLocale(req), referralCode: (await cookies()).get(REFERRAL_COOKIE)?.value ?? null });
   return Response.json({ ok: true });
 });

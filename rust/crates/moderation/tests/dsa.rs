@@ -33,6 +33,12 @@ use platform::{ErrorCode, Locale, Platform};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
+/// Every test of this file runs with the `dsa` flag on (off by default), except the flag-off one at the end.
+async fn dsa_on(ctx: Ctx) -> Ctx {
+    ctx.set_flag("dsa", true).await;
+    ctx
+}
+
 fn code<T: std::fmt::Debug>(r: platform::Result<T>) -> ErrorCode {
     r.unwrap_err().code().expect("an app error")
 }
@@ -132,7 +138,7 @@ async fn post_with_host(p: &Arc<Platform>, host: &str, origin: &str, body: Value
 /// listed in the open queue with the decisions that fit a photo.
 #[tokio::test]
 async fn notices_are_accepted_without_an_account_and_journaled() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let r = submit_notice(&ctx.p, &notice(&ctx), "203.0.113.1", None, Locale::En).await.unwrap();
     let (target_type, label, notifier, location): (String, String, Option<String>, String) =
         sqlx::query_as(r#"SELECT "targetType"::text, "targetLabel", "notifierId", "location" FROM "Notice""#).fetch_one(ctx.pool()).await.unwrap();
@@ -148,7 +154,7 @@ async fn notices_are_accepted_without_an_account_and_journaled() {
 /// Five notices per hour and per address; another address still can; probing unknown identifiers counts too.
 #[tokio::test]
 async fn notices_are_rate_limited_per_address() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let n = notice(&ctx);
     for _ in 0..NOTICES_PER_HOUR {
         submit(&ctx.p, &n, "203.0.113.1").await.unwrap();
@@ -166,7 +172,7 @@ async fn notices_are_rate_limited_per_address() {
 /// good-faith declaration always; an unknown target: NOT_FOUND.
 #[tokio::test]
 async fn only_child_sexual_abuse_notices_can_be_anonymous() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let n = notice(&ctx);
     let anonymous = NoticeInput { reason: "CHILD_SEXUAL_ABUSE".into(), name: None, email: None, ..n.clone() };
     submit(&ctx.p, &anonymous, "1").await.unwrap();
@@ -191,7 +197,7 @@ async fn only_child_sexual_abuse_notices_can_be_anonymous() {
 /// relay for a lure); none when anonymous; at most 3 a day per address, the notice being stored anyway.
 #[tokio::test]
 async fn the_notifier_gets_an_acknowledgement_without_their_text_a_few_a_day() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let lure = "https://evil.example/login click here";
     let n = NoticeInput { location: Some(lure.into()), explanation: format!("Win a prize at {lure}"), ..notice(&ctx) };
     let r = submit_notice(&ctx.p, &n, "1", None, Locale::Fr).await.unwrap();
@@ -218,7 +224,7 @@ async fn ipv6_addresses_are_limited_per_64() {
     assert_eq!(ip_bucket("2001:db8::1"), "2001:db8:0:0::/64");
     assert_eq!(ip_bucket("::ffff:203.0.113.7"), "203.0.113.7");
     assert_eq!(ip_bucket("203.0.113.7"), "203.0.113.7");
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let body = json!({ "targetType": "series", "targetId": "golden-hour", "reason": "PRIVACY", "explanation": "e", "name": "Ana", "email": "ana@x.fr", "goodFaith": true });
     for i in 0..NOTICES_PER_HOUR {
         let ip = format!("2001:db8:1:2::{}", i + 1);
@@ -231,7 +237,7 @@ async fn ipv6_addresses_are_limited_per_64() {
 /// Only content on public view can be reported; a private message only by a participant of its conversation.
 #[tokio::test]
 async fn notices_only_target_what_the_notifier_can_see() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     conversation(&ctx, "hi").await;
     let stranger = member(ctx.pool(), "stranger").await;
     let msg = NoticeInput { target_type: "message".into(), target_id: "m1".into(), ..notice(&ctx) };
@@ -249,7 +255,7 @@ async fn notices_only_target_what_the_notifier_can_see() {
 /// The moderators get at most one e-mail per 10 minutes per channel (urgent, other), with the counts.
 #[tokio::test]
 async fn moderator_alerts_are_throttled() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     for i in 0..3 {
         submit(&ctx.p, &notice(&ctx), &format!("10.0.0.{i}")).await.unwrap();
     }
@@ -273,7 +279,7 @@ async fn moderator_alerts_are_throttled() {
 /// Targets: a collection from its address, a creator by handle, a message by id (its copy is kept).
 #[tokio::test]
 async fn notices_target_photos_collections_creators_and_messages() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     conversation(&ctx, "illegal offer").await;
     let n = notice(&ctx);
     submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "https://onlycase.fr/creators/lunarivera/golden-hour?x=1".into(), ..n.clone() }, "1").await.unwrap();
@@ -296,7 +302,7 @@ async fn notices_target_photos_collections_creators_and_messages() {
 /// NOT_FOUND.
 #[tokio::test]
 async fn removing_a_photo_sends_the_statement_and_tells_the_notifier() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     let input = NoticeDecisionInput {
         decision: "REMOVED".into(),
@@ -339,7 +345,7 @@ async fn removing_a_photo_sends_the_statement_and_tells_the_notifier() {
 /// INVALID_INPUT, nothing changes.
 #[tokio::test]
 async fn no_action_tells_only_the_notifier_and_actions_need_their_reasons() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     let mut missing = act("REMOVED");
     missing.facts = None;
@@ -356,7 +362,7 @@ async fn no_action_tells_only_the_notifier_and_actions_need_their_reasons() {
 /// each, to the right person.
 #[tokio::test]
 async fn restricts_a_collection_deletes_a_message_suspends_an_account() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     conversation(&ctx, "threat").await;
     let n = notice(&ctx);
     let s = submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "golden-hour".into(), ..n.clone() }, "1").await.unwrap();
@@ -382,7 +388,7 @@ async fn restricts_a_collection_deletes_a_message_suspends_an_account() {
 /// the person (required: without them nothing changes); the internal note is never sent.
 #[tokio::test]
 async fn decisions_on_member_reports_send_a_statement() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
     assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some("internal: repeat offender"), None).await), ErrorCode::INVALID_INPUT);
     assert!(!ctx.is_hidden(&ctx.photo).await);
@@ -410,7 +416,7 @@ async fn removed(ctx: &Ctx) -> (String, (String, String, String), (String, Strin
 /// second complaint ALREADY_REPORTED. Reversing shows the photo again and e-mails the outcome; deciding twice: NOT_FOUND.
 #[tokio::test]
 async fn the_person_affected_contests_and_a_reversal_restores_the_photo() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let (_, (kind, id, token), _) = removed(&ctx).await;
     assert_eq!(code(submit_complaint(&ctx.p, &kind, &id, "wrong", "b", "1").await), ErrorCode::INVALID_TOKEN);
     assert_eq!(code(submit_complaint(&ctx.p, &kind, &id, &token, " ", "1").await), ErrorCode::INVALID_INPUT);
@@ -438,7 +444,7 @@ async fn the_person_affected_contests_and_a_reversal_restores_the_photo() {
 /// 6 months both are refused.
 #[tokio::test]
 async fn suspended_members_and_notifiers_can_contest_within_six_months() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let (notice_id, affected, notifier) = removed(&ctx).await;
     set(ctx.pool(), &format!(r#"UPDATE "User" SET "bannedAt" = now() WHERE "id" = '{}'"#, ctx.demo.creator_user_id)).await;
     submit_complaint(&ctx.p, &affected.0, &affected.1, &affected.2, "b", "1").await.unwrap();
@@ -455,7 +461,7 @@ async fn suspended_members_and_notifiers_can_contest_within_six_months() {
 /// Reversing an account suspension lifts the ban.
 #[tokio::test]
 async fn reversing_a_suspension_lifts_the_ban() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), ..notice(&ctx) }, "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("ACCOUNT_SUSPENDED")).await.unwrap();
     let (k, i, t) = link_of(&mails(&ctx.p, "luna@onlycase.local", "Moderation decision")[0].text);
@@ -470,7 +476,7 @@ async fn reversing_a_suspension_lifts_the_ban() {
 /// lacks the good-faith declaration is 400; a signed-in member is kept as the notifier. `POST /api/dsa/complaints` too.
 #[tokio::test]
 async fn the_public_routes_need_a_same_origin_request_not_a_session() {
-    let ctx = setup_with(platform::Settings::development().with("APP_URL", "http://localhost:3000")).await;
+    let ctx = dsa_on(setup_with(platform::Settings::development().with("APP_URL", "http://localhost:3000")).await).await;
     let body = json!({ "targetType": "series", "targetId": "golden-hour", "reason": "PRIVACY", "explanation": "e", "name": "Ana", "email": "ana@x.fr", "goodFaith": true });
     assert_eq!(post_public(&ctx.p, "/api/dsa/notices", None, None, body.clone()).await.0, StatusCode::FORBIDDEN);
     assert_eq!(post_public(&ctx.p, "/api/dsa/notices", Some("https://evil.example"), None, body.clone()).await.0, StatusCode::FORBIDDEN);
@@ -499,7 +505,7 @@ async fn the_public_routes_need_a_same_origin_request_not_a_session() {
 /// is a 400 and leaves the notice open.
 #[tokio::test]
 async fn the_moderation_routes_are_for_moderators_only() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     let decide = format!("/api/admin/notices/{id}");
     let fan = ctx.session_for(&ctx.fans[0]).await;
@@ -535,7 +541,7 @@ async fn contest(ctx: &Ctx, to: &str) -> String {
 /// A ban set again by a later decision stays; the complainant is told the current state comes from another decision.
 #[tokio::test]
 async fn a_later_ban_is_not_lifted_by_a_reversal() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), ..notice(&ctx) }, "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("ACCOUNT_SUSPENDED")).await.unwrap();
     let c = contest(&ctx, "luna@onlycase.local").await;
@@ -550,7 +556,7 @@ async fn a_later_ban_is_not_lifted_by_a_reversal() {
 /// A photo hidden again by a later decision stays hidden.
 #[tokio::test]
 async fn a_photo_hidden_again_later_stays_hidden() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("REMOVED")).await.unwrap();
     let c = contest(&ctx, "luna@onlycase.local").await;
@@ -563,7 +569,7 @@ async fn a_photo_hidden_again_later_stays_hidden() {
 /// An archived collection goes back to ARCHIVED, not LIVE.
 #[tokio::test]
 async fn an_archived_collection_goes_back_to_archived() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'ARCHIVED'"#).await;
     let id = submit(&ctx.p, &NoticeInput { target_type: "series".into(), target_id: "golden-hour".into(), ..notice(&ctx) }, "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("RESTRICTED")).await.unwrap();
@@ -575,7 +581,7 @@ async fn an_archived_collection_goes_back_to_archived() {
 /// An account suspended over a photo: the photo, the collections, the creator profile and the cases come back.
 #[tokio::test]
 async fn reversing_a_suspension_over_a_photo_restores_everything_it_did() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("ACCOUNT_SUSPENDED")).await.unwrap();
     assert_eq!(ctx.series_status().await, "SUSPENDED");
@@ -591,7 +597,7 @@ async fn reversing_a_suspension_over_a_photo_restores_everything_it_did() {
 /// A creator restricted: their collections come back. A deleted message cannot: the reversal says so.
 #[tokio::test]
 async fn reversing_a_creator_restriction_and_a_deleted_message() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), ..notice(&ctx) }, "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("RESTRICTED")).await.unwrap();
     let c = contest(&ctx, "luna@onlycase.local").await;
@@ -608,7 +614,7 @@ async fn reversing_a_creator_restriction_and_a_deleted_message() {
 /// Two complaints at once on the same decision: one is filed, the other is ALREADY_REPORTED (unique index).
 #[tokio::test]
 async fn two_complaints_at_once_file_only_one() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("REMOVED")).await.unwrap();
     let (k, i, t) = link_of(&mails(&ctx.p, "luna@onlycase.local", "Moderation decision")[0].text);
@@ -627,7 +633,7 @@ async fn two_complaints_at_once_file_only_one() {
 async fn acknowledgements_are_capped_per_mailbox_and_site_wide() {
     assert_eq!(mailbox_key(" A.n.a+promo@GoogleMail.com "), "ana@gmail.com");
     assert_eq!(mailbox_key("a.n.a+x@example.org"), "a.n.a@example.org");
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     for (i, email) in ["ana@gmail.com", "a.na+1@gmail.com", "A.N.A+2@googlemail.com", "an.a@gmail.com"].iter().enumerate() {
         submit(&ctx.p, &NoticeInput { email: Some((*email).into()), ..notice(&ctx) }, &format!("198.51.100.{i}")).await.unwrap();
     }
@@ -647,7 +653,7 @@ async fn acknowledgements_are_capped_per_mailbox_and_site_wide() {
 /// the reports being decided is that decision's doing.
 #[tokio::test]
 async fn reversing_a_later_decision_keeps_a_photo_hidden_by_an_earlier_one() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
     decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, None, Some("Decision A.")).await.unwrap();
     report_photo(&ctx.p, &ctx.fans[1], &ctx.photo, "COPYRIGHT", None).await.unwrap();
@@ -668,7 +674,7 @@ async fn reversing_a_later_decision_keeps_a_photo_hidden_by_an_earlier_one() {
 /// A statement made before effects existed (`{}`) reverses as PARTIAL: nothing undone, accurate wording.
 #[tokio::test]
 async fn a_statement_without_effects_reverses_as_partial() {
-    let ctx = setup().await;
+    let ctx = dsa_on(setup().await).await;
     let id = submit(&ctx.p, &notice(&ctx), "1").await.unwrap();
     decide_on_notice(&ctx.p, &ctx.admin, &id, &act("REMOVED")).await.unwrap();
     set(ctx.pool(), r#"UPDATE "Statement" SET "effects" = '{}'"#).await;
@@ -676,4 +682,24 @@ async fn a_statement_without_effects_reverses_as_partial() {
     assert!(!decide_on_complaint(&ctx.p, &ctx.admin, &c, "REVERSED", "n").await.unwrap());
     assert!(ctx.is_hidden(&ctx.photo).await);
     assert!(mails(&ctx.p, "luna@onlycase.local", "Outcome of your complaint")[0].text.contains("the current state of the content results from another decision"));
+}
+
+/// Flag `dsa` off (the default): the public routes answer 404 and store nothing; a decision on member reports needs no facts
+/// and writes or sends no statement of reasons, as before the DSA tools.
+#[tokio::test]
+async fn with_the_flag_off_nothing_public_and_decisions_work_as_before() {
+    let ctx = setup().await;
+    let notice_body = json!({ "targetType": "photo", "targetId": ctx.photo, "reason": "PRIVACY", "explanation": "x", "name": "A", "email": "a@x.fr", "goodFaith": true });
+    let (status, _) = post_public(&ctx.p, "/api/dsa/notices", Some("http://localhost:3000"), None, notice_body).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = post_public(&ctx.p, "/api/dsa/complaints", Some("http://localhost:3000"), None, json!({ "kind": "s", "id": "x", "token": "t", "body": "b" })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(count(ctx.pool(), r#"SELECT COUNT(*) FROM "Notice""#).await, 0);
+
+    report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
+    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some("journal only"), None).await.unwrap();
+    assert!(ctx.is_hidden(&ctx.photo).await);
+    assert_eq!(count(ctx.pool(), r#"SELECT COUNT(*) FROM "Statement""#).await, 0);
+    assert!(!journal_actions(&ctx).await.contains(&"SEND_STATEMENT".to_string()));
+    assert!(mails(&ctx.p, "luna@onlycase.local", "Moderation decision").is_empty());
 }

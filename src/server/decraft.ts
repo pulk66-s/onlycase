@@ -1,8 +1,10 @@
 import { parseShardConfig } from "@/lib/draw/config";
+import { creditedLeft } from "@/lib/draw/foil";
 import { parseTiers } from "@/lib/rarity";
 import { prisma } from "./db";
 import { lockShardBalance } from "./draw";
 import { AppError } from "./errors";
+import { isEnabled } from "./flags";
 
 /** Most copies decrafted in one request (a ×10 opening, or "decraft every duplicate" of a big collection). */
 export const MAX_DECRAFT_ITEMS = 200;
@@ -40,6 +42,9 @@ export async function decraft(userId: string, items: DecraftItem[]): Promise<Dec
     return [p.id, parseShardConfig(p.series.shardConfig).perDuplicate[tier] ?? 0];
   }));
 
+  // Read once per request (decrafting itself needs the `decraft` flag, so this is the rule of the draws too).
+  const creditedCount = await isEnabled("shardsOnDecraftOnly");
+
   return prisma.$transaction(async (tx) => {
     // Same lock order as a draw (ShardBalance, then the inventory rows), so a decraft and an opening never deadlock.
     const seriesIds = [...new Set(photos.map((p) => p.seriesId))].sort();
@@ -51,12 +56,17 @@ export async function decraft(userId: string, items: DecraftItem[]): Promise<Dec
     for (const p of [...photos].sort((a, b) => a.id.localeCompare(b.id))) {
       const count = counts.get(p.id)!;
       // What is left must still cover one copy and every foil (see spareRegular).
-      const taken = await tx.$executeRaw`
+      const taken = await tx.$queryRaw<{ quantity: number; creditedCopies: number }[]>`
         UPDATE "InventoryItem" SET "quantity" = "quantity" - ${count}
-        WHERE "userId" = ${userId} AND "photoId" = ${p.id} AND "quantity" - ${count} >= GREATEST(1, "foils")`;
-      if (taken !== 1) throw new AppError("NOT_DECRAFTABLE", "You can only decraft your spare copies.");
-      quantities[p.id] = (await tx.inventoryItem.findUniqueOrThrow({ where: { userId_photoId: { userId, photoId: p.id } } })).quantity;
-      const delta = value.get(p.id)! * count;
+        WHERE "userId" = ${userId} AND "photoId" = ${p.id} AND "quantity" - ${count} >= GREATEST(1, "foils")
+        RETURNING "quantity", "creditedCopies"`;
+      if (taken.length !== 1) throw new AppError("NOT_DECRAFTABLE", "You can only decraft your spare copies.");
+      const { quantity, creditedCopies } = taken[0];
+      quantities[p.id] = quantity;
+      // Unpaid copies go first; the copies already paid at draw time are used up only once nothing else is left.
+      const credited = creditedLeft(creditedCopies, quantity);
+      if (credited !== creditedCopies) await tx.inventoryItem.update({ where: { userId_photoId: { userId, photoId: p.id } }, data: { creditedCopies: credited } });
+      const delta = value.get(p.id)! * (creditedCount ? count - (creditedCopies - credited) : count);
       gainedBySeries.set(p.seriesId, (gainedBySeries.get(p.seriesId) ?? 0) + delta);
       if (delta > 0) await tx.shardTransaction.create({ data: { userId, seriesId: p.seriesId, delta, reason: "DECRAFT", photoId: p.id, createdAt: now } });
     }

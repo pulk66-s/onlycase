@@ -109,7 +109,7 @@ async fn vote_route() {
     let (status, body) = t.call("POST", "/api/feature-requests/nope/vote", Some(&t.fan), Some(json!({ "value": 1 }))).await;
     assert_eq!((status, err_code(&body)), (StatusCode::NOT_FOUND, "NOT_FOUND"));
     let req = axum::http::Request::builder().method("POST").uri(&uri).header("host", "localhost:4001").header("cookie", &t.fan).body(axum::body::Body::from("nope")).unwrap();
-    assert_eq!(t.ctx.send(req).await.0, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(t.ctx.send(req).await.0, StatusCode::BAD_REQUEST);
 }
 
 /// 300 votes an hour: the 301st is 429, before the body is read.

@@ -6,10 +6,14 @@
 //! - [`broadcasts`] — `src/server/broadcasts.ts` (the email templates are in the `mail` crate).
 //! - [`dsa`] — `src/server/dsa.ts`: Digital Services Act notices, statements of reasons and internal complaints.
 //! - [`retention`] — `src/server/retention.ts`: the daily purge of data kept past its retention period.
-//! - [`http`] — the routes under `/api/admin/*`, `/api/flags` and `/api/photos/{id}/report`.
+//! - [`csp_report`] — `src/server/csp-report.ts`: the Content Security Policy violation reports.
+//! - [`client_errors`] — `src/server/client-errors.ts`: the browser error reports (flag `clientErrors`).
+//! - [`http`] — the routes under `/api/admin/*`, `/api/flags`, `/api/photos/{id}/report` and `/api/client-errors`.
 
 pub mod admin_dashboard;
 pub mod broadcasts;
+pub mod client_errors;
+pub mod csp_report;
 pub mod dsa;
 pub mod http;
 pub mod moderation;

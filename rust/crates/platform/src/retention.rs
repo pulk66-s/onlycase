@@ -21,7 +21,9 @@ periods! {
     (Session, "session", 7, "Login sessions, counted from their expiry."),
     (ApiToken, "apiToken", 7, "API (MCP) tokens, counted from their expiry."),
     (EmailToken, "emailToken", 7, "Email links (address verification, password reset), counted from their expiry or their use."),
+    (TwoFactorChallenge, "twoFactorChallenge", 1, "Sign-ins waiting for their two-factor code (10 minutes), counted from their expiry."),
     (RateLimitHit, "rateLimitHit", 2, "Rate-limiter hits (no limit looks further back than a day)."),
+    (StorageUpload, "storageUpload", 2, "Storage-quota counter (one row per stored file; only the last 24 hours are ever read)."),
     (EmailLog, "emailLog", 180, "Log of the emails sent (recipient, subject, status)."),
     (ConnectionLog, "connectionLog", 365, "Sign-in attempts (LCEN: 1 year)."),
     (UnusedRevealedSeed, "unusedRevealedSeed", 30, "Revealed server seeds that no opening ever used."),
@@ -34,5 +36,8 @@ periods! {
     (ClosedFeatureAttachment, "closedFeatureAttachment", 365, "Files attached to a feature request shipped or turned down, counted from that decision."),
     (SpendAlert, "spendAlert", 365, "Spending alerts already emailed."),
     (DecidedBudgetRequest, "decidedBudgetRequest", 365, "Play-money requests decided (closed beta)."),
+    (FinishedCombatGame, "finishedCombatGame", 365, "Finished card-combat games (move logs), counted from their end. The game in progress and the badges stay."),
+    (IdleCombatGame, "idleCombatGame", 30, "Card-combat games left in progress with no move for this long (deleted: nothing is lost, no progress counted)."),
+    (ClientError, "clientError", 30, "Browser error reports (flag `clientErrors`), counted from the last report of the error that day."),
     (ModerationLog, "moderationLog", 5 * 365, "Moderation journal (5-year civil limitation period)."),
 }

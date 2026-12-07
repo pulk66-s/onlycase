@@ -54,7 +54,7 @@ const dict: Record<string, string> = {
   "Withdrawn": "Retiré",
   "{n} subscriber": "{n} abonné·e",
   "{n} subscribers": "{n} abonné·e·s",
-  "{amount} earned (your share {share})": "{amount} encaissés (votre part {share})",
+  "{amount} earned incl. VAT (your share {share}, on the price excl. VAT)": "{amount} encaissés TTC (votre part {share}, sur le prix HT)",
   "Withdraw": "Retirer",
   "Offer again": "Proposer à nouveau",
   "Withdraw this subscription? Nobody can subscribe anymore, and current subscriptions stop at the end of their period (subscribers keep the cases already credited).": "Retirer cet abonnement ? Plus personne ne pourra s'abonner, et les abonnements en cours s'arrêtent à la fin de leur période (les abonnés gardent les cases déjà créditées).",

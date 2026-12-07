@@ -77,10 +77,18 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
         r#"DELETE FROM "FeatureVote" WHERE "userId" = $1"#,
         r#"DELETE FROM "FeatureFollow" WHERE "userId" = $1"#,
         r#"DELETE FROM "Favourite" WHERE "userId" = $1"#,
+        r#"DELETE FROM "CombatGame" WHERE "userId" = $1"#,
+        r#"DELETE FROM "CombatProgress" WHERE "userId" = $1"#,
         r#"DELETE FROM "BetaPoint" WHERE "userId" = $1"#,
         r#"DELETE FROM "UserBlock" WHERE "blockerId" = $1 OR "blockedId" = $1"#,
         r#"DELETE FROM "Session" WHERE "userId" = $1"#,
+        r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#,
+        r#"DELETE FROM "TwoFactorChallenge" WHERE "userId" = $1"#,
+        r#"DELETE FROM "TwoFactorRecoveryCode" WHERE "userId" = $1"#,
+        r#"DELETE FROM "TwoFactor" WHERE "userId" = $1"#,
         r#"DELETE FROM "EmailToken" WHERE "userId" = $1"#,
+        // The new sign-in alert's hourly counter (flag loginAlerts).
+        r#"DELETE FROM "RateLimitHit" WHERE "key" = 'login-alert:' || $1"#,
     ] {
         sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
     }

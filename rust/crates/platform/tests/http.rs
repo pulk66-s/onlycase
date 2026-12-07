@@ -6,7 +6,7 @@
 //!   with its issues (messages translated too); anything unexpected becomes 500 `{ error: { code: "INTERNAL" } }`;
 //! - a state-changing request (not GET/HEAD/OPTIONS) whose `Origin` is neither the request's `Host` nor `APP_URL`'s host
 //!   is refused with 403 `FORBIDDEN_ORIGIN` (no `Origin`: accepted; an origin that does not parse counts as "");
-//! - a body is read like `await req.json()`: not JSON is an uncaught exception, so 500.
+//! - a body is read like `readJson(req)`: not JSON is 400 `INVALID_JSON`.
 //!
 //! ## What is tested
 //! `IntoResponse for Error`, `localize`, `same_origin`, `assert_same_origin`, `url_host`, `with_common_layers`,
@@ -155,7 +155,7 @@ fn url_host_matches_new_url() {
     }
 }
 
-/// A JSON body is parsed; anything else is a 500 like `await req.json()` throwing.
+/// A JSON body is parsed; anything else is a 400 `INVALID_JSON`, like `readJson(req)`.
 #[tokio::test]
 async fn bodies_must_be_json() {
     let (_db, app) = app(Settings::development()).await;
@@ -169,7 +169,7 @@ async fn bodies_must_be_json() {
     assert_eq!(res.into_body().collect().await.unwrap().to_bytes(), "{\"a\":1}");
     for bad in ["", "{nope", "undefined"] {
         let res = app.clone().oneshot(req(bad)).await.unwrap();
-        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR, "{bad:?}");
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST, "{bad:?}");
     }
     assert!(json_body(&Bytes::from_static(b"null")).unwrap().is_null());
 }

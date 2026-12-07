@@ -20,6 +20,7 @@ pub mod jsnum;
 pub mod limit;
 pub mod payments;
 pub mod purchases;
+pub mod revenue_share;
 pub mod seeds;
 pub mod spend_alert;
 pub mod spend_alerts;

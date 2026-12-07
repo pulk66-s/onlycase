@@ -46,7 +46,9 @@ gabarit, le code est son propre message.
 
 **Fonctionnalité.** L'anglais est la langue source et le texte anglais sert de clé. Le français vient du dictionnaire
 du code Node, exporté en JSON. Une traduction manquante retombe sur l'anglais, et les `{placeholders}` sont remplis
-après traduction. La langue d'une requête est donnée par le cookie `oc_locale`.
+après traduction. La langue d'une requête est donnée par le cookie `oc_locale`, sinon (visiteur non connecté) par la
+meilleure langue proposée d'`Accept-Language`, sinon l'anglais. Les langues sont des données : le registre de
+`src/i18n/locales.ts`, exporté dans `locales.json` ; ajouter une langue ne demande pas de code Rust.
 
 | Test | Comportement attendu |
 |---|---|
@@ -54,7 +56,12 @@ après traduction. La langue d'une requête est donnée par le cookie `oc_locale
 | `translate_matches_typescript` | 13 clés dans les deux langues : entrée française si elle existe, clé anglaise sinon |
 | `locale_of_request_matches_typescript` | 22 en-têtes `Cookie` : le premier `oc_locale=` en début d'en-tête ou après un `;` décide ; valeur non gérée → anglais |
 | `locale_of_reads_every_cookie_header` | Plusieurs en-têtes `Cookie` sont joints comme le fait Node |
-| `locales_parse_and_format` | Langue stockée ramenée à une langue gérée ; balises Intl `en-GB` / `fr-FR` ; libellés |
+| `locales_parse_and_format` | Langue stockée ramenée à une langue gérée ; balises Intl `en-GB` / `fr-FR` ; libellés ; (dé)sérialisation JSON |
+| `accept_language_matches_typescript` | 24 en-têtes `Accept-Language` (q, régions, `*`, q mal formé, membre connecté, cookie) : même langue que `localeOfRequest` |
+| `only_offered_languages_are_picked` | Une langue dont le flag est coupé n'est prise ni dans l'en-tête ni dans le cookie |
+| `registry_is_data` | Registre : anglais et français toujours proposés, espagnol derrière le flag `lang_es` (proposé seulement flag actif), préfixes `""`, `/fr` et `/es` ; textes légaux validés en anglais et français, l'espagnol se rabat sur le français |
+| `plural_categories_match_intl` | Catégories CLDR comme `Intl.PluralRules` : anglais « one » pour 1, français pour 0 et 1 (« many » pour les millions), espagnol |
+| `plurals_pick_the_form_of_the_language` | `plural` : 0 au singulier en français, clé `…|one` quand l'anglais n'a qu'une forme, repli sur l'anglais |
 
 ## `text.rs`, les chaînes comme en JavaScript
 
@@ -139,6 +146,7 @@ SHA-256 est stocké en base. Une session expirée est supprimée la première fo
 | `a_session_stores_the_token_hash_and_finds_its_user` | 30 jours, seul le hash est stocké, le jeton retrouve son membre |
 | `an_expired_session_is_deleted_when_seen` | À l'échéance, la session ne connecte plus et sa ligne est supprimée |
 | `delete_session_removes_only_that_session` | La déconnexion ne supprime que la session de ce jeton |
+| `secrets_are_compared_like_same_secret` | `same_secret` : égalité en temps constant (`subtle`), longueurs différentes refusées |
 
 ## `auth.rs`, qui est connecté et qui peut modérer
 
@@ -157,17 +165,18 @@ tous les autres.
 | `the_super_admin_is_promoted_when_signing_in` | Le super admin devient ADMIN à la connexion, en base aussi |
 | `other_admins_are_demoted_at_start_up` | Au démarrage, les autres ADMIN redeviennent CREATOR (profil créateur actif) ou USER ; rien ne change sans super admin |
 | `session_cookies_have_the_nextjs_attributes` | Cookie de connexion `Path / Expires / Max-Age / HttpOnly / SameSite=lax` (+ `Secure` en prod) ; déconnexion `Max-Age=0` et session supprimée |
+| `a_stale_session_cookie_comes_with_its_clearing_cookie` | `current_user_or_stale` (pour `GET /api/me` seulement) : session inconnue, révoquée ou expirée → le `Set-Cookie` qui efface le cookie (`Max-Age=0`), pour que les réécritures suivent de nouveau la langue du navigateur ; session valide, membre non vérifié, cookie vide ou absent : rien |
 
 ## `flags.rs`, les interrupteurs
 
-**Fonctionnalité.** Les 22 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips` et `privateMedia`. Une ligne de `FeatureFlag` remplace le
+**Fonctionnalité.** Les 31 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts` et `dsa`. Une ligne de `FeatureFlag` remplace le
 défaut, l'état est mis en cache 3 secondes, et un changement est journalisé (`TOGGLE_FLAG`) seulement s'il change
 vraiment quelque chose. L'achat et les actions apparentées exigent un âge vérifié, sauf si le flag `ageVerification`
 est coupé.
 
 | Test | Comportement attendu |
 |---|---|
-| `the_flags_are_those_of_typescript` | Les 22 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips` et `privateMedia`, avec leurs libellés |
+| `the_flags_are_those_of_typescript` | Les 31 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts` et `dsa`, avec leurs libellés |
 | `rows_override_the_defaults` | Une ligne coupe son flag, une ligne inconnue est ignorée ; forme JSON de `GET /api/flags` |
 | `the_state_is_cached_until_reset` | Un changement fait ailleurs n'est visible qu'après le cache ou un reset |
 | `require_refuses_a_switched_off_feature` | Flag coupé : 503 `FEATURE_DISABLED` « This feature is temporarily unavailable. » |
@@ -189,7 +198,9 @@ libellé de la cible à ce moment-là, et une note facultative (trim, 300 caract
 
 **Fonctionnalité.** Une fenêtre glissante comptée en base, donc partagée entre instances et services, avec un verrou
 par clé pour rester exacte en concurrence. Les ouvertures sont limitées à 500 par heure et 30 par minute. L'adresse du
-client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « local ».
+client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « local ». Les clés de limite par adresse
+en prennent le « seau » : une adresse IPv6 compte pour tout son /64 (un abonné en reçoit au moins autant, il ne
+repart pas de zéro en changeant d'adresse), une adresse IPv4 mappée compte comme l'IPv4.
 
 | Test | Comportement attendu |
 |---|---|
@@ -197,6 +208,7 @@ client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « 
 | `holds_under_concurrency` | 10 appels simultanés sur une limite de 4 : exactement 4 passent |
 | `openings_are_limited_per_minute_and_per_hour` | 31ᵉ ouverture de la minute refusée ; la fenêtre horaire est vérifiée en premier |
 | `client_ip_matches_typescript` | Même adresse que `clientIp` sur 9 jeux d'en-têtes |
+| `ip_buckets_match_typescript` | `ip_bucket` donne le même seau que `ipBucket` sur 38 adresses (écritures IPv6, zone, IPv4 en fin, mappées, invalides) ; `limit_ip` prend le seau de l'adresse ajoutée par le proxy |
 
 ## `http.rs`, ce que fait chaque route autour de son handler
 
@@ -204,7 +216,7 @@ client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « 
 - les erreurs sont rendues en JSON et traduites dans la langue de la requête ;
 - tout ce qui est inattendu donne un 500 nu ;
 - une requête qui modifie quelque chose depuis un autre site est refusée ;
-- un corps qui n'est pas du JSON donne un 500, comme `await req.json()`.
+- un corps qui n'est pas du JSON donne 400 `INVALID_JSON`, comme `readJson(req)` (`src/server/request-body.ts`).
 
 | Test | Comportement attendu |
 |---|---|
@@ -215,9 +227,23 @@ client est la dernière entrée de `X-Forwarded-For`, puis `X-Real-IP`, puis « 
 | `state_changing_requests_from_other_sites_are_refused` | Origine étrangère ou `null` : 403 traduit ; hôte de la requête ou d'`APP_URL` accepté ; pas d'Origin : accepté ; GET jamais refusé |
 | `the_origin_check_follows_node` | GET / HEAD / OPTIONS jamais contrôlés ; `APP_URL` invalide : 500 si une Origin est présente |
 | `url_host_matches_new_url` | `new URL().host` sur 12 entrées (ports par défaut, IPv6, sans hôte, invalide) |
-| `bodies_must_be_json` | JSON accepté ; corps vide ou invalide : 500 |
+| `bodies_must_be_json` | JSON accepté ; corps vide ou invalide : 400 `INVALID_JSON` |
 | `integers_are_recognised_like_zod` | `z.int()` : 2 et 2.0 acceptés, 2.5, chaînes et nombres trop grands refusés |
 | `headers_are_read_like_node` | En-têtes nettoyés comme `Headers.get` ; plusieurs `Cookie` joints par « ; » |
+
+## `src/request_body.rs` (tests unitaires), les corps de requête plafonnés
+
+**Fonctionnalité.** `src/server/request-body.ts` : un corps n'est jamais lu au-delà de son plafond (64 Kio par défaut ;
+256 Kio pour les annonces, 1 Mio pour le webhook KYC). Une taille déclarée trop grande est refusée sans rien lire, un
+corps sans taille (chunked) cesse d'être lu au-delà ; le refus (413 `PAYLOAD_TOO_LARGE`) ne sort que quand le handler lit
+le corps, après la session, comme dans Node. `cargo test -p platform --lib request_body`.
+
+| Test | Comportement attendu |
+|---|---|
+| `a_declared_size_over_the_cap_is_refused_unread` | Content-Length au-delà du plafond ou non numérique : 413, corps jamais lu |
+| `a_chunked_body_stops_being_read_past_the_cap` | Corps sans fin : 413 après au plus 2 morceaux de 1 Mio |
+| `an_honest_body_of_exactly_the_cap_is_read` | Exactement le plafond, déclaré ou en morceaux : lu ; un octet de plus : 413 |
+| `a_body_that_is_not_json_is_400_invalid_json` | 400 `INVALID_JSON` ; corps optionnel : `{}`, mais toujours 413 au-delà du plafond |
 
 ## `mail_transport.rs`, l'envoi des e-mails
 

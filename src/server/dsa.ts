@@ -5,6 +5,7 @@ import { translator } from "@/i18n/translate";
 import { prisma, type Tx } from "./db";
 import { dsaMails, receivedAtText } from "./dsa-email";
 import { AppError } from "./errors";
+import { isEnabled } from "./flags";
 import { appUrl, sendMail } from "./mail";
 import { banUserTx, log, suspendSeriesTx, type BanEffects } from "./moderation";
 import { rateLimit } from "./ratelimit";
@@ -280,7 +281,8 @@ export async function sendStatements(pending: (PendingStatement | null)[]) {
 }
 
 /**
- * Statement for a decision taken on member reports (no notice): ground = our terms. `facts` is what the moderator wrote for
+ * Statement for a decision taken on member reports (no notice), only while the dsa flag is on (off: null, nothing required or
+ * sent, as before the DSA tools). Ground = our terms. `facts` is what the moderator wrote for
  * the person (required: it is sent to them; the journal note never is), after a line naming the report reasons. `reasons` are
  * the English labels of the report reasons, `clause` one of CONTENT_CLAUSE / CONDUCT_CLAUSE (both translated here).
  */
@@ -288,6 +290,8 @@ export async function reportStatementTx(
   tx: Tx, adminId: string,
   s: { userId: string; decision: Exclude<DsaDecision, "NO_ACTION">; targetType: StatementInput["targetType"]; targetId: string; targetLabel: string; reasons: string[]; clause: string; facts?: string | null; effects: Effects },
 ) {
+  // Flag dsa off: decisions on member reports work as before, without facts or a statement of reasons.
+  if (!(await isEnabled("dsa"))) return null;
   const written = clean(s.facts, MAX_FACTS);
   if (!written) throw new AppError("INVALID_INPUT", "Describe the facts for the person concerned: they receive them by e-mail.");
   const user = await tx.user.findUnique({ where: { id: s.userId }, select: { locale: true } });

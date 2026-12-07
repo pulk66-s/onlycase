@@ -32,15 +32,17 @@ pub fn failure_reason(e: &Error) -> &'static str {
     e.code().map(ErrorCode::as_str).unwrap_or("ERROR")
 }
 
-/// `recordConnection`: one attempt. Never fails: a broken log must not stop a sign-in.
-pub async fn record(p: &Platform, client: &Client, method: &str, success: bool, user_id: Option<&str>, reason: Option<&str>) {
+/// `recordConnection`: one attempt, and its row id (`None` when it could not be written). Never fails: a broken log must
+/// not stop a sign-in.
+pub async fn record(p: &Platform, client: &Client, method: &str, success: bool, user_id: Option<&str>, reason: Option<&str>) -> Option<String> {
     let user_agent = client.user_agent.as_deref().map(|ua| js_slice(ua, MAX_USER_AGENT)).filter(|ua| !ua.is_empty());
     let reason = if success { None } else { Some(js_slice(reason.unwrap_or("ERROR"), 60)) };
+    let id = new_id();
     let result = sqlx::query(
         r#"INSERT INTO "ConnectionLog" ("id", "createdAt", "userId", "ip", "userAgent", "method", "success", "reason")
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"#,
     )
-    .bind(new_id())
+    .bind(&id)
     .bind(p.now())
     .bind(user_id)
     .bind(js_slice(&client.ip, 100))
@@ -50,8 +52,12 @@ pub async fn record(p: &Platform, client: &Client, method: &str, success: bool, 
     .bind(reason)
     .execute(&p.pool)
     .await;
-    if let Err(e) = result {
-        eprintln!("[connection log] {e}");
+    match result {
+        Ok(_) => Some(id),
+        Err(e) => {
+            eprintln!("[connection log] {e}");
+            None
+        }
     }
 }
 

@@ -437,7 +437,9 @@ pub struct UserExport {
     pub feature_votes: Vec<ExportFeatureVote>,
     pub favourites: Vec<ExportFavourite>,
     pub trades: Vec<ExportTrade>,
-    pub dsa: ExportDsa,
+    /// With the dsa flag on, or whenever one of its lists is not empty (`...(dsaOn || … ? { dsa } : {})`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dsa: Option<ExportDsa>,
 }
 
 /// `exportUserData(userId)`. A missing user is a 500 (`findUniqueOrThrow`).
@@ -748,6 +750,9 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     .fetch_all(pool)
     .await?;
 
+    let dsa_on = p.flags.is_enabled(platform::flags::Flag::Dsa).await?;
+    let dsa = (dsa_on || !notices_filed.is_empty() || !statements_received.is_empty() || !complaints.is_empty())
+        .then(|| ExportDsa { notices_filed, statements_received, complaints });
     Ok(UserExport {
         exported_at: iso::format(&p.now()),
         user,
@@ -769,6 +774,6 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         feature_votes,
         favourites,
         trades: out_trades,
-        dsa: ExportDsa { notices_filed, statements_received, complaints },
+        dsa,
     })
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { api, randomClientSeed, type Opening, type OpenResult } from "../types";
 import { Halftone, Media, no, Ransom, rnd, Tape } from "./shared";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /** One go at the copier: a paid opening (1 or 10 copies) or a free one paid with shards. */
 export type Job = { id: string; kind: "open" | "craft"; slug: string; quantity: 1 | 10; seriesSlug: string; seriesTitle: string; caseName: string; spot: string };
@@ -159,7 +160,7 @@ function Copy({ o, i, spot, big = false }: { o: Opening; i: number; spot: string
       <figcaption>
         <span className="zc-no">Copie n°{no(o.photo.number)}</span>
         <span className="zc-title">{o.photo.title}</span>
-        <span className="zc-note">{o.tier.label}, {o.isNew ? "nouvelle" : `double, +${o.shardsGained} éclats`}</span>
+        <span className="zc-note">{o.tier.label}, {o.isNew ? "nouvelle" : creditedOr(o, (n) => `double, +${n} éclats`, "double")}</span>
       </figcaption>
       {lvl >= 1 && lvl <= 2 && <span className={`zc-mark zc-stamp${lvl === 2 ? " zc-stencil" : ""}`}>{lvl === 2 ? "Rare" : o.tier.label}</span>}
       {lvl >= 3 && (

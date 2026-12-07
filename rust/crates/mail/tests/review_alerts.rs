@@ -47,11 +47,11 @@ async fn admin(pool: &sqlx::PgPool, email: &str, locale: &str, deleted: bool) {
 /// and the link to the panel; logged under the alert's kind.
 #[test]
 fn the_email_lists_the_lines_then_the_link() {
-    let m = to_review("a@x.fr", &alert(), "http://app.test/#admin=feedback", Locale::Fr);
+    let m = to_review("a@x.fr", &alert(), "http://app.test/#admin=feedback", Locale::FR);
     assert_eq!((m.to.as_str(), m.kind.as_str(), m.subject.as_str()), ("a@x.fr", "FEEDBACK_RECEIVED", "Bug signalé par @jeanne"));
     assert_eq!(m.text, "« It breaks »\n\nNavigateur : Firefox\n\nÀ examiner dans le panneau de modération :\nhttp://app.test/#admin=feedback");
     assert_eq!(m.html, None);
-    let en = to_review("a@x.fr", &alert(), "L", Locale::En);
+    let en = to_review("a@x.fr", &alert(), "L", Locale::EN);
     assert_eq!(en.text, "« It breaks »\n\nBrowser: Firefox\n\nReview it in the moderation panel:\nL");
 }
 
