@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localeOfRequest } from "@/i18n/server";
+import { localeOfRequest } from "@/i18n/request";
 import { getCurrentUser } from "@/server/auth";
 import { MAX_EXPLANATION, MAX_LOCATION, MAX_NAME, NOTICE_REASONS, NOTICE_TARGETS, submitNotice } from "@/server/dsa";
 import { AppError } from "@/server/errors";

@@ -524,6 +524,7 @@ describe("with the dsa flag off (the default)", () => {
   });
 
   it("decisions on member reports work as before: no facts needed, no statement of reasons, nothing e-mailed", async () => {
+    await prisma.inventoryItem.create({ data: { userId: fanId, photoId, quantity: 1, source: "DRAW" } });
     await reportPhoto(fanId, photoId, { reason: "COPYRIGHT" });
     await decideOnPhoto(adminId, photoId, "remove", "journal only");
     expect((await prisma.photo.findUniqueOrThrow({ where: { id: photoId } })).hiddenAt).not.toBeNull();
