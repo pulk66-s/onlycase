@@ -12,7 +12,7 @@ autorités ».
 | Retrait d'urgence, envoi d'un exposé des motifs retenu | tout modérateur (`requireAdmin`) |
 | Levée d'un retrait, registre des réquisitions, pièces jointes, export pour une autorité, gels | le **super admin** seul (`SUPER_ADMIN_EMAIL`, `requisitionAccess` dans `super-admin.ts`) |
 
-`SUPER_ADMIN_EMAIL` est **obligatoire en production** (`.env.example`, `deploy/systemd/onlycase.service`) : sans lui, en
+`SUPER_ADMIN_EMAIL` est **obligatoire en production** (`.env.example`, `/srv/onlycase/.env` lu par `deploy/systemd/onlycase@.service`) : sans lui, en
 production, personne n'accède au registre, aux gels ni aux exports, et la page le dit (des comptes ADMIN de démo au mot de
 passe connu peuvent exister). Hors production seulement, tout `ADMIN` y accède, avec un avertissement. Toute ouverture d'une réquisition, tout téléchargement d'une pièce et tout export s'inscrit au journal de
 modération (`VIEW_REQUISITION`, `VIEW_REQUISITION_FILE`, `EXPORT_REQUISITION`).

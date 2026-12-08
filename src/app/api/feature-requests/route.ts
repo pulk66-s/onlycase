@@ -3,11 +3,12 @@ import { authenticateBearer } from "@/server/api-tokens";
 import { requireUser } from "@/server/auth";
 import { clientOf } from "@/server/connection-log";
 import { AppError } from "@/server/errors";
-import { createFeatureRequest, featureRequestFeed, listFeatureRequests, MAX_ATTACHMENTS, MAX_DESCRIPTION, MAX_TITLE } from "@/server/feature-requests";
+import { createFeatureRequest, featureRequestFeed, listFeatureRequests, MAX_ATTACHMENTS, MAX_DESCRIPTION, MAX_TITLE, MAX_TOTAL_BYTES } from "@/server/feature-requests";
 import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { rateLimit } from "@/server/ratelimit";
 import { mayModerate } from "@/server/super-admin";
+import { MULTIPART_ENVELOPE_BYTES, readUploadForm } from "@/server/upload-body";
 
 const since = z.coerce.date();
 const fields = z.object({ title: z.string().max(MAX_TITLE), description: z.string().max(MAX_DESCRIPTION) });
@@ -30,12 +31,15 @@ export const GET = handle(async (req) => {
   return Response.json({ requests: await listFeatureRequests(user) });
 });
 
-/** A member suggests a feature (multipart: `title`, `description`, and up to 8 `files`: images or zips). The admin is emailed. */
+/**
+ * A member suggests a feature (multipart: `title`, `description`, and up to 8 `files`: images or zips). The admin is emailed.
+ * A body larger than every file together may weigh (50 MB) is refused before it is buffered.
+ */
 export const POST = handle(async (req) => {
   await requireFlag("featureRequests");
   const user = await requireUser();
   await rateLimit(`feature-request:${user.id}`, 10, 3_600_000);
-  const form = await req.formData();
+  const form = await readUploadForm(req, MAX_TOTAL_BYTES + MULTIPART_ENVELOPE_BYTES, () => new AppError("INVALID_INPUT", "Attachments are too large (50 MB in total)."));
   const { title, description } = fields.parse({ title: form.get("title"), description: form.get("description") });
   const uploads = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (uploads.length > MAX_ATTACHMENTS) throw new AppError("INVALID_INPUT", "At most {max} files.", { max: MAX_ATTACHMENTS });

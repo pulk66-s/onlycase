@@ -268,7 +268,8 @@
   {
    "code": "BROADCAST_IN_PROGRESS",
    "status": 409,
-   "message": "BROADCAST_IN_PROGRESS"  },
+   "message": "BROADCAST_IN_PROGRESS"
+  },
   {
    "code": "KYC_PROVIDER_UNAVAILABLE",
    "status": 503,
@@ -283,6 +284,51 @@
    "code": "INVALID_SIGNATURE",
    "status": 401,
    "message": "INVALID_SIGNATURE"
+  },
+  {
+   "code": "RELEASE_KEY_UNAVAILABLE",
+   "status": 503,
+   "message": "RELEASE_KEY_UNAVAILABLE"
+  },
+  {
+   "code": "RELEASE_UNREADABLE",
+   "status": 500,
+   "message": "RELEASE_UNREADABLE"
+  },
+  {
+   "code": "STORAGE_QUOTA_REACHED",
+   "status": 409,
+   "message": "STORAGE_QUOTA_REACHED"
+  },
+  {
+   "code": "PAYLOAD_TOO_LARGE",
+   "status": 413,
+   "message": "PAYLOAD_TOO_LARGE"
+  },
+  {
+   "code": "INVALID_JSON",
+   "status": 400,
+   "message": "INVALID_JSON"
+  },
+  {
+   "code": "TWO_FACTOR_REQUIRED",
+   "status": 403,
+   "message": "TWO_FACTOR_REQUIRED"
+  },
+  {
+   "code": "INVALID_CODE",
+   "status": 400,
+   "message": "INVALID_CODE"
+  },
+  {
+   "code": "TWO_FACTOR_UNAVAILABLE",
+   "status": 503,
+   "message": "TWO_FACTOR_UNAVAILABLE"
+  },
+  {
+   "code": "REAUTHENTICATION_REQUIRED",
+   "status": 403,
+   "message": "REAUTHENTICATION_REQUIRED"
   }
  ],
  "interpolations": [
@@ -627,6 +673,128 @@
   {
    "cookie": "oc_locale=FR",
    "out": "en"
+  }
+ ],
+ "acceptLanguages": [
+  {
+   "cookie": null,
+   "accept": "fr",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "fr-FR",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "fr-CH, fr;q=0.9, en;q=0.8",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "en-US,en;q=0.9,fr;q=0.8",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "de-DE, fr;q=0.5",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "de, es",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "*",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "fr;q=0",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "en;q=0.5, fr;q=0.6",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "en;q=0.5, fr;q=0.5",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "fr;q=1.2.3, en",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "fr;q=abc, en;q=0.9",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "FR-be",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": " fr ; q = 0.7 , de",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "",
+   "out": "en"
+  },
+  {
+   "cookie": null,
+   "accept": "es-ES,es;q=0.9,fr;q=0.8",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "fr;level=1;q=0.4, en;q=0.3",
+   "out": "fr"
+  },
+  {
+   "cookie": null,
+   "accept": "zz, ,fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "oc_locale=en",
+   "accept": "fr",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_locale=de",
+   "accept": "fr",
+   "out": "fr"
+  },
+  {
+   "cookie": "oc_session=x",
+   "accept": "fr",
+   "out": "en"
+  },
+  {
+   "cookie": "a=1; oc_session=x",
+   "accept": "fr",
+   "out": "en"
+  },
+  {
+   "cookie": "oc_session=",
+   "accept": "fr",
+   "out": "en"
+  },
+  {
+   "cookie": "xoc_session=x",
+   "accept": "fr",
+   "out": "fr"
   }
  ],
  "cookieParses": [
@@ -1802,6 +1970,160 @@
   {
    "n": 5e-324,
    "s": "5e-324"
+  }
+ ],
+ "ipBuckets": [
+  {
+   "ip": "203.0.113.7",
+   "out": "203.0.113.7"
+  },
+  {
+   "ip": "local",
+   "out": "local"
+  },
+  {
+   "ip": "",
+   "out": ""
+  },
+  {
+   "ip": "2001:db8:1:2::1",
+   "out": "2001:db8:1:2::/64"
+  },
+  {
+   "ip": "2001:DB8:1:2:ffff:ffff:ffff:ffff",
+   "out": "2001:db8:1:2::/64"
+  },
+  {
+   "ip": "2001:0db8:0001:0002:0:0:0:0",
+   "out": "2001:db8:1:2::/64"
+  },
+  {
+   "ip": "2001:db8:1:2::1%eth0",
+   "out": "2001:db8:1:2::/64"
+  },
+  {
+   "ip": "2001:db8:1:2:0:0:1.2.3.4",
+   "out": "2001:db8:1:2::/64"
+  },
+  {
+   "ip": "::1",
+   "out": "0:0:0:0::/64"
+  },
+  {
+   "ip": "::",
+   "out": "0:0:0:0::/64"
+  },
+  {
+   "ip": "fe80::",
+   "out": "fe80:0:0:0::/64"
+  },
+  {
+   "ip": "1::",
+   "out": "1:0:0:0::/64"
+  },
+  {
+   "ip": "1:2:3:4:5:6:7::",
+   "out": "1:2:3:4::/64"
+  },
+  {
+   "ip": "::ffff:203.0.113.7",
+   "out": "203.0.113.7"
+  },
+  {
+   "ip": "::FFFF:cb00:7107",
+   "out": "203.0.113.7"
+  },
+  {
+   "ip": "::1.2.3.4",
+   "out": "0:0:0:0::/64"
+  },
+  {
+   "ip": "1:2:3:4:5:6:1.2.3.4",
+   "out": "1:2:3:4::/64"
+  },
+  {
+   "ip": "1::2::3",
+   "out": "1::2::3"
+  },
+  {
+   "ip": "1:2:3",
+   "out": "1:2:3"
+  },
+  {
+   "ip": "12345::",
+   "out": "12345::"
+  },
+  {
+   "ip": "::1.2.3.256",
+   "out": "::1.2.3.256"
+  },
+  {
+   "ip": "::1.2.3.04",
+   "out": "0:0:0:0::/64"
+  },
+  {
+   "ip": "1:2:3:4:5:6:7:8:9",
+   "out": "1:2:3:4:5:6:7:8:9"
+  },
+  {
+   "ip": "::1:2:3:4:5:6:7:8",
+   "out": "::1:2:3:4:5:6:7:8"
+  },
+  {
+   "ip": "[::1]",
+   "out": "[::1]"
+  },
+  {
+   "ip": ":::",
+   "out": ":::"
+  },
+  {
+   "ip": "::::",
+   "out": "::::"
+  },
+  {
+   "ip": ":1:2:3:4:5:6:7",
+   "out": ":1:2:3:4:5:6:7"
+  },
+  {
+   "ip": "1:2:3:4:5:6:7:",
+   "out": "1:2:3:4:5:6:7:"
+  },
+  {
+   "ip": ":1.2.3.4",
+   "out": ":1.2.3.4"
+  },
+  {
+   "ip": "g::1",
+   "out": "g::1"
+  },
+  {
+   "ip": "1:2:3:4:5:6:7:1.2.3.4",
+   "out": "1:2:3:4:5:6:7:1.2.3.4"
+  },
+  {
+   "ip": "fe80::1%",
+   "out": "fe80:0:0:0::/64"
+  },
+  {
+   "ip": "%eth0",
+   "out": "%eth0"
+  },
+  {
+   "ip": "::ffff:0:1.2.3.4",
+   "out": "0:0:0:0::/64"
+  },
+  {
+   "ip": "2001:db8::1.2.3.4.5",
+   "out": "2001:db8::1.2.3.4.5"
+  },
+  {
+   "ip": "2001:db8::1..2.3",
+   "out": "2001:db8::1..2.3"
+  },
+  {
+   "ip": "a:b:c:d:e:f:a:b",
+   "out": "a:b:c:d::/64"
   }
  ]
 }

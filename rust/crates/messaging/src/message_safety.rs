@@ -437,6 +437,8 @@ impl MessageDecision {
 /// `decideOnMessageReport`.
 /// `facts`: what the banned member reads in the statement of reasons (required to ban; `raw_note` stays in the journal).
 pub async fn decide_on_message_report(p: &Platform, admin_id: &str, report_id: &str, decision: MessageDecision, raw_note: Option<&str>, facts: Option<&str>) -> Result<()> {
+    // Flag dsa off: decisions on member reports work as before, without facts or a statement of reasons.
+    let dsa_on = p.flags.is_enabled(platform::Flag::Dsa).await?;
     let r = report_head(p, report_id).await?.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let label = format!("{} → {}", r.reporter, r.reported);
     let now = p.now();
@@ -479,6 +481,7 @@ pub async fn decide_on_message_report(p: &Platform, admin_id: &str, report_id: &
             let target = format!("@{}", r.reported);
             statement = moderation::dsa::report_statement_tx(
                 &mut tx,
+                dsa_on,
                 admin_id,
                 &r.reported_user_id,
                 "ACCOUNT_SUSPENDED",

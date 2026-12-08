@@ -30,7 +30,7 @@ cargo test -p mail --test golden     # un seul fichier
 
 | Test | Comportement attendu |
 |---|---|
-| `every_template_matches_the_typescript_email` | Les 119 e-mails de référence (vérification, réinitialisation, accès bêta accordé / approuvé / refusé / demandé, demande de fonctionnalité, commentaire et nouveau statut d'une demande suivie (extrait de 500 unités UTF-16 qui peut couper un emoji, comme `slice`), alertes de modération (photo et collection signalées, signalement et réclamation DSA), e-mails DSA (accusé de réception, décision à l'auteur du signalement, exposé des motifs, suite d'une réclamation), auto-exclusion, reçu, alerte de dépense, broadcast texte et HTML, bienvenue bêta), en anglais et en français : même destinataire, type, sujet, texte et HTML |
+| `every_template_matches_the_typescript_email` | Les 129 e-mails de référence (vérification, réinitialisation, accès bêta accordé / approuvé / refusé / demandé, demande de fonctionnalité, commentaire et nouveau statut d'une demande suivie (extrait de 500 unités UTF-16 qui peut couper un emoji, comme `slice`), alertes de modération (photo et collection signalées, signalement et réclamation DSA), e-mails DSA (accusé de réception, décision à l'auteur du signalement, exposé des motifs, suite d'une réclamation), auto-exclusion, reçu, alerte de dépense, alerte de nouvelle connexion (heure de Paris été et hiver), confirmation de résiliation d'abonnement (payant, gratuit, jamais payé), broadcast texte et HTML, bienvenue bêta), en anglais et en français : même destinataire, type, sujet, texte et HTML |
 | `beta_welcome_matches` | Le texte et le HTML de bienvenue avec une autre URL (l'hôte affiché sans `http://`) |
 | `html_to_text_matches` | La conversion HTML → texte : blocs cachés, commentaires, liens, sauts de ligne, listes, entités nommées / décimales / hexadécimales / inconnues, espaces |
 | `rich_text_esc_and_personalize_match` | Liens cliquables, échappement HTML, et `{username}` remplacé avec la sémantique JavaScript |
@@ -53,6 +53,8 @@ d'accès. Les espaces insécables du français font partie du format.
 | `daylight_saving_time_is_applied` | Paris est à UTC+2 en juillet, à UTC+1 en janvier |
 | `money_formats` | « €1,234,567.89 » et « 1 234 567,89 € » (espaces fines insécables entre les groupes, espace insécable avant €), montants négatifs, autres devises écrites avec leur code |
 | `rates_with_at_most_two_decimals` | Taux de TVA : 20, 5.5, 20,5, 0,01 |
+| `spanish_formats` | Espagnol, prêt avant d'être proposé : « 18 de octubre de 2026 a las 14:05 », « 1234,56 € » mais « 12.345,67 € » (groupes à partir de 5 chiffres) |
+| `styles_by_tag` | Une balise prend sa ligne exacte, sinon celle de sa langue (`fr-CA` → français), sinon l'anglais américain |
 | `time_zone_comes_from_tz` | Le fuseau vient de `TZ` ; un fuseau inconnu ou vide vaut UTC, comme dans Node |
 
 ## `access_email.rs`, décider d'une demande d'accès en un clic

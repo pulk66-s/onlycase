@@ -1,5 +1,5 @@
 import type { Prisma, TradeStatus } from "@/generated/prisma/client";
-import { spareFoils, spareRegular } from "@/lib/draw/foil";
+import { creditedLeft, spareFoils, spareRegular } from "@/lib/draw/foil";
 import { mediaKindOf } from "@/lib/media";
 import { parseTiers } from "@/lib/rarity";
 import { completeSeriesIfDone } from "./collection";
@@ -213,14 +213,20 @@ export async function createOffer(senderId: string, input: { to: string; give: s
 async function moveCopy(tx: Tx, fromId: string, toId: string, { photoId, foil }: CopyRef, now: Date) {
   const f = foil ? 1 : 0;
   // The giver keeps one copy, and every foil they don't give (see canGive).
-  const taken = await tx.$executeRaw`
+  const taken = await tx.$queryRaw<{ quantity: number; creditedCopies: number }[]>`
     UPDATE "InventoryItem" SET "quantity" = "quantity" - 1, "foils" = "foils" - ${f}
-    WHERE "userId" = ${fromId} AND "photoId" = ${photoId} AND "foils" >= ${f} AND "quantity" - 1 >= GREATEST(1, "foils" - ${f})`;
-  if (taken !== 1) throw new AppError("TRADE_UNAVAILABLE", "A spare copy in this offer is no longer available.");
+    WHERE "userId" = ${fromId} AND "photoId" = ${photoId} AND "foils" >= ${f} AND "quantity" - 1 >= GREATEST(1, "foils" - ${f})
+    RETURNING "quantity", "creditedCopies"`;
+  if (taken.length !== 1) throw new AppError("TRADE_UNAVAILABLE", "A spare copy in this offer is no longer available.");
+  // A copy already paid at draw time stays paid in the receiver's hands, so it is never paid twice (see creditedLeft).
+  const { quantity, creditedCopies } = taken[0];
+  const left = creditedLeft(creditedCopies, quantity, foil);
+  if (left !== creditedCopies) await tx.inventoryItem.update({ where: { userId_photoId: { userId: fromId, photoId } }, data: { creditedCopies: left } });
+  // The receiver's first copy is kept for good, so what it carried is never paid again: a new holding starts at 0.
   await tx.inventoryItem.upsert({
     where: { userId_photoId: { userId: toId, photoId } },
     create: { userId: toId, photoId, quantity: 1, foils: f, source: "TRADE", firstObtainedAt: now },
-    update: { quantity: { increment: 1 }, foils: { increment: f } },
+    update: { quantity: { increment: 1 }, foils: { increment: f }, creditedCopies: { increment: creditedCopies - left } },
   });
 }
 

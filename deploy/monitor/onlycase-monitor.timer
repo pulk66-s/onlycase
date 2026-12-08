@@ -1,0 +1,13 @@
+# Installed as /etc/systemd/system/onlycase-monitor.timer (docs/MONITORING.md): one pass of onlycase-monitor.service
+# every minute. Disable: systemctl disable --now onlycase-monitor.timer (for a maintenance, prefer
+# `onlycase-monitor --silence 2h`: the cursors keep moving).
+[Unit]
+Description=OnlyCase monitoring, every minute
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

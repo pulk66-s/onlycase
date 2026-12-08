@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import { TERMS_VERSION } from "@/lib/legal/company";
+import { termsOutdated, termsVersionFor } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { spendAlertLevel } from "@/lib/spend-alert";
 import { asLocale } from "@/i18n/config";
@@ -9,6 +9,7 @@ import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
 import { FREE_PROVIDERS } from "./draw";
 import { AppError } from "./errors";
 import { REMOVED_TITLE, shownPhoto, takenDownPhoto } from "./legal-hold";
+import { isEnabled } from "./flags";
 import { weeklySpendCents } from "./purchases";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 
@@ -49,7 +50,7 @@ export async function getProfile(userId: string) {
     ageVerifiedAt: user.ageVerifiedAt,
     emailVerifiedAt: user.emailVerifiedAt,
     withdrawalWaived: user.withdrawalWaivedAt !== null,
-    termsOutdated: user.termsVersion !== TERMS_VERSION,
+    termsOutdated: termsOutdated(user.termsVersion, user.locale),
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
     spendAlert: spendAlertLevel(spentWeek, user.weeklySpendLimitCents),
@@ -234,7 +235,7 @@ export async function exportUserData(userId: string) {
     prisma.favourite.findMany({ where: { userId }, orderBy: [{ createdAt: "asc" }, { caseId: "asc" }], select: { createdAt: true, case: { select: { slug: true, name: true } } } }),
   ]);
   // DSA: notices this member filed, statements of reasons about them, and their complaints (on either).
-  const [noticesFiled, statements, complaints] = await Promise.all([
+  const [noticesFiled, statements, complaints, dsaOn] = await Promise.all([
     prisma.notice.findMany({
       where: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, reason: true, targetLabel: true, location: true, explanation: true, notifierName: true, notifierEmail: true, status: true, decision: true, createdAt: true, resolvedAt: true },
@@ -247,6 +248,7 @@ export async function exportUserData(userId: string) {
       where: { OR: [{ statement: { userId } }, { notice: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] } }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { statementId: true, noticeId: true, body: true, status: true, outcomeNote: true, createdAt: true, resolvedAt: true },
     }),
+    isEnabled("dsa"),
   ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
@@ -292,11 +294,16 @@ export async function exportUserData(userId: string) {
         gave: t.items.filter((i) => i.fromSender === sent).map(photo), got: t.items.filter((i) => i.fromSender !== sent).map(photo),
       };
     }),
-    dsa: {
-      noticesFiled,
-      statementsReceived: statements,
-      complaints: complaints.map(({ statementId, noticeId, ...c }) => ({ ...c, decisionRef: statementId ?? noticeId })),
-    },
+    // DSA section: with the dsa flag on, or whenever there is something to export (always for data that exists).
+    ...(dsaOn || noticesFiled.length || statements.length || complaints.length
+      ? {
+        dsa: {
+          noticesFiled,
+          statementsReceived: statements,
+          complaints: complaints.map(({ statementId, noticeId, ...c }) => ({ ...c, decisionRef: statementId ?? noticeId })),
+        },
+      }
+      : {}),
   };
 }
 
@@ -327,7 +334,8 @@ export async function waiveWithdrawal(userId: string) {
 
 /** Records that the user accepted the current version of the legal texts (re-consent after an update). */
 export async function acceptCurrentTerms(userId: string) {
-  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION } });
+  const { locale } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } });
+  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: termsVersionFor(locale) } });
 }
 
 export async function setSpendAlertEmails(userId: string, enabled: boolean) {

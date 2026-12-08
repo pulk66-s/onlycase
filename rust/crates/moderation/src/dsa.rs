@@ -430,6 +430,7 @@ pub async fn send_statements(p: &Platform, pending: Vec<Option<PendingStatement>
 #[allow(clippy::too_many_arguments)]
 pub async fn report_statement_tx(
     conn: &mut PgConnection,
+    dsa_on: bool,
     admin_id: &str,
     user_id: &str,
     decision: &'static str,
@@ -440,6 +441,9 @@ pub async fn report_statement_tx(
     effects: Effects,
     now: NaiveDateTime,
 ) -> Result<Option<PendingStatement>> {
+    if !dsa_on {
+        return Ok(None);
+    }
     let written = note(facts, MAX_FACTS).ok_or_else(|| Error::msg(ErrorCode::INVALID_INPUT, "Describe the facts for the person concerned: they receive them by e-mail."))?;
     let locale: Option<String> = sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&mut *conn).await?;
     let l = as_locale(locale.as_deref());

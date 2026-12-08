@@ -1,0 +1,50 @@
+# Installed as /etc/systemd/system/onlycase-monitor.service (docs/MONITORING.md); started every minute by
+# onlycase-monitor.timer. One pass of deploy/monitor/onlycase-monitor.sh (/usr/local/sbin/onlycase-monitor), as root: it
+# reads the nginx access log (www-data:adm 0640), the app's .env (SMTP_URL) and the whole journal, and asks systemd for
+# NRestarts and the backup unit's Result. Read-only everywhere except its state directory.
+[Unit]
+Description=OnlyCase monitoring (one pass: 5xx, app journal, restarts, site, disk, backup)
+Documentation=file:///usr/local/sbin/onlycase-monitor
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/onlycase-monitor
+# A pass takes well under a second; two HTTP checks (8 s each) and the mail (25 s) at worst. Never two at once (the timer
+# does not start a running oneshot again; the script also takes a lock).
+TimeoutStartSec=55s
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=32
+
+# State: /var/lib/onlycase-monitor (root, 0700), the only writable path.
+StateDirectory=onlycase-monitor
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ReadWritePaths=/var/lib/onlycase-monitor
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+# Root without its other powers: reading files of other users (nginx log, the app's .env) is all it needs.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# AF_UNIX: systemctl (D-Bus) and journald; AF_INET/6: the local HTTP checks and the SMTP server.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

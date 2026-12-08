@@ -8,8 +8,8 @@ const authorities: Record<string, string> = {
   "Authorities": "Autorités",
   "SUPER_ADMIN_EMAIL is not set: every administrator can open the register of requisitions and the legal holds. Set it in production.":
     "SUPER_ADMIN_EMAIL n'est pas défini : tout administrateur peut ouvrir le registre des réquisitions et les gels. À définir en production.",
-  "SUPER_ADMIN_EMAIL is not set on this server: the register of requisitions, the legal holds and the exports are closed until it is set (deploy/systemd/onlycase.service, .env.example).":
-    "SUPER_ADMIN_EMAIL n'est pas défini sur ce serveur : le registre des réquisitions, les gels et les exports restent fermés tant qu'il ne l'est pas (deploy/systemd/onlycase.service, .env.example).",
+  "SUPER_ADMIN_EMAIL is not set on this server: the register of requisitions, the legal holds and the exports are closed until it is set (/srv/onlycase/.env, .env.example).":
+    "SUPER_ADMIN_EMAIL n'est pas défini sur ce serveur : le registre des réquisitions, les gels et les exports restent fermés tant qu'il ne l'est pas (/srv/onlycase/.env, .env.example).",
   "The register of requisitions and the legal holds are reserved to the super admin.": "Le registre des réquisitions et les gels sont réservés au super admin.",
 
   // Emergency takedown

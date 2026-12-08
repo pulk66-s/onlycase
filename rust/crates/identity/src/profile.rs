@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 use draw_engine::rarity::{fx_level, parse_tiers};
-use economy::company::TERMS_VERSION;
+use economy::company::{terms_outdated, terms_version_for};
 use economy::draw::FREE_PROVIDERS;
 use economy::limit::apply_due_limit;
 use economy::purchases::weekly_spend_cents;
@@ -143,7 +143,7 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         age_verified_at: user.age_verified_at,
         email_verified_at: user.email_verified_at,
         withdrawal_waived: user.withdrawal_waived_at.is_some(),
-        terms_outdated: user.terms_version.as_deref() != Some(TERMS_VERSION),
+        terms_outdated: terms_outdated(user.terms_version.as_deref(), &user.locale),
         has_password: user.password_hash.is_some(),
         google_linked: user.google_id.is_some(),
         spend_alert: economy::spend_alert::spend_alert_level(spent_week, user.weekly_spend_limit_cents.map(i64::from)),
@@ -398,6 +398,7 @@ pub async fn change_password(p: &Platform, user_id: &str, current: Option<&str>,
     let mut tx = p.pool.begin().await?;
     sqlx::query(r#"UPDATE "User" SET "passwordHash" = $2 WHERE "id" = $1"#).bind(user_id).bind(hash).execute(&mut *tx).await?;
     sqlx::query(r#"DELETE FROM "Session" WHERE "userId" = $1"#).bind(user_id).execute(&mut *tx).await?;
+    sqlx::query(r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#).bind(user_id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -432,8 +433,8 @@ pub async fn self_exclude(p: &Platform, user_id: &str, days: i64) -> Result<Self
     Ok(SelfExclusion { self_excluded_until: until })
 }
 
-async fn touch(p: &Platform, user_id: &str, sql: &str) -> Result<()> {
-    let r = sqlx::query(sql).bind(user_id).bind(p.now()).bind(TERMS_VERSION).execute(&p.pool).await?;
+async fn touch(p: &Platform, user_id: &str, sql: &str, version: &str) -> Result<()> {
+    let r = sqlx::query(sql).bind(user_id).bind(p.now()).bind(version).execute(&p.pool).await?;
     if r.rows_affected() == 0 {
         return Err(Error::internal("user not found"));
     }
@@ -442,12 +443,14 @@ async fn touch(p: &Platform, user_id: &str, sql: &str) -> Result<()> {
 
 /// `waiveWithdrawal`: the express request for immediate delivery and waiver of the right of withdrawal (kept as proof).
 pub async fn waive_withdrawal(p: &Platform, user_id: &str) -> Result<()> {
-    touch(p, user_id, r#"UPDATE "User" SET "withdrawalWaivedAt" = $2 WHERE "id" = $1 AND $3::text IS NOT NULL"#).await
+    touch(p, user_id, r#"UPDATE "User" SET "withdrawalWaivedAt" = $2 WHERE "id" = $1 AND $3::text IS NOT NULL"#, "").await
 }
 
-/// `acceptCurrentTerms`: re-consent to the current version of the legal texts.
+/// `acceptCurrentTerms`: re-consent to the version of the legal texts in force for the member's language.
 pub async fn accept_current_terms(p: &Platform, user_id: &str) -> Result<()> {
-    touch(p, user_id, r#"UPDATE "User" SET "termsAcceptedAt" = $2, "termsVersion" = $3 WHERE "id" = $1"#).await
+    let locale: Option<String> = sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&p.pool).await?;
+    let locale = locale.ok_or_else(|| Error::internal("user not found"))?;
+    touch(p, user_id, r#"UPDATE "User" SET "termsAcceptedAt" = $2, "termsVersion" = $3 WHERE "id" = $1"#, terms_version_for(&locale)).await
 }
 
 pub use crate::export::export_user_data;

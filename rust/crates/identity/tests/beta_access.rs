@@ -59,10 +59,12 @@ async fn the_beta_is_closed_by_invite_only_or_by_the_flag() {
 async fn refuses_sign_up_until_the_request_is_approved() {
     let ctx = invite_only_ctx().await;
     let refused = register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap_err();
+    platform::background::settle().await;
     assert_eq!(refused.code(), Some(ErrorCode::ACCESS_NOT_GRANTED));
     assert_eq!(refused.message(), "OnlyCase is in closed beta and this address hasn't been granted access yet. Request access first.");
     request_access(&ctx.p, ask("Fan@Test.local")).await.unwrap();
     assert_eq!(code(register(&ctx.p, signup("fan@test.local", "fan")).await), ErrorCode::ACCESS_NOT_GRANTED);
+    platform::background::settle().await;
     let google = GoogleProfile { sub: "g1".into(), email: "fan@test.local".into(), email_verified: true, name: None };
     assert_eq!(code(login_with_google(&ctx.p, &google, true, None).await), ErrorCode::ACCESS_NOT_GRANTED);
 
@@ -71,6 +73,7 @@ async fn refuses_sign_up_until_the_request_is_approved() {
     let link = ctx.link("fan@test.local", "?invite=");
     assert!(regex::Regex::new(r"^http://app\.test/\?invite=[\w-]+$").unwrap().is_match(&link), "{link}");
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.count("User", r#""email" = 'fan@test.local'"#).await, 1);
     // The usual sign-up used the request up.
     let used: (Option<chrono::NaiveDateTime>, Option<String>) = sqlx::query_as(r#"SELECT "usedAt", "userId" FROM "AccessRequest""#).fetch_one(ctx.pool()).await.unwrap();
@@ -87,8 +90,10 @@ async fn lets_a_declined_address_back_in_only_once_approved() {
     request_access(&ctx.p, ask("fan@test.local")).await.unwrap();
     assert_eq!(status(&ctx, "fan@test.local").await, "REJECTED");
     assert_eq!(code(register(&ctx.p, signup("fan@test.local", "fan")).await), ErrorCode::ACCESS_NOT_GRANTED);
+    platform::background::settle().await;
     decide_access_request(&ctx.p, &id, true, None).await.unwrap();
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
 }
 
 /// The approval stands even when its email can't be sent, and says so (`mailed: false`).
@@ -111,6 +116,7 @@ async fn ignores_requests_from_existing_accounts_and_lists_who_signed_up() {
     let ctx = setup_with(settings()).await;
     ctx.set_flag("beta", false).await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     request_access(&ctx.p, ask("fan@test.local")).await.unwrap();
     assert_eq!(ctx.count("AccessRequest", "").await, 0);
 
@@ -118,6 +124,7 @@ async fn ignores_requests_from_existing_accounts_and_lists_who_signed_up() {
     let id = request_id(&ctx, "other@test.local").await;
     decide_access_request(&ctx.p, &id, true, None).await.unwrap();
     register(&ctx.p, signup("other@test.local", "other")).await.unwrap();
+    platform::background::settle().await;
     let approved = list_access_requests(&ctx.p, "APPROVED").await.unwrap();
     assert_eq!(approved.len(), 1);
     assert_eq!((approved[0].email.as_str(), approved[0].registered), ("other@test.local", true));
@@ -130,6 +137,7 @@ async fn is_open_to_everyone_outside_the_closed_beta() {
     let ctx = setup_with(settings()).await;
     ctx.set_flag("beta", false).await;
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.count("User", "").await, 1);
 }
 
@@ -143,7 +151,7 @@ async fn the_super_admin_is_notified_of_new_requests_once_per_address() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let notes = ctx.sent_to("boss@test.local");
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].subject, platform::i18n::translate(platform::Locale::Fr, "New OnlyCase beta access request: {name}", &platform::vars! { "name" => "Jeanne Martin" }));
+    assert_eq!(notes[0].subject, platform::i18n::translate(platform::Locale::FR, "New OnlyCase beta access request: {name}", &platform::vars! { "name" => "Jeanne Martin" }));
     // The one-click links point at the decision page with a signed token.
     assert!(notes[0].text.contains("http://app.test/api/access-requests/decide?t="));
 }
@@ -153,7 +161,9 @@ async fn the_super_admin_is_notified_of_new_requests_once_per_address() {
 async fn the_super_admin_signs_up_without_a_request_and_is_the_only_moderator() {
     let ctx = setup_with(settings().with("INVITE_ONLY", "1").with("SUPER_ADMIN_EMAIL", "Boss@Test.local")).await;
     assert!(assert_may_register(&ctx.p, "BOSS@test.local").await.is_ok());
+    platform::background::settle().await;
     register(&ctx.p, signup("Boss@Test.local", "boss")).await.unwrap();
+    platform::background::settle().await;
     ctx.exec(r#"UPDATE "User" SET "emailVerifiedAt" = now() WHERE "email" = 'boss@test.local'"#).await;
     let fan = ctx.member("fan", None).await;
     ctx.exec(&format!(r#"UPDATE "User" SET "role" = 'ADMIN' WHERE "id" = '{}'"#, fan.id)).await;
@@ -183,6 +193,7 @@ async fn an_approval_emails_a_one_time_link_that_creates_a_verified_account() {
     assert_eq!((pending[0].first_name.as_str(), pending[0].last_name.as_str(), pending[0].username.as_deref(), pending[0].email.as_str()), ("Jeanne", "Martin", Some("jeanne_m"), "jeanne@test.local"));
     assert_eq!(pending_access_count(&ctx.p).await.unwrap(), 1);
     assert_eq!(code(register(&ctx.p, signup("jeanne@test.local", "jeanne")).await), ErrorCode::ACCESS_NOT_GRANTED);
+    platform::background::settle().await;
 
     decide_access_request(&ctx.p, &request_id(&ctx, "jeanne@test.local").await, true, Some(&admin.id)).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
@@ -190,6 +201,7 @@ async fn an_approval_emails_a_one_time_link_that_creates_a_verified_account() {
     assert_eq!((invite.email.as_str(), invite.first_name.as_str(), invite.username.as_deref()), ("jeanne@test.local", "Jeanne", Some("jeanne_m")));
 
     let user_id = register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("someone-else@test.local", "jeanne") }).await.unwrap().unwrap();
+    platform::background::settle().await;
     let user = ctx.user_by_id(&user_id).await;
     assert_eq!(user.email, "jeanne@test.local");
     assert!(user.email_verified_at.is_some());
@@ -198,6 +210,7 @@ async fn an_approval_emails_a_one_time_link_that_creates_a_verified_account() {
 
     assert_eq!(invitation(&ctx.p, &token).await.unwrap(), None);
     assert_eq!(code(register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("", "jeanne2") }).await), ErrorCode::INVALID_TOKEN);
+    platform::background::settle().await;
     let approved = list_access_requests(&ctx.p, "APPROVED").await.unwrap();
     assert_eq!((approved[0].registered, approved[0].decided_by.as_deref()), (true, Some("admin")));
     let label: String = sqlx::query_scalar(r#"SELECT "targetLabel" FROM "ModerationLog" WHERE "action" = 'APPROVE_ACCESS'"#).fetch_one(ctx.pool()).await.unwrap();
@@ -218,16 +231,20 @@ async fn keeps_the_invitation_when_the_username_is_taken_and_refuses_an_expired_
     decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
     assert_eq!(code(register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("", "jeanne") }).await), ErrorCode::USERNAME_TAKEN);
+    platform::background::settle().await;
     assert!(invitation(&ctx.p, &token).await.unwrap().is_some());
 
     ctx.exec(r#"UPDATE "AccessRequest" SET "inviteExpiresAt" = now() - interval '1 second'"#).await;
     assert_eq!(code(register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("", "jeanne_m") }).await), ErrorCode::INVALID_TOKEN);
+    platform::background::settle().await;
     assert!(list_access_requests(&ctx.p, "APPROVED").await.unwrap()[0].invite_expired);
     decide_access_request(&ctx.p, &id, true, Some(&admin.id)).await.unwrap();
     let fresh = ctx.invite_token("jeanne@test.local");
     assert_ne!(fresh, token);
     assert_eq!(code(register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("", "jeanne_m") }).await), ErrorCode::INVALID_TOKEN);
+    platform::background::settle().await;
     assert!(register(&ctx.p, SignUp { invite_token: Some(&fresh), ..signup("", "jeanne_m") }).await.unwrap().is_some());
+    platform::background::settle().await;
 }
 
 /// Members and repeat requests get the same answer, a pending request is refreshed, a refusal emails the person and is
@@ -277,6 +294,7 @@ async fn the_welcome_email_is_for_the_closed_beta_only() {
     let ctx = setup_with(settings()).await;
     ctx.set_flag("beta", false).await;
     assert_eq!(register(&ctx.p, signup("free@test.local", "free")).await.unwrap(), None);
+    platform::background::settle().await;
     assert_eq!(ctx.sent().last().unwrap().subject, "Confirm your OnlyCase email address");
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert!(ctx.with_subject(BETA_WELCOME_SUBJECT).is_empty());
@@ -289,6 +307,7 @@ async fn an_approved_address_signing_up_normally_is_welcomed() {
     request_access(&ctx.p, ask("fan@test.local")).await.unwrap();
     decide_access_request(&ctx.p, &request_id(&ctx, "fan@test.local").await, true, None).await.unwrap();
     register(&ctx.p, signup("fan@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     ctx.wait_for_mail(|m| m.iter().any(|m| m.to == "fan@test.local" && m.subject == BETA_WELCOME_SUBJECT)).await;
 }
 

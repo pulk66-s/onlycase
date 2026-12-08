@@ -115,13 +115,13 @@ describe("reporting a collection", () => {
 
   it("suspends the collection, or bans its creator", async () => {
     await reportSeries(fans[0], "golden-hour", { reason: "COPYRIGHT" });
-    await decideOnSeries(adminId, seriesId, "suspend_series", null, "f");
+    await decideOnSeries(adminId, seriesId, "suspend_series");
     expect(await seriesStatus()).toBe("SUSPENDED");
     expect((await prisma.seriesReport.findFirstOrThrow()).status).toBe("ACTIONED");
 
     await restoreSeries(adminId, seriesId);
     await reportSeries(fans[1], "golden-hour", { reason: "ILLEGAL" });
-    await decideOnSeries(adminId, seriesId, "ban_creator", "repeat offender", "f");
+    await decideOnSeries(adminId, seriesId, "ban_creator", "repeat offender");
     expect(await seriesStatus()).toBe("SUSPENDED");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: creatorUserId } })).bannedAt).not.toBeNull();
     expect((await listModerationLog()).map((l) => l.action)).toEqual(expect.arrayContaining(["SUSPEND_SERIES", "BAN_USER"]));
@@ -152,7 +152,7 @@ describe("moderation queue and decisions", () => {
 
   it("removes a photo, then restores it", async () => {
     await reportPhoto(fans[0], photoId, { reason: "COPYRIGHT" });
-    await decideOnPhoto(adminId, photoId, "remove", null, "f");
+    await decideOnPhoto(adminId, photoId, "remove");
     expect(await isHidden()).toBe(true);
     expect((await prisma.report.findFirstOrThrow()).status).toBe("ACTIONED");
     await restorePhoto(adminId, photoId, "reviewed with the creator");
@@ -162,7 +162,7 @@ describe("moderation queue and decisions", () => {
 
   it("suspends the collection, taking it off sale, and restores it", async () => {
     await reportPhoto(fans[0], photoId, { reason: "COPYRIGHT" });
-    await decideOnPhoto(adminId, photoId, "suspend_series", null, "f");
+    await decideOnPhoto(adminId, photoId, "suspend_series");
     expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("SUSPENDED");
     await restoreSeries(adminId, seriesId);
     expect((await prisma.series.findUniqueOrThrow({ where: { id: seriesId } })).status).toBe("LIVE");
@@ -172,7 +172,7 @@ describe("moderation queue and decisions", () => {
     await prisma.user.update({ where: { id: creatorUserId }, data: { emailVerifiedAt: new Date(), passwordHash: await hashPassword("a-good-password-1") } });
     const { token } = await createSession(creatorUserId);
     await reportPhoto(fans[0], photoId, { reason: "ILLEGAL" });
-    await decideOnPhoto(adminId, photoId, "ban_creator", "illegal content", "f");
+    await decideOnPhoto(adminId, photoId, "ban_creator", "illegal content");
 
     const user = await prisma.user.findUniqueOrThrow({ where: { id: creatorUserId } });
     expect(user.bannedAt).not.toBeNull();

@@ -8,6 +8,7 @@ import { eur, frameNo, pct } from "../lab/shared";
 import { Album, AlbumGrid, Lightbox } from "./album";
 import { Avatar, blogUrl, Box, hrefOf, Marquee, nameOf, Odometer, parseRoute, postedAt, SKINS, skinOf, Sparkles, Star, useLocal, variantOf, type Route, type SkinId } from "./kit";
 import { Post, type Job } from "./post";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 type Line = HistoryItem & { caseName: string };
 type Blogger = { handle: string; name: string; cases: MarketCase[] };
@@ -499,7 +500,7 @@ function Com({ l, username, withCase = false }: { l: Line; username: string; wit
       <p className="skb-com-body">
         {withCase && <><span className="skb-muted">{l.caseName}</span><br /></>}
         a eu la <b>#{frameNo(l.photo.number)} {l.photo.title}</b> <span className="skb-com-tier"><i />{l.rarity.label}</span>{" "}
-        {l.isNew ? <em className="skb-com-new">NOUVELLE !</em> : <em>double, +{l.shardsGained} paillettes</em>}
+        {l.isNew ? <em className="skb-com-new">NOUVELLE !</em> : <em>{creditedOr(l, (n) => `double, +${n} paillettes`, "double")}</em>}
       </p>
     </li>
   );

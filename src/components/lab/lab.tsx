@@ -7,6 +7,7 @@ import { api, PITY_DISABLED, type CaseData, type Collection, type CraftCase, typ
 import { Darkroom, type Job } from "./darkroom";
 import { ContactSheet, Sheets } from "./sheets";
 import { eur, frameNo, hrefOf, Mark, parseRoute, pct, type Route } from "./shared";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 const NAV: { route: Route; label: string; key: Route["v"][] }[] = [
   { route: { v: "rolls" }, label: "Bobines", key: ["rolls", "roll"] },
@@ -333,7 +334,7 @@ function Log({ me }: { me: Profile }) {
               <td>{r.caseName}</td>
               <td>{frameNo(r.photo.number)} {r.photo.title}</td>
               <td><i style={{ background: r.rarity.color }} />{r.rarity.label}</td>
-              <td>{r.isNew ? "nouvelle" : `double, +${r.shardsGained}`}</td>
+              <td>{r.isNew ? "nouvelle" : creditedOr(r, (n) => `double, +${n}`, "double")}</td>
             </tr>
           ))}
         </tbody>

@@ -47,6 +47,10 @@ async function closeAccount(userId: string) {
     await tx.session.deleteMany({ where: { userId } });
     await tx.apiToken.deleteMany({ where: { userId } });
     await tx.emailToken.deleteMany({ where: { userId } });
+    // Two-factor authentication goes with the other credentials: nothing is left to sign in with.
+    await tx.twoFactorChallenge.deleteMany({ where: { userId } });
+    await tx.twoFactorRecoveryCode.deleteMany({ where: { userId } });
+    await tx.twoFactor.deleteMany({ where: { userId } });
     // No more renewals; the billing history stays for accounting.
     await tx.subscription.updateMany({ where: { userId, status: { not: "ENDED" } }, data: { status: "ENDED", endedAt: now, endReason: "ACCOUNT_CLOSED" } });
     if (creator) {
@@ -135,8 +139,11 @@ export async function eraseAccountData(userId: string): Promise<{ erasureDeferre
     // DSA notices they filed (signed in, or with their address) stay for their retention period (proof of the moderation),
     // without who sent them.
     await tx.notice.updateMany({ where: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] }, data: { notifierName: null, notifierEmail: null } });
+    await tx.combatGame.deleteMany({ where: { userId } });
+    await tx.combatProgress.deleteMany({ where: { userId } });
     await tx.betaPoint.deleteMany({ where: { userId } });
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
+    await tx.rateLimitHit.deleteMany({ where: { key: `login-alert:${userId}` } }); // the new sign-in alert's hourly counter
     await tx.emailLog.deleteMany({ where: { to: user.email.toLowerCase() } });
 
     let kyc: { provider: string; externalId: string }[] = [];

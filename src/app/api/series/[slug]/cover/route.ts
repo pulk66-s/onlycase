@@ -2,6 +2,7 @@ import { requireUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
+import { hiddenInReview } from "@/server/review-visibility";
 import { isStoredKey, readImage } from "@/server/storage";
 import { mayModerate } from "@/server/super-admin";
 
@@ -12,7 +13,9 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/series/[slug]/cov
   const { slug } = await ctx.params;
   const user = await requireUser();
   const series = await prisma.series.findUnique({ where: { slug }, include: { creator: { select: { userId: true } } } });
-  if (!series || (series.status === "DRAFT" && series.creator.userId !== user.id)) throw new AppError("NOT_FOUND");
+  if (!series || (series.status === "DRAFT" && series.creator.userId !== user.id) || hiddenInReview(series.status, series.creator.userId, user)) {
+    throw new AppError("NOT_FOUND");
+  }
 
   // A suspended collection keeps its placeholder cover for everyone except its creator and moderators; one taken down in an
   // emergency (src/server/legal.ts), for everyone but the moderators.

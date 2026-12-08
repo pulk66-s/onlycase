@@ -250,7 +250,7 @@ async fn the_export_has_the_shape_of_the_node_export() {
     t.open(1).await.unwrap();
     let v = serde_json::to_value(export_user_data(&t.ctx.p, &t.user).await.unwrap()).unwrap();
     let text = serde_json::to_string(&export_user_data(&t.ctx.p, &t.user).await.unwrap()).unwrap();
-    let order = ["exportedAt", "user", "purchases", "openings", "inventory", "shardBalances", "shardTransactions", "fairnessSeeds", "conversations", "blockedUsers", "reportsFiled", "invoices", "creator", "betaAccessRequest", "feedback", "featureRequests", "featureComments", "featureVotes", "favourites", "trades", "dsa"];
+    let order = ["exportedAt", "user", "purchases", "openings", "inventory", "shardBalances", "shardTransactions", "fairnessSeeds", "conversations", "blockedUsers", "reportsFiled", "invoices", "creator", "betaAccessRequest", "feedback", "featureRequests", "featureComments", "featureVotes", "favourites", "trades"];
     let positions: Vec<usize> = order.iter().map(|k| text.find(&format!("\"{k}\":")).unwrap()).collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]), "keys out of order");
     assert_eq!(v["user"]["referredBy"], serde_json::Value::Null);
@@ -258,7 +258,8 @@ async fn the_export_has_the_shape_of_the_node_export() {
     assert!(v["exportedAt"].as_str().unwrap().ends_with('Z'));
     assert_eq!(v["creator"], serde_json::Value::Null);
     assert!(text.contains(r#""reportsFiled":{"photos":[],"collections":[],"messages":[]}"#), "{text}");
-    assert!(text.contains(r#""dsa":{"noticesFiled":[],"statementsReceived":[],"complaints":[]}"#), "{text}");
+    // Flag dsa off and nothing to export: no DSA section, as before the DSA tools.
+    assert!(!text.contains(r#""dsa":"#), "{text}");
 }
 
 /// The history paginates (5 per page minimum), filters bundles, searches by photo number and title, and by date.

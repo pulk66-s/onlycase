@@ -9,6 +9,7 @@ import { eur, pct } from "../lab/shared";
 import { Icon } from "./icons";
 import { cabOf, fileOf, MenuBar, Progress, quickOpen, Status, Tabs, useOs, variantOf, who, Window, type MenuItem, type Win } from "./wm";
 import { spareRegular } from "@/lib/draw/foil";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 type Common = {
   win: Win; active: boolean; onFocus: () => void; onClose: () => void; onMin: () => void; onMax: () => void;
@@ -481,7 +482,7 @@ export function Notes() {
     "",
     `${pad("Date", 15)} ${pad("N°", 6)} ${pad("Caisse", 34)} ${pad("Photo", 30)} ${pad("Rareté", 16)} Note`,
     "-".repeat(118),
-    ...rows.map((r) => `${pad(stamp.format(new Date(r.at)).replace(",", ""), 15)} ${pad(`#${String(r.nonce).padStart(4, "0")}`, 6)} ${pad(r.caseName.replace(/\s+—\s+/, " / "), 34)} ${pad(`${String(r.photo.number).padStart(2, "0")} ${r.photo.title}`, 30)} ${pad(r.rarity.label, 16)} ${r.isNew ? "nouvelle" : `doublon +${r.shardsGained}`}${r.bundle > 1 ? "  (lot de 10)" : ""}`),
+    ...rows.map((r) => `${pad(stamp.format(new Date(r.at)).replace(",", ""), 15)} ${pad(`#${String(r.nonce).padStart(4, "0")}`, 6)} ${pad(r.caseName.replace(/\s+—\s+/, " / "), 34)} ${pad(`${String(r.photo.number).padStart(2, "0")} ${r.photo.title}`, 30)} ${pad(r.rarity.label, 16)} ${r.isNew ? "nouvelle" : creditedOr(r, (n) => `doublon +${n}`, "doublon")}${r.bundle > 1 ? "  (lot de 10)" : ""}`),
     ...(rows.length ? [] : ["(rien d'installé pour l'instant)"]),
   ].join("\n");
   return (

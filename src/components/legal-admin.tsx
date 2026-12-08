@@ -75,7 +75,7 @@ export function LegalSection({ run, toast }: { run: Run; toast: (m: string) => v
   return (
     <div className="legal">
       {data.access.missing && (
-        <section className="section"><p className="legal-warn">{t("SUPER_ADMIN_EMAIL is not set on this server: the register of requisitions, the legal holds and the exports are closed until it is set (deploy/systemd/onlycase.service, .env.example).")}</p></section>
+        <section className="section"><p className="legal-warn">{t("SUPER_ADMIN_EMAIL is not set on this server: the register of requisitions, the legal holds and the exports are closed until it is set (/srv/onlycase/.env, .env.example).")}</p></section>
       )}
       {data.access.fallback && (
         <section className="section"><p className="legal-warn">{t("SUPER_ADMIN_EMAIL is not set: every administrator can open the register of requisitions and the legal holds. Set it in production.")}</p></section>

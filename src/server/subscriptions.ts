@@ -1,11 +1,12 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale } from "@/i18n/config";
 import { isFreePlan, MAX_ACTIVE_PLANS, planIssue, type PlanTerms } from "@/lib/creator-rules";
+import { creatorShareOfSales } from "@/lib/revenue-share";
 import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
 import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
-import { assertAgeVerified } from "./flags";
+import { assertAgeVerified, isEnabled } from "./flags";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { mails, sendMail } from "./mail";
 import { seriesCoverUrl } from "./media-url";
@@ -105,7 +106,7 @@ export async function deletePlan(userId: string, planId: string) {
   await prisma.subscriptionPlan.delete({ where: { id: planId } });
 }
 
-/** The creator's plans for the studio, with their subscribers and what they brought in. */
+/** The creator's plans for the studio, with their subscribers, what they brought in (VAT included) and the creator's share of it. */
 export async function listCreatorPlans(creatorId: string, revenueShareBps: number) {
   const plans = await prisma.subscriptionPlan.findMany({
     where: { creatorId },
@@ -115,21 +116,21 @@ export async function listCreatorPlans(creatorId: string, revenueShareBps: numbe
   const ids = plans.map((p) => p.id);
   const [active, revenue] = await Promise.all([
     prisma.subscription.groupBy({ by: ["planId"], where: { planId: { in: ids }, status: "ACTIVE" }, _count: { _all: true } }),
-    prisma.$queryRaw<{ planId: string; cents: bigint }[]>`
-      SELECT s."planId", COALESCE(SUM(p."amountCents"), 0) AS cents
-      FROM "Purchase" p JOIN "Subscription" s ON s."id" = p."subscriptionId"
+    prisma.$queryRaw<{ planId: string; amountCents: number; netCents: number | null; count: bigint }[]>`
+      SELECT s."planId", p."amountCents", i."netCents", COUNT(*) AS count
+      FROM "Purchase" p JOIN "Subscription" s ON s."id" = p."subscriptionId" LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
       WHERE p."kind" = 'SUBSCRIPTION' AND p."status" = 'FULFILLED' AND s."planId" = ANY(${ids})
-      GROUP BY 1`,
+      GROUP BY 1, 2, 3`,
   ]);
   const activeBy = new Map(active.map((a) => [a.planId, a._count._all]));
-  const revenueBy = new Map(revenue.map((r) => [r.planId, Number(r.cents)]));
   return plans.map((p) => {
-    const gross = revenueBy.get(p.id) ?? 0;
+    const rows = revenue.filter((r) => r.planId === p.id);
+    const gross = rows.reduce((sum, r) => sum + r.amountCents * Number(r.count), 0);
     return {
       id: p.id, name: p.name, description: p.description, active: p.active,
       priceCents: p.priceCents, intervalDays: p.intervalDays, casesPerInterval: p.casesPerInterval,
       case: { id: p.case.id, name: p.case.name, seriesTitle: p.case.series.title },
-      subscribers: activeBy.get(p.id) ?? 0, grossCents: gross, creatorShareCents: Math.floor((gross * revenueShareBps) / 10_000),
+      subscribers: activeBy.get(p.id) ?? 0, grossCents: gross, creatorShareCents: creatorShareOfSales(rows, revenueShareBps),
     };
   });
 }
@@ -236,14 +237,42 @@ async function ownedSubscription(userId: string, subscriptionId: string) {
   return sub;
 }
 
-/** Cancels at the end of the current period (already credited cases stay usable). A subscription never paid ends at once. */
+/**
+ * Cancels at the end of the current period (already credited cases stay usable). A subscription never paid ends at once.
+ * With the flag subscriptionCancellation, the member then gets the confirmation L.215-1-1 C. conso asks for, on a durable medium
+ * (an email): when the cancellation was received, the date it takes effect and its effects. Only the request that actually
+ * cancelled sends it (a second click sends nothing); a failed email is logged and never undoes the cancellation.
+ */
 export async function cancelSubscription(userId: string, subscriptionId: string) {
   const sub = await ownedSubscription(userId, subscriptionId);
+  const now = new Date();
+  let effectiveAt: Date | null = null;
   if (sub.status === "ACTIVE") {
-    await prisma.subscription.update({ where: { id: sub.id }, data: { cancelAtPeriodEnd: true } });
+    const { count } = await prisma.subscription.updateMany({ where: { id: sub.id, status: "ACTIVE", cancelAtPeriodEnd: false }, data: { cancelAtPeriodEnd: true } });
+    if (count > 0) effectiveAt = sub.currentPeriodEnd ?? now;
   } else if (sub.status === "INCOMPLETE") {
-    await prisma.subscription.update({ where: { id: sub.id }, data: { status: "ENDED", endedAt: new Date(), endReason: "CANCELED" } });
+    const { count } = await prisma.subscription.updateMany({ where: { id: sub.id, status: "INCOMPLETE" }, data: { status: "ENDED", endedAt: now, endReason: "CANCELED" } });
+    if (count > 0) effectiveAt = now;
   }
+  if (!effectiveAt || !(await isEnabled("subscriptionCancellation"))) return;
+  await notifyCancellation(sub.id, now, effectiveAt, sub.status === "INCOMPLETE")
+    .catch((e) => console.error("subscription cancellation mail failed", sub.id, e));
+}
+
+/** The cancellation confirmation (flag subscriptionCancellation), in the member's language. */
+async function notifyCancellation(subscriptionId: string, receivedAt: Date, effectiveAt: Date, immediate: boolean) {
+  const sub = await prisma.subscription.findUniqueOrThrow({
+    where: { id: subscriptionId },
+    select: {
+      id: true, credits: true, priceCents: true, user: { select: { email: true, locale: true, deletedAt: true } },
+      plan: { select: { name: true, creator: { select: { displayName: true } } } },
+    },
+  });
+  if (sub.user.deletedAt) return;
+  await sendMail(mails.subscriptionCancelled(sub.user.email, {
+    reference: sub.id, plan: sub.plan.name, creator: sub.plan.creator.displayName, credits: sub.credits,
+    free: sub.priceCents === 0, receivedAt, effectiveAt, immediate,
+  }, asLocale(sub.user.locale)));
 }
 
 /** Undoes a cancellation before the period ends. */
@@ -369,7 +398,7 @@ function endReasonOf(e: unknown): string {
 const endSubscription = (db: Tx | typeof prisma, id: string, reason: string) =>
   db.subscription.update({ where: { id }, data: { status: "ENDED", endedAt: new Date(), endReason: reason, cancelAtPeriodEnd: false } });
 
-/** End reasons the member chose themselves: no email (there is no cancellation confirmation email to send). */
+/** End reasons the member chose themselves: no ending email (the cancellation was confirmed when it was asked for, flag subscriptionCancellation). */
 const MEMBER_END_REASONS = new Set(["CANCELED"]);
 
 /**

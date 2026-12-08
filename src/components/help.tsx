@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactN
 import { useLocale, useT } from "@/i18n/provider";
 import type { BetaSection } from "./beta";
 import { useFlags } from "./flags";
-import { HELP_PAGES, HELP_TEXT, type HelpGroup, type HelpMeta, type HelpTarget, type HelpText } from "./help-content";
+import { HELP_PAGES, HELP_TEXT, sectionShown, type HelpGroup, type HelpMeta, type HelpTarget, type HelpText } from "./help-content";
 
 const GROUPS: { id: HelpGroup; label: string }[] = [
   { id: "member", label: "Member side" },
@@ -129,7 +129,7 @@ function HelpPage({ page, pages, onOpen, onGo }: { page: Page; pages: Page[]; on
         <span className="help-where">{t("Where:")} {rich(text.where)}</span>
         {page.target && onGo && <button type="button" className="btn btn-outline btn-sm" onClick={() => onGo(page.target!, BETA_SECTION[page.id])}>{t("Go there →")}</button>}
       </div>
-      {text.sections.filter((s) => !s.flags || s.flags.every((f) => flags[f])).map((s) => (
+      {text.sections.filter((s) => sectionShown(s, flags)).map((s) => (
         <Fragment key={s.h}>
           <h2 className="help-h2">{s.h}</h2>
           {s.steps && (

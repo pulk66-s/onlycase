@@ -29,6 +29,10 @@ export function Root({ signedOut = false, landing }: { signedOut?: boolean; land
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [signup, setSignup] = useState(false);
   const [inviteToken, setInviteToken] = useState<string | null>(null);
+  /** Back from Google for an account with two-factor authentication (`?twofactor=1`): the code step. */
+  const [twoFactor, setTwoFactor] = useState(false);
+  /** Link of the new sign-in alert email (`?forgot=1`, flag loginAlerts): the forgotten-password form. */
+  const [forgot, setForgot] = useState(false);
   /** Username of the member whose referral link the visitor came through. */
   const [referrer, setReferrer] = useState<string | null>(null);
 
@@ -48,9 +52,12 @@ export function Root({ signedOut = false, landing }: { signedOut?: boolean; land
       const key = [...q.entries()].map(([k, v]) => `${k}=${v}`).find((kv) => NOTICES[kv]);
       const wantsSignup = q.get("signup") === "1"; // link of the "beta access granted" email
       const ref = q.get("ref");
+      const secondFactor = q.get("twofactor") === "1";
+      const wantsForgot = q.get("forgot") === "1";
       // Referral link: the server keeps the code in a cookie until the account is created, whichever way.
       if (ref) {
-        fetch("/api/referrals/visit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ref }) })
+        // keepalive: a visitor who follows a link right away (Google sign-in, a legal page) must not cancel the cookie.
+        fetch("/api/referrals/visit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: ref }), keepalive: true })
           .then(async (r) => { if (r.ok) setReferrer((await r.json()).username); })
           .catch(() => {});
       }
@@ -58,7 +65,9 @@ export function Root({ signedOut = false, landing }: { signedOut?: boolean; land
       if (wantsSignup) setSignup(true);
       if (invite) setInviteToken(invite);
       if (key) setNotice(NOTICES[key]);
-      if (reset || invite || key || wantsSignup || ref) window.history.replaceState(null, "", "/");
+      if (secondFactor) setTwoFactor(true);
+      if (wantsForgot) setForgot(true);
+      if (reset || invite || key || wantsSignup || ref || secondFactor || wantsForgot) window.history.replaceState(null, "", "/");
       void check();
     });
     const onUnauth = () => setState("anon");
@@ -75,7 +84,7 @@ export function Root({ signedOut = false, landing }: { signedOut?: boolean; land
   if (state === "loading") return <div className="auth-loading" aria-busy="true" />;
   if (state === "anon") return (
     <>
-      <AuthScreen notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} onLoggedIn={() => { setNotice(null); setState("user"); }} onResetDone={() => setResetToken(null)} />
+      <AuthScreen key={twoFactor ? "code" : "auth"} notice={notice} resetToken={resetToken} inviteToken={inviteToken} signup={signup} referrer={referrer} twoFactor={twoFactor} forgot={forgot} onLoggedIn={() => { setNotice(null); setInviteToken(null); setSignup(false); setTwoFactor(false); setForgot(false); setState("user"); }} onResetDone={() => setResetToken(null)} />
       {landing}
     </>
   );

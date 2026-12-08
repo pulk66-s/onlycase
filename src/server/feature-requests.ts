@@ -8,6 +8,7 @@ import { AppError } from "./errors";
 import { appUrl, mails, sendMail } from "./mail";
 import { reviewRecipients } from "./review-alerts";
 import { attachmentIsImage, deleteAttachment, saveAttachment } from "./storage";
+import { openUpload } from "./storage-quota";
 import { mayModerate } from "./super-admin";
 
 /*
@@ -43,12 +44,14 @@ export async function createFeatureRequest(userId: string, input: { title: strin
   if (files.length > MAX_ATTACHMENTS) throw new AppError("INVALID_INPUT", "At most {max} files.", { max: MAX_ATTACHMENTS });
   if (files.reduce((n, f) => n + f.data.length, 0) > MAX_TOTAL_BYTES) throw new AppError("INVALID_INPUT", "Attachments are too large (50 MB in total).");
 
+  const quota = files.length ? await openUpload(userId, "attachment", files.reduce((n, f) => n + f.data.length, 0)) : null;
   const saved: { name: string; storageKey: string; size: number }[] = [];
   try {
     for (const f of files) {
       const { key, size } = await saveAttachment(f.data);
       saved.push({ name: cleanName(f.name), storageKey: key, size });
     }
+    if (quota) await quota.commit(saved.reduce((n, s) => n + s.size, 0));
     const created = await prisma.featureRequest.create({
       data: { userId, title, description, attachments: { create: saved }, followers: { create: { userId } } },
       include: { user: { select: { username: true } } },

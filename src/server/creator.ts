@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/lib/draw/config";
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
+import { creatorShareOfSales } from "@/lib/revenue-share";
 import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
 import { releasedPhoto } from "./collection";
@@ -13,9 +14,12 @@ import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
 import { kycState } from "./kyc";
 import { isPhotoHeld, isSeriesHeld } from "./legal-hold";
+import { checkDepicted, deleteReleaseFiles, depictedForStudio, saveDepicted } from "./model-releases";
+import type { DepictedInput } from "@/lib/model-releases";
 import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { notifyReview } from "./review-alerts";
-import { deleteImage, saveImage } from "./storage";
+import { deleteImage, saveImage, storedSize } from "./storage";
+import { assertDraftRoom, openUpload } from "./storage-quota";
 
 /**
  * Creator KYC: KYC_VERIFICATION=mock (development only) verifies identity immediately; otherwise the creator verifies at the
@@ -46,6 +50,18 @@ async function ownedSeries(userId: string, seriesId: string) {
  */
 function notTakenDown(series: { takenDownAt: Date | null }) {
   if (series.takenDownAt) throw new AppError("SERIES_LOCKED", "This collection can't be changed right now.");
+}
+/**
+ * Prisma's P2025: the row an update or delete targets is gone, deleted by a concurrent request after the ownership check.
+ * The member gets NOT_FOUND (like a missing row at the check), not a 500.
+ */
+const isMissingRow = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025";
+async function orNotFound<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (e) {
+    throw isMissingRow(e) ? new AppError("NOT_FOUND") : e;
+  }
 }
 const requireDraft = (status: string) => {
   if (status !== "DRAFT") throw new AppError("SERIES_LOCKED", "This collection is submitted or published: its photos and their rarities can no longer change. Create a new collection.");
@@ -102,6 +118,7 @@ export async function createSeries(userId: string, input: { title: string; descr
   const creator = await requireCreator(userId);
   const title = input.title.trim();
   if (title.length < 2 || title.length > 60) throw new AppError("INVALID_INPUT", "Title: 2 to 60 characters.");
+  await assertDraftRoom(userId, creator.id);
   return prisma.series.create({
     data: {
       creatorId: creator.id, slug: uniqueSlug(title), title, description: input.description?.trim().slice(0, 500) || null,
@@ -110,8 +127,12 @@ export async function createSeries(userId: string, input: { title: string; descr
   });
 }
 
-export async function updateSeries(userId: string, seriesId: string, input: { title?: string; description?: string | null }) {
-  await ownedSeries(userId, seriesId);
+/**
+ * `combatAllowed`: the creator's consent to card combat with this collection's photos (off by default). Only the creator of the
+ * collection can switch it (ownedSeries); switching it off takes the photos out of new games, without any loss for members.
+ */
+export async function updateSeries(userId: string, seriesId: string, input: { title?: string; description?: string | null; combatAllowed?: boolean }) {
+  const { series } = await ownedSeries(userId, seriesId);
   const data: Prisma.SeriesUpdateInput = {};
   if (input.title !== undefined) {
     const t = input.title.trim();
@@ -119,7 +140,21 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
     data.title = t;
   }
   if (input.description !== undefined) data.description = input.description?.trim().slice(0, 500) || null;
-  await prisma.series.update({ where: { id: seriesId }, data });
+  if (input.combatAllowed === undefined) {
+    await orNotFound(prisma.series.update({ where: { id: seriesId }, data }));
+    return;
+  }
+  // A legal consent: every real switch is recorded (CombatConsent: collection, creator, member who acted, on/off, date).
+  await orNotFound(prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ combatAllowedAt: Date | null }[]>`SELECT "combatAllowedAt" FROM "Series" WHERE "id" = ${seriesId} FOR UPDATE`;
+    if (!row) throw new AppError("NOT_FOUND");
+    if (input.combatAllowed !== (row.combatAllowedAt !== null)) {
+      const at = new Date();
+      data.combatAllowedAt = input.combatAllowed ? at : null;
+      await tx.combatConsent.create({ data: { seriesId, creatorId: series.creatorId, userId, allowed: input.combatAllowed!, createdAt: at } });
+    }
+    await tx.series.update({ where: { id: seriesId }, data });
+  }));
 }
 
 export async function deleteSeries(userId: string, seriesId: string) {
@@ -130,18 +165,29 @@ export async function deleteSeries(userId: string, seriesId: string) {
   const photos = await prisma.photo.findMany({ where: { seriesId }, select: { storageKey: true } });
   const purchases = await prisma.purchase.count({ where: { case: { seriesId } } });
   if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
-  await prisma.$transaction([
+  // A draft never went online: its model releases (if any) go with it. The rows cascade; the encrypted files are removed here.
+  const releases = await prisma.modelRelease.findMany({ where: { seriesId }, select: { storageKey: true } });
+  await orNotFound(prisma.$transaction([
     prisma.case.deleteMany({ where: { seriesId } }),
     prisma.photo.deleteMany({ where: { seriesId } }),
     prisma.series.delete({ where: { id: seriesId } }),
-  ]);
-  await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey)]);
+  ]));
+  await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey), deleteReleaseFiles(releases.map((r) => r.storageKey))]);
 }
 
 export async function setCover(userId: string, seriesId: string, image: Buffer) {
   const { series } = await ownedSeries(userId, seriesId);
+  const quota = await openUpload(userId, "cover", image.length);
   const key = await saveImage(image, "cover");
-  await prisma.series.update({ where: { id: seriesId }, data: { coverKey: key } });
+  try {
+    if (quota) await quota.commit(await storedSize(key));
+    await prisma.series.update({ where: { id: seriesId }, data: { coverKey: key } });
+  } catch (e) {
+    // Never leave an orphan file behind: the new cover goes if the collection can't point at it.
+    // A collection deleted meanwhile (P2025): same cleanup, NOT_FOUND.
+    await deleteImage(key);
+    throw isMissingRow(e) ? new AppError("NOT_FOUND") : e;
+  }
   await deleteImage(series.coverKey);
 }
 
@@ -157,12 +203,17 @@ async function assertAddableRarity(seriesId: string, rarity: string) {
   }
 }
 
-export async function addPhoto(userId: string, seriesId: string, image: Buffer, meta: { title?: string; rarity?: string; isBonus?: boolean }) {
+/**
+ * `meta.depicted`: with the `modelReleases` flag on, a photo added to a live collection comes with the list of the people
+ * depicted, attested again (see model-releases.ts); without it the photo is refused. Ignored for drafts and while the flag is off.
+ */
+export async function addPhoto(userId: string, seriesId: string, image: Buffer, meta: { title?: string; rarity?: string; isBonus?: boolean; depicted?: DepictedInput[] }) {
   const { creator, series } = await ownedSeries(userId, seriesId);
   // Live collection: the photo waits for a moderator before members can see or draw it.
   const afterPublication = series.status === "LIVE";
   if (series.status === "IN_REVIEW") throw new AppError("SERIES_LOCKED", "This collection is being reviewed: withdraw it from review to change it.");
   if (!afterPublication) requireDraft(series.status);
+  const depicted = afterPublication && (await isEnabled("modelReleases")) ? checkDepicted(meta.depicted) : null;
   const count = await prisma.photo.count({ where: { seriesId } });
   if (count >= MAX_PHOTOS_PER_SERIES) throw new AppError("INVALID_INPUT", "A collection can hold at most {max} photos.", { max: MAX_PHOTOS_PER_SERIES });
   const isBonus = meta.isBonus ?? false;
@@ -174,7 +225,25 @@ export async function addPhoto(userId: string, seriesId: string, image: Buffer, 
   if (meta.rarity !== undefined && !tiers.some((t) => t.key === meta.rarity)) throw new AppError("INVALID_INPUT", "Unknown rarity for this collection.");
   if (afterPublication) await assertAddableRarity(seriesId, meta.rarity ?? tiers[0].key);
   const alreadyPending = afterPublication && (await prisma.photo.count({ where: { seriesId, pendingAt: { not: null } } })) > 0;
+  const quota = await openUpload(userId, "photo", image.length);
+  // The image is checked (and stored) first: a refused file never records an attestation.
   const key = await saveImage(image, "photo");
+  if (quota) {
+    try {
+      await quota.commit(await storedSize(key));
+    } catch (e) {
+      await deleteImage(key);
+      throw e;
+    }
+  }
+  if (depicted) {
+    try {
+      await prisma.$transaction((tx) => saveDepicted(tx, seriesId, depicted, userId));
+    } catch (e) {
+      await deleteImage(key);
+      throw e;
+    }
+  }
   const title = (meta.title ?? "").trim().slice(0, 60) || `Photo ${count + 1}`;
   // Numbering is unique per collection; on a race, we retry with the next number.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -252,7 +321,7 @@ export async function updatePhoto(userId: string, photoId: string, input: { titl
       data.rarity = input.rarity;
     }
   }
-  await prisma.photo.update({ where: { id: photoId }, data });
+  await orNotFound(prisma.photo.update({ where: { id: photoId }, data }));
 }
 
 export async function deletePhoto(userId: string, photoId: string) {
@@ -260,7 +329,8 @@ export async function deletePhoto(userId: string, photoId: string) {
   // A photo waiting for review was never drawn: it can go.
   if (!photo.pendingAt) requireDraft(photo.series.status);
   if (await isPhotoHeld(prisma, photoId)) throw new AppError("SERIES_LOCKED", "This photo can't be deleted right now.");
-  await prisma.photo.delete({ where: { id: photoId } });
+  // Deleted meanwhile: whoever deleted the row removes its files.
+  await orNotFound(prisma.photo.delete({ where: { id: photoId } }));
   await deleteImage(photo.storageKey);
 }
 
@@ -485,11 +555,16 @@ export async function seriesReadiness(creatorKyc: boolean, seriesId: string): Pr
   return { photos: photoCount >= MIN_PHOTOS_TO_PUBLISH, photoCount, cases: series.cases.length > 0, kyc: creatorKyc, issues };
 }
 
-/** Submits a draft collection for review: it goes live only once a moderator approves it (see `approveSeries`). */
-export async function publishSeries(userId: string, seriesId: string, attestRights: boolean) {
+/**
+ * Submits a draft collection for review: it goes live only once a moderator approves it (see `approveSeries`).
+ * With the `modelReleases` flag on, the single certification is not enough: `depicted` lists the people depicted (an
+ * adult who consented each), recorded with the submission. Flag off: `depicted` is ignored, as before.
+ */
+export async function publishSeries(userId: string, seriesId: string, attestRights: boolean, depictedInput?: DepictedInput[]) {
   const { creator, series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
   if (!attestRights) throw new AppError("CONSENT_REQUIRED", "Certify the rights and the consent of the people depicted in order to publish.");
+  const depicted = (await isEnabled("modelReleases")) ? checkDepicted(depictedInput) : null;
   const r = await seriesReadiness(creator.kycVerifiedAt !== null || !(await isEnabled("kycVerification")), seriesId);
   if (!r.kyc) throw new AppError("KYC_REQUIRED", "Your identity must be verified before publishing.");
   if (!r.photos) throw new AppError("SERIES_NOT_READY", "At least {min} collectible photos are required (excluding the bonus).", { min: MIN_PHOTOS_TO_PUBLISH });
@@ -502,7 +577,11 @@ export async function publishSeries(userId: string, seriesId: string, attestRigh
       if (first) throw new AppError("SERIES_NOT_READY", `{name}: ${first[0]}`, { ...first[1], name: c.name });
     }
   }
-  await prisma.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: new Date(), reviewNote: null } });
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    if (depicted) await saveDepicted(tx, seriesId, depicted, userId, now);
+    await tx.series.update({ where: { id: seriesId }, data: { status: "IN_REVIEW", rightsAttestedAt: now, reviewNote: null } });
+  });
   void notifyReview({
     kind: "SERIES_SUBMITTED",
     section: "review",
@@ -531,14 +610,21 @@ export async function getStudio(userId: string) {
     include: { photos: { orderBy: { number: "asc" } }, cases: { orderBy: { createdAt: "asc" } } },
   });
   const caseIds = series.flatMap((s) => s.cases.map((c) => c.id));
-  const [sales, openings] = await Promise.all([
+  const [sales, openings, priced] = await Promise.all([
     prisma.purchase.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds }, status: "FULFILLED", provider: { notIn: FREE_PROVIDERS } }, _sum: { amountCents: true }, _count: { _all: true } }),
     prisma.opening.groupBy({ by: ["caseId"], where: { caseId: { in: caseIds } }, _count: { _all: true } }),
+    prisma.$queryRaw<{ caseId: string; amountCents: number; netCents: number | null; count: bigint }[]>`
+      SELECT p."caseId", p."amountCents", i."netCents", COUNT(*) AS count
+      FROM "Purchase" p LEFT JOIN "Invoice" i ON i."purchaseId" = p."id"
+      WHERE p."caseId" = ANY(${caseIds}) AND p."status" = 'FULFILLED' AND p."provider" <> ALL(${FREE_PROVIDERS})
+      GROUP BY 1, 2, 3`,
   ]);
   const salesBy = new Map(sales.map((s) => [s.caseId, s]));
+  const shareBy = (caseId: string) => creatorShareOfSales(priced.filter((r) => r.caseId === caseId), creator.revenueShareBps);
   const openingsBy = new Map(openings.map((o) => [o.caseId, o._count._all]));
   const kyc = await kycState(creator);
   const urls = await mediaUrls(userId);
+  const depicted = await depictedForStudio(series.map((s) => s.id));
 
   return {
     creator: {
@@ -547,7 +633,8 @@ export async function getStudio(userId: string) {
     },
     series: series.map((s) => ({
       id: s.id, slug: s.slug, title: s.title, description: s.description, status: s.status, reviewNote: s.reviewNote,
-      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null,
+      coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null, rightsAttested: s.rightsAttestedAt !== null, combatAllowed: s.combatAllowedAt !== null,
+      depicted: depicted.get(s.id) ?? [],
       tiers: parseTiers(s.rarities),
       suggested: (() => {
         const counts: Record<string, number> = {};
@@ -578,7 +665,7 @@ export async function getStudio(userId: string) {
           locked: (sale?._count._all ?? 0) > 0,
           issues: caseIssues(tiers, counts, cfg),
           purchases: sale?._count._all ?? 0, openings: openingsBy.get(c.id) ?? 0, grossCents: gross,
-          creatorShareCents: Math.floor((gross * creator.revenueShareBps) / 10_000),
+          creatorShareCents: shareBy(c.id),
         };
       }),
     })),

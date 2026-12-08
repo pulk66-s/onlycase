@@ -92,9 +92,11 @@ export function buildMcpServer(caller: ApiCaller) {
       inputSchema: { slug: z.string().min(1).max(120).describe("Case slug, as given by list_cases") },
       annotations: READ_ONLY,
     }, ({ slug }) => run(async () => {
-      const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, drawConfig: true, series: { select: { status: true } } } });
-      if (!kase || kase.series.status === "DRAFT") throw new AppError("NOT_FOUND");
-      const [stats, me] = await Promise.all([getCaseStats(slug), getUserCaseState(user.id, kase)]);
+      const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, drawConfig: true } });
+      if (!kase) throw new AppError("NOT_FOUND");
+      // getCaseStats applies the case page's rule (no draft; a collection in review only for its creator and the moderators).
+      const stats = await getCaseStats(slug, user);
+      const me = await getUserCaseState(user.id, kase);
       return { ...stats, me };
     })());
 

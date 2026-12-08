@@ -61,7 +61,9 @@ pub const RULES: &[Rule] = &[
     rule("Session", Period::Session, r#"t."expiresAt" < $1"#, held_account),
     rule("ApiToken", Period::ApiToken, r#"t."expiresAt" < $1"#, held_account),
     rule("EmailToken", Period::EmailToken, r#"(t."expiresAt" < $1 OR t."usedAt" < $1)"#, held_account),
+    rule("TwoFactorChallenge", Period::TwoFactorChallenge, r#"t."expiresAt" < $1"#, held_account),
     rule("RateLimitHit", Period::RateLimitHit, r#"t."at" < $1"#, held_rate_limit),
+    rule("StorageUpload", Period::StorageUpload, r#"t."createdAt" < $1"#, held_account),
     rule("EmailLog", Period::EmailLog, r#"t."createdAt" < $1"#, held_email_log),
     rule("ConnectionLog", Period::ConnectionLog, r#"t."createdAt" < $1"#, held_connection_log),
     rule("ServerSeed", Period::UnusedRevealedSeed, r#"t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")"#, held_account),
@@ -103,6 +105,10 @@ pub const RULES: &[Rule] = &[
     },
     rule("SpendAlert", Period::SpendAlert, r#"t."createdAt" < $1"#, held_account),
     rule("BudgetRequest", Period::DecidedBudgetRequest, r#"t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1"#, held_account),
+    rule("CombatGame", Period::FinishedCombatGame, r#"t."status" <> 'ACTIVE' AND t."finishedAt" < $1"#, held_account),
+    rule("CombatGame", Period::IdleCombatGame, r#"t."status" = 'ACTIVE' AND t."updatedAt" < $1"#, held_account),
+    // Browser errors carry no personal data (no account, no address): no hold can name them.
+    rule("ClientError", Period::ClientError, r#"t."lastSeen" < $1"#, held_nothing),
     // The journal of the requisitions, takedowns and holds is never purged: it proves what was asked, handed over, kept.
     rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1 AND t."targetType" NOT IN ('requisition', 'takedown', 'hold')"#, held_moderation_log),
 ];
@@ -112,6 +118,9 @@ pub const RULES: &[Rule] = &[
 /// The hold fragments, shared with the account deletion (`platform::legal_hold::hold_sql`, `src/server/hold-sql.ts`).
 pub use platform::legal_hold::hold_sql as hold;
 
+fn held_nothing() -> String {
+    "FALSE".into()
+}
 fn held_account() -> String {
     hold::account(r#"t."userId""#)
 }

@@ -6,12 +6,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { RequestCookies } from "next/dist/compiled/@edge-runtime/cookies";
 import { interpolate, type Vars } from "../../src/i18n/config";
-import { localeOfRequest } from "../../src/i18n/server";
+import { localeOfRequest } from "../../src/i18n/request";
 import { translate } from "../../src/i18n/translate";
 import { AppError, type ErrorCode } from "../../src/server/errors";
 import { listParams, queryOf } from "../../src/server/list-query";
 import { assertStrongPassword, hashPassword } from "../../src/server/password";
-import { clientIp } from "../../src/server/ratelimit";
+import { clientIp, ipBucket } from "../../src/server/ratelimit";
 
 const errorsSource = readFileSync(fileURLToPath(new URL("../../src/server/errors.ts", import.meta.url)), "utf8");
 const statusBlock = errorsSource.slice(errorsSource.indexOf("const STATUS"));
@@ -66,6 +66,21 @@ const cookieHeaders = [
 const locales = cookieHeaders.map((cookie) => ({
   cookie,
   out: localeOfRequest(new Request("http://x.test/", { headers: cookie === null ? {} : { cookie } })),
+}));
+
+/** `Accept-Language` without a usable cookie (q-values, regions, wildcards, malformed q, signed-in members), and with one. */
+const acceptHeaders = [
+  "fr", "fr-FR", "fr-CH, fr;q=0.9, en;q=0.8", "en-US,en;q=0.9,fr;q=0.8", "de-DE, fr;q=0.5", "de, es", "*", "fr;q=0",
+  "en;q=0.5, fr;q=0.6", "en;q=0.5, fr;q=0.5", "fr;q=1.2.3, en", "fr;q=abc, en;q=0.9", "FR-be", " fr ; q = 0.7 , de", "",
+  "es-ES,es;q=0.9,fr;q=0.8", "fr;level=1;q=0.4, en;q=0.3", "zz, ,fr",
+];
+const acceptLanguages = [
+  ...acceptHeaders.map((accept) => [null, accept] as const),
+  ...(["oc_locale=en", "oc_locale=de", "oc_session=x", "a=1; oc_session=x", "oc_session=", "xoc_session=x"] as const).map((cookie) => [cookie, "fr"] as const),
+].map(([cookie, accept]) => ({
+  cookie,
+  accept,
+  out: localeOfRequest(new Request("http://x.test/", { headers: { ...(cookie === null ? {} : { cookie }), "accept-language": accept } })),
 }));
 
 const cookieParses = [
@@ -131,6 +146,15 @@ const ipHeaders: Record<string, string>[] = [
 ];
 const ips = ipHeaders.map((headers) => ({ headers, out: clientIp(new Request("http://x.test/", { headers })) }));
 
+/** Rate-limit buckets: IPv6 cut to its /64, IPv4-mapped to IPv4, anything else as it is. */
+const ipBuckets = [
+  "203.0.113.7", "local", "", "2001:db8:1:2::1", "2001:DB8:1:2:ffff:ffff:ffff:ffff", "2001:0db8:0001:0002:0:0:0:0", "2001:db8:1:2::1%eth0",
+  "2001:db8:1:2:0:0:1.2.3.4", "::1", "::", "fe80::", "1::", "1:2:3:4:5:6:7::", "::ffff:203.0.113.7", "::FFFF:cb00:7107", "::1.2.3.4",
+  "1:2:3:4:5:6:1.2.3.4", "1::2::3", "1:2:3", "12345::", "::1.2.3.256", "::1.2.3.04", "1:2:3:4:5:6:7:8:9", "::1:2:3:4:5:6:7:8", "[::1]",
+  ":::", "::::", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", ":1.2.3.4", "g::1", "1:2:3:4:5:6:7:1.2.3.4", "fe80::1%", "%eth0", "::ffff:0:1.2.3.4",
+  "2001:db8::1.2.3.4.5", "2001:db8::1..2.3", "a:b:c:d:e:f:a:b",
+].map((ip) => ({ ip, out: ipBucket(ip) }));
+
 const urlInputs = ["https://onlycase.fr", "https://onlycase.fr:443", "http://onlycase.fr:443", "http://localhost:3000", "HTTPS://OnlyCase.FR/x",
   "null", "", "not a url", "mailto:a@b.c", "http://[::1]:8080", "https://user:pw@host.test:8443/p?q", "file:///tmp/x"];
 const hosts = urlInputs.map((url) => {
@@ -150,7 +174,7 @@ for (const password of ["onlycase-dev", "correct horse battery staple", "pâsswo
   passwords.push({ password, hash: await hashPassword(password) });
 }
 const out = fileURLToPath(new URL("../crates/platform/tests/golden.json", import.meta.url));
-writeFileSync(out, JSON.stringify({ statuses, interpolations, translations, locales, cookieParses, texts, numbers, lists, strong, passwords, ips, hosts, numberStrings }, null, 1) + "\n");
+writeFileSync(out, JSON.stringify({ statuses, interpolations, translations, locales, acceptLanguages, cookieParses, texts, numbers, lists, strong, passwords, ips, hosts, numberStrings, ipBuckets }, null, 1) + "\n");
 console.log(`wrote ${out}: ${statuses.length} codes, ${translations.length} translations, ${passwords.length} Node password hashes`);
 }
 void main();

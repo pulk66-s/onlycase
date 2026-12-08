@@ -7,6 +7,7 @@ import { api, type CreatorPublic, type CreatorSummary, type HistoryItem, type Ma
 import { eur, frameNo } from "../lab/shared";
 import { ago, clean, hrefOf, NO_LIST, parseRoute, REASON, TABS, toggle, UTABS, useStored, variant, type FRoute, type Tab } from "./shared";
 import { CollectionThread, Flair, Thread, Vote } from "./thread";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 type Line = HistoryItem & { caseName: string };
 
@@ -387,7 +388,7 @@ function UserPage({ me, tab, cols, cases }: { me: Profile; tab: string; cols: My
           <p className="ov-link"><b>#{frameNo(r.photo.number)} {r.photo.title}</b> <span>dans {r.caseName}</span></p>
           <p className="tagline">
             <a className="author you" href={hrefOf({ v: "user", tab: "apercu" })}>{me.username}</a> <Flair t={r.rarity}>{r.rarity.label}</Flair>{" "}
-            <span className="score">{r.isNew ? "nouvelle" : `doublon, +${r.shardsGained} éclats`}</span> <time dateTime={r.at}>{ago(r.at)}</time>
+            <span className="score">{r.isNew ? "nouvelle" : creditedOr(r, (n) => `doublon, +${n} éclats`, "doublon")}</span> <time dateTime={r.at}>{ago(r.at)}</time>
             {r.bundle > 1 && <span className="tag-bonus">×{r.bundle}</span>}
             <span className="nonce">tirage #{r.nonce}</span>
           </p>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HELP_PAGES } from "@/components/help-content";
 import { FLAGS } from "./flags";
-import { applyTipsAction, isTipId, TIP_HELP, TIP_IDS, tipToShow } from "./tips";
+import { accountReadApplies, applyTipsAction, isTipId, TIP_HELP, TIP_IDS, tipToShow } from "./tips";
 
 const fresh = { seen: [], off: false };
 
@@ -57,5 +57,24 @@ describe("tip actions", () => {
     expect(isTipId("welcome")).toBe(true);
     expect(isTipId("shards")).toBe(false);
     for (const id of TIP_IDS) expect(HELP_PAGES.some((p) => p.id === TIP_HELP[id])).toBe(true);
+  });
+});
+
+describe("account reads against changes made meanwhile", () => {
+  it("applies a read when nothing changed or was pending", () => {
+    expect(accountReadApplies({ seq: 0, pending: 0 }, { seq: 0, pending: 0 })).toBe(true);
+    // Changes that were all stored before the read started.
+    expect(accountReadApplies({ seq: 3, pending: 0 }, { seq: 3, pending: 0 })).toBe(true);
+  });
+
+  it("ignores a read that started before a dismissal made since (the tip would come back)", () => {
+    expect(accountReadApplies({ seq: 0, pending: 0 }, { seq: 1, pending: 1 })).toBe(false);
+    // Even once that change is stored: its own answer already set the state.
+    expect(accountReadApplies({ seq: 0, pending: 0 }, { seq: 1, pending: 0 })).toBe(false);
+  });
+
+  it("ignores a read that started while a change was still on its way", () => {
+    expect(accountReadApplies({ seq: 1, pending: 1 }, { seq: 1, pending: 0 })).toBe(false);
+    expect(accountReadApplies({ seq: 1, pending: 1 }, { seq: 1, pending: 1 })).toBe(false);
   });
 });

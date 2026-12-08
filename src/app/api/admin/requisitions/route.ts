@@ -1,5 +1,6 @@
 import { requireRequisitionAccess } from "@/server/auth";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 import { createRequisition, listRequisitions } from "@/server/legal";
 import { requisitionBody } from "@/server/legal-input";
 
@@ -12,5 +13,5 @@ export const GET = handle(async () => {
 /** Records a requisition; the accounts it names are put under a legal hold. */
 export const POST = handle(async (req) => {
   const admin = await requireRequisitionAccess();
-  return Response.json(await createRequisition(admin.id, requisitionBody.parse(await req.json())));
+  return Response.json(await createRequisition(admin.id, requisitionBody.parse(await readJson(req))));
 });

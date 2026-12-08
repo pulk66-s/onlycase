@@ -232,10 +232,43 @@ export const mails = {
         "",
         t("It will not be renewed and you will not be charged for it any more."),
         s.credits > 0
-          ? t(s.credits === 1 ? "The case already credited stays usable: {n} case left to open, whenever you like." : "The cases already credited stay usable: {n} cases left to open, whenever you like.", { n: s.credits })
+          ? t.plural(s.credits, { one: "The case already credited stays usable: {n} case left to open, whenever you like.", other: "The cases already credited stay usable: {n} cases left to open, whenever you like." })
           : t("The cases already credited stay usable, and everything you opened stays in your collection."),
         "",
         t("See your subscriptions: {link}", vars),
+      ].join("\n"),
+    };
+  },
+  /**
+   * Confirms a cancellation the member asked for (flag subscriptionCancellation, L.215-1-1 C. conso): when it was received, the date
+   * it takes effect and its effects, on a durable medium. Dates and times in Paris time.
+   */
+  subscriptionCancelled: (to: string, c: {
+    reference: string; plan: string; creator: string; credits: number; free: boolean; receivedAt: Date; effectiveAt: Date; immediate: boolean;
+  }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const when = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(d);
+    const vars = { plan: c.plan, creator: c.creator, received: when(c.receivedAt), effective: when(c.effectiveAt), reference: c.reference, link: `${appUrl()}/#abonnements` };
+    return {
+      to,
+      kind: "SUBSCRIPTION_CANCELLED",
+      subject: t("Cancellation of your subscription “{plan}” confirmed", vars),
+      text: [
+        t("We received your cancellation of the subscription “{plan}” to {creator} on {received} (Paris time).", vars),
+        "",
+        t("Subscription reference: {reference}", vars),
+        t("Cancellation takes effect on: {effective} (Paris time)", vars),
+        "",
+        c.immediate
+          ? t("Its first payment had not gone through: the subscription ended at once and nothing will be charged for it.")
+          : `${t("Until then the subscription stays as it is; after that date it will not be renewed.")} ${c.free ? t("No more free cases will be credited.") : t("You will not be charged for it any more.")}`,
+        c.credits > 0
+          ? t.plural(c.credits, { one: "The case already credited stays usable: {n} case left to open, whenever you like.", other: "The cases already credited stay usable: {n} cases left to open, whenever you like." })
+          : t("The cases already credited stay usable, and everything you opened stays in your collection."),
+        ...(c.immediate ? [] : [t("Changed your mind? You can resume the subscription from your profile until that date.")]),
+        "",
+        t("See your subscriptions: {link}", vars),
+        t("Keep this email: it confirms your cancellation."),
       ].join("\n"),
     };
   },
@@ -249,6 +282,27 @@ export const mails = {
       : a.level === "LIMIT_REACHED" ? t("You have reached your weekly spending limit of {limit} ({spent} spent over the last 7 days). Purchases are paused until your spending falls back below it.", vars)
       : t("You have spent {spent} over the last 7 days and you have not set a spending limit.", vars);
     return { to, kind: "SPEND_ALERT", subject: t("Spending alert on OnlyCase"), text: `${body}\n\n${help}\n\n${t("You can turn these alerts off in your profile.")}` };
+  },
+  /**
+   * A sign-in from a device the account hasn't used for 90 days (flag loginAlerts, src/server/login-alerts.ts). Plain text
+   * (no tracking pixel); the date in Paris time, the browser and system, the method; never the address, not even part of
+   * it: the member can't act on it, and the mail is a copy that may be forwarded or read over a shoulder.
+   */
+  loginAlert: (to: string, a: { at: Date; browser: string | null; os: string | null; method: "password" | "google"; twoFactor: boolean }, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(a.at);
+    const device = t("{browser} on {os}", { browser: a.browser ?? t("Unknown browser"), os: a.os ?? t("unknown system") });
+    const first = a.method === "google" ? t("Google account") : t("Email and password");
+    const method = a.twoFactor ? t("{method}, then a two-factor code", { method: first }) : first;
+    return {
+      to,
+      kind: "LOGIN_ALERT",
+      subject: t("New sign-in to your OnlyCase account"),
+      text: t(
+        "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: {date} (Paris time)\nDevice (approximate): {device}\nMethod: {method}\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\n{link}\nChanging it signs out every open session.",
+        { date, device, method, link: `${appUrl()}/?forgot=1` },
+      ),
+    };
   },
 };
 

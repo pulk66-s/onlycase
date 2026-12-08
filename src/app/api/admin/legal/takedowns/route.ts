@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requireAdmin } from "@/server/auth";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 import { emergencyTakedown, MAX_REASON, TAKEDOWN_GROUNDS, TAKEDOWN_TARGETS } from "@/server/legal";
 
 const body = z.object({
@@ -19,5 +20,5 @@ const body = z.object({
 /** Emergency takedown of a photo, a collection or an account (CSAM, or an order recorded in the register). */
 export const POST = handle(async (req) => {
   const admin = await requireAdmin();
-  return Response.json(await emergencyTakedown(admin.id, body.parse(await req.json())));
+  return Response.json(await emergencyTakedown(admin.id, body.parse(await readJson(req))));
 });

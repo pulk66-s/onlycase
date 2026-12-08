@@ -70,7 +70,9 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
     .bind(slug)
     .fetch_optional(&p.pool)
     .await?;
-    let kase = kase.filter(|k| k.series_status != "DRAFT").ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let kase = kase
+        .filter(|k| k.series_status != "DRAFT" && !platform::auth::hidden_in_review(p, &k.series_status, &k.creator_user_id, viewer))
+        .ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let photos: Vec<PhotoRow> = sqlx::query_as(
         r#"SELECT "id", "title", "rarity", "isBonus", "isPreview", "hiddenAt" FROM "Photo" WHERE "seriesId" = $1 AND "pendingAt" IS NULL ORDER BY "number" ASC"#,
     )

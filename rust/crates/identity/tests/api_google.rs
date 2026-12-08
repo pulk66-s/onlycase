@@ -88,6 +88,31 @@ async fn the_callback_signs_up_and_signs_in() {
     assert_eq!(ctx.user("new@test.local").await.google_id.as_deref(), Some("g-1"));
 }
 
+/// Two-factor authentication (flag twoFactor): an account with 2FA comes back to the code step (`/?twofactor=1`) with
+/// the `oc_2fa` cookie and no session; the pending sign-in remembers it came from Google. Flag off: signed in as before.
+#[tokio::test]
+async fn the_callback_sends_an_account_with_two_factor_to_the_code_step() {
+    let ctx = google_ctx(json!({ "sub": "g-2", "email": "two@test.local", "email_verified": true, "name": "Two" }), true).await;
+    let first = ctx.call(req("GET", "/api/auth/google/callback?code=abc&state=s1").cookie(oauth("s1", true))).await;
+    let user = ctx.user("two@test.local").await;
+    assert!(first.session_token().is_some());
+    sqlx::query(r#"INSERT INTO "TwoFactor" ("userId", "secret", "keyId", "enabledAt") VALUES ($1, '\x00', 'k', now())"#).bind(&user.id).execute(ctx.pool()).await.unwrap();
+    // Flag off (the default): the same answer as before.
+    let off = ctx.call(req("GET", "/api/auth/google/callback?code=abc&state=s2").cookie(oauth("s2", false))).await;
+    assert_eq!(off.location(), "http://app.test/");
+    assert!(off.session_token().is_some());
+
+    ctx.set_flag("twoFactor", true).await;
+    let res = ctx.call(req("GET", "/api/auth/google/callback?code=abc&state=s3").cookie(oauth("s3", false))).await;
+    assert_eq!((res.status, res.location()), (StatusCode::SEE_OTHER, "http://app.test/?twofactor=1".to_string()));
+    let cookies = res.set_cookies();
+    assert_eq!(cookies[0], CLEAR);
+    assert!(cookies[1].starts_with("oc_2fa=") && cookies[1].contains("Path=/api/auth/two-factor; Expires="), "{cookies:?}");
+    assert!(res.session_token().is_none());
+    let method: String = sqlx::query_scalar(r#"SELECT "method" FROM "TwoFactorChallenge" WHERE "userId" = $1"#).bind(&user.id).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(method, "google");
+}
+
 /// Every refusal of the callback, with its error code in the redirect and the flow cookie cleared.
 #[tokio::test]
 async fn the_callback_refusals_redirect_with_their_error() {

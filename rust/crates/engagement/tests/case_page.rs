@@ -100,3 +100,17 @@ async fn photos_waiting_for_review_are_left_out() {
     assert_eq!(page["rarities"].as_array().unwrap().iter().map(|r| r["photoCount"].as_i64().unwrap()).collect::<Vec<_>>(), vec![6, 4, 3, 2, 1]);
     assert_eq!(page["previews"].as_array().unwrap().len(), 2);
 }
+
+/// Authorization audit: a collection submitted for review hasn't been approved yet, so its case page is a 404 for a visitor
+/// and for another member (a link shared before the review), and stays visible to its creator and the moderators.
+#[tokio::test]
+async fn a_collection_in_review_is_only_for_its_creator_and_moderators() {
+    let ctx = setup().await;
+    ctx.exec(r#"UPDATE "Series" SET "status" = 'IN_REVIEW'"#).await;
+    let slug = &ctx.demo.case_slug;
+    assert_eq!(code(case_page(&ctx.p, slug, None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(case_page(&ctx.p, slug, Some(&user(&ctx, &ctx.fan).await)).await), ErrorCode::NOT_FOUND);
+    assert!(case_page(&ctx.p, slug, Some(&user(&ctx, &ctx.demo.creator_user_id).await)).await.is_ok());
+    let admin = ctx.admin("admin@test.local", "admin").await;
+    assert!(case_page(&ctx.p, slug, Some(&user(&ctx, &admin).await)).await.is_ok());
+}

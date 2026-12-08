@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /**
  * Creator-made opening effects of a drop (stored in Case.openingFx). Shared by the server (validation)

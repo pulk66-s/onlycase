@@ -27,7 +27,7 @@ rust/
 │   │                  contenus illicites, exposés des motifs, réclamations)
 │   ├── messaging/     messages privés, blocages, signalements de messages
 │   ├── engagement/    abonnements, séries (streaks), parrainage, quêtes et score bêta, demandes de
-│   │                  fonctionnalités, feedback, page caisse, studio et pages créateurs composés
+│   │                  fonctionnalités, feedback, page caisse, studio et pages créateurs composés, combat de cartes
 │   ├── identity/      inscription, connexion (mot de passe, Google), e-mail, mot de passe oublié, accès bêta,
 │   │                  profil, export, suppression de compte, routes de dev
 │   ├── demo/          données de démo : Golden Hour, créateurs de démo, médias, faux fans
@@ -78,7 +78,7 @@ Variables propres au serveur Rust :
 Pour le reste, le serveur lit **les mêmes variables que Node**, avec la même sémantique : `APP_URL`, `NODE_ENV`,
 `SEED_MASTER_KEY`, `PAYMENT_PROVIDER`, `TEST_BUDGET`, `SMTP_URL`, `MAIL_FROM`, `MAIL_DEV_LINKS`, `SUPER_ADMIN_EMAIL`,
 `STORAGE_DIR`, `INVITE_ONLY`, `AGE_VERIFICATION`, `KYC_VERIFICATION`, `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID`,
-`DIDIT_WEBHOOK_SECRET`, `DIDIT_API_URL`, `VAT_RATE_BPS`, `EMAIL_ACTION_SECRET`,
+`DIDIT_WEBHOOK_SECRET`, `DIDIT_API_URL`, `VAT_RATE_BPS`, `PSP_FEE_FIXED_CENTS`, `PSP_FEE_BPS`, `EMAIL_ACTION_SECRET`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TZ`.
 
 Quelques réglages ne servent qu'aux tests et valent par défaut les URL du TS :
@@ -94,19 +94,19 @@ purchase` ; un seul test : ajouter son nom à la fin.
 
 | Crate | Modules TS portés | Routes | Tests |
 |---|---|---|---|
-| draw-engine | `lib/draw/*`, `lib/rarity.ts` (tirage), `lib/opening-fx.ts` | — | 40 |
-| platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `legal-hold`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*` | — | 75 |
-| mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 59 |
-| economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/legal/company` | 23 | 206 |
-| catalog | `storage`, `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators}` | 27 | 164 |
-| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `dsa`, `legal`, admin des flags | 35 | 143 |
+| draw-engine | `lib/draw/*`, `lib/rarity.ts` (tirage), `lib/opening-fx.ts` | — | 42 |
+| platform | `errors`, `http`, `flags` (+ `lib/flags`), `ratelimit`, `connection-log`, `lib/retention`, `legal-hold`, `password`, `session`, `auth`, `super-admin`, `list-query`, journal de `moderation`, transport de `mail`, `i18n/*`, `request-body` | — | 93 |
+| mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 61 |
+| economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/revenue-share`, `lib/legal/company` | 23 | 235 |
+| catalog | `storage`, `storage-quota` (+ `lib/storage-quota`), `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `model-releases`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators,model-releases,release-crypto}` | 29 | 202 (+1 ignoré) |
+| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `dsa`, `legal`, `client-errors` (+ `lib/client-errors`), admin des flags, ouverture des autorisations signées, rapports CSP | 21 | 129 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
-| engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, page caisse, `lib/{streak,referral,quests,beta-score}` | 30 | 143 |
-| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`) | 32 | 133 |
-| demo | `demo`, `demo-creators`, `demo-fans`, `demo-media` | — | 40 |
-| server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 18 |
+| engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 189 |
+| identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`), `two-factor` (+ `lib/totp`), `login-alerts` | 37 | 178 |
+| demo | `demo`, `demo-creators`, `demo-fans`, `demo-media`, `demo-exif` | — | 45 |
+| server | `instrumentation.ts` (tâches de fond, arrêt propre `lib/shutdown`), assemblage | `/healthz` | 19 |
 
-Total : **1107 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 173 points d'entrée sont
+Total : **1247 tests**, tous verts. Le test `server/tests/routes.rs` lit chaque `src/app/api/**/route.ts` et vérifie que ses 164 points d'entrée sont
 servis par le serveur assemblé, sans exception.
 
 ### Ce que le TypeScript a ajouté pendant le portage
@@ -143,11 +143,12 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | Script | Écrit | Commande |
 |---|---|---|
 | `gen-golden.ts` | `draw-engine/tests/golden.json` | `npx tsx rust/tools/gen-golden.ts` |
-| `export-i18n.ts` | `platform/src/i18n/fr.json` (dictionnaire FR) | `npx tsx rust/tools/export-i18n.ts` |
+| `export-i18n.ts` | `platform/src/i18n/locales.json` (registre des langues), `<langue>.json` (dictionnaires), `dictionaries.rs` | `npx tsx rust/tools/export-i18n.ts` |
 | `platform-golden.ts` | `platform/tests/golden.json` | `npx tsx rust/tools/platform-golden.ts` |
 | `platform-verify-password.ts` | (lancé par les tests : vérifie un hash Rust avec Node) | — |
 | `mail-golden.ts` | `mail/tests/golden.json` | `TZ=Europe/Paris APP_URL=https://onlycase.fr npx tsx rust/tools/mail-golden.ts` |
 | `economy-golden.ts` | `economy/tests/golden/economy.json` | `TZ=UTC npx tsx rust/tools/economy-golden.ts` |
+| `combat-golden.ts` | `engagement/tests/combat_golden.json` | `npx tsx rust/tools/combat-golden.ts` |
 | `catalog-golden.ts` | `catalog/tests/golden.json` (+ table des emojis) | `npx tsx rust/tools/catalog-golden.ts` |
 | `engagement-golden.ts` | `engagement/tests/golden.json` | `npx tsx rust/tools/engagement-golden.ts` |
 | `identity-golden.ts` | `identity/tests/golden.json` | `npx tsx rust/tools/identity-golden.ts` |
@@ -155,14 +156,15 @@ Les fonctions pures sont comparées à des valeurs calculées **par le code TS l
 | `demo-golden.ts` | `demo/src/data.json` (specs de démo) et `demo/tests/golden.json` | `npx tsx rust/tools/demo-golden.ts` |
 
 Relance le script concerné quand le TS correspondant change. `export-i18n.ts` en particulier doit tourner à chaque
-modification de `src/i18n/fr`. Ces scripts sont inclus dans le `tsc` et l'`eslint` du projet Node, et les passent.
+modification de `src/i18n` : un test de la suite Node (`src/lib/i18n.test.ts`) échoue tant que ses fichiers sont périmés. Ces scripts sont inclus dans le `tsc` et l'`eslint` du projet Node, et les passent.
 
 ## Écarts connus
 
 Chaque README de tests détaille les siens. En résumé :
 
-- **Corps de requête** : un corps qui n'est pas du JSON donne 500 `INTERNAL`, **comme Node** (`await req.json()`
-  lève une exception). Le détail `issues` de `INVALID_BODY` n'est pas celui de zod mot pour mot, mais le front n'affiche
+- **Corps de requête** : lu plafonné comme Node (`src/server/request-body.ts` ↔ `platform::request_body`, 64 Kio par
+  défaut, 256 Kio pour les annonces, 1 Mio pour le webhook KYC) : au-delà 413 `PAYLOAD_TOO_LARGE`, un corps qui n'est
+  pas du JSON 400 `INVALID_JSON`, comme Node. Le détail `issues` de `INVALID_BODY` n'est pas celui de zod mot pour mot, mais le front n'affiche
   que le code. Les messages personnalisés des schémas sont gardés mot pour mot.
 - **Identifiants** : UUID v4 au lieu de cuid (colonnes texte, aucun impact).
 - **Ordre à égalité** : là où Prisma n'a pas d'`orderBy`, le Rust trie par `id` pour être déterministe (listes admin,

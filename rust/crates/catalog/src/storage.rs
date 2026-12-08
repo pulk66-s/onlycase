@@ -10,7 +10,7 @@
 //! (the encoder sharp itself uses) with the same quality settings. Dimensions match sharp exactly; bytes differ.
 
 use std::io::{Cursor, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use image::codecs::gif::GifDecoder;
@@ -153,14 +153,16 @@ fn decode(input: &[u8], keep_animation: bool) -> std::result::Result<Decoded, St
         let frames: Option<Vec<image::Frame>> = match format {
             ImageFormat::Gif => {
                 let d = GifDecoder::new(Cursor::new(input)).map_err(|e| e.to_string())?;
-                check_pixels(d.dimensions())?;
-                Some(d.into_frames().collect_frames().map_err(|e| e.to_string())?)
+                let dims = d.dimensions();
+                check_pixels(dims)?;
+                Some(collect_frames_capped(d.into_frames(), dims)?)
             }
             _ => {
                 let d = WebPDecoder::new(Cursor::new(input)).map_err(|e| e.to_string())?;
-                check_pixels(d.dimensions())?;
+                let dims = d.dimensions();
+                check_pixels(dims)?;
                 if d.has_animation() {
-                    Some(d.into_frames().collect_frames().map_err(|e| e.to_string())?)
+                    Some(collect_frames_capped(d.into_frames(), dims)?)
                 } else {
                     None
                 }
@@ -188,6 +190,22 @@ fn decode(input: &[u8], keep_animation: bool) -> std::result::Result<Decoded, St
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
     Ok(Decoded::Still(img))
+}
+
+/// The frames of an animation, refused as soon as they add up past [`LIMIT_INPUT_PIXELS`]: sharp loads an animation as
+/// one image of all its frames stacked, so its `limitInputPixels` counts every frame. Each frame decodes to the whole
+/// canvas, however few bytes it takes in the file (a 56 KB GIF can hold 15 frames of 2000×2000): without this cap, a
+/// small upload could make the server allocate gigabytes. At most one frame past the limit is ever decoded.
+fn collect_frames_capped(frames: image::Frames, (w, h): (u32, u32)) -> std::result::Result<Vec<image::Frame>, String> {
+    let per_frame = u64::from(w) * u64::from(h);
+    let mut out = Vec::new();
+    for frame in frames {
+        out.push(frame.map_err(|e| e.to_string())?);
+        if per_frame.saturating_mul(out.len() as u64) > LIMIT_INPUT_PIXELS {
+            return Err("Input image exceeds pixel limit".into());
+        }
+    }
+    Ok(out)
 }
 
 fn check_pixels((w, h): (u32, u32)) -> std::result::Result<(), String> {
@@ -331,15 +349,29 @@ pub async fn save_image(p: &Platform, input: Vec<u8>, kind: Kind) -> Result<Stri
         };
         let key = format!("{dir}/{}.{ext}", random_name());
         std::fs::create_dir_all(root.join(dir)).map_err(|e| Error::internal(e.to_string()))?;
-        write_private(&root.join(&key), &out).map_err(|e| Error::internal(e.to_string()))?;
         // Thumbnail for the grids (static first frame for animations; none for videos).
-        if kind == Kind::Photo && video.is_none() {
-            let thumb = make_thumb(&out).map_err(Error::internal)?;
-            write_private(&root.join(thumb_key(&key)), &thumb).map_err(|e| Error::internal(e.to_string()))?;
-        }
+        store_files(&root, &key, &out, kind == Kind::Photo && video.is_none())?;
         Ok(key)
     })
     .await
+}
+
+/// Writes a processed upload under `key`, and its grid thumbnail when `thumb`. A thumbnail that can't be made or
+/// written takes the original (and any partial thumbnail) with it: nothing points at the key yet, so no orphan file
+/// is left behind. Public for the tests only.
+#[doc(hidden)]
+pub fn store_files(root: &Path, key: &str, out: &[u8], thumb: bool) -> Result<()> {
+    write_private(&root.join(key), out).map_err(|e| Error::internal(e.to_string()))?;
+    if thumb {
+        let written = make_thumb(out).and_then(|t| write_private(&root.join(thumb_key(key)), &t).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            for k in [key.to_string(), thumb_key(key)] {
+                let _ = std::fs::remove_file(root.join(k));
+            }
+            return Err(Error::internal(e));
+        }
+    }
+    Ok(())
 }
 
 /// `readImage(key, size)`: the original, its thumbnail or its teaser (derived files are built once if missing).
@@ -523,6 +555,42 @@ pub async fn read_legal_file(p: &Platform, key: &str) -> Result<Vec<u8>> {
 /// `deleteLegalFile(key)`.
 pub async fn delete_legal_file(p: &Platform, key: &str) {
     if is_legal_key(key) {
+        let _ = tokio::fs::remove_file(root(p).join(key)).await;
+    }
+}
+
+/* ---------- Model releases (encrypted, see crate::release_crypto) ---------- */
+
+/// `RELEASE_RE`: `^releases/[0-9a-f]{32}\.bin$`, a key space of its own; only ever ciphertext.
+pub fn is_release_key(key: &str) -> bool {
+    key.strip_prefix("releases/").and_then(|r| r.strip_suffix(".bin")).is_some_and(is_hex32)
+}
+
+/// `saveReleaseBlob(ciphertext)`: stores an already encrypted release (0600, in a 0700 folder, never overwriting).
+pub async fn save_release_blob(p: &Platform, ciphertext: Vec<u8>) -> Result<String> {
+    let root = root(p);
+    blocking(move || {
+        let key = format!("releases/{}.bin", random_name());
+        let dir = root.join("releases");
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| Error::internal(e.to_string()))?;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(root.join(&key)).map_err(|e| Error::internal(e.to_string()))?;
+        f.write_all(&ciphertext).map_err(|e| Error::internal(e.to_string()))?;
+        Ok(key)
+    })
+    .await
+}
+
+/// `readReleaseBlob(key)`.
+pub async fn read_release_blob(p: &Platform, key: &str) -> Result<Vec<u8>> {
+    if !is_release_key(key) {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
+    tokio::fs::read(root(p).join(key)).await.map_err(|_| Error::app(ErrorCode::NOT_FOUND))
+}
+
+/// `deleteReleaseBlob(key)`: silently ignores unknown keys and missing files.
+pub async fn delete_release_blob(p: &Platform, key: &str) {
+    if is_release_key(key) {
         let _ = tokio::fs::remove_file(root(p).join(key)).await;
     }
 }

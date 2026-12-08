@@ -65,11 +65,13 @@ export const RULES: Rule[] = [
   { table: "Session", period: "session", where: `t."expiresAt" < $1`, heldBy: hold.account('t."userId"') },
   { table: "ApiToken", period: "apiToken", where: `t."expiresAt" < $1`, heldBy: hold.account('t."userId"') },
   { table: "EmailToken", period: "emailToken", where: `(t."expiresAt" < $1 OR t."usedAt" < $1)`, heldBy: hold.account('t."userId"') },
+  { table: "TwoFactorChallenge", period: "twoFactorChallenge", where: `t."expiresAt" < $1`, heldBy: hold.account('t."userId"') },
   {
     // Keys hold an account id, an address or an IP: kept when they name a held account or address.
     table: "RateLimitHit", period: "rateLimitHit", where: `t."at" < $1`,
     heldBy: `((h."entityType" IN ('USER', 'EMAIL') AND strpos(lower(t."key"), lower(h."entityId")) > 0) OR (h."entityType" = 'USER' AND EXISTS (SELECT 1 FROM "User" hu WHERE hu."id" = h."entityId" AND strpos(lower(t."key"), lower(hu."email")) > 0)))`,
   },
+  { table: "StorageUpload", period: "storageUpload", where: `t."createdAt" < $1`, heldBy: hold.account('t."userId"') },
   { table: "EmailLog", period: "emailLog", where: `t."createdAt" < $1`, heldBy: hold.email('t."to"') },
   { table: "ConnectionLog", period: "connectionLog", where: `t."createdAt" < $1`, heldBy: `(${hold.account('t."userId"')} OR (h."entityType" = 'CONNECTION_LOGS' AND h."entityId" = t."userId"))` },
   { table: "ServerSeed", period: "unusedRevealedSeed", where: `t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")`, heldBy: hold.account('t."userId"') },
@@ -108,6 +110,10 @@ export const RULES: Rule[] = [
   },
   { table: "SpendAlert", period: "spendAlert", where: `t."createdAt" < $1`, heldBy: hold.account('t."userId"') },
   { table: "BudgetRequest", period: "decidedBudgetRequest", where: `t."status" <> 'PENDING' AND COALESCE(t."reviewedAt", t."createdAt") < $1`, heldBy: hold.account('t."userId"') },
+  { table: "CombatGame", period: "finishedCombatGame", where: `t."status" <> 'ACTIVE' AND t."finishedAt" < $1`, heldBy: hold.account('t."userId"') },
+  { table: "CombatGame", period: "idleCombatGame", where: `t."status" = 'ACTIVE' AND t."updatedAt" < $1`, heldBy: hold.account('t."userId"') },
+  // Browser errors carry no personal data (no account, no address): no hold can name them.
+  { table: "ClientError", period: "clientError", where: `t."lastSeen" < $1`, heldBy: "FALSE" },
   {
     // The journal of the requisitions, takedowns and holds is never purged: it proves what was asked, handed over, kept.
     table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1 AND t."targetType" NOT IN ('requisition', 'takedown', 'hold')`,

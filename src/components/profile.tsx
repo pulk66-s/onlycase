@@ -12,12 +12,14 @@ import { AppearanceSection } from "./theme-picker";
 import { ReferralSection } from "./referrals";
 import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
-import { api, eur, LEVEL_COLORS, LEVEL_NAMES, type Profile } from "./types";
+import { api, eur, LEVEL_COLORS, LEVEL_NAMES, wholeEur, type Profile } from "./types";
 
-export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback }: {
+export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback, onCombat }: {
   toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
   /** « Help and tips »: the help guide, and the feedback form (null while feedback is switched off). */
   onHelp: () => void; onFeedback: (() => void) | null;
+  /** « Combat de cartes » (null while the `combat` flag is off). */
+  onCombat: (() => void) | null;
 }) {
   const t = useT();
   const flags = useFlags();
@@ -92,10 +94,18 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
       <AppearanceSection />
       <HelpAndTipsSection onHelp={onHelp} onFeedback={onFeedback} toast={toast} />
 
+      {onCombat && (
+        <section className="section">
+          <h2>{t("Card combat")}</h2>
+          <p className="sub">{t("Play your photos against three trainers. Nothing at stake: wins only earn badges.")}</p>
+          <button className="btn btn-outline btn-sm" onClick={onCombat}>{t("Open card combat")}</button>
+        </section>
+      )}
+
       <section className="section wide">
         <div className="kpis">
-          <div className="kpi"><b>{s.openings}</b><span>{s.openings === 1 ? t("opening") : t("openings")}</span></div>
-          <div className="kpi"><b>{s.distinctPhotos}</b><span>{s.distinctPhotos === 1 ? t("unique photo") : t("unique photos")}</span></div>
+          <div className="kpi"><b>{s.openings}</b><span>{t.plural(s.openings, { one: "opening", other: "openings" })}</span></div>
+          <div className="kpi"><b>{s.distinctPhotos}</b><span>{t.plural(s.distinctPhotos, { one: "unique photo", other: "unique photos" })}</span></div>
           <div className="kpi"><b className="shards">✦ {s.shards}</b><span>{t("shards")}</span></div>
           <div className="kpi"><b>{eur(s.totalSpentCents)}</b><span>{t("spent in total")}</span></div>
           <div className="kpi"><b>{s.completedSeries}</b><span>{t("series completed")}</span></div>
@@ -117,7 +127,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
         </div>
       </section>
 
-      <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} />
+      <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} email={p.email} />
       <MyStreaksSection onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} />
       <ReferralSection toast={toast} />
 
@@ -133,7 +143,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
           <button className="btn btn-outline btn-sm" disabled={limit === ""} onClick={() => saveLimit(Number(limit))}>{t("Set")}</button>
         </div>
         <div className="filters">
-          {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>€{v}</button>)}
+          {presets.map((v) => <button key={v} className="fchip" onClick={() => saveLimit(v)}>{wholeEur(v)}</button>)}
           <button className="fchip" onClick={() => saveLimit(0)}>{t("Pause (€0)")}</button>
         </div>
         <p className="note">{t("Need help?")} <Link href="/legal/jeu-responsable">{t("Responsible gaming")}</Link> · Joueurs Info Service 09 74 75 13 13.</p>

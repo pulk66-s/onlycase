@@ -67,4 +67,5 @@ export const saleNo = () => { const d = new Date(); return `${String(d.getDate()
 /** Seed case names read "Series — Edition": a catalogue line uses a comma, not a dash. */
 export const lotName = (name: string) => name.replace(/\s+[—–-]\s+/g, ", ");
 /** What a duplicate brings: "Double, 3 jetons de vacation". */
-export const double = (n: number) => `Double, ${n} ${n > 1 ? "jetons" : "jeton"} de vacation`;
+/** A duplicate: with the shards its draw credited, or just « Double » when it credited none (flag shardsOnDecraftOnly: never « 0 jeton »). */
+export const double = (n: number) => (n > 0 ? `Double, ${n} ${n > 1 ? "jetons" : "jeton"} de vacation` : "Double");

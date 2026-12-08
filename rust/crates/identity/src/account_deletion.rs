@@ -46,7 +46,15 @@ async fn close_account(p: &Platform, user_id: &str) -> Result<()> {
     let now = p.now();
     let creator_id: Option<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Creator" WHERE "userId" = $1"#).bind(user_id).fetch_optional(&mut *tx).await?;
     economy::trades::close_open_trades(&mut tx, user_id, now).await?;
-    for sql in [r#"DELETE FROM "Session" WHERE "userId" = $1"#, r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#, r#"DELETE FROM "EmailToken" WHERE "userId" = $1"#] {
+    // Two-factor authentication goes with the other credentials: nothing is left to sign in with.
+    for sql in [
+        r#"DELETE FROM "Session" WHERE "userId" = $1"#,
+        r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#,
+        r#"DELETE FROM "EmailToken" WHERE "userId" = $1"#,
+        r#"DELETE FROM "TwoFactorChallenge" WHERE "userId" = $1"#,
+        r#"DELETE FROM "TwoFactorRecoveryCode" WHERE "userId" = $1"#,
+        r#"DELETE FROM "TwoFactor" WHERE "userId" = $1"#,
+    ] {
         sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
     }
     // No more renewals; the billing history stays for accounting.
@@ -180,8 +188,12 @@ pub async fn erase_account_data(p: &Platform, user_id: &str) -> Result<(bool, bo
         r#"DELETE FROM "FeatureVote" WHERE "userId" = $1"#,
         r#"DELETE FROM "FeatureFollow" WHERE "userId" = $1"#,
         r#"DELETE FROM "Favourite" WHERE "userId" = $1"#,
+        r#"DELETE FROM "CombatGame" WHERE "userId" = $1"#,
+        r#"DELETE FROM "CombatProgress" WHERE "userId" = $1"#,
         r#"DELETE FROM "BetaPoint" WHERE "userId" = $1"#,
         r#"DELETE FROM "UserBlock" WHERE "blockerId" = $1 OR "blockedId" = $1"#,
+        // The new sign-in alert's hourly counter (flag loginAlerts).
+        r#"DELETE FROM "RateLimitHit" WHERE "key" = 'login-alert:' || $1"#,
     ] {
         sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
     }

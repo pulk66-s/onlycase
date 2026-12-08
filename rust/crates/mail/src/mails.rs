@@ -1,7 +1,7 @@
 //! Every email template (the `mails` object of `src/server/mail.ts`), in the recipient's language.
 
 use chrono::NaiveDateTime;
-use platform::i18n::{t, translate};
+use platform::i18n::{plural, t, translate};
 use platform::{vars, Locale, Platform};
 
 use crate::access_email::{access_requested_html, esc, AccessLinks, RequestInfo};
@@ -417,4 +417,93 @@ pub fn spend_alert(p: &Platform, to: &str, level: SpendAlertLevel, spent_cents: 
         format!("{body}\n\n{help}\n\n{}", t(locale, "You can turn these alerts off in your profile.")),
         None,
     )
+}
+
+/// What a new sign-in alert says about the sign-in (`mails.loginAlert`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginAlertInfo {
+    pub at: NaiveDateTime,
+    pub browser: Option<String>,
+    pub os: Option<String>,
+    /// `"password"` or `"google"`.
+    pub method: String,
+    /// Completed by the two-factor code step.
+    pub two_factor: bool,
+}
+
+/// `mails.loginAlert`: a sign-in from a device the account hasn't used for 90 days (flag loginAlerts). Plain text, no
+/// tracking pixel; the date in Paris time, the browser and system, the method; never the address, not even part of it.
+pub fn login_alert(p: &Platform, to: &str, a: &LoginAlertInfo, locale: Locale) -> Mail {
+    let date = date_time_long_short(style_of(locale), &a.at, chrono_tz::Europe::Paris);
+    let browser = a.browser.clone().unwrap_or_else(|| t(locale, "Unknown browser"));
+    let os = a.os.clone().unwrap_or_else(|| t(locale, "unknown system"));
+    let device = translate(locale, "{browser} on {os}", &vars! { "browser" => browser, "os" => os });
+    let first = if a.method == "google" { t(locale, "Google account") } else { t(locale, "Email and password") };
+    let method = if a.two_factor { translate(locale, "{method}, then a two-factor code", &vars! { "method" => first }) } else { first };
+    mail(
+        to,
+        "LOGIN_ALERT",
+        t(locale, "New sign-in to your OnlyCase account"),
+        translate(
+            locale,
+            "Someone just signed in to your OnlyCase account from a device that hasn't been used on it in the last 90 days.\n\nDate: {date} (Paris time)\nDevice (approximate): {device}\nMethod: {method}\n\nIf it was you, there is nothing to do.\n\nIf it wasn't you, change your password right away with this link:\n{link}\nChanging it signs out every open session.",
+            &vars! { "date" => date, "device" => device, "method" => method, "link" => format!("{}/?forgot=1", app_url(p)) },
+        ),
+        None,
+    )
+}
+
+/// What a cancellation confirmation says (`mails.subscriptionCancelled`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancellationInfo {
+    pub reference: String,
+    pub plan: String,
+    pub creator: String,
+    pub credits: i64,
+    pub free: bool,
+    pub received_at: NaiveDateTime,
+    pub effective_at: NaiveDateTime,
+    /// A subscription never paid: it ended at once.
+    pub immediate: bool,
+}
+
+/// `mails.subscriptionCancelled`: confirms a cancellation the member asked for (flag subscriptionCancellation, L.215-1-1 C.
+/// conso): when it was received, the date it takes effect and its effects, on a durable medium. Dates and times in Paris time.
+pub fn subscription_cancelled(p: &Platform, to: &str, c: &CancellationInfo, locale: Locale) -> Mail {
+    let when = |d: &NaiveDateTime| date_time_long_short(style_of(locale), d, chrono_tz::Europe::Paris);
+    let v = vars! {
+        "plan" => c.plan.clone(), "creator" => c.creator.clone(), "received" => when(&c.received_at), "effective" => when(&c.effective_at),
+        "reference" => c.reference.clone(), "link" => format!("{}/#abonnements", app_url(p)),
+    };
+    let effects = if c.immediate {
+        t(locale, "Its first payment had not gone through: the subscription ended at once and nothing will be charged for it.")
+    } else {
+        let then = if c.free { t(locale, "No more free cases will be credited.") } else { t(locale, "You will not be charged for it any more.") };
+        format!("{} {then}", t(locale, "Until then the subscription stays as it is; after that date it will not be renewed."))
+    };
+    let credits = if c.credits > 0 {
+        plural(
+            locale,
+            c.credits,
+            "The case already credited stays usable: {n} case left to open, whenever you like.",
+            "The cases already credited stay usable: {n} cases left to open, whenever you like.",
+            &vars! {},
+        )
+    } else {
+        t(locale, "The cases already credited stay usable, and everything you opened stays in your collection.")
+    };
+    let mut lines = vec![
+        translate(locale, "We received your cancellation of the subscription “{plan}” to {creator} on {received} (Paris time).", &v),
+        String::new(),
+        translate(locale, "Subscription reference: {reference}", &v),
+        translate(locale, "Cancellation takes effect on: {effective} (Paris time)", &v),
+        String::new(),
+        effects,
+        credits,
+    ];
+    if !c.immediate {
+        lines.push(t(locale, "Changed your mind? You can resume the subscription from your profile until that date."));
+    }
+    lines.extend([String::new(), translate(locale, "See your subscriptions: {link}", &v), t(locale, "Keep this email: it confirms your cancellation.")]);
+    mail(to, "SUBSCRIPTION_CANCELLED", translate(locale, "Cancellation of your subscription “{plan}” confirmed", &v), lines.join("\n"), None)
 }

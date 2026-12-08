@@ -103,6 +103,7 @@ async fn an_invited_sign_up_is_a_connection() {
     let token = ctx.invite_token("jeanne@test.local");
     let body = json!({ "email": "", "username": "jeanne", "password": PASSWORD, "acceptTerms": true, "adult": true, "inviteToken": token });
     assert_eq!(ctx.call(req("POST", "/api/auth/register").json(body)).await.json(), json!({ "ok": true, "signedIn": true }));
+    platform::background::settle().await;
     let jeanne = ctx.user("jeanne@test.local").await;
     assert_eq!(rows(&ctx).await, vec![row("register", true, Some(&jeanne.id), None)]);
 }

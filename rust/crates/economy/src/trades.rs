@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::NaiveDateTime;
-use draw_engine::foil::{spare_foils, spare_regular};
+use draw_engine::foil::{credited_left, spare_foils, spare_regular};
 use draw_engine::rarity::parse_tiers;
 use platform::db::new_id;
 use platform::error::{Error, ErrorCode, Result};
@@ -480,26 +480,39 @@ pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> 
 async fn move_copy(conn: &mut PgConnection, from_id: &str, to_id: &str, photo_id: &str, foil: bool, now: NaiveDateTime) -> Result<()> {
     let f = i32::from(foil);
     // The giver keeps one copy, and every foil they don't give (see `can_give`).
-    let taken = sqlx::query(
+    let taken: Option<(i32, i32)> = sqlx::query_as(
         r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - 1, "foils" = "foils" - $3
-           WHERE "userId" = $1 AND "photoId" = $2 AND "foils" >= $3 AND "quantity" - 1 >= GREATEST(1, "foils" - $3)"#,
+           WHERE "userId" = $1 AND "photoId" = $2 AND "foils" >= $3 AND "quantity" - 1 >= GREATEST(1, "foils" - $3)
+           RETURNING "quantity", "creditedCopies""#,
     )
     .bind(from_id)
     .bind(photo_id)
     .bind(f)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    if taken.rows_affected() != 1 {
-        return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "A spare copy in this offer is no longer available."));
+    let (quantity, credited) =
+        taken.ok_or_else(|| Error::msg(ErrorCode::TRADE_UNAVAILABLE, "A spare copy in this offer is no longer available."))?;
+    // A copy already paid at draw time stays paid in the receiver's hands, so it is never paid twice (`credited_left`).
+    let left = credited_left(credited, quantity, foil);
+    if left != credited {
+        sqlx::query(r#"UPDATE "InventoryItem" SET "creditedCopies" = $3 WHERE "userId" = $1 AND "photoId" = $2"#)
+            .bind(from_id)
+            .bind(photo_id)
+            .bind(left)
+            .execute(&mut *conn)
+            .await?;
     }
+    // The receiver's first copy is kept for good, so what it carried is never paid again: a new holding starts at 0.
     sqlx::query(
         r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "source", "firstObtainedAt") VALUES ($1, $2, 1, $3, 'TRADE', $4)
-           ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + 1, "foils" = "InventoryItem"."foils" + EXCLUDED."foils""#,
+           ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + 1, "foils" = "InventoryItem"."foils" + EXCLUDED."foils",
+                                                           "creditedCopies" = "InventoryItem"."creditedCopies" + $5"#,
     )
     .bind(to_id)
     .bind(photo_id)
     .bind(f)
     .bind(now)
+    .bind(credited - left)
     .execute(conn)
     .await?;
     Ok(())

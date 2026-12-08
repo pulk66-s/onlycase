@@ -5,6 +5,7 @@ import { requireFlag } from "@/server/flags";
 import { handle } from "@/server/http";
 import { limitOpenings } from "@/server/ratelimit";
 import { openFromStreakReward } from "@/server/streaks";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({ quantity: z.number().int().min(1).max(10) });
 
@@ -18,6 +19,6 @@ export const POST = handle(async (req, ctx: RouteContext<"/api/streak-rewards/[i
   await limitOpenings(user.id);
   const idempotencyKey = req.headers.get("idempotency-key");
   if (!idempotencyKey) throw new AppError("IDEMPOTENCY_CONFLICT", "Missing Idempotency-Key header");
-  const { quantity } = body.parse(await req.json());
+  const { quantity } = body.parse(await readJson(req));
   return Response.json(await openFromStreakReward(user.id, (await ctx.params).id, quantity, idempotencyKey));
 });
