@@ -1,7 +1,7 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
-`src/server/retention.ts`, `src/server/client-errors.ts`,
+`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`), `src/server/client-errors.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
 `/api/flags`, `/api/client-errors`, `/api/photos/{id}/report`, `/api/series/{slug}/report` et `/api/csp-report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
@@ -223,7 +223,7 @@ lui-même.
 | `a_member_gets_not_found_on_admin_routes` | Un membre reçoit 404 `NOT_FOUND` partout sous `/api/admin` |
 | `with_a_super_admin_only_that_account_moderates` | Un ADMIN ordinaire : 404 ; le super admin (adresse comparée sans casse ni espaces) : 200, et il est promu ADMIN |
 | `broadcasts_are_for_the_super_admin_only` | Sans SUPER_ADMIN_EMAIL, même un ADMIN reçoit 404 ; le super admin : 200 |
-| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 31 flags |
+| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 32 flags |
 
 ## `api_moderation.rs`, les routes de modération
 
@@ -238,7 +238,7 @@ lui-même.
 | `listing_banning_and_unbanning_accounts` | `{ users, total }` avec `?q=` (première valeur d'un paramètre répété), `?banned=1`, `?skip=` (non numérique : 0 ; décimal : 500 comme Prisma) ; ban avec motif, unban, second unban : 404, action inconnue : 400, bannir un modérateur : 403 |
 | `the_journal_and_the_dashboard` | Le journal et le tableau de bord en JSON |
 | `the_overview_of_the_panel` | Compteurs fusionnés (modération dont les photos en attente, demandes d'accès, retours ouverts, accès en attente, budgets null), contenus retirés, file de relecture (collections et photos ajoutées après publication) ; super admin + TEST_BUDGET=1 : budgets visibles |
-| `the_flags_admin` | Liste des 31 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
+| `the_flags_admin` | Liste des 32 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
 | `reporting_a_photo_over_http` | Corps invalides : 400 ; OTHER sans détails : 400 avec le message ; MINOR : `hidden: true` ; doublon : 409 ; inconnu : 404 |
 | `a_foreign_origin_is_refused` | Origine étrangère : 403, rien ne change |
 
@@ -272,6 +272,43 @@ fait que compter.
 | `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
 | `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
+
+## `dsa.rs`, le règlement sur les services numériques : signalements, exposés des motifs, réclamations
+
+**Fonctionnalité.** Toute personne, avec ou sans compte, signale un contenu illicite (photo, collection, créateur, message
+privé) : nom et e-mail obligatoires sauf pour un contenu pédopornographique, déclaration de bonne foi toujours ; accusé de
+réception par e-mail. Une décision qui retire ou restreint un contenu ou suspend un compte envoie l'exposé des motifs à la
+personne visée (aussi après une décision sur des signalements de membres) ; l'auteur du signalement reçoit la décision.
+Réclamation interne dans les 6 mois avec le lien signé de l'e-mail, sans compte ; un modérateur maintient ou annule.
+
+| Test | Comportement attendu |
+|---|---|
+| `notices_are_accepted_without_an_account_and_journaled` | Sans compte : ligne `Notice` (cible, libellé, emplacement par défaut `photo:<id>`), RECEIVE_NOTICE par « system », file ouverte avec `receivedAt` et les décisions possibles pour une photo, compteur `openNotices` |
+| `notices_are_rate_limited_per_address` | 5 par heure et par adresse, puis `RATE_LIMITED` ; une autre adresse passe ; les identifiants inconnus comptent aussi |
+| `only_child_sexual_abuse_notices_can_be_anonymous` | Anonyme accepté pour CHILD_SEXUAL_ABUSE seulement ; sans nom ou e-mail, e-mail invalide, explication vide, sans bonne foi, motif inconnu : `INVALID_INPUT` ; cible inconnue : `NOT_FOUND` ; note de journal « (anonymous) » |
+| `the_notifier_gets_an_acknowledgement_without_their_text_a_few_a_day` | Accusé de réception en français (vouvoiement) : référence, catégorie, heure de réception (UTC) et lien `/dsa`, jamais le texte de l'auteur (ni emplacement ni explication : pas de relais d'hameçonnage) ; aucun pour un signalement anonyme ; 3 par jour au plus par adresse, le signalement étant enregistré quand même |
+| `ipv6_addresses_are_limited_per_64` | `ip_bucket` : IPv6 ramenée à son /64, IPv4 (même mappée) telle quelle ; par la route, cinq adresses du même /64 épuisent la limite, un autre /64 passe |
+| `notices_only_target_what_the_notifier_can_see` | Message privé : seulement par un participant connecté ; photo masquée, créateur inactif, collection suspendue : `NOT_FOUND` |
+| `moderator_alerts_are_throttled` | Cinq signalements : deux e-mails aux modérateurs (un par canal, urgent ou non) avec les compteurs |
+| `notices_target_photos_collections_creators_and_messages` | Collection depuis son adresse, créateur par @handle, message par id (copie gardée) ; `target_key` |
+| `removing_a_photo_sends_the_statement_and_tells_the_notifier` | Photo masquée, `Statement` enregistré, exposé des motifs à la créatrice (décision, contenu, faits, fondement, aucun moyen automatisé, art. 21, lien `s`), décision à l'auteur (lien `n`), journal complet, seconde décision `NOT_FOUND` |
+| `no_action_tells_only_the_notifier_and_actions_need_their_reasons` | Action sans faits ou inadaptée : `INVALID_INPUT` ; aucune mesure : pas d'exposé, l'auteur est prévenu |
+| `restricts_a_collection_deletes_a_message_suspends_an_account` | Collection SUSPENDED, message supprimé (copie gardée), créatrice bannie ; un exposé par décision, au bon destinataire |
+| `decisions_on_member_reports_send_a_statement` | `decide_on_photo` « remove » sans faits pour la personne : `INVALID_INPUT`, rien ne change ; avec : exposé fondé sur les CGU, faits = motifs des signalements + faits écrits, jamais la note interne |
+| `the_person_affected_contests_and_a_reversal_restores_the_photo` | Mauvais jeton `INVALID_TOKEN`, texte vide `INVALID_INPUT`, deuxième réclamation `ALREADY_REPORTED` ; annulation : photo réaffichée, e-mail de résultat, journal ; seconde décision `NOT_FOUND` |
+| `suspended_members_and_notifiers_can_contest_within_six_months` | Compte banni : réclamation possible ; l'auteur du signalement aussi, et il reçoit le résultat ; après 6 mois : `INVALID_INPUT` |
+| `reversing_a_suspension_lifts_the_ban` | Annuler une suspension de compte lève le bannissement |
+| `a_later_ban_is_not_lifted_by_a_reversal` | Banni de nouveau par une décision ultérieure : l'annulation ne lève pas ce bannissement (`restored` faux) et l'e-mail dit que l'état actuel résulte d'une autre décision |
+| `a_photo_hidden_again_later_stays_hidden` | Photo masquée de nouveau plus tard : elle reste masquée |
+| `an_archived_collection_goes_back_to_archived` | Collection ARCHIVED restreinte puis annulation : de nouveau ARCHIVED, pas LIVE |
+| `reversing_a_suspension_over_a_photo_restores_everything_it_did` | Compte suspendu pour une photo : photo, collection, profil créateur et caisses rétablis, bannissement levé |
+| `reversing_a_creator_restriction_and_a_deleted_message` | Créateur restreint : ses collections reviennent ; message supprimé : annulation partielle (`restored` faux) |
+| `acknowledgements_are_capped_per_mailbox_and_site_wide` | `mailbox_key` (minuscules, sans `+étiquette`, sans points pour Gmail) : 4 orthographes d'une même boîte n'ont que 3 accusés ; au-delà de 200 accusés par heure sur le site, le signalement est enregistré sans e-mail |
+| `reversing_a_later_decision_keeps_a_photo_hidden_by_an_earlier_one` | Photo masquée par une décision A, décision B sur la même photo puis annulée : elle reste masquée ; une photo masquée automatiquement par les signalements tranchés appartient à la décision |
+| `a_statement_without_effects_reverses_as_partial` | Exposé antérieur aux `effects` (`{}`) : rien n'est défait, résultat PARTIAL, e-mail exact |
+| `two_complaints_at_once_file_only_one` | Deux réclamations simultanées sur la même décision : une enregistrée, l'autre `ALREADY_REPORTED` (index unique) |
+| `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin, d'un autre site, ou d'un site qui n'est pas APP_URL même avec un Host assorti, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
+| `the_moderation_routes_are_for_moderators_only` | Routes `/api/admin/notices` et `/api/admin/complaints` : 401 sans session, 404 pour un membre ; décision invalide 400 (le signalement reste ouvert) ; `?view=done` ; compteurs `openNotices`/`openComplaints` de `/api/admin/overview` |
 
 ## `client_errors.rs`, les erreurs du navigateur
 
@@ -339,6 +376,8 @@ adresse ne compte que ce qui sera journalisé.
 - **Course entre deux envois simultanés** : comme dans le TypeScript, la vérification « un envoi est en cours » n'est pas
   verrouillée. Deux `POST` exactement simultanés peuvent donc passer tous les deux. La logique est gardée telle quelle,
   et seul le cas séquentiel est testé.
+- **DSA** : à date égale, les files de signalements et de réclamations sont triées par `id` ; zod rapporte toutes les
+  erreurs d'un corps invalide, le Rust la première.
 - **Ordre des listes imbriquées sans `orderBy`** (caisses d'une collection en relecture, collections d'une créatrice dans
   la recherche) : Prisma ne fixe pas d'ordre ; le Rust trie par `id` pour être déterministe.
 - **Paramètre de requête répété** (`?q=a&q=b`) : `searchParams.get` prend la première valeur, l'extracteur axum la

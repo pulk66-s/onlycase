@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale, useT } from "@/i18n/provider";
+import { NoticeLink } from "./report";
 import { api, type ConversationSummary, type ConversationView, type ReportReason } from "./types";
 
 const REASONS: { key: ReportReason; label: string }[] = [
@@ -65,6 +66,7 @@ function ReportPanel({ convId, messageId, name, canBlock, onClose, onBlocked, to
         <button className="btn btn-primary btn-sm" disabled={!reason || needsDetails || busy}>{busy ? t("Sending…") : t("Send report")}</button>
         <button type="button" className="auth-link" onClick={() => onClose(false)}>{t("Cancel")}</button>
       </div>
+      {messageId && <NoticeLink type="message" id={messageId} className="auth-link" />}
     </form>
   );
 }

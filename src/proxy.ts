@@ -112,6 +112,20 @@ async function languageAnswer(req: NextRequest): Promise<NextResponse | null> {
   return null;
 }
 
+/**
+ * The DSA pages (`/dsa`, `/dsa/complaint`) exist only while the `dsa` flag is on. Their layout calls `notFound()` too, but
+ * behind the prerendered shell that answer would be a 200: the proxy (which runs on every page request, see `config`)
+ * answers a real 404 first. The flag is only read for these paths; a database that cannot be read counts as off.
+ */
+const isDsaPath = (path: string) => path === "/dsa" || path.startsWith("/dsa/");
+async function dsaOn() {
+  try {
+    return await (await import("@/server/flags")).isEnabled("dsa");
+  } catch {
+    return false;
+  }
+}
+
 /** The languages that wait on a flag, each with the `Accept-Language` pattern of the bare-path rewrites. */
 const GATED = LOCALES.filter((l) => !isStatic(l)).map((code) => ({ code, browser: new RegExp(`^(?:${firstOfferedLanguagePattern(code, LOCALES)})$`) }));
 const STATIC_COOKIE = new RegExp(`^(?:${STATIC_LOCALES.join("|")})$`);
@@ -153,6 +167,7 @@ function withReportOnlyCsp(req: NextRequest) {
  * never on a page load.
  */
 export async function proxy(req: NextRequest) {
+  if (isDsaPath(req.nextUrl.pathname) && !(await dsaOn())) return notFound();
   const answer = await languageAnswer(req);
   if (answer) return answer;
   if (req.headers.get("sec-fetch-dest") === "empty" || req.nextUrl.pathname.includes("/opengraph-image")) return NextResponse.next();

@@ -5,6 +5,8 @@ import { translator } from "@/i18n/translate";
 import { localeHref } from "@/lib/public-paths";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import type { PublicCreator, listPublicCreators } from "@/server/public-creators";
+import { NoticeNote } from "./report";
+
 
 /** Same hue as the placeholder covers (api/series/[slug]/cover): a page keeps the colours a member sees in the app. */
 const hue = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
@@ -125,6 +127,7 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
                 <h3>{s.title}</h3>
                 <p className="note">{t.plural(s.photoCount, { one: "{n} photo", other: "{n} photos" })}{s.hasBonus && ` · ${t("+ a bonus photo for completing the series")}`}</p>
                 {s.description && <p>{s.description}</p>}
+                <NoticeNote type="series" id={s.slug} />
                 <ul className="pub-tiers" aria-label={t("Rarities")}>
                   {s.tiers.filter((x) => x.count > 0).map((x) => <li key={x.label}><span className="landing-dot" style={{ background: x.color }} />{x.label} <small>×{x.count}</small></li>)}
                 </ul>
@@ -139,6 +142,8 @@ export function CreatorProfile({ creator: c, locale }: { creator: PublicCreator;
         </div>
       </section>
 
+      <p className="note pub-note">{t("Photos are only shown to members: sign in to see the previews and open the cases. Adults only (18+).")} <Link href="/legal/jeu-responsable">{t("Odds and responsible play")}</Link></p>
+      <NoticeNote type="creator" id={c.handle} className="note pub-note" />
       <p className="note pub-note">{t("Photos are only shown to members: sign in to see the previews and open the cases. Adults only (18+).")} <Link href={href("/legal/jeu-responsable")}>{t("Odds and responsible play")}</Link></p>
     </main>
   );

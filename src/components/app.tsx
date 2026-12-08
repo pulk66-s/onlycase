@@ -19,7 +19,7 @@ import { BetaHub, type BetaSection } from "./beta";
 import { PointsMenu, refreshQuests, useQuestBoard } from "./quests";
 import { useFlags } from "./flags";
 import { Pack } from "./pack";
-import { ReportDialog } from "./report";
+import { NoticeLink, ReportDialog } from "./report";
 import { ProfileView } from "./profile";
 import { Stage, type Job } from "./stage";
 import { PurchaseConsent, type BuyLimits } from "./case-buy";
@@ -788,6 +788,7 @@ function CasesView({ data, coll, buyable, canBuy, onBuy, remaining, onBack, onCr
         {buyable && data.case.active && !data.me?.selfExcludedUntil && remaining < data.case.priceCents && <p className="warn">{t("Weekly spending limit reached.")}</p>}
         {buyable && <PurchaseConsent />}
         {data.series.canReport && <button className="auth-link report-link" onClick={() => setReporting(true)}>{t("⚑ Report this collection")}</button>}
+        <NoticeLink type="series" id={data.series.slug} />
       </section>
       {reporting && <ReportDialog target={{ seriesSlug: data.series.slug }} onClose={() => setReporting(false)} />}
 

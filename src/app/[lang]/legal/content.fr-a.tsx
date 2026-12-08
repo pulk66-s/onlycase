@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { V } from "./content";
@@ -31,6 +32,14 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>Contenu réservé aux adultes</h2>
       <p>Ce site propose du contenu pour adultes. L’accès en est strictement interdit aux mineurs.</p>
+      <WithFlag flag="dsa">
+        <h2>Point de contact (règlement sur les services numériques)</h2>
+        <p>
+          Point de contact unique pour les autorités et pour les utilisateurs (art. 11 et 12 du règlement (UE) 2022/2065) :{" "}
+          <V>{C.abuseEmail}</V>. Langues acceptées : français et anglais. Pour signaler un contenu illicite, avec ou sans compte :{" "}
+          <Link href="/dsa">onlycase.fr/dsa</Link>.
+        </p>
+      </WithFlag>
     </>
   ),
 
@@ -169,6 +178,19 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         administrateurs y ont accès, pour répondre à une réquisition judiciaire ou administrative ou pour traiter un incident
         de sécurité.
       </p>
+      <WithFlag flag="dsa">
+        <h2>Signalements de contenus illicites (règlement sur les services numériques)</h2>
+        <p>
+          Lorsque vous signalez un contenu avec le formulaire de la page <Link href="/dsa">/dsa</Link>, avec ou sans compte, nous traitons votre
+          nom, votre adresse e-mail, votre explication, l’adresse du contenu et, pour un message privé, une copie de ce message. Lorsqu’une
+          décision de modération vous concerne, nous conservons l’exposé des motifs qui vous a été adressé et, le cas échéant, votre
+          réclamation. Finalité : traiter les signalements et les réclamations, vous informer de la décision. Base légale : obligation
+          légale (règlement (UE) 2022/2065, art. 16, 17 et 20). Durée de conservation : un an après la décision ; cinq ans pour le journal
+          de modération. Destinataires : nos seuls modérateurs ; la personne signalée ne sait jamais qui l’a signalée. Si vous supprimez
+          votre compte, votre nom et votre adresse sont retirés des signalements que vous avez faits. Ces données figurent dans le
+          téléchargement de vos données.
+        </p>
+      </WithFlag>
       <WithFlag flag="modelReleases">
         <h2>Personnes représentées dans les collections</h2>
         <p>

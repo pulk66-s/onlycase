@@ -79,6 +79,14 @@ pub const RULES: &[Rule] = &[
     rule("SeriesReport", Period::ResolvedReport, HANDLED),
     rule("MessageReport", Period::ResolvedReport, r#"NOT t."reason" IN ('MINOR', 'THREAT') AND t."status" <> 'OPEN' AND COALESCE(t."resolvedAt", t."createdAt") < $1"#),
     rule("MessageReport", Period::SeriousMessageReport, r#"t."reason" IN ('MINOR', 'THREAT') AND t."status" <> 'OPEN' AND COALESCE(t."resolvedAt", t."createdAt") < $1"#),
+    // DSA: complaints first, then the statements and notices they point to, none while a complaint is open.
+    rule("Complaint", Period::ResolvedReport, HANDLED),
+    rule("Statement", Period::ResolvedReport, r#"t."createdAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Complaint" k WHERE k."statementId" = t."id" AND k."status" = 'OPEN')"#),
+    rule(
+        "Notice",
+        Period::ResolvedReport,
+        r#"t."status" <> 'OPEN' AND COALESCE(t."resolvedAt", t."createdAt") < $1 AND NOT EXISTS (SELECT 1 FROM "Complaint" k WHERE k."noticeId" = t."id" AND k."status" = 'OPEN')"#,
+    ),
     rule(
         "Feedback",
         Period::ResolvedFeedback,

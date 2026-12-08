@@ -93,6 +93,12 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
         sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
     }
     sqlx::query(r#"DELETE FROM "EmailLog" WHERE "to" = $1"#).bind(email.to_lowercase()).execute(&mut *tx).await?;
+    // DSA notices they filed (signed in, or with their address) stay for their retention period, without who sent them.
+    sqlx::query(r#"UPDATE "Notice" SET "notifierName" = NULL, "notifierEmail" = NULL WHERE "notifierId" = $1 OR "notifierEmail" = $2"#)
+        .bind(user_id)
+        .bind(email.to_lowercase())
+        .execute(&mut *tx)
+        .await?;
     // No more renewals; the billing history stays for accounting.
     sqlx::query(r#"UPDATE "Subscription" SET "status" = 'ENDED', "endedAt" = $2, "endReason" = 'ACCOUNT_CLOSED' WHERE "userId" = $1 AND "status" <> 'ENDED'"#)
         .bind(user_id)

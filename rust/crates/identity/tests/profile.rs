@@ -258,6 +258,8 @@ async fn the_export_has_the_shape_of_the_node_export() {
     assert!(v["exportedAt"].as_str().unwrap().ends_with('Z'));
     assert_eq!(v["creator"], serde_json::Value::Null);
     assert!(text.contains(r#""reportsFiled":{"photos":[],"collections":[],"messages":[]}"#), "{text}");
+    // Flag dsa off and nothing to export: no DSA section, as before the DSA tools.
+    assert!(!text.contains(r#""dsa":"#), "{text}");
 }
 
 /// The history paginates (5 per page minimum), filters bundles, searches by photo number and title, and by date.

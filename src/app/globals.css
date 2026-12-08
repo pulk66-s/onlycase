@@ -1872,3 +1872,14 @@ h4 .fr-count { margin-left: 6px; vertical-align: 1px; }
 .ht-link + .ht-link { border-top: 1px solid var(--line); }
 .ht-link:hover { background: var(--bg-2); }
 .ht-link span { color: var(--muted); }
+
+/* DSA notice and complaint forms (/dsa, /dsa/complaint) and the DSA moderation cards (components/report.tsx, dsa-admin.tsx). */
+.notice-form { display: grid; gap: 14px; max-width: 640px; margin-top: 8px; }
+.notice-form fieldset { border: 0; padding: 0; margin: 0; }
+.notice-form legend { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+.notice-form .inline-label input, .notice-form textarea { width: 100%; box-sizing: border-box; }
+.notice-form .check, .dsa-card .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.4; }
+.notice-form .check input, .dsa-card .check input { margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.notice-form > .btn { justify-self: start; }
+.dsa-card .inline-label input, .dsa-card textarea { width: 100%; box-sizing: border-box; }
+.dsa-card fieldset { border: 0; padding: 0; margin: 8px 0; }

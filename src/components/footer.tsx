@@ -78,6 +78,7 @@ export function Footer({ onNavigate }: { onNavigate?: (tab: FooterTab) => void }
                   : <a className="flink" href={`${href("/")}#${SUBSCRIPTIONS_ANCHOR}`}>{t("Cancel a subscription")}</a>}
               </li>
             )}
+            {flags.dsa && <li><Link className="flink" href="/dsa">{t("Illegal content (DSA)")}</Link></li>}
             <li className="fhelp">{t("Spending too much?")} <b>Joueurs Info Service</b> ({t("France")})<br /><a className="flink" href="tel:0974751313">09 74 75 13 13</a> · {t("7 days a week")}</li>
           </Col>
         </div>

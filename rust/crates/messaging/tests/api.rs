@@ -230,7 +230,7 @@ async fn the_moderators_flow_over_http() {
     assert_eq!(send(&ctx.p, "GET", "/api/admin/message-reports/x/context", &admin, None).await.0, StatusCode::METHOD_NOT_ALLOWED, "a POST only");
 
     let decide = format!("/api/admin/message-reports/{id}");
-    assert_eq!(send(&ctx.p, "POST", &decide, &admin, Some(r#"{"decision":"ban_user","note":"threats"}"#)).await, (StatusCode::OK, json!({ "ok": true })));
+    assert_eq!(send(&ctx.p, "POST", &decide, &admin, Some(r#"{"decision":"ban_user","note":"threats","facts":"Threats in messages."}"#)).await, (StatusCode::OK, json!({ "ok": true })));
     assert_eq!(send(&ctx.p, "POST", &decide, &admin, Some(r#"{"decision":"dismiss","note":null}"#)).await, (StatusCode::NOT_FOUND, error("NOT_FOUND", "This report was already handled.")));
     assert_eq!(send(&ctx.p, "GET", "/api/admin/message-reports", &admin, None).await.1, json!({ "items": [] }));
     let (_, done) = send(&ctx.p, "GET", "/api/admin/message-reports?view=done&view=open", &admin, None).await;

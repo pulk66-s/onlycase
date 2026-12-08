@@ -156,13 +156,13 @@ async fn dismissing_restores_an_automatically_hidden_photo_and_closes_the_report
     let p = &ctx.p;
     report_photo(p, &ctx.fans[0], &ctx.photo, "MINOR", None).await.unwrap();
     assert!(ctx.is_hidden(&ctx.photo).await);
-    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, Some("false alarm")).await.unwrap();
+    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, Some("false alarm"), Some("f")).await.unwrap();
     assert!(!ctx.is_hidden(&ctx.photo).await);
     let (status, resolver): (String, Option<String>) = sqlx::query_as(r#"SELECT "status"::text, "resolvedById" FROM "Report""#).fetch_one(ctx.pool()).await.unwrap();
     assert_eq!((status.as_str(), resolver.as_deref()), ("DISMISSED", Some(ctx.admin.as_str())));
     assert!(list_report_queue(p, true, &ctx.admin).await.unwrap().is_empty());
     assert_eq!(list_report_queue(p, false, &ctx.admin).await.unwrap()[0].photo.id, ctx.photo);
-    let err = decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, None).await.unwrap_err();
+    let err = decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, None, Some("f")).await.unwrap_err();
     assert_eq!((err.code(), err.message()), (Some(ErrorCode::NOT_FOUND), "These reports were already handled.".to_string()));
     let actions: Vec<String> = ctx.journal().await.into_iter().map(|(a, _)| a).collect();
     assert!(actions.contains(&"RESTORE_PHOTO".to_string()) && actions.contains(&"DISMISS_REPORTS".to_string()));
@@ -173,7 +173,7 @@ async fn dismissing_restores_an_automatically_hidden_photo_and_closes_the_report
 async fn dismissing_a_visible_photo_only_closes_the_reports() {
     let ctx = setup().await;
     report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
-    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, None).await.unwrap();
+    decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Dismiss, None, Some("f")).await.unwrap();
     assert_eq!(ctx.journal().await, vec![("DISMISS_REPORTS".to_string(), "admin".to_string())]);
 }
 
@@ -184,7 +184,7 @@ async fn removes_a_photo_then_restores_it() {
     let ctx = setup().await;
     let p = &ctx.p;
     report_photo(p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
-    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some(" stolen ")).await.unwrap();
+    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, Some(" stolen "), Some("f")).await.unwrap();
     assert!(ctx.is_hidden(&ctx.photo).await);
     assert_eq!(common::scalar::<String>(ctx.pool(), r#"SELECT "status"::text FROM "Report""#).await, "ACTIONED");
     let note: Option<String> = common::scalar(ctx.pool(), r#"SELECT "note" FROM "ModerationLog" WHERE "action" = 'HIDE_PHOTO'"#).await;
@@ -201,7 +201,7 @@ async fn suspends_the_collection_taking_it_off_sale_and_restores_it() {
     let ctx = setup().await;
     let p = &ctx.p;
     report_photo(p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
-    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::SuspendSeries, None).await.unwrap();
+    decide_on_photo(p, &ctx.admin, &ctx.photo, PhotoDecision::SuspendSeries, None, Some("f")).await.unwrap();
     assert_eq!(ctx.series_status().await, "SUSPENDED");
     moderation::moderation::restore_series(p, &ctx.admin, &ctx.demo.series_id, None).await.unwrap();
     assert_eq!(ctx.series_status().await, "LIVE");
@@ -211,8 +211,8 @@ async fn suspends_the_collection_taking_it_off_sale_and_restores_it() {
 #[tokio::test]
 async fn deciding_without_open_reports_is_not_found_and_changes_nothing() {
     let ctx = setup().await;
-    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, "unknown", PhotoDecision::Remove, None).await), ErrorCode::NOT_FOUND);
-    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, "unknown", PhotoDecision::Remove, None, Some("f")).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::Remove, None, Some("f")).await), ErrorCode::NOT_FOUND);
     assert!(!ctx.is_hidden(&ctx.photo).await);
     assert!(ctx.journal().await.is_empty());
 }
@@ -223,7 +223,7 @@ async fn a_failing_decision_rolls_everything_back() {
     let ctx = setup().await;
     report_photo(&ctx.p, &ctx.fans[0], &ctx.photo, "COPYRIGHT", None).await.unwrap();
     set(ctx.pool(), r#"UPDATE "Series" SET "status" = 'DRAFT'"#).await;
-    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::SuspendSeries, None).await), ErrorCode::INVALID_INPUT);
+    assert_eq!(code(decide_on_photo(&ctx.p, &ctx.admin, &ctx.photo, PhotoDecision::SuspendSeries, None, Some("f")).await), ErrorCode::INVALID_INPUT);
     assert_eq!(common::scalar::<String>(ctx.pool(), r#"SELECT "status"::text FROM "Report""#).await, "OPEN");
     assert!(!ctx.is_hidden(&ctx.photo).await);
     assert!(ctx.journal().await.is_empty());

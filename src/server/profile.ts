@@ -8,6 +8,7 @@ import { mails, sendMail } from "./mail";
 import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
 import { FREE_PROVIDERS } from "./draw";
 import { AppError } from "./errors";
+import { isEnabled } from "./flags";
 import { weeklySpendCents } from "./purchases";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 
@@ -231,6 +232,22 @@ export async function exportUserData(userId: string) {
     prisma.featureVote.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { value: true, createdAt: true, request: { select: { title: true } } } }),
     prisma.favourite.findMany({ where: { userId }, orderBy: [{ createdAt: "asc" }, { caseId: "asc" }], select: { createdAt: true, case: { select: { slug: true, name: true } } } }),
   ]);
+  // DSA: notices this member filed, statements of reasons about them, and their complaints (on either).
+  const [noticesFiled, statements, complaints, dsaOn] = await Promise.all([
+    prisma.notice.findMany({
+      where: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, reason: true, targetLabel: true, location: true, explanation: true, notifierName: true, notifierEmail: true, status: true, decision: true, createdAt: true, resolvedAt: true },
+    }),
+    prisma.statement.findMany({
+      where: { userId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, decision: true, targetLabel: true, ground: true, clause: true, facts: true, createdAt: true },
+    }),
+    prisma.complaint.findMany({
+      where: { OR: [{ statement: { userId } }, { notice: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] } }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { statementId: true, noticeId: true, body: true, status: true, outcomeNote: true, createdAt: true, resolvedAt: true },
+    }),
+    isEnabled("dsa"),
+  ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
     orderBy: { createdAt: "asc" },
@@ -272,6 +289,16 @@ export async function exportUserData(userId: string) {
         gave: t.items.filter((i) => i.fromSender === sent).map(photo), got: t.items.filter((i) => i.fromSender !== sent).map(photo),
       };
     }),
+    // DSA section: with the dsa flag on, or whenever there is something to export (always for data that exists).
+    ...(dsaOn || noticesFiled.length || statements.length || complaints.length
+      ? {
+        dsa: {
+          noticesFiled,
+          statementsReceived: statements,
+          complaints: complaints.map(({ statementId, noticeId, ...c }) => ({ ...c, decisionRef: statementId ?? noticeId })),
+        },
+      }
+      : {}),
   };
 }
 

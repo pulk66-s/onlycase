@@ -97,16 +97,16 @@ async fn lists_reported_collections_serious_first_and_settles_them() {
     let counts = moderation_counts(p).await.unwrap();
     assert_eq!((counts.open_series, counts.open_photos), (1, 0));
 
-    decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::Dismiss, Some(" fine ")).await.unwrap();
+    decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::Dismiss, Some(" fine "), Some("f")).await.unwrap();
     assert_eq!(ctx.series_status().await, "LIVE");
     assert_eq!(count(ctx.pool(), &format!(r#"SELECT count(*) FROM "SeriesReport" WHERE "status" = 'DISMISSED' AND "resolvedById" = '{}'"#, ctx.admin)).await, 1);
     let log = list_moderation_log(p).await.unwrap();
     assert_eq!(log.iter().map(|l| (l.action.as_str(), l.note.as_deref())).collect::<Vec<_>>(), vec![("DISMISS_REPORTS", Some("fine"))]);
     assert!(list_series_report_queue(p, true).await.unwrap().is_empty());
     assert_eq!(list_series_report_queue(p, false).await.unwrap()[0].series.id, ctx.demo.series_id);
-    let err = decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::Dismiss, None).await.unwrap_err();
+    let err = decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::Dismiss, None, Some("f")).await.unwrap_err();
     assert_eq!((err.code(), err.message()), (Some(ErrorCode::NOT_FOUND), "These reports were already handled.".to_string()));
-    assert_eq!(code(decide_on_series(p, &ctx.admin, "unknown", SeriesDecision::Dismiss, None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(decide_on_series(p, &ctx.admin, "unknown", SeriesDecision::Dismiss, None, Some("f")).await), ErrorCode::NOT_FOUND);
 }
 
 /// Suspending: SUSPENDED, reports ACTIONED. After a restore and a new report, banning the creator suspends the
@@ -116,13 +116,13 @@ async fn suspends_the_collection_or_bans_its_creator() {
     let ctx = setup().await;
     let p = &ctx.p;
     report_series(p, &ctx.fans[0], "golden-hour", "COPYRIGHT", None).await.unwrap();
-    decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::SuspendSeries, None).await.unwrap();
+    decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::SuspendSeries, None, Some("f")).await.unwrap();
     assert_eq!(ctx.series_status().await, "SUSPENDED");
     assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "SeriesReport" WHERE "status" = 'ACTIONED'"#).await, 1);
 
     restore_series(p, &ctx.admin, &ctx.demo.series_id, None).await.unwrap();
     report_series(p, &ctx.fans[1], "golden-hour", "ILLEGAL", None).await.unwrap();
-    decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::BanCreator, Some("repeat offender")).await.unwrap();
+    decide_on_series(p, &ctx.admin, &ctx.demo.series_id, SeriesDecision::BanCreator, Some("repeat offender"), Some("f")).await.unwrap();
     assert_eq!(ctx.series_status().await, "SUSPENDED");
     assert_eq!(count(ctx.pool(), &format!(r#"SELECT count(*) FROM "User" WHERE "id" = '{}' AND "bannedAt" IS NOT NULL"#, ctx.demo.creator_user_id)).await, 1);
     let actions: Vec<String> = list_moderation_log(p).await.unwrap().into_iter().map(|l| l.action).collect();

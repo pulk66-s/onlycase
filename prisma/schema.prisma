@@ -101,6 +101,13 @@ enum ModerationActionType {
   SEND_BROADCAST
   /// The daily retention purge deleted expired data (counts per table in the note, see src/server/retention.ts).
   RETENTION_PURGE
+  /// DSA: a notice about illegal content was received (art. 16), decided, a statement of reasons was sent to the person
+  /// affected (art. 17), and an internal complaint was received or decided (art. 20).
+  RECEIVE_NOTICE
+  DECIDE_NOTICE
+  SEND_STATEMENT
+  RECEIVE_COMPLAINT
+  DECIDE_COMPLAINT
   /// A moderator opened a model release (decrypted for that one response), with a reason; see ReleaseAccessLog.
   VIEW_MODEL_RELEASE
   /// The super admin reset a member's two-factor authentication (lost phone and recovery codes), see TwoFactor.
@@ -188,6 +195,8 @@ model User {
   broadcastCopies    BroadcastRecipient[]
   messageReports     MessageReport[]      @relation("MessageReporter")
   messageReported    MessageReport[]      @relation("MessageReported")
+  notices            Notice[]
+  statements         Statement[]
   blocksGiven        UserBlock[]          @relation("Blocker")
   blocksReceived     UserBlock[]          @relation("Blocked")
   spendAlerts        SpendAlert[]
@@ -1296,6 +1305,139 @@ model Favourite {
   @@id([userId, caseId])
   @@index([userId, createdAt])
   @@index([caseId])
+}
+
+// ---------- Digital Services Act (docs/LEGAL_TODO.md, phase 4) ----------
+
+enum NoticeTarget {
+  PHOTO
+  SERIES
+  CREATOR
+  MESSAGE
+}
+
+/// Categories of illegal content a notice can be about (art. 16).
+enum NoticeReason {
+  CHILD_SEXUAL_ABUSE
+  NON_CONSENSUAL_INTIMATE
+  HATE_OR_VIOLENCE
+  TERRORISM
+  INTELLECTUAL_PROPERTY
+  PRIVACY
+  SCAM_OR_FRAUD
+  OTHER_ILLEGAL
+}
+
+enum NoticeStatus {
+  OPEN
+  DECIDED
+}
+
+/// What a moderator decided on a notice, and what a statement of reasons announces.
+enum DsaDecision {
+  NO_ACTION
+  REMOVED
+  RESTRICTED
+  ACCOUNT_SUSPENDED
+}
+
+/// Ground of a decision: the content is illegal, or it breaks our terms of use.
+enum DecisionGround {
+  ILLEGAL
+  TERMS
+}
+
+/// Outcome of an internal complaint: the decision is maintained (UPHELD) or overturned (REVERSED).
+enum ComplaintStatus {
+  OPEN
+  UPHELD
+  REVERSED
+}
+
+/// DSA art. 16 notice: anyone, with or without an account, reports illegal content. Name and e-mail may be left out only
+/// for child sexual abuse material. Never shown to the person reported.
+model Notice {
+  id              String       @id @default(cuid())
+  targetType      NoticeTarget
+  /// Internal id of the photo, collection, creator or message.
+  targetId        String
+  /// Label of the target at the time (title, handle…), kept even if it is later deleted.
+  targetLabel     String
+  /// Copy of a reported message, kept as evidence (like MessageReport.bodySnapshot).
+  excerpt         String?
+  /// The exact location the notifier gave (page address or identifier).
+  location        String
+  reason          NoticeReason
+  explanation     String
+  notifierName    String?
+  notifierEmail   String?
+  /// Member who sent it while signed in, if any.
+  notifierId      String?
+  notifier        User?        @relation(fields: [notifierId], references: [id], onDelete: SetNull)
+  locale          String       @default("en")
+  status          NoticeStatus @default(OPEN)
+  decision        DsaDecision?
+  decisionNote    String?
+  resolvedById    String?
+  resolvedAt      DateTime?
+  /// sha256 of the token in the link the notifier gets to contest the decision (art. 20).
+  appealTokenHash String?      @unique
+  createdAt       DateTime     @default(now())
+
+  statements Statement[]
+  complaints Complaint[]
+
+  @@index([status, createdAt])
+}
+
+/// Statement of reasons (art. 17) e-mailed to the person a moderation decision affects. No automated means are used.
+model Statement {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  noticeId        String?
+  notice          Notice?        @relation(fields: [noticeId], references: [id], onDelete: SetNull)
+  decision        DsaDecision
+  /// "photo", "series", "creator", "message" or "user", its id and label at the time.
+  targetType      String
+  targetId        String
+  targetLabel     String
+  ground          DecisionGround
+  /// The law or the clause of our terms relied on.
+  clause          String
+  /// Facts and circumstances.
+  facts           String
+  /// sha256 of the token in the link the person gets to contest the decision (art. 20).
+  appealTokenHash String         @unique
+  /// What the decision changed, so a reversal undoes only that (src/server/dsa.ts, `Effects`): hidden photos, suspended
+  /// collections with their previous status, ban, creator profile and cases switched off, deleted message.
+  effects         Json           @default("{}")
+  createdById     String?
+  createdAt       DateTime       @default(now())
+
+  complaints Complaint[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+/// Internal complaint (art. 20) against a decision: by the person affected (statementId) or by the notifier (noticeId),
+/// within 6 months. Decided by a moderator, the outcome is e-mailed back.
+model Complaint {
+  id           String          @id @default(cuid())
+  /// One complaint per decision.
+  statementId  String?         @unique
+  statement    Statement?      @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  noticeId     String?         @unique
+  notice       Notice?         @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  body         String
+  status       ComplaintStatus @default(OPEN)
+  outcomeNote  String?
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime        @default(now())
+
+  @@index([status, createdAt])
 }
 
 enum CombatStatus {

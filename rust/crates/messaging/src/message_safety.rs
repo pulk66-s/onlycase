@@ -435,12 +435,24 @@ impl MessageDecision {
 }
 
 /// `decideOnMessageReport`.
-pub async fn decide_on_message_report(p: &Platform, admin_id: &str, report_id: &str, decision: MessageDecision, raw_note: Option<&str>) -> Result<()> {
+/// `facts`: what the banned member reads in the statement of reasons (required to ban; `raw_note` stays in the journal).
+pub async fn decide_on_message_report(p: &Platform, admin_id: &str, report_id: &str, decision: MessageDecision, raw_note: Option<&str>, facts: Option<&str>) -> Result<()> {
+    // Flag dsa off: decisions on member reports work as before, without facts or a statement of reasons.
+    let dsa_on = p.flags.is_enabled(platform::Flag::Dsa).await?;
     let r = report_head(p, report_id).await?.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let label = format!("{} → {}", r.reporter, r.reported);
     let now = p.now();
     let status = if decision == MessageDecision::Dismiss { "DISMISSED" } else { "ACTIONED" };
     let mut tx = p.pool.begin().await?;
+    let reasons: Vec<String> = if decision == MessageDecision::BanUser {
+        sqlx::query_scalar(r#"SELECT "reason"::text FROM "MessageReport" WHERE "reportedUserId" = $1 AND "status" = 'OPEN' ORDER BY "createdAt", "id""#)
+            .bind(&r.reported_user_id)
+            .fetch_all(&mut *tx)
+            .await?
+    } else {
+        Vec::new()
+    };
+    let reasons: Vec<&str> = reasons.iter().map(|x| message_reason_label(x)).collect();
     let settled = if decision == MessageDecision::BanUser {
         sqlx::query(
             r#"UPDATE "MessageReport" SET "status" = $2::"MessageReportStatus", "resolvedById" = $3, "resolvedAt" = $4 WHERE "reportedUserId" = $1 AND "status" = 'OPEN'"#,
@@ -458,14 +470,33 @@ pub async fn decide_on_message_report(p: &Platform, admin_id: &str, report_id: &
     if settled.rows_affected() == 0 {
         return Err(Error::msg(ErrorCode::NOT_FOUND, "This report was already handled."));
     }
+    let mut statement = None;
     if decision == MessageDecision::Dismiss {
         log(&mut tx, Some(admin_id), "DISMISS_REPORTS", "conversation", &r.conversation_id, &label, raw_note, now).await?;
     } else {
         log(&mut tx, Some(admin_id), "ACTION_MESSAGE_REPORT", "conversation", &r.conversation_id, &label, raw_note, now).await?;
         if decision == MessageDecision::BanUser {
-            moderation::moderation::ban_user_tx(&mut tx, admin_id, &r.reported_user_id, raw_note, now).await?;
+            let mut effects = moderation::dsa::Effects::default();
+            effects.add_ban(moderation::moderation::ban_user_tx(&mut tx, admin_id, &r.reported_user_id, raw_note, now).await?);
+            let target = format!("@{}", r.reported);
+            statement = moderation::dsa::report_statement_tx(
+                &mut tx,
+                dsa_on,
+                admin_id,
+                &r.reported_user_id,
+                "ACCOUNT_SUSPENDED",
+                ("user", &r.reported_user_id, &target),
+                &reasons,
+                moderation::dsa::CONDUCT_CLAUSE,
+                facts,
+                effects,
+                now,
+            )
+            .await?;
         }
     }
     tx.commit().await?;
+    // Art. 17 DSA: the banned member gets the statement of reasons.
+    moderation::dsa::send_statements(p, vec![statement]).await;
     Ok(())
 }

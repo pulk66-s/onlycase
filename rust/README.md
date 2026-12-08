@@ -23,7 +23,8 @@ rust/
 │   ├── catalog/       studio créateur, stockage des médias, pages créateurs, recommandations, découverte,
 │   │                  recherche de l'Explorer, favoris et Top créateurs
 │   ├── moderation/    signalements, photos masquées, collections suspendues ou en relecture, bannissements,
-│   │                  journal, tableau de bord admin, flags, annonces (broadcasts)
+│   │                  journal, tableau de bord admin, flags, annonces (broadcasts), DSA (signalements de
+│   │                  contenus illicites, exposés des motifs, réclamations)
 │   ├── messaging/     messages privés, blocages, signalements de messages
 │   ├── engagement/    abonnements, séries (streaks), parrainage, quêtes et score bêta, demandes de
 │   │                  fonctionnalités, feedback, page caisse, studio et pages créateurs composés, combat de cartes
@@ -98,7 +99,7 @@ purchase` ; un seul test : ajouter son nom à la fin.
 | mail | `mail`, `access-email`, `beta-welcome-email`, `broadcast-email`, `email-log`, `review-alerts`, `lib/spend-alert` | 2 | 61 |
 | economy | `draw`, `seeds`, `purchases`, `payments`, `craft`, `decraft`, `collection`, `limit`, `test-budget`, `trades`, `stats`, `invoices`, `invoice-html`, `spend-alerts`, `lib/vat`, `lib/revenue-share`, `lib/legal/company` | 23 | 235 |
 | catalog | `storage`, `storage-quota` (+ `lib/storage-quota`), `video-metadata`, `creator`, `creator-dashboard`, `public-creators`, `recommendations`, `search`, `favourites`, `top-creators`, `model-releases`, `lib/{creator-rules,media,dashboard,placeholder-art,rarity,top-creators,model-releases,release-crypto}` | 29 | 202 (+1 ignoré) |
-| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `client-errors` (+ `lib/client-errors`), admin des flags, ouverture des autorisations signées, rapports CSP | 21 | 129 |
+| moderation | `moderation`, `admin-dashboard`, `broadcasts`, `retention`, `dsa`, `client-errors` (+ `lib/client-errors`), admin des flags, ouverture des autorisations signées, rapports CSP | 21 | 129 |
 | messaging | `messages`, `message-safety` | 10 | 54 |
 | engagement | `subscriptions`, `streaks`, `referrals`, `quests`, `beta`, `beta-score`, `feature-requests`, `combat`, page caisse, `lib/{streak,referral,quests,beta-score,combat/engine}` | 33 | 189 |
 | identity | `users`, `accounts`, `google`, `access-requests`, `account-deletion`, `profile`, `tips` (+ `lib/tips`), `two-factor` (+ `lib/totp`), `login-alerts` | 37 | 178 |

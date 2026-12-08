@@ -9,6 +9,7 @@ import type { Locale } from "../../src/i18n/config";
 import { accessRequestedHtml, decisionPageHtml, esc, signAccessAction, verifyAccessAction, type RequestInfo } from "../../src/server/access-email";
 import { BETA_WELCOME_SUBJECT, betaWelcomeHtml, betaWelcomeText } from "../../src/server/beta-welcome-email";
 import { broadcastFooter, broadcastHtml, htmlToText, personalize, richText } from "../../src/server/broadcast-email";
+import { dsaMails, receivedAtText } from "../../src/server/dsa-email";
 import { mails, type Receipt } from "../../src/server/mail";
 import type { ReviewAlert } from "../../src/server/review-alerts";
 
@@ -96,6 +97,24 @@ for (const locale of LOCALES) {
     const to = { email: "u@x.fr", username: "a<li>ce" };
     add("broadcast", locale, { to, msg }, mails.broadcast(to, msg, locale));
   }
+  // DSA (src/server/dsa-email.ts): every reason, decision and ground, with values that look like placeholders.
+  const home = "https://onlycase.fr";
+  for (const reason of ["CHILD_SEXUAL_ABUSE", "PRIVACY", "OTHER_ILLEGAL"] as const) {
+    const n = { ref: "n1", reason, receivedAt: receivedAtText(new Date(Date.UTC(2026, 11, 1, 9, 35, 42))) };
+    add("dsaNoticeReceived", locale, { to: "ana@x.fr", n, home }, dsaMails.noticeReceived("ana@x.fr", n, home, locale));
+  }
+  for (const decision of ["NO_ACTION", "REMOVED", "RESTRICTED", "ACCOUNT_SUSPENDED"] as const) {
+    const n = { ref: "n2", target: "@luna", decision, appealLink: "https://onlycase.fr/dsa/complaint?n=n2&t=tok" };
+    add("dsaNoticeDecided", locale, { to: "ana@x.fr", n, home }, dsaMails.noticeDecided("ana@x.fr", n, home, locale));
+  }
+  for (const [decision, ground, fromNotice] of [["REMOVED", "ILLEGAL", true], ["RESTRICTED", "TERMS", false], ["ACCOUNT_SUSPENDED", "TERMS", true]] as const) {
+    const st = { ref: "s1", decision, target: "Golden Hour", ground, clause: "Civil Code, art. 9 {x}", facts: "Line one\nline two", fromNotice, appealLink: "https://onlycase.fr/dsa/complaint?s=s1&t=tok" };
+    add("dsaStatement", locale, { to: "luna@x.fr", s: st, home }, dsaMails.statement("luna@x.fr", st, home, locale));
+  }
+  for (const outcome of ["UPHELD", "REVERSED", "PARTIAL"] as const) {
+    const c = { ref: "s1", outcome, note: "Rights {confirmed}." };
+    add("dsaComplaintDecided", locale, { to: "luna@x.fr", c, home }, dsaMails.complaintDecided("luna@x.fr", c, home, locale));
+  }
 }
 /** A moderation alert described as data, so the Rust side can rebuild the same closures. */
 type Line = null | { raw: string } | { key: string; vars?: Record<string, string | number> };
@@ -112,6 +131,14 @@ const alerts: AlertSpec[] = [
       { key: "Reason: {reason}", vars: { reason: "Illegal content" } },
       { key: "The photo is hidden until you review it." },
     ],
+  },
+  {
+    kind: "NOTICE_RECEIVED", section: "notices", subject: { key: "Urgent notice of illegal content: {target}", vars: { target: "@luna" } },
+    lines: [{ key: "A notice of illegal content was received about {target}.", vars: { target: "@luna" } }, { key: "Reason: {reason}", vars: { reason: "Terrorist content" } }, { raw: "« x »" }],
+  },
+  {
+    kind: "COMPLAINT_RECEIVED", section: "complaints", subject: { key: "Complaint against a moderation decision: {target}", vars: { target: "@luna" } },
+    lines: [{ key: "The notifier contests the decision about {target}.", vars: { target: "@luna" } }, { raw: "« y »" }],
   },
   {
     kind: "SERIES_REPORTED", section: "collections", subject: { key: "Collection reported: {series}", vars: { series: "Golden Hour" } },

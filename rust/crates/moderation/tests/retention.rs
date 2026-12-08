@@ -40,6 +40,9 @@ const EXPECTED: &[(&str, i64)] = &[
     ("Report", 1),
     ("SeriesReport", 1),
     ("MessageReport", 2),
+    ("Complaint", 1),
+    ("Statement", 1),
+    ("Notice", 1),
     ("Feedback", 1),
     ("FeatureRequestAttachment", 1),
     ("SpendAlert", 1),
@@ -207,6 +210,43 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
         set(pool, &format!(r#"INSERT INTO "FeatureRequest" ("id", "userId", "title", "description", "status", "statusChangedAt") VALUES ('fr{i}', '{user}', '{status}', 'd', '{status}', {at})"#)).await;
         set(pool, &format!(r#"INSERT INTO "FeatureRequestAttachment" ("id", "requestId", "name", "storageKey", "size") VALUES ('fa{i}', 'fr{i}', 'a.zip', '{key}', 4)"#)).await;
         keys.push(key);
+    }
+
+    // DSA: a decided notice past its period goes, an open one stays; a statement past its period goes unless a complaint
+    // about it is open; a decided complaint past its period goes.
+    let (dsa_old, dsa_fresh) = (old(Period::ResolvedReport), fresh(Period::ResolvedReport));
+    for (nid, status, resolved, created) in [("n1", "DECIDED", dsa_old.clone(), "now()".to_string()), ("n2", "DECIDED", dsa_fresh.clone(), "now()".to_string()), ("n3", "OPEN", "NULL".to_string(), dsa_old.clone())] {
+        let decision = if status == "DECIDED" { "'NO_ACTION'" } else { "NULL" };
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "Notice" ("id", "targetType", "targetId", "targetLabel", "location", "reason", "explanation", "status", "decision", "resolvedAt", "createdAt")
+                   VALUES ('{nid}', 'PHOTO', '{photo}', 'p', 'x', 'PRIVACY', 'e', '{status}', {decision}, {resolved}, {created})"#
+            ),
+        )
+        .await;
+    }
+    for (sid, at) in [("st1", dsa_old.clone()), ("st2", dsa_fresh.clone()), ("st3", dsa_old.clone()), ("st4", dsa_fresh.clone()), ("st5", dsa_fresh.clone())] {
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "Statement" ("id", "userId", "decision", "targetType", "targetId", "targetLabel", "ground", "clause", "facts", "appealTokenHash", "createdAt")
+                   VALUES ('{sid}', '{user}', 'REMOVED', 'photo', '{photo}', 'p', 'TERMS', 'c', 'f', 'h-{sid}', {at})"#
+            ),
+        )
+        .await;
+    }
+    // One complaint per statement: an open one keeps an old statement; decided ones go after their own period.
+    for (kid, sid, status, resolved, created) in [
+        ("k1", "st3", "OPEN", "NULL".to_string(), dsa_old.clone()),
+        ("k2", "st4", "UPHELD", dsa_old.clone(), "now()".to_string()),
+        ("k3", "st5", "UPHELD", dsa_fresh.clone(), "now()".to_string()),
+    ] {
+        set(
+            pool,
+            &format!(r#"INSERT INTO "Complaint" ("id", "statementId", "body", "status", "resolvedAt", "createdAt") VALUES ('{kid}', '{sid}', 'b', '{status}', {resolved}, {created})"#),
+        )
+        .await;
     }
 
     let budget_old = old(Period::DecidedBudgetRequest);

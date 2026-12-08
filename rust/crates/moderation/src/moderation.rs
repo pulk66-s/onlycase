@@ -4,6 +4,7 @@
 //! The journal itself is written by [`platform::audit::log`] (the `log()` of the TS file).
 
 use chrono::NaiveDateTime;
+use crate::dsa::{report_statement_tx, send_statements, Effects, CONTENT_CLAUSE};
 use platform::audit::log;
 use platform::db::new_id;
 use platform::ratelimit::rate_limit;
@@ -567,7 +568,10 @@ struct DecidedPhoto {
 }
 
 /// `decideOnPhoto`: settles the open reports of a photo.
-pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decision: PhotoDecision, raw_note: Option<&str>) -> Result<()> {
+/// `facts`: what the creator reads in the statement of reasons (required for any sanction; `raw_note` stays in the journal).
+pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decision: PhotoDecision, raw_note: Option<&str>, facts: Option<&str>) -> Result<()> {
+    // Flag dsa off: decisions on member reports work as before, without facts or a statement of reasons.
+    let dsa_on = p.flags.is_enabled(platform::Flag::Dsa).await?;
     let photo: Option<DecidedPhoto> = sqlx::query_as(
         r#"SELECT p."number", p."title", p."hiddenAt", s."id" AS "seriesId", s."title" AS "seriesTitle", c."userId" AS "creatorUserId"
            FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" JOIN "Creator" c ON c."id" = s."creatorId" WHERE p."id" = $1"#,
@@ -580,6 +584,11 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
     let now = p.now();
 
     let mut tx = p.pool.begin().await?;
+    let reasons: Vec<String> = sqlx::query_scalar(r#"SELECT "reason"::text FROM "Report" WHERE "photoId" = $1 AND "status" = 'OPEN' ORDER BY "createdAt", "id""#)
+        .bind(photo_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    let reasons: Vec<&str> = reasons.iter().map(|r| photo_reason_label(r)).collect();
     let status = if decision == PhotoDecision::Dismiss { "DISMISSED" } else { "ACTIONED" };
     let settled = sqlx::query(
         r#"UPDATE "Report" SET "status" = $2::"ReportStatus", "resolvedById" = $3, "resolvedAt" = $4 WHERE "photoId" = $1 AND "status" = 'OPEN'"#,
@@ -603,17 +612,37 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
         tx.commit().await?;
         return Ok(());
     }
+    // The photo is this decision's doing if it hides it now, or if it was hidden automatically by the reports being decided
+    // (latest hide by the system). Hidden by an earlier, separate decision: a reversal of this one must not show it again.
+    let own_hide = photo.hidden_at.is_none() || {
+        let last: Option<Option<String>> =
+            sqlx::query_scalar(r#"SELECT "adminId" FROM "ModerationLog" WHERE "action" = 'HIDE_PHOTO' AND "targetId" = $1 ORDER BY "createdAt" DESC, "id" DESC LIMIT 1"#)
+                .bind(photo_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        matches!(last, Some(None))
+    };
     if photo.hidden_at.is_none() {
         sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = $2 WHERE "id" = $1"#).bind(photo_id).bind(now).execute(&mut *tx).await?;
     }
     log(&mut tx, Some(admin_id), "HIDE_PHOTO", "photo", photo_id, &label, raw_note, now).await?;
-    if decision != PhotoDecision::Remove {
-        suspend_series_tx(&mut tx, admin_id, &photo.series_id, raw_note, now).await?;
-        if decision == PhotoDecision::BanCreator {
-            ban_user_tx(&mut tx, admin_id, &photo.creator_user_id, raw_note, now).await?;
+    let user_id = photo.creator_user_id.as_str();
+    let mut effects = Effects { photos: if own_hide { vec![photo_id.to_string()] } else { Vec::new() }, ..Default::default() };
+    let statement = match decision {
+        PhotoDecision::Remove => report_statement_tx(&mut tx, dsa_on, admin_id, user_id, "REMOVED", ("photo", photo_id, &label), &reasons, CONTENT_CLAUSE, facts, effects, now).await?,
+        PhotoDecision::SuspendSeries => {
+            effects.add_suspended(suspend_series_tx(&mut tx, admin_id, &photo.series_id, raw_note, now).await?);
+            report_statement_tx(&mut tx, dsa_on, admin_id, user_id, "RESTRICTED", ("series", &photo.series_id, &photo.series_title), &reasons, CONTENT_CLAUSE, facts, effects, now).await?
         }
-    }
+        _ => {
+            effects.add_suspended(suspend_series_tx(&mut tx, admin_id, &photo.series_id, raw_note, now).await?);
+            effects.add_ban(ban_user_tx(&mut tx, admin_id, user_id, raw_note, now).await?);
+            report_statement_tx(&mut tx, dsa_on, admin_id, user_id, "ACCOUNT_SUSPENDED", ("user", user_id, &label), &reasons, CONTENT_CLAUSE, facts, effects, now).await?
+        }
+    };
     tx.commit().await?;
+    // Art. 17 DSA: the creator gets the statement of reasons of a decision against their content or account.
+    send_statements(p, vec![statement]).await;
     Ok(())
 }
 
@@ -640,7 +669,9 @@ impl SeriesDecision {
 }
 
 /// `decideOnSeries`: settles the open reports of a collection.
-pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, decision: SeriesDecision, raw_note: Option<&str>) -> Result<()> {
+pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, decision: SeriesDecision, raw_note: Option<&str>, facts: Option<&str>) -> Result<()> {
+    // Flag dsa off: decisions on member reports work as before, without facts or a statement of reasons.
+    let dsa_on = p.flags.is_enabled(platform::Flag::Dsa).await?;
     let series: Option<(String, String)> = sqlx::query_as(
         r#"SELECT s."title", c."userId" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."id" = $1"#,
     )
@@ -651,6 +682,11 @@ pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, dec
     let now = p.now();
 
     let mut tx = p.pool.begin().await?;
+    let reasons: Vec<String> = sqlx::query_scalar(r#"SELECT "reason"::text FROM "SeriesReport" WHERE "seriesId" = $1 AND "status" = 'OPEN' ORDER BY "createdAt", "id""#)
+        .bind(series_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    let reasons: Vec<&str> = reasons.iter().map(|r| photo_reason_label(r)).collect();
     let status = if decision == SeriesDecision::Dismiss { "DISMISSED" } else { "ACTIONED" };
     let settled = sqlx::query(
         r#"UPDATE "SeriesReport" SET "status" = $2::"ReportStatus", "resolvedById" = $3, "resolvedAt" = $4 WHERE "seriesId" = $1 AND "status" = 'OPEN'"#,
@@ -670,28 +706,35 @@ pub async fn decide_on_series(p: &Platform, admin_id: &str, series_id: &str, dec
         tx.commit().await?;
         return Ok(());
     }
-    suspend_series_tx(&mut tx, admin_id, series_id, raw_note, now).await?;
-    if decision == SeriesDecision::BanCreator {
-        ban_user_tx(&mut tx, admin_id, &creator_user_id, raw_note, now).await?;
-    }
+    let mut effects = Effects::default();
+    effects.add_suspended(suspend_series_tx(&mut tx, admin_id, series_id, raw_note, now).await?);
+    let statement = if decision == SeriesDecision::BanCreator {
+        effects.add_ban(ban_user_tx(&mut tx, admin_id, &creator_user_id, raw_note, now).await?);
+        report_statement_tx(&mut tx, dsa_on, admin_id, &creator_user_id, "ACCOUNT_SUSPENDED", ("user", &creator_user_id, &title), &reasons, CONTENT_CLAUSE, facts, effects, now).await?
+    } else {
+        report_statement_tx(&mut tx, dsa_on, admin_id, &creator_user_id, "RESTRICTED", ("series", series_id, &title), &reasons, CONTENT_CLAUSE, facts, effects, now).await?
+    };
     tx.commit().await?;
+    send_statements(p, vec![statement]).await;
     Ok(())
 }
 
 /* ---------- Direct actions ---------- */
 
 /// `suspendSeriesTx`: inside the caller's transaction. A draft cannot be suspended; an already suspended one is left as is.
-pub async fn suspend_series_tx(conn: &mut PgConnection, admin_id: &str, series_id: &str, raw_note: Option<&str>, now: NaiveDateTime) -> Result<()> {
+/// Returns the collection and the status it had when this call suspended it (`None` when it already was).
+pub async fn suspend_series_tx(conn: &mut PgConnection, admin_id: &str, series_id: &str, raw_note: Option<&str>, now: NaiveDateTime) -> Result<Option<(String, String)>> {
     let s: Option<(String, String)> = sqlx::query_as(r#"SELECT "title", "status"::text FROM "Series" WHERE "id" = $1"#).bind(series_id).fetch_optional(&mut *conn).await?;
     let (title, status) = s.ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     if status == "DRAFT" {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "A draft is not public: there is nothing to suspend."));
     }
     if status == "SUSPENDED" {
-        return Ok(());
+        return Ok(None);
     }
     sqlx::query(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "id" = $1"#).bind(series_id).execute(&mut *conn).await?;
-    log(conn, Some(admin_id), "SUSPEND_SERIES", "series", series_id, &title, raw_note, now).await
+    log(conn, Some(admin_id), "SUSPEND_SERIES", "series", series_id, &title, raw_note, now).await?;
+    Ok(Some((series_id.to_string(), status)))
 }
 
 /// `suspendSeries`.
@@ -971,10 +1014,22 @@ pub async fn restore_photo(p: &Platform, admin_id: &str, photo_id: &str, raw_not
 /// (id, username, role, bannedAt, creator id) of the account to ban.
 type BanTarget = (String, String, String, Option<NaiveDateTime>, Option<String>);
 
+/// `BanEffects`: what a ban changed (nothing when the account already was banned), so a reversed decision can undo exactly that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BanEffects {
+    pub banned: bool,
+    /// The creator profile it switched off (it was active).
+    pub creator_id: Option<String>,
+    /// The cases it took off sale (they were on sale).
+    pub cases: Vec<String>,
+    /// The collections it suspended, with the status they had.
+    pub series: Vec<(String, String)>,
+}
+
 /// `banUserTx`: inside the caller's transaction. Sessions are revoked, open trades closed, creator mode switched off
 /// (cases off sale, live and archived collections suspended). Moderators and oneself cannot be banned; an already
-/// banned account is left as is.
-pub async fn ban_user_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, raw_note: Option<&str>, now: NaiveDateTime) -> Result<()> {
+/// banned account is left as is. Returns what it changed.
+pub async fn ban_user_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, raw_note: Option<&str>, now: NaiveDateTime) -> Result<BanEffects> {
     let user: Option<BanTarget> = sqlx::query_as(
         r#"SELECT u."id", u."username", u."role"::text, u."bannedAt", c."id" FROM "User" u LEFT JOIN "Creator" c ON c."userId" = u."id" WHERE u."id" = $1"#,
     )
@@ -988,9 +1043,11 @@ pub async fn ban_user_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str,
     if id == admin_id {
         return Err(Error::msg(ErrorCode::FORBIDDEN, "You cannot ban yourself."));
     }
+    let mut effects = BanEffects::default();
     if banned_at.is_some() {
-        return Ok(());
+        return Ok(effects);
     }
+    effects.banned = true;
     sqlx::query(r#"UPDATE "User" SET "bannedAt" = $2, "banReason" = $3 WHERE "id" = $1"#)
         .bind(user_id)
         .bind(now)
@@ -1001,17 +1058,30 @@ pub async fn ban_user_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str,
     sqlx::query(r#"DELETE FROM "ApiToken" WHERE "userId" = $1"#).bind(user_id).execute(&mut *conn).await?;
     economy::trades::close_open_trades(&mut *conn, user_id, now).await?;
     if let Some(creator_id) = creator_id {
+        let active: bool = sqlx::query_scalar(r#"SELECT "active" FROM "Creator" WHERE "id" = $1"#).bind(&creator_id).fetch_one(&mut *conn).await?;
+        if active {
+            effects.creator_id = Some(creator_id.clone());
+        }
         sqlx::query(r#"UPDATE "Creator" SET "active" = false WHERE "id" = $1"#).bind(&creator_id).execute(&mut *conn).await?;
+        effects.cases = sqlx::query_scalar(r#"SELECT "id" FROM "Case" WHERE "active" AND "seriesId" IN (SELECT "id" FROM "Series" WHERE "creatorId" = $1) ORDER BY "id""#)
+            .bind(&creator_id)
+            .fetch_all(&mut *conn)
+            .await?;
         sqlx::query(r#"UPDATE "Case" SET "active" = false WHERE "seriesId" IN (SELECT "id" FROM "Series" WHERE "creatorId" = $1)"#)
             .bind(&creator_id)
             .execute(&mut *conn)
+            .await?;
+        effects.series = sqlx::query_as(r#"SELECT "id", "status"::text FROM "Series" WHERE "creatorId" = $1 AND "status" IN ('LIVE', 'ARCHIVED') ORDER BY "id""#)
+            .bind(&creator_id)
+            .fetch_all(&mut *conn)
             .await?;
         sqlx::query(r#"UPDATE "Series" SET "status" = 'SUSPENDED' WHERE "creatorId" = $1 AND "status" IN ('LIVE', 'ARCHIVED')"#)
             .bind(&creator_id)
             .execute(&mut *conn)
             .await?;
     }
-    log(conn, Some(admin_id), "BAN_USER", "user", user_id, &username, raw_note, now).await
+    log(conn, Some(admin_id), "BAN_USER", "user", user_id, &username, raw_note, now).await?;
+    Ok(effects)
 }
 
 /// `banUser`.

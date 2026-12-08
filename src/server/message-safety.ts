@@ -2,6 +2,7 @@ import type { MessageReportReason } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { addBan, CONDUCT_CLAUSE, noEffects, reportStatementTx, sendStatements } from "./dsa";
 import { banUserTx, log } from "./moderation";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
@@ -149,21 +150,34 @@ export type MessageDecision = "dismiss" | "resolve" | "ban_user";
  *  - resolve: justified and dealt with (no further action on the account);
  *  - ban_user: justified, the reported account is banned and every open report about it is settled.
  */
-export async function decideOnMessageReport(adminId: string, reportId: string, decision: MessageDecision, rawNote?: string | null) {
+export async function decideOnMessageReport(adminId: string, reportId: string, decision: MessageDecision, rawNote?: string | null, facts?: string | null) {
   const r = await prisma.messageReport.findUnique({
     where: { id: reportId },
     include: { reporter: { select: { username: true } }, reportedUser: { select: { username: true } } },
   });
   if (!r) throw new AppError("NOT_FOUND");
   const label = `${r.reporter.username} → ${r.reportedUser.username}`;
-  await prisma.$transaction(async (tx) => {
+  const statement = await prisma.$transaction(async (tx) => {
+    const reasons = decision === "ban_user"
+      ? (await tx.messageReport.findMany({ where: { reportedUserId: r.reportedUserId, status: "OPEN" }, select: { reason: true } })).map((x) => MESSAGE_REASON_LABEL[x.reason])
+      : [];
     const settled = await tx.messageReport.updateMany({
       where: decision === "ban_user" ? { reportedUserId: r.reportedUserId, status: "OPEN" } : { id: reportId, status: "OPEN" },
       data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: new Date() },
     });
     if (settled.count === 0) throw new AppError("NOT_FOUND", "This report was already handled.");
-    if (decision === "dismiss") return log(tx, adminId, "DISMISS_REPORTS", "conversation", r.conversationId, label, rawNote);
+    if (decision === "dismiss") {
+      await log(tx, adminId, "DISMISS_REPORTS", "conversation", r.conversationId, label, rawNote);
+      return null;
+    }
     await log(tx, adminId, "ACTION_MESSAGE_REPORT", "conversation", r.conversationId, label, rawNote);
-    if (decision === "ban_user") await banUserTx(tx, adminId, r.reportedUserId, rawNote);
+    if (decision !== "ban_user") return null;
+    const effects = addBan(noEffects(), await banUserTx(tx, adminId, r.reportedUserId, rawNote));
+    return reportStatementTx(tx, adminId, {
+      userId: r.reportedUserId, decision: "ACCOUNT_SUSPENDED", targetType: "user", targetId: r.reportedUserId, targetLabel: `@${r.reportedUser.username}`,
+      reasons, clause: CONDUCT_CLAUSE, facts, effects,
+    });
   });
+  // Art. 17 DSA: the banned member gets the statement of reasons.
+  await sendStatements([statement]);
 }

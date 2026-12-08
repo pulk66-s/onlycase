@@ -9,5 +9,5 @@ let cached: RunData | null = null;
 export const runData = (): RunData => (cached ??= JSON.parse(readFileSync(RUN_FILE, "utf8")) as RunData);
 
 /** The flags e2e/flags.spec.ts switches on, one journey at a time (e2e/flags.ts); the seed puts them back to their defaults. */
-export const E2E_FLAGS = ["onboardingTips", "ageGate", "privateMedia", "combat", "clientErrors", "twoFactor"] as const;
+export const E2E_FLAGS = ["onboardingTips", "ageGate", "privateMedia", "combat", "clientErrors", "twoFactor", "dsa"] as const;
 export type E2EFlag = (typeof E2E_FLAGS)[number];

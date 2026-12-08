@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
@@ -36,6 +37,14 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>Adults-only content</h2>
       <p>This site offers adult content. Access is strictly forbidden to minors.</p>
+      <WithFlag flag="dsa">
+        <h2>Point of contact (Digital Services Act)</h2>
+        <p>
+          Single point of contact for the authorities and for users (art. 11 and 12 of Regulation (EU) 2022/2065):{" "}
+          <V>{C.abuseEmail}</V>. Languages accepted: French and English. To report illegal content, with or without an account:{" "}
+          <Link href="/dsa">onlycase.fr/dsa</Link>.
+        </p>
+      </WithFlag>
     </>
   ),
 
@@ -173,6 +182,18 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
         requisition or to handle a security incident.
       </p>
+      <WithFlag flag="dsa">
+        <h2>Reports of illegal content (Digital Services Act)</h2>
+        <p>
+          When you report content through the form of the <Link href="/dsa">/dsa</Link> page, with or without an account, we process your name,
+          your e-mail address, your explanation, the address of the content and, for a private message, a copy of that message. When a
+          moderation decision concerns you, we keep the statement of reasons sent to you, and any complaint you lodge against it.
+          Purpose: handling reports and complaints, informing you of the decision. Legal basis: legal obligation (Regulation (EU)
+          2022/2065, art. 16, 17 and 20). Retention: one year after the decision; the moderation log, five years. Who sees it: our
+          moderators only; the person reported never learns who reported them. If you delete your account, your name and address are
+          removed from the reports you filed. These data are included in the download of your data.
+        </p>
+      </WithFlag>
       <WithFlag flag="modelReleases">
         <h2>People depicted in collections</h2>
         <p>

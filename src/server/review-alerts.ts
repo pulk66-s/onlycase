@@ -5,12 +5,12 @@ import { appUrl, mails, sendMail } from "./mail";
 import { superAdminEmail } from "./super-admin";
 
 /** The moderation tab an email links to (`/#admin=<section>`, opened by the app). */
-export type ReviewSection = "review" | "reports" | "collections" | "messages" | "feedback" | "budgets" | "users";
+export type ReviewSection = "review" | "reports" | "collections" | "messages" | "feedback" | "budgets" | "users" | "notices" | "complaints";
 
 /** Something new for a moderator to look at. The text is built per recipient, in their language. */
 export type ReviewAlert = {
   /** Template name in the email log. */
-  kind: "FEEDBACK_RECEIVED" | "PHOTO_REPORTED" | "SERIES_REPORTED" | "MESSAGE_REPORTED" | "SERIES_SUBMITTED" | "PHOTOS_SUBMITTED" | "BUDGET_REQUESTED" | "STORAGE_QUOTA_NEAR" | "STORAGE_QUOTA_REACHED";
+  kind: "FEEDBACK_RECEIVED" | "PHOTO_REPORTED" | "SERIES_REPORTED" | "MESSAGE_REPORTED" | "SERIES_SUBMITTED" | "PHOTOS_SUBMITTED" | "BUDGET_REQUESTED" | "STORAGE_QUOTA_NEAR" | "STORAGE_QUOTA_REACHED" | "NOTICE_RECEIVED" | "COMPLAINT_RECEIVED";
   section: ReviewSection;
   subject: (t: TFunction) => string;
   lines: (t: TFunction) => (string | null)[];
