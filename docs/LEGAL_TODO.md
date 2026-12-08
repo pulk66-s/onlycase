@@ -5,7 +5,7 @@
 > Le goulot d'étranglement est la phase 0 (PSP adulte, prestataire d'âge, qualification éditeur/hébergeur).
 
 ## Phase 0 – Cadrage (avant de coder davantage)
-- [ ] Consulter un avocat en droit du numérique et contenus adultes (3 à 10 k€). Questions à trancher :
+- [ ] Consulter un avocat en droit du numérique et contenus adultes (3 à 10 k€). Toutes les questions, regroupées et prêtes à envoyer : [`AVOCAT.md`](AVOCAT.md). Les principales :
   - [ ] Éditeur ou hébergeur ?
   - [ ] Contenu pornographique ou érotique ? (change le régime de vérification d'âge)
   - [ ] Risque de qualification en jeu de hasard (L.320-1 CSI)
@@ -86,7 +86,7 @@
 - [x] Compléter l'export (messages, seeds, données créateur)
 - [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements
 - [ ] Désigner un DPO ou un référent
-- [x] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge (docs/RETENTION.md, flag `retentionPurge` coupé par défaut ; reste : faire valider les durées)
+- [x] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge (docs/RETENTION.md ; flag `retentionPurge` activé en production le 4 décembre 2026 ; durées validées par Hugo le 8 décembre, lignes ⚖️ à l'avocat)
 - [x] Conserver les logs de connexion 1 an (LCEN)  (table `ConnectionLog`, purgée à 1 an, décrite dans la politique de confidentialité ; données d'identification après fermeture du compte : codé derrière le flag `retainDeletedIdentity` (coupé), chiffré par `IDENTITY_RETENTION_KEY`, en attente de l'avocat pour l'obligation et la durée, 1 an ou 5 ans ; mise en route dans docs/RETENTION.md, « À décider plus tard »)
 - [ ] Documenter l'hébergeur
 - [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
