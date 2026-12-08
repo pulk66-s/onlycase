@@ -241,22 +241,22 @@ export async function saveLegalFile(input: Buffer): Promise<{ key: string; size:
   const ext = legalFileExt(input);
   if (!ext) throw new AppError("INVALID_INPUT", "Unsupported file: attach a PDF, JPEG or PNG file.");
   const key = `legal/${randomBytes(16).toString("hex")}.${ext}`;
-  await mkdir(path.join(root(), "legal"), { recursive: true, mode: 0o700 });
-  await writeFile(path.join(root(), key), input, { mode: 0o600 });
+  await mkdir(fileOf("legal"), { recursive: true, mode: 0o700 });
+  await writeFile(fileOf(key), input, { mode: 0o600 });
   return { key, size: input.length };
 }
 
 export async function readLegalFile(key: string): Promise<Buffer> {
   if (!LEGAL_RE.test(key)) throw new AppError("NOT_FOUND");
   try {
-    return await readFile(path.join(root(), key));
+    return await readFile(fileOf(key));
   } catch {
     throw new AppError("NOT_FOUND");
   }
 }
 
 export async function deleteLegalFile(key: string) {
-  if (LEGAL_RE.test(key)) await unlink(path.join(root(), key)).catch(() => {});
+  if (LEGAL_RE.test(key)) await unlink(fileOf(key)).catch(() => {});
 }
 
 export async function deleteImage(key: string | null | undefined) {
