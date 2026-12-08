@@ -19,6 +19,8 @@ Requires=postgresql.service
 [Service]
 User=onlycase
 WorkingDirectory=/srv/onlycase/slots/%i
+# Required in /srv/onlycase/.env: SUPER_ADMIN_EMAIL (the only moderator; without it, the register of authority
+# requisitions, the legal holds and the exports for an authority are closed, see docs/AUTHORITIES.md).
 EnvironmentFile=/srv/onlycase/.env
 Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 # PORT and HOSTNAME on the command line: systemd lets the EnvironmentFile override Environment=, and a PORT in .env would

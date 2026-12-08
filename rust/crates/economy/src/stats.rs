@@ -158,7 +158,7 @@ pub struct CaseStats {
 pub async fn get_case_stats(p: &Platform, case_slug: &str, viewer: Option<&platform::users::User>) -> Result<CaseStats> {
     let kase: Option<(String, String, String, Value, Value, String, String)> = sqlx::query_as(
         r#"SELECT c."id", c."slug", c."name", c."drawConfig", s."rarities", s."status"::text, cr."userId"
-           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1"#,
+           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1 AND s."takenDownAt" IS NULL"#,
     )
     .bind(case_slug)
     .fetch_optional(&p.pool)
@@ -188,7 +188,7 @@ pub async fn get_case_stats(p: &Platform, case_slug: &str, viewer: Option<&platf
     let highlight_keys: Vec<String> = tiers[tiers.len().saturating_sub(2)..].iter().map(|t| t.key.clone()).collect();
     let highlights: Vec<(String, NaiveDateTime, i32, String)> = sqlx::query_as(
         r#"SELECT o."rarity", o."createdAt", ph."number", ph."title" FROM "Opening" o JOIN "Photo" ph ON ph."id" = o."photoId"
-           WHERE o."caseId" = $1 AND o."rarity" = ANY($2) ORDER BY o."createdAt" DESC LIMIT 10"#,
+           WHERE o."caseId" = $1 AND o."rarity" = ANY($2) AND ph."hiddenAt" IS NULL ORDER BY o."createdAt" DESC LIMIT 10"#,
     )
     .bind(&case_id)
     .bind(&highlight_keys)

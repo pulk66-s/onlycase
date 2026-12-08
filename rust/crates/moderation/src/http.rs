@@ -4,12 +4,13 @@
 
 use std::collections::HashMap;
 
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use platform::auth::{is_super_admin, require_admin, require_super_admin, require_user};
+use platform::auth::{is_super_admin, require_admin, require_requisition_access, require_super_admin, require_user, requisition_access};
 use platform::http::{json_body, optional_json_body};
 use platform::request_body::{CappedBody, BROADCAST_BODY_MAX_BYTES};
 use platform::text::js_len;
@@ -52,6 +53,15 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/notices/{id}", post(decide_on_notice))
         .route("/api/admin/complaints", get(complaint_queue))
         .route("/api/admin/complaints/{id}", post(decide_on_complaint))
+        .route("/api/admin/legal", get(legal_overview))
+        .route("/api/admin/legal/takedowns", post(create_takedown))
+        .route("/api/admin/legal/takedowns/{id}", post(takedown_action))
+        .route("/api/admin/legal/holds", get(hold_list).post(hold_place))
+        .route("/api/admin/requisitions", get(requisition_list).post(requisition_create))
+        .route("/api/admin/requisitions/{id}", get(requisition_get).put(requisition_update))
+        .route("/api/admin/requisitions/{id}/files", post(requisition_file_upload))
+        .route("/api/admin/requisitions/{id}/export", post(requisition_export))
+        .route("/api/admin/requisition-files/{id}", get(requisition_file_download))
 }
 
 fn ok() -> Response {
@@ -483,4 +493,218 @@ async fn decide_on_complaint(State(p): State<AppState>, Path(id): Path<String>, 
     let note = string_max(obj, "note", crate::dsa::MAX_FACTS)?.to_string();
     let restored = crate::dsa::decide_on_complaint(&p, &admin.id, &id, &outcome, &note).await?;
     Ok(Json(json!({ "ok": true, "restored": restored })).into_response())
+}
+
+/* ---------- Authorities (src/app/api/admin/legal, src/app/api/admin/requisitions, src/app/api/admin/requisition-files) ---------- */
+
+/// `z.boolean().optional()`.
+fn optional_bool(obj: &Map<String, Value>, key: &str) -> Result<bool, Error> {
+    match obj.get(key) {
+        None => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected boolean")),
+    }
+}
+
+/// `z.array(z.string().max(max_len)).max(max_items)` with a default of `[]`.
+fn string_array(obj: &Map<String, Value>, key: &str, max_len: usize, max_items: usize, allowed: Option<&[&str]>) -> Result<Vec<String>, Error> {
+    match obj.get(key) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            if items.len() > max_items {
+                return Err(Error::invalid(&[key], format!("Too big: expected array to have <={max_items} items")));
+            }
+            items
+                .iter()
+                .map(|v| match v.as_str() {
+                    Some(s) if allowed.is_some_and(|a| !a.contains(&s)) => Err(Error::invalid(&[key], "Invalid option")),
+                    Some(s) if js_len(s) <= max_len => Ok(s.to_string()),
+                    Some(_) => Err(Error::invalid(&[key], format!("Too big: expected string to have <={max_len} characters"))),
+                    None => Err(Error::invalid(&[key], "Invalid input: expected string")),
+                })
+                .collect()
+        }
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected array, received object")),
+    }
+}
+
+/// `GET /api/admin/legal`: takedowns (any moderator), and whether this moderator may open the register (`access`).
+async fn legal_overview(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_admin(&p, &headers).await?;
+    let (register, fallback, missing) = requisition_access(&p, &user);
+    let counts = crate::legal::legal_counts(&p).await?;
+    let takedowns = crate::legal::list_takedowns(&p).await?;
+    Ok(Json(json!({ "access": { "register": register, "fallback": fallback, "missing": missing }, "counts": counts, "takedowns": takedowns, "pharosUrl": crate::legal::PHAROS_URL })).into_response())
+}
+
+/// Emergency takedown of a photo, a collection or an account.
+async fn create_takedown(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let target_type = one_of(obj, "targetType", &crate::legal::TAKEDOWN_TARGETS)?.to_string();
+    let reference = non_empty("ref", string_max(obj, "ref", 200)?)?.to_string();
+    let ground = one_of(obj, "ground", &crate::legal::TAKEDOWN_GROUNDS)?.to_string();
+    let input = crate::legal::TakedownInput {
+        target_type,
+        reference,
+        ground,
+        requisition_id: nullish_string(obj, "requisitionId", 40)?,
+        facts: string_max(obj, "facts", 1000)?.to_string(),
+        note: nullish_string(obj, "note", 300)?,
+        confidential: optional_bool(obj, "confidential")?,
+        confidential_reason: nullish_string(obj, "confidentialReason", crate::legal::MAX_REASON)?,
+        notify_after: nullish_string(obj, "notifyAfter", 40)?,
+        notify_condition: nullish_string(obj, "notifyCondition", crate::legal::MAX_REASON)?,
+    };
+    let (id, sent) = crate::legal::emergency_takedown(&p, &admin.id, &input).await?;
+    Ok(Json(json!({ "id": id, "statementSent": sent })).into_response())
+}
+
+/// `{ action: "send_statement" }` (any moderator) or `{ action: "lift", note }` (super admin).
+async fn takedown_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    match one_of(obj, "action", &["lift", "send_statement"])? {
+        "send_statement" => crate::legal::send_deferred_statement(&p, &admin.id, &id).await?,
+        _ => {
+            let note = string_max(obj, "note", 300)?.to_string();
+            let user = require_requisition_access(&p, &headers).await?;
+            crate::legal::lift_takedown(&p, &user.id, &id, Some(&note)).await?;
+        }
+    }
+    Ok(ok())
+}
+
+/// `{ items }`: legal holds, active ones first (super admin).
+async fn hold_list(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_requisition_access(&p, &headers).await?;
+    Ok(Json(json!({ "items": crate::legal::list_holds(&p).await? })).into_response())
+}
+
+/// Places a legal hold: `{ entityType, ref, reason, requisitionId? }`.
+async fn hold_place(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let input = crate::legal::HoldInput {
+        entity_type: one_of(obj, "entityType", &crate::legal::HOLD_ENTITIES)?.to_string(),
+        reference: non_empty("ref", string_max(obj, "ref", 200)?)?.to_string(),
+        reason: string_max(obj, "reason", crate::legal::MAX_REASON)?.to_string(),
+        requisition_id: nullish_string(obj, "requisitionId", 40)?,
+        takedown_id: None,
+    };
+    Ok(Json(json!({ "id": crate::legal::place_hold(&p, &admin.id, &input).await? })).into_response())
+}
+
+/// The body of `POST /api/admin/requisitions` and `PUT /api/admin/requisitions/{id}` (`requisitionBody`).
+fn requisition_body(body: &CappedBody) -> Result<crate::legal::RequisitionInput, Error> {
+    use crate::legal::{MAX_ACCOUNTS, MAX_SHORT, MAX_TEXT, REQUESTED_DATA, REQUISITION_STATUSES};
+    let v = json_body(body)?;
+    let obj = object(&v)?;
+    let status = match obj.get("status") {
+        None => None,
+        Some(_) => Some(one_of(obj, "status", &REQUISITION_STATUSES)?.to_string()),
+    };
+    Ok(crate::legal::RequisitionInput {
+        authority: string_max(obj, "authority", MAX_SHORT)?.to_string(),
+        reference: string_max(obj, "reference", MAX_SHORT)?.to_string(),
+        received_at: string_max(obj, "receivedAt", 40)?.to_string(),
+        subject: string_max(obj, "subject", MAX_TEXT)?.to_string(),
+        data_concerned: match obj.get("dataConcerned") {
+            None => String::new(),
+            Some(_) => string_max(obj, "dataConcerned", MAX_TEXT)?.to_string(),
+        },
+        accounts: string_array(obj, "accounts", 200, MAX_ACCOUNTS, None)?,
+        conversations: string_array(obj, "conversations", 40, crate::legal::MAX_CONVERSATIONS, None)?,
+        requested: string_array(obj, "requested", 100, REQUESTED_DATA.len(), Some(&REQUESTED_DATA))?,
+        deadline: nullish_string(obj, "deadline", 40)?,
+        confidential: optional_bool(obj, "confidential")?,
+        response_text: nullish_string(obj, "responseText", MAX_TEXT)?,
+        responded_at: nullish_string(obj, "respondedAt", 40)?,
+        status,
+    })
+}
+
+/// `{ items }`: the register (super admin).
+async fn requisition_list(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    Ok(Json(json!({ "items": crate::legal::list_requisitions(&p, &admin.id).await? })).into_response())
+}
+
+/// Records a requisition; the accounts it names are put under a legal hold.
+async fn requisition_create(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let input = requisition_body(&body)?;
+    Ok(Json(json!({ "id": crate::legal::create_requisition(&p, &admin.id, &input).await? })).into_response())
+}
+
+/// One requisition (every view journaled).
+async fn requisition_get(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    Ok(Json(crate::legal::get_requisition(&p, &admin.id, &id).await?).into_response())
+}
+
+/// Updates a requisition.
+async fn requisition_update(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let input = requisition_body(&body)?;
+    crate::legal::update_requisition(&p, &admin.id, &id, &input).await?;
+    Ok(ok())
+}
+
+/// Attaches a file (multipart `file`: PDF, JPEG or PNG, 20 MB at most).
+async fn requisition_file_upload(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let choose = || Error::msg(ErrorCode::INVALID_INPUT, "Choose a file.");
+    // Read capped (the file plus the multipart envelope); past it, the same refusal as a too large file.
+    let too_large = || Error::msg(ErrorCode::INVALID_INPUT, "File is empty or too large (20 MB maximum).");
+    let max = catalog::storage::MAX_LEGAL_FILE_BYTES + catalog::upload_body::MULTIPART_ENVELOPE_BYTES;
+    let body = catalog::upload_body::read_upload(&headers, body, max, too_large).await?;
+    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let boundary = multer::parse_boundary(content_type).map_err(|_| choose())?;
+    let stream = futures_util::stream::once(async move { Ok::<Bytes, std::io::Error>(body) });
+    let mut multipart = multer::Multipart::new(stream, boundary);
+    let mut file: Option<(String, Bytes)> = None;
+    while let Some(field) = multipart.next_field().await.map_err(|_| choose())? {
+        if field.name() == Some("file") && file.is_none() {
+            let Some(name) = field.file_name().map(str::to_string) else { continue };
+            file = Some((name, field.bytes().await.map_err(|_| choose())?));
+        }
+    }
+    let (name, data) = file.filter(|(_, d)| !d.is_empty()).ok_or_else(choose)?;
+    if data.len() > catalog::storage::MAX_LEGAL_FILE_BYTES {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "File is empty or too large (20 MB maximum)."));
+    }
+    Ok(Json(json!({ "id": crate::legal::add_requisition_file(&p, &admin.id, &id, &name, data.to_vec()).await? })).into_response())
+}
+
+/// Builds and downloads the package for the authority (its SHA-256 also in `X-Content-SHA256`).
+async fn requisition_export(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let out = crate::legal::export_requisition(&p, &admin.id, &id).await?;
+    let mut res = out.bytes.into_response();
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, "application/json; charset=utf-8".parse().expect("header"));
+    h.insert(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", out.file_name).parse().map_err(|_| Error::internal("file name"))?);
+    h.insert("x-content-sha256", out.sha256.parse().expect("hex"));
+    h.insert(header::CACHE_CONTROL, "no-store".parse().expect("header"));
+    h.insert("x-content-type-options", "nosniff".parse().expect("header"));
+    Ok(res)
+}
+
+/// A file of the register: always downloaded, never rendered; every download is journaled.
+async fn requisition_file_download(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let (name, key, data) = crate::legal::requisition_file(&p, &admin.id, &id).await?;
+    let ascii: String = name.chars().map(|c| if (' '..='~').contains(&c) && c != '"' && c != '\\' { c } else { '_' }).collect();
+    let encoded = url::form_urlencoded::byte_serialize(name.as_bytes()).collect::<String>().replace('+', "%20");
+    let mut res = data.into_response();
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, catalog::storage::legal_content_type(&key).parse().expect("header"));
+    h.insert(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}").parse().map_err(|_| Error::internal("file name"))?);
+    h.insert(header::CACHE_CONTROL, "no-store".parse().expect("header"));
+    h.insert("x-content-type-options", "nosniff".parse().expect("header"));
+    Ok(res)
 }

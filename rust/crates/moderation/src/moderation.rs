@@ -6,6 +6,7 @@
 use chrono::NaiveDateTime;
 use crate::dsa::{report_statement_tx, send_statements, Effects, CONTENT_CLAUSE};
 use platform::audit::log;
+use platform::legal_hold::{is_photo_held, under_takedown};
 use platform::db::new_id;
 use platform::ratelimit::rate_limit;
 use platform::text::{js_slice, js_trim, note};
@@ -22,6 +23,8 @@ pub const MAX_NOTE: usize = 300;
 /// A single report for these reasons hides the photo right away, pending review; other reasons need several members.
 pub const URGENT: [&str; 3] = ["MINOR", "NON_CONSENSUAL", "ILLEGAL"];
 pub const AUTO_HIDE_THRESHOLD: i64 = 3;
+/// Content under an emergency takedown (`crate::legal`) is only shown again once the takedown is lifted.
+const TAKEN_DOWN: &str = "Under an emergency takedown: lift it first (Authorities section).";
 
 fn is_urgent(reason: &str) -> bool {
     URGENT.contains(&reason)
@@ -604,6 +607,9 @@ pub async fn decide_on_photo(p: &Platform, admin_id: &str, photo_id: &str, decis
     }
 
     if decision == PhotoDecision::Dismiss {
+        if photo.hidden_at.is_some() && under_takedown(&mut tx, "photo", photo_id).await? {
+            return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+        }
         if photo.hidden_at.is_some() {
             sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = NULL WHERE "id" = $1"#).bind(photo_id).execute(&mut *tx).await?;
             log(&mut tx, Some(admin_id), "RESTORE_PHOTO", "photo", photo_id, &label, raw_note, now).await?;
@@ -759,6 +765,9 @@ pub async fn restore_series(p: &Platform, admin_id: &str, series_id: &str, raw_n
     if banned_at.is_some() {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "The creator is banned: lift the ban first."));
     }
+    if under_takedown(&mut tx, "series", series_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "Series" SET "status" = 'LIVE' WHERE "id" = $1"#).bind(series_id).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "RESTORE_SERIES", "series", series_id, &title, raw_note, p.now()).await?;
     tx.commit().await?;
@@ -863,6 +872,9 @@ pub async fn approve_series(p: &Platform, admin_id: &str, series_id: &str, raw_n
     if banned_at.is_some() {
         return Err(Error::msg(ErrorCode::INVALID_INPUT, "The creator is banned."));
     }
+    if under_takedown(&mut tx, "series", series_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "Series" SET "status" = 'LIVE', "reviewNote" = NULL WHERE "id" = $1"#).bind(series_id).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "APPROVE_SERIES", "series", series_id, &title, raw_note, p.now()).await?;
     tx.commit().await?;
@@ -964,6 +976,9 @@ pub async fn approve_photo(p: &Platform, admin_id: &str, photo_id: &str, raw_not
     .await?;
     let (number, title, _, series_title) = ph.filter(|(_, _, pending, _)| pending.is_some()).ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let now = p.now();
+    if under_takedown(&mut tx, "photo", photo_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "Photo" SET "pendingAt" = NULL, "releasedAt" = $2 WHERE "id" = $1"#).bind(photo_id).bind(now).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "APPROVE_PHOTO", "photo", photo_id, &photo_label(number, &title, &series_title), raw_note, now).await?;
     tx.commit().await?;
@@ -982,6 +997,9 @@ pub async fn reject_photo(p: &Platform, admin_id: &str, photo_id: &str, raw_note
     .fetch_optional(&p.pool)
     .await?;
     let (number, title, _, series_id, storage_key, series_title) = ph.filter(|r| r.2.is_some()).ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    if is_photo_held(&mut *p.pool.acquire().await?, photo_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "Under a legal hold: this photo cannot be deleted. Hide it instead."));
+    }
     let now = p.now();
     let mut tx = p.pool.begin().await?;
     let deleted = sqlx::query(r#"DELETE FROM "Photo" WHERE "id" = $1 AND "pendingAt" IS NOT NULL"#).bind(photo_id).execute(&mut *tx).await?;
@@ -1005,6 +1023,9 @@ pub async fn restore_photo(p: &Platform, admin_id: &str, photo_id: &str, raw_not
     .fetch_optional(&mut *tx)
     .await?;
     let (number, title, _, series_title) = ph.filter(|(_, _, hidden, _)| hidden.is_some()).ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    if under_takedown(&mut tx, "photo", photo_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "Photo" SET "hiddenAt" = NULL WHERE "id" = $1"#).bind(photo_id).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "RESTORE_PHOTO", "photo", photo_id, &photo_label(number, &title, &series_title), raw_note, p.now()).await?;
     tx.commit().await?;
@@ -1098,6 +1119,9 @@ pub async fn unban_user(p: &Platform, admin_id: &str, user_id: &str, raw_note: O
     let user: Option<(String, Option<NaiveDateTime>)> =
         sqlx::query_as(r#"SELECT "username", "bannedAt" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&mut *tx).await?;
     let (username, _) = user.filter(|(_, banned)| banned.is_some()).ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    if under_takedown(&mut tx, "user", user_id).await? {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, TAKEN_DOWN));
+    }
     sqlx::query(r#"UPDATE "User" SET "bannedAt" = NULL, "banReason" = NULL WHERE "id" = $1"#).bind(user_id).execute(&mut *tx).await?;
     log(&mut tx, Some(admin_id), "UNBAN_USER", "user", user_id, &username, raw_note, p.now()).await?;
     tx.commit().await?;

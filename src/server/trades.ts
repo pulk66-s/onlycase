@@ -33,7 +33,7 @@ async function activeTrader(): Promise<Prisma.UserWhereInput> {
   return (await isEnabled("ageVerification")) ? { ...base, ageVerifiedAt: { not: null } } : base;
 }
 
-const photoSelect = { id: true, number: true, title: true, rarity: true, storageKey: true, series: { select: { slug: true, title: true, rarities: true } } } as const;
+const photoSelect = { id: true, number: true, title: true, rarity: true, storageKey: true, hiddenAt: true, series: { select: { slug: true, title: true, rarities: true } } } as const;
 type PhotoRow = Prisma.PhotoGetPayload<{ select: typeof photoSelect }>;
 
 /** One copy in an offer: a photo, regular or foil. Sent by the browser as its `key`: the photo id, with ":foil" for a foil copy. */
@@ -49,8 +49,9 @@ function photoView(urls: MediaUrls, p: PhotoRow, viewerOwns: boolean, foil = fal
     id: p.id, key: copyKey({ photoId: p.id, foil }), foil, number: p.number, title: p.title, kind,
     rarity: { label: tier?.label ?? p.rarity, color: tier?.color ?? "#9aa5b1" },
     series: { slug: p.series.slug, title: p.series.title },
-    thumbUrl: viewerOwns && kind === "image" ? urls.photo(p.id, "thumb") : null,
-    imageUrl: viewerOwns ? urls.photo(p.id) : null,
+    // A hidden photo (removed by a moderator, or taken down) is never served: no media URL at all.
+    thumbUrl: viewerOwns && !p.hiddenAt && kind === "image" ? urls.photo(p.id, "thumb") : null,
+    imageUrl: viewerOwns && !p.hiddenAt ? urls.photo(p.id) : null,
   };
 }
 export type TradePhoto = ReturnType<typeof photoView>;

@@ -25,7 +25,11 @@
 - [x] Back-office admin (le rôle `ADMIN` existe mais n'est branché nulle part)
 - [x] Validation humaine avant publication d'une série
 - [ ] Détection de contenus pédocriminels (hash matching) + procédure de signalement PHAROS
-- [ ] Retrait immédiat et gestion des réquisitions des autorités
+- [x] Retrait immédiat et gestion des réquisitions des autorités : retrait d'urgence (photo, collection, compte), gels
+  judiciaires (purge, suppression de compte, réclamations), registre des réquisitions (super admin), export horodaté avec
+  SHA-256, procédure PHAROS sans signalement automatique (décembre 2026, [`AUTHORITIES.md`](AUTHORITIES.md))
+  - [ ] Faire valider par l'avocat : durée de conservation du registre, contenu de l'export, message au membre dont
+    l'effacement est reporté (risque d'alerter la personne visée par une enquête confidentielle)
 - [x] Signalement et blocage dans la messagerie
 
 ### Créateurs

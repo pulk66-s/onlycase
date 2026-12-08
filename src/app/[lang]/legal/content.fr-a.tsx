@@ -179,6 +179,17 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         de sécurité.
       </p>
       <WithFlag flag="dsa">
+        <h2>Conservation pour une procédure judiciaire (gel)</h2>
+        <p>
+          Lorsqu’une autorité judiciaire ou administrative nous adresse une réquisition ou une injonction, ou lorsqu’un contenu
+          pédopornographique est retiré, les données concernées (compte, données de connexion, contenus, messages) peuvent être
+          conservées au-delà des durées indiquées ci-dessus, le temps de la procédure, puis reviennent à leur durée normale. Pendant
+          ce temps, elles ne sont pas effacées, même si vous supprimez votre compte : votre compte est alors fermé tout de suite et
+          l’effacement de ces données a lieu automatiquement dès que l’obligation prend fin (RGPD, art. 17-3-b et e). Ces données ne
+          sont remises qu’à l’autorité qui les demande, et seul le responsable de la plateforme y a accès.
+        </p>
+      </WithFlag>
+      <WithFlag flag="dsa">
         <h2>Signalements de contenus illicites (règlement sur les services numériques)</h2>
         <p>
           Lorsque vous signalez un contenu avec le formulaire de la page <Link href="/dsa">/dsa</Link>, avec ou sans compte, nous traitons votre

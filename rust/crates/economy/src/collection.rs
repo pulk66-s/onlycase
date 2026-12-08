@@ -183,7 +183,7 @@ impl Economy {
         let series: Option<SeriesRow> = sqlx::query_as(
             r#"SELECT s."id", s."slug", s."title", s."status"::text AS "status", s."rarities", s."shardConfig",
                       cr."active" AS "creatorActive", cr."userId" AS "creatorUserId"
-               FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."slug" = $1"#,
+               FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."slug" = $1 AND s."takenDownAt" IS NULL"#,
         )
         .bind(series_slug)
         .fetch_optional(&self.p.pool)

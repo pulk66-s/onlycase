@@ -183,6 +183,17 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         requisition or to handle a security incident.
       </p>
       <WithFlag flag="dsa">
+        <h2>Retention for legal proceedings (legal hold)</h2>
+        <p>
+          When a judicial or administrative authority sends us a requisition or an order, or when child sexual abuse material is
+          taken down, the data concerned (account, connection data, content, messages) may be kept beyond the periods given above,
+          for the time of the proceedings, then goes back to its normal period. Meanwhile it is not erased, even if you delete your
+          account: your account is then closed at once, and that data is erased automatically as soon as the obligation ends (GDPR,
+          art. 17(3)(b) and (e)). This data is only handed to the authority that requests it, and only the person in charge of the
+          platform can access it.
+        </p>
+      </WithFlag>
+      <WithFlag flag="dsa">
         <h2>Reports of illegal content (Digital Services Act)</h2>
         <p>
           When you report content through the form of the <Link href="/dsa">/dsa</Link> page, with or without an account, we process your name,
