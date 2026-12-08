@@ -39,6 +39,10 @@ pub struct SeriesSpec {
     /// Rarity names, from most common to rarest; `photos[i]` are the photos of rarity i.
     pub tiers: Vec<String>,
     pub photos: Vec<Vec<PhotoSpec>>,
+    /// Photos added after the collection was first published, by rarity like `photos` (a shorter list leaves the rarest
+    /// tiers alone), numbered after every photo of `photos` (see `numbered_photos` and `sync_series`).
+    #[serde(default)]
+    pub extra: Option<Vec<Vec<PhotoSpec>>>,
     pub bonus: Option<PhotoSpec>,
     /// How much rarer each tier is than the previous one (0.4 by default).
     pub steep: Option<f64>,
