@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{IntoResponse, Response};
@@ -654,7 +655,7 @@ async fn requisition_update(State(p): State<AppState>, Path(id): Path<String>, h
 }
 
 /// Attaches a file (multipart `file`: PDF, JPEG or PNG, 20 MB at most).
-async fn requisition_file_upload(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: axum::body::Body) -> ApiResult {
+async fn requisition_file_upload(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
     let admin = require_requisition_access(&p, &headers).await?;
     let choose = || Error::msg(ErrorCode::INVALID_INPUT, "Choose a file.");
     // Read capped (the file plus the multipart envelope); past it, the same refusal as a too large file.
