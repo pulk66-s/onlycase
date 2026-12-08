@@ -201,6 +201,12 @@ touch "$T/journal.fail"
 tick
 check "journalctl failure: cursor reset, logged, no alert" '[[ ! -e $T/state/journal.cursor ]] && grep -q "journalctl failed" $T/run.log && [[ $(mails) == 2 ]]'
 
+echo "== identity retention without its key"
+fresh; run
+printf '[identity-retention] flag retainDeletedIdentity is on but IDENTITY_RETENTION_KEY is not set: closed accounts are erased without their identity being retained.\n' >>"$T/journal"
+tick
+check "« [identity-retention] » (flag on, key missing): a journal error alert citing it" '[[ $(mails) == 1 ]] && [[ $(subject) == *"Erreurs dans le journal"* ]] && body | grep -qF "IDENTITY_RETENTION_KEY is not set"'
+
 echo "== restart loop"
 fresh; echo 2 >"$T/nrestarts"; run
 echo 4 >"$T/nrestarts"; tick

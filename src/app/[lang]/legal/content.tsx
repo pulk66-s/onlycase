@@ -150,6 +150,9 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <tr><td>Email, username, password (hashed), Google identifier if you use it</td><td>Create and secure your account, verify your address</td><td>Contract</td><td>Lifetime of the account</td></tr>
           <tr><td>Sign-in sessions and links sent by email (verification, forgotten password)</td><td>Keep you signed in, verify your address, reset your password</td><td>Contract</td><td>Until they expire, then 7 days</td></tr>
           <tr><td>Connection log: date and time, IP address, browser, sign-in method (password, Google, invitation, access token), success or failure and its reason</td><td>Keep connection data as the law requires, secure your account (spot break-in attempts)</td><td>Legal obligation (LCEN, art. 6-II; decree no. 2021-1362), legitimate interest</td><td>1 year, then deleted automatically, including after the account is deleted</td></tr>
+          <WithFlag flag="retainDeletedIdentity">
+            <tr><td>After the account is closed: email, username, Google identifier, account creation date (and, for a creator, their creator handle and name), encrypted</td><td>Answer a request from a judicial authority</td><td>Legal obligation (LCEN, art. 6-II; decree no. 2021-1362)</td><td>1 year after the account is closed, then deleted automatically</td></tr>
+          </WithFlag>
           <tr><td>Age verification (result only)</td><td>Block access for minors</td><td>Legal obligation</td><td>Lifetime of the account</td></tr>
           <tr><td>Creators’ identity verification (result only, the documents stay with the provider)</td><td>Check who publishes photos</td><td>Legal obligation, legitimate interest</td><td>Successful check: lifetime of the account; unsuccessful: 90 days after its last update</td></tr>
           <tr><td>Purchases and amounts, invoices</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>At least 10 years (accounting)</td></tr>
@@ -182,6 +185,17 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
         requisition or to handle a security incident.
       </p>
+      <WithFlag flag="retainDeletedIdentity">
+        <h2>After you close your account</h2>
+        <p>
+          When you delete your account, it is anonymised at once. French law (LCEN, art. 6-II, and decree no. 2021-1362)
+          nevertheless requires us to keep the information you gave when signing up: your email address, your username, your
+          Google identifier if you used it, the date the account was created and, if you were a creator, your creator handle and
+          name. It is kept encrypted, separately, for 1 year after the account is closed, only to answer a request from a judicial
+          authority, then deleted automatically. It is used for nothing else; only our administrators can decrypt it, stating a
+          reason, and every access is logged. Your password is never kept.
+        </p>
+      </WithFlag>
       <WithFlag flag="dsa">
         <h2>Reports of illegal content (Digital Services Act)</h2>
         <p>

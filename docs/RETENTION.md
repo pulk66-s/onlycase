@@ -55,6 +55,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Parties de combat de cartes terminées (`CombatGame` : decks et coups) | 1 an | la fin de la partie | la partie en cours ; la progression (badges, niveau d'entraîneur) reste tant que le compte existe | Le journal des coups ne sert qu'à rejouer et vérifier une partie récente ; aucune valeur en jeu |
 | Parties de combat de cartes abandonnées en cours (`CombatGame` sans coup depuis 30 jours) | 30 jours | le dernier coup | — | Partie oubliée : supprimée sans rien compter (ni défaite ni progression) ; aucune valeur en jeu. L'historique des consentements des créateurs (`CombatConsent`) n'est jamais purgé : c'est la preuve d'un consentement |
 | Erreurs du navigateur (`ClientError`, flag `clientErrors`) | 30 jours | le dernier signalement de l'erreur ce jour-là | — | Diagnostic technique seulement ; aucune donnée personnelle (message nettoyé, fichier:ligne:colonne du site, chemin réduit, navigateur et version majeure, nombre de sessions connectées, jamais qui) ; un mois suffit pour suivre une erreur et sa correction |
+| **Identité des comptes fermés** (`RetainedIdentity` : e-mail, nom d'utilisateur, identifiant Google, date de création du compte, identifiant et nom de créateur, chiffrés par `IDENTITY_RETENTION_KEY` ; flag `retainDeletedIdentity`) ⚖️ | **1 an proposé (5 ans si l'avocat range l'e-mail dans l'identité civile, décret art. 1)** | la suppression du compte | — | **LCEN art. 6-II, décret n° 2021-1362** : informations fournies à la création du compte. Écrite seulement flag activé, dans la transaction de la suppression (le compte reste pseudonymisé aussitôt). Lue seulement par `npm run identity:reveal -- --user <id pseudonymisé> --reason "<motif>"` (motif obligatoire, journalisé `IDENTITY_REVEAL` sans les données déchiffrées). Purgée à la fin de sa durée même flag coupé. La durée vient de `RETENTION_DAYS.retainedIdentity` seule ; la politique de confidentialité écrit « 1 an » en toutes lettres : à changer avec elle |
 | Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | — | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
 
 ### Conservé sans purge automatique
@@ -73,10 +74,21 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 
 - **Comptes inactifs** (aucune connexion depuis 3 ans) et **comptes jamais vérifiés** : la CNIL recommande de les
   supprimer ; ça touche aux achats et aux tirages, donc à traiter à part (pseudonymisation comme une suppression).
-- **Données d'identification des membres après la fermeture du compte** : le décret n° 2021-1362 demande aussi de garder
-  1 an (voire 5 ans pour certaines) les informations fournies à l'inscription. Aujourd'hui la suppression du compte efface
-  l'adresse e-mail tout de suite ; le journal de connexion ne garde que l'identifiant du compte pseudonymisé. À trancher
-  avec l'avocat (garder l'e-mail haché ou chiffré pendant 1 an ?).
+- **Données d'identification des membres après la fermeture du compte** : codé derrière le flag `retainDeletedIdentity`
+  (coupé), en attente de la réponse de l'avocat. Flag coupé, rien ne change : la suppression du compte efface l'adresse
+  e-mail tout de suite. Activé, la suppression garde chiffrés e-mail, nom d'utilisateur, identifiant Google, date de
+  création et, pour un créateur, identifiant et nom de créateur (table `RetainedIdentity`, voir le tableau ;
+  `src/server/identity-retention.ts`). Reste à l'avocat de confirmer l'obligation et la durée : 1 an codé, 5 ans si l'e-mail
+  relève de l'identité civile (décret art. 1) ; changer alors `RETENTION_DAYS.retainedIdentity` (TS et Rust) **et** le
+  « 1 an » de la politique de confidentialité (FR et EN). Pour l'activer :
+  1. générer `IDENTITY_RETENTION_KEY` en production (`openssl rand -base64 32`, une clé à elle : ni `SEED_MASTER_KEY`, ni
+     `TWO_FACTOR_KEY`, ni `MODEL_RELEASE_KEY`), dans l'environnement des deux instances, puis les redémarrer ;
+  2. en garder une copie hors ligne (gestionnaire de mots de passe + papier) : sans elle, les identités gardées sont
+     illisibles ;
+  3. activer le flag (Modération → Fonctionnalités) : le passage de la politique de confidentialité apparaît en même temps.
+  Flag activé sans clé valable : les comptes sont quand même supprimés, rien n'est gardé, et une ligne
+  `[identity-retention]` dans le journal déclenche l'alerte `journal_errors` (docs/MONITORING.md), au démarrage, toutes les
+  heures et à chaque suppression.
 - La politique de confidentialité (FR et EN) reprend chacune de ces durées : à changer en même temps que `RETENTION_DAYS`.
 - **Mise en production** : la politique annonce une suppression automatique, qui n'a lieu qu'avec le flag `retentionPurge`
   activé. Il faut donc l'activer en prod quand ce changement est livré (décision de Hugo).

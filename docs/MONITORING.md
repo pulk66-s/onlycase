@@ -17,7 +17,7 @@ awk, curl, journalctl et systemctl : pas de node, rien de l'app. Il alerte donc 
 | Check | Mauvais quand (valeurs par défaut) |
 | --- | --- |
 | `nginx_5xx` | au moins 20 réponses 5xx en 5 min dans `/var/log/nginx/access.log` (format `combined`) |
-| `journal_errors` | « Failed to proxy », « EPROTO » ou « ⨯ » dans le journal de `onlycase@3000` et `onlycase@3001` dans les 15 dernières min |
+| `journal_errors` | « Failed to proxy », « EPROTO », « ⨯ » ou « [identity-retention] » (flag `retainDeletedIdentity` activé sans `IDENTITY_RETENTION_KEY` valable, voir docs/RETENTION.md) dans le journal de `onlycase@3000` et `onlycase@3001` dans les 15 dernières min |
 | `restarts` | au moins 3 **redémarrages automatiques après un crash** en 15 min, sur l'une ou l'autre instance (voir ci-dessous) |
 | `client_errors` | au moins 10 lignes « [client-error] » en 15 min dans le même journal (erreurs JavaScript des visiteurs, flag `clientErrors` ; voir ci-dessous) |
 | `site_app` | `GET /` sur le port en ligne (lu dans `/etc/nginx/onlycase-upstream.conf`) avec `Host: onlycase.fr` et `X-Forwarded-Proto: https`, autre chose que 200 **deux passages de suite** |
@@ -137,7 +137,7 @@ mot après la requête entre guillemets, comme dans `combined`.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 111/111 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh            # en utilisateur normal, tout est simulé : « 112/112 checks passed »
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sudo install -m 0644 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.service ~/mon/deploy/monitor/onlycase-monitor.timer /etc/systemd/system/
 [ -e /etc/default/onlycase-monitor ] || sudo install -m 0600 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.default /etc/default/onlycase-monitor
@@ -267,7 +267,7 @@ nouvelle version au passage suivant.
 # sur la machine qui a le dépôt
 git archive --format=tar.gz <sha> deploy/monitor | ssh ubuntu@serveur 'rm -rf ~/mon && mkdir ~/mon && tar -xz -C ~/mon'
 # sur le serveur
-bash ~/mon/deploy/monitor/test-monitor.sh        # « 111/111 checks passed »
+bash ~/mon/deploy/monitor/test-monitor.sh        # « 112/112 checks passed »
 sudo cp -a /usr/local/sbin/onlycase-monitor /root/onlycase-monitor.prev
 sudo install -m 0755 -o root -g root ~/mon/deploy/monitor/onlycase-monitor.sh /usr/local/sbin/onlycase-monitor
 sleep 70; journalctl -u onlycase-monitor -n 5 --no-pager    # « Consumed … CPU …, … memory peak » du dernier passage
@@ -313,6 +313,7 @@ jamais envoyées. Il couvre :
   - le « rétabli » ;
   - l'instance au repos qui boucle ;
   - la réinstallation sur un incident ouvert par l'ancienne version ;
+- `journal_errors` compte aussi une ligne « [identity-retention] » (flag `retainDeletedIdentity` activé, clé absente) ;
 - `client_errors` : flag coupé (aucune ligne) bon, 9 lignes rien, la 10e en 15 min une alerte avec les dernières lignes,
   jamais comptées comme `journal_errors`, le « rétabli », seuil et fenêtre lus dans la configuration ;
 - la règle des deux échecs de suite ;
