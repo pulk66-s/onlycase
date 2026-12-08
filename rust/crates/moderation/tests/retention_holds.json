@@ -15,9 +15,19 @@
     "where": "(t.\"expiresAt\" < $1 OR t.\"usedAt\" < $1) AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
   },
   {
+    "table": "TwoFactorChallenge",
+    "period": "twoFactorChallenge",
+    "where": "t.\"expiresAt\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
+  },
+  {
     "table": "RateLimitHit",
     "period": "rateLimitHit",
     "where": "t.\"at\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" IN ('USER', 'EMAIL') AND strpos(lower(t.\"key\"), lower(h.\"entityId\")) > 0) OR (h.\"entityType\" = 'USER' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = h.\"entityId\" AND strpos(lower(t.\"key\"), lower(hu.\"email\")) > 0))))"
+  },
+  {
+    "table": "StorageUpload",
+    "period": "storageUpload",
+    "where": "t.\"createdAt\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
   },
   {
     "table": "EmailLog",
@@ -108,6 +118,21 @@
     "table": "BudgetRequest",
     "period": "decidedBudgetRequest",
     "where": "t.\"status\" <> 'PENDING' AND COALESCE(t.\"reviewedAt\", t.\"createdAt\") < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
+  },
+  {
+    "table": "CombatGame",
+    "period": "finishedCombatGame",
+    "where": "t.\"status\" <> 'ACTIVE' AND t.\"finishedAt\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
+  },
+  {
+    "table": "CombatGame",
+    "period": "idleCombatGame",
+    "where": "t.\"status\" = 'ACTIVE' AND t.\"updatedAt\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
+  },
+  {
+    "table": "ClientError",
+    "period": "clientError",
+    "where": "t.\"lastSeen\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND FALSE)"
   },
   {
     "table": "ModerationLog",

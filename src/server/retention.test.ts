@@ -352,6 +352,9 @@ describe("retention purge", () => {
       const files = await seedRows();
       // Every rule has something to delete in seedRows(), so the test covers all of them.
       for (const rule of RULES) expect(EXPECTED[rule.table as keyof typeof EXPECTED], rule.table).toBeGreaterThan(0);
+      // Browser errors (ClientError) carry no personal data: no hold can name them (heldBy FALSE), so they are left out here.
+      expect(RULES.filter((r) => r.heldBy === "FALSE").map((r) => r.table)).toEqual(["ClientError"]);
+      await prisma.clientError.deleteMany();
       await holdEverything();
       const before = await snapshot();
       const dry = await purgeExpiredData({ dryRun: true });
@@ -367,8 +370,8 @@ describe("retention purge", () => {
       // An ended hold no longer protects anything.
       await prisma.legalHold.updateMany({ data: { endedAt: new Date() } });
       const after = await purgeExpiredData({ dryRun: false });
-      expect(after.counts).toMatchObject(EXPECTED);
-      expect(after.total).toBe(TOTAL);
+      expect(after.counts).toMatchObject({ ...EXPECTED, ClientError: 0 });
+      expect(after.total).toBe(TOTAL - EXPECTED.ClientError);
     });
 
     it("a narrow hold keeps only what it covers", async () => {

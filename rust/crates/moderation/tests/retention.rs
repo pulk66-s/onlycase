@@ -328,6 +328,8 @@ async fn the_purge_deletes_nothing_held_rule_by_rule_until_the_holds_end() {
         assert!(EXPECTED.iter().any(|(t, n)| *t == rule.table && *n > 0), "{} has nothing to delete in seed_rows", rule.table);
     }
     let pool = ctx.pool();
+    // Browser errors (ClientError) carry no personal data: no hold can name them (held_by FALSE), so they are left out here.
+    set(pool, r#"DELETE FROM "ClientError""#).await;
     set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'hu' || "id", 'USER', "id", 'u', 'test' FROM "User""#).await;
     set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'he' || "id", 'EMAIL', lower("email"), 'e', 'test' FROM "AccessRequest""#).await;
     // The e-mail log of this fixture is addressed to no account here: its address is held as such.
@@ -346,7 +348,8 @@ async fn the_purge_deletes_nothing_held_rule_by_rule_until_the_holds_end() {
 
     set(pool, r#"UPDATE "LegalHold" SET "endedAt" = now()"#).await;
     let after = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
-    assert_eq!(non_zero(&after), EXPECTED);
+    let expected: Vec<(&str, i64)> = EXPECTED.iter().copied().filter(|(t, _)| *t != "ClientError").collect();
+    assert_eq!(non_zero(&after), expected);
 }
 
 /// A narrow hold keeps only what it covers: a conversation (and its messages), an address, an account's connection logs.
