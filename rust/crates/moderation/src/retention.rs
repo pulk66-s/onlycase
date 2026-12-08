@@ -103,6 +103,8 @@ pub const RULES: &[Rule] = &[
     rule("CombatGame", Period::FinishedCombatGame, r#"t."status" <> 'ACTIVE' AND t."finishedAt" < $1"#),
     rule("CombatGame", Period::IdleCombatGame, r#"t."status" = 'ACTIVE' AND t."updatedAt" < $1"#),
     rule("ClientError", Period::ClientError, r#"t."lastSeen" < $1"#),
+    // Identity of closed accounts (flag retainDeletedIdentity): purged at the end of its period whatever the flag says.
+    rule("RetainedIdentity", Period::RetainedIdentity, r#"t."deletedAt" < $1"#),
     rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1"#),
 ];
 

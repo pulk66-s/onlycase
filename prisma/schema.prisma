@@ -112,6 +112,9 @@ enum ModerationActionType {
   VIEW_MODEL_RELEASE
   /// The super admin reset a member's two-factor authentication (lost phone and recovery codes), see TwoFactor.
   RESET_TWO_FACTOR
+  /// The identity a closed account gave at sign-up was decrypted on the server (npm run identity:reveal), with a reason;
+  /// see RetainedIdentity. The note holds the reason only, never the decrypted data.
+  IDENTITY_REVEAL
 }
 
 enum ShardReason {
@@ -1683,4 +1686,22 @@ model TwoFactorChallenge {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// What a closed account gave at sign-up (flag retainDeletedIdentity, src/server/identity-retention.ts): e-mail address,
+/// username, Google identifier, creation date and, for a creator, handle and display name, written by the account deletion
+/// from the row read before pseudonymisation, encrypted with IDENTITY_RETENTION_KEY (LCEN art. 6-II, decree no. 2021-1362).
+/// Read only by `npm run identity:reveal` (journaled as IDENTITY_REVEAL); purged RETENTION_DAYS.retainedIdentity after
+/// `deletedAt`. No relation to User on purpose: the User row stays (pseudonymised) and this one must not depend on it.
+model RetainedIdentity {
+  id         String   @id @default(cuid())
+  /// The pseudonymised User id (its row now says deleted-<id>).
+  userId     String   @unique
+  deletedAt  DateTime
+  /// Fingerprint of the IDENTITY_RETENTION_KEY that encrypted `ciphertext` (never the key).
+  keyId      String
+  /// AES-256-GCM: IV(12) ‖ tag(16) ‖ encrypted JSON; the authenticated data binds it to `keyId` and `userId`.
+  ciphertext Bytes
+
+  @@index([deletedAt])
 }

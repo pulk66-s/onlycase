@@ -158,6 +158,10 @@ async function seedRows() {
   for (const [fingerprint, at] of [["old", old("clientError")], ["fresh", fresh("clientError")]] as const) {
     await prisma.clientError.create({ data: { fingerprint, day: at, kind: "error", message: "TypeError: x", frames: [], path: "/", browser: "Chrome 131", firstSeen: at, lastSeen: at } });
   }
+  // Identity of closed accounts (flag retainDeletedIdentity), counted from the deletion.
+  for (const [id, at] of [["old", old("retainedIdentity")], ["fresh", fresh("retainedIdentity")]] as const) {
+    await prisma.retainedIdentity.create({ data: { userId: `u-${id}`, deletedAt: at, keyId: "k", ciphertext: Buffer.from([0]) } });
+  }
   return files;
 }
 
@@ -166,7 +170,7 @@ const EXPECTED = {
   Session: 1, ApiToken: 1, EmailToken: 2, TwoFactorChallenge: 1, RateLimitHit: 1, StorageUpload: 1, EmailLog: 1, ConnectionLog: 1,
   ServerSeed: 1, KycSession: 1, AccessRequest: 1,
   Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Complaint: 1, Statement: 1, Notice: 1, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
-  BudgetRequest: 1, CombatGame: 2, ClientError: 1, ModerationLog: 1,
+  BudgetRequest: 1, CombatGame: 2, ClientError: 1, RetainedIdentity: 1, ModerationLog: 1,
 };
 const TOTAL = Object.values(EXPECTED).reduce((a, b) => a + b, 0);
 
@@ -222,6 +226,7 @@ describe("retention purge", () => {
     expect((await prisma.messageReport.findMany()).map((r) => `${r.reason} ${r.status}`).sort()).toEqual(["SPAM OPEN", "THREAT ACTIONED"]);
     expect((await prisma.feedback.findMany({ select: { message: true }, orderBy: { message: "asc" } })).map((f) => f.message)).toEqual(["open", "rated"]);
     expect(await prisma.featureRequest.count()).toBe(3);
+    expect((await prisma.retainedIdentity.findMany()).map((r) => r.userId)).toEqual(["u-fresh"]);
     expect(await Promise.all(files.map(exists))).toEqual([false, true, true]);
 
     const journal = await prisma.moderationLog.findFirstOrThrow({ where: { action: "RETENTION_PURGE" } });

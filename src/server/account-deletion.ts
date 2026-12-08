@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { featureRequestFilesOf } from "./feature-requests";
+import { payloadOf, retainedIdentityRow } from "./identity-retention";
 import { eraseKycSessions } from "./kyc";
 import { verifyPassword } from "./password";
 import { deleteAttachment } from "./storage";
@@ -11,9 +12,10 @@ import { closeOpenTrades } from "./trades";
  * purchases (accounting retention) and moderation evidence must stay consistent; nothing that identifies the person remains.
  * Messages are deleted unless a moderation report relies on them (the report keeps its own snapshot, the message body is blanked).
  * A creator's draws are taken off sale; buyers keep what they own.
+ * With the flag `retainDeletedIdentity` on, the sign-up identity is first kept encrypted (src/server/identity-retention.ts).
  */
 export async function deleteAccount(userId: string, password: string | undefined) {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { creator: { select: { id: true } } } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { creator: { select: { id: true, handle: true, displayName: true } } } });
   if (user.deletedAt) throw new AppError("NOT_FOUND");
   if (user.bannedAt) throw new AppError("FORBIDDEN", "This account is suspended; contact support to delete it.");
   if (user.passwordHash && !(await verifyPassword(password ?? "", user.passwordHash))) {
@@ -68,6 +70,10 @@ export async function deleteAccount(userId: string, password: string | undefined
       await tx.creator.update({ where: { id: creatorId }, data: { active: false, displayName: "Deleted creator", handle: `deleted-${creatorId}`, bio: null } });
       await tx.kycSession.deleteMany({ where: { creatorId } });
     }
+
+    // Flag retainDeletedIdentity: what the member gave at sign-up, encrypted, from the row read above. Never blocks the erasure.
+    const retained = await retainedIdentityRow(userId, payloadOf(user, user.creator), now);
+    if (retained) await tx.retainedIdentity.create({ data: retained });
 
     await tx.user.update({
       where: { id: userId },

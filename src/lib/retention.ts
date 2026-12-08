@@ -56,6 +56,12 @@ export const RETENTION_DAYS = {
   idleCombatGame: 30,
   /** Browser error reports (flag `clientErrors`), counted from the last report of the error that day. */
   clientError: 30,
+  /**
+   * Identity of a closed account, kept encrypted (flag `retainDeletedIdentity`, LCEN art. 6-II, decree no. 2021-1362), counted
+   * from the account's deletion. 1 year proposed; 5 years if the lawyer files the e-mail address under the civil identity
+   * (decree art. 1). The only place the period is set; the privacy policy's wording changes with it (docs/RETENTION.md).
+   */
+  retainedIdentity: 365,
   /** Moderation journal (evidence for disputes: 5-year civil limitation period, art. 2224 Code civil). */
   moderationLog: 5 * 365,
 } as const;

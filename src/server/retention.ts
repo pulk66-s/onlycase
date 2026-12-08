@@ -89,6 +89,8 @@ export const RULES: Rule[] = [
   { table: "CombatGame", period: "finishedCombatGame", where: `t."status" <> 'ACTIVE' AND t."finishedAt" < $1` },
   { table: "CombatGame", period: "idleCombatGame", where: `t."status" = 'ACTIVE' AND t."updatedAt" < $1` },
   { table: "ClientError", period: "clientError", where: `t."lastSeen" < $1` },
+  // Identity of closed accounts (flag retainDeletedIdentity): purged at the end of its period whatever the flag says.
+  { table: "RetainedIdentity", period: "retainedIdentity", where: `t."deletedAt" < $1` },
   { table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1` },
 ];
 

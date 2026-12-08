@@ -9,6 +9,7 @@ pub mod cookies;
 pub mod export;
 pub mod google;
 pub mod http;
+pub mod identity_retention;
 pub mod login_alerts;
 pub mod profile;
 pub mod tips;

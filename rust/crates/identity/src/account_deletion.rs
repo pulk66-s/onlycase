@@ -3,7 +3,8 @@
 //! The `User` row is kept but pseudonymised: the draw log (append-only), purchases (accounting) and moderation evidence
 //! must stay consistent, and nothing that identifies the person remains. Messages are deleted unless a report relies on
 //! them (their body is blanked, the report keeps its snapshot). A creator's draws are taken off sale; buyers keep what
-//! they own.
+//! they own. With the flag `retainDeletedIdentity` on, the sign-up identity is first kept encrypted
+//! (`crate::identity_retention`).
 
 use chrono::NaiveDateTime;
 use platform::password::verify_password;
@@ -35,6 +36,8 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
         Some(creator_id) => sqlx::query_as(r#"SELECT "provider", "externalId" FROM "KycSession" WHERE "creatorId" = $1"#).bind(creator_id).fetch_all(&p.pool).await?,
         None => Vec::new(),
     };
+    // Flag retainDeletedIdentity: the sign-up identity, read before the pseudonymisation and encrypted. Never blocks the erasure.
+    let retained = crate::identity_retention::prepare(p, user_id).await?;
     let mut tx = p.pool.begin().await?;
     let now = p.now();
 
@@ -118,6 +121,9 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
         sqlx::query(r#"DELETE FROM "KycSession" WHERE "creatorId" = $1"#).bind(creator_id).execute(&mut *tx).await?;
     }
 
+    if let Some(sealed) = &retained {
+        crate::identity_retention::insert(&mut tx, user_id, sealed, now).await?;
+    }
     sqlx::query(
         r#"UPDATE "User" SET "email" = $2, "username" = $3, "passwordHash" = NULL, "googleId" = NULL, "emailVerifiedAt" = NULL, "ageVerifiedAt" = NULL,
                   "weeklySpendLimitCents" = NULL, "tradingOptInAt" = NULL, "referralCode" = NULL, "deletedAt" = $4 WHERE "id" = $1"#,
