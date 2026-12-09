@@ -1,6 +1,7 @@
 # Durées de conservation et purge automatique
 
-Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖️). Chaque durée se change à un seul endroit :
+Durées validées par Hugo le 8 décembre 2026, sauf les lignes marquées ⚖️ qui attendent l'avocat (questions dans
+[`AVOCAT.md`](AVOCAT.md), section B). Chaque durée se change à un seul endroit :
 `RETENTION_DAYS` dans [`src/lib/retention.ts`](../src/lib/retention.ts), recopié dans
 [`rust/crates/platform/src/retention.rs`](../rust/crates/platform/src/retention.rs) (garder les deux identiques).
 
@@ -51,7 +52,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | **Journal de connexion** (`ConnectionLog`) ⚖️ | **1 an** | la tentative | — | **LCEN art. 6-II, décret n° 2021-1362** (données de connexion : 1 an) ; sécurité des comptes. Gardé même après la suppression du compte (RGPD art. 17-3-b) |
 | Graines serveur révélées jamais utilisées (`ServerSeed`) | 30 jours | la révélation | toute graine derrière une ouverture | Sans ouverture, une graine ne prouve rien ; les autres prouvent l'équité des tirages et restent autant que les ouvertures |
 | Vérifications d'identité non abouties (`KycSession` en attente, refusée, expirée) | 90 jours | la dernière mise à jour | les sessions APPROVED (preuve du KYC tant que le créateur existe) | Minimisation. La session est d'abord effacée chez le fournisseur ; la ligne n'est supprimée qu'après sa confirmation. Un échec garde la ligne, il est compté dans le résumé (« KycSession erasure failed 1 ») et retenté à la passe suivante |
-| Demandes d'accès bêta tranchées sans compte (`AccessRequest` acceptée ou refusée) | 1 an | la décision | demande en attente (jamais purgée tant qu'elle n'est pas tranchée), demande devenue compte, invitation encore valable | Prénom, nom, e-mail d'une personne qui n'est pas devenue membre : plus de raison de les garder ; 1 an pour répondre à une contestation. **À noter** : supprimer une demande refusée libère l'adresse, qui peut alors refaire une demande (aujourd'hui, une adresse refusée ne peut pas redemander). À Hugo de dire si c'est voulu |
+| Demandes d'accès bêta tranchées sans compte (`AccessRequest` acceptée ou refusée) | 1 an | la décision | demande en attente (jamais purgée tant qu'elle n'est pas tranchée), demande devenue compte, invitation encore valable | Prénom, nom, e-mail d'une personne qui n'est pas devenue membre : plus de raison de les garder ; 1 an pour répondre à une contestation. Supprimer une demande refusée libère l'adresse, qui peut alors refaire une demande : **voulu** (Hugo, 8 décembre 2026), un refus ne vaut pas pour toujours |
 | Messages privés (`Message`, puis `Conversation`) ⚖️ | 3 ans sans message | le dernier message de la conversation | conversation visée par un signalement (ouvert ou traité) | Recommandation CNIL (3 ans d'inactivité) ; les messages d'un compte supprimé partent déjà avec lui |
 | Signalements traités : photo, collection, message (`Report`, `SeriesReport`, `MessageReport`, avec la copie du message) ⚖️ | 1 an | la décision | signalements ouverts | Preuve de la modération (DSA) le temps d'une contestation ; même horizon que les données de connexion |
 | DSA : notifications de contenu illicite tranchées (`Notice`, avec nom et e-mail de l'auteur et la copie d'un message signalé), réclamations internes tranchées (`Complaint`), exposés des motifs envoyés (`Statement`) ⚖️ | 1 an | la décision (notification, réclamation), l'envoi (exposé des motifs) | notification ouverte ; notification ou exposé des motifs visé par une réclamation ouverte | Alignée sur les signalements : preuve de la modération pendant le délai de réclamation de 6 mois (DSA art. 20) et son traitement. La décision elle-même reste au journal de modération (5 ans) |
@@ -85,10 +86,12 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 
 - **Comptes inactifs** (aucune connexion depuis 3 ans) et **comptes jamais vérifiés** : la CNIL recommande de les
   supprimer ; ça touche aux achats et aux tirages, donc à traiter à part (pseudonymisation comme une suppression).
+  Reporté (Hugo, 8 décembre 2026) : la bêta a ouvert en 2026, aucun compte n'aura 3 ans d'inactivité avant 2029 ; à
+  reprendre pour les comptes jamais vérifiés avant l'ouverture au public.
 - **Données d'identification des membres après la fermeture du compte** : le décret n° 2021-1362 demande aussi de garder
   1 an (voire 5 ans pour certaines) les informations fournies à l'inscription. Aujourd'hui la suppression du compte efface
   l'adresse e-mail tout de suite ; le journal de connexion ne garde que l'identifiant du compte pseudonymisé. À trancher
   avec l'avocat (garder l'e-mail haché ou chiffré pendant 1 an ?).
 - La politique de confidentialité (FR et EN) reprend chacune de ces durées : à changer en même temps que `RETENTION_DAYS`.
-- **Mise en production** : la politique annonce une suppression automatique, qui n'a lieu qu'avec le flag `retentionPurge`
-  activé. Il faut donc l'activer en prod quand ce changement est livré (décision de Hugo).
+- **Mise en production** : fait. Le flag `retentionPurge` est activé en production depuis le 4 décembre 2026 ; la purge
+  passe chaque jour (vérifié le 8 décembre : journal du service et entrées `RETENTION_PURGE` du journal de modération).
