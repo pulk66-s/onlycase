@@ -10,7 +10,7 @@ import { StudioPlans } from "./subscriptions";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
-import { DEFAULT_TIERS, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
+import { DEFAULT_TIERS, MAX_TIER_LABEL, MAX_TIERS, MIN_TIERS, TIER_PALETTE } from "@/lib/rarity";
 import { customizedSteps } from "@/lib/opening-fx";
 import { ATTESTATION_TEXT, MAX_ALIAS, MAX_DEPICTED } from "@/lib/model-releases";
 import { useT } from "@/i18n/provider";
@@ -611,7 +611,7 @@ function TiersEditor({ s, counts, draft, run }: { s: StudioSeries; counts: Recor
         {tiers.map((tr, i) => (
           <div key={tr.key || `new-${i}`} className="tierrow" style={{ "--c": tr.color } as CSSProperties}>
             <input type="color" value={tr.color} disabled={!draft} onChange={(e) => upd(i, { color: e.target.value })} aria-label={t("Color")} />
-            <input type="text" value={tr.label} maxLength={24} disabled={!draft} onChange={(e) => upd(i, { label: e.target.value })} aria-label={t("Rarity name")} />
+            <input type="text" value={tr.label} maxLength={MAX_TIER_LABEL} disabled={!draft} onChange={(e) => upd(i, { label: e.target.value })} aria-label={t("Rarity name")} />
             <label className="inline-label tiny">{t("Shards")}<input type="number" min={1} max={10000} value={tr.shards} disabled={!draft} onChange={(e) => upd(i, { shards: Math.max(1, Math.round(Number(e.target.value) || 1)) })} /></label>
             <span className="tiercount">{tr.key ? (counts[tr.key] ?? 0) : 0} 📷</span>
             {draft && (

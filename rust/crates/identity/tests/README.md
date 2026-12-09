@@ -151,6 +151,10 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `a_banned_account_can_not_erase_itself` | `FORBIDDEN` |
 | `erases_the_beta_data_blocks_tokens_email_log_trades_and_ends_subscriptions` | Demande d'accès, feedback, demandes de fonctionnalités et leurs fichiers, votes et abonnements aux demandes (ses commentaires sur les demandes des autres restent, vidés comme un commentaire supprimé), points bêta, cases favorites (celles des autres restent), parties et progression du combat de cartes, blocages, jetons, journal des e-mails, échanges ouverts ; abonnements terminés (`ACCOUNT_CLOSED`) |
 | `erases_the_request_on_account_deletion_and_includes_it_in_the_data_export` | Portage de `beta.test.ts` : l'export contient la demande et le feedback, l'effacement les retire |
+| `defers_the_erasure_of_a_held_account_until_the_hold_is_lifted` | Compte gelé : fermé tout de suite (plus de mot de passe ni de session, adresse non vérifiée) mais identifiable, DEFER_ERASURE ; rien de plus tant que le gel tient ; gel levé : effacement terminé, COMPLETE_ERASURE |
+| `a_held_conversation_keeps_its_messages_until_the_hold_ends` | Conversation gelée : ses messages et l'identité de leur auteur restent, le reste du compte est effacé ; gel levé : messages effacés, compte pseudonymisé |
+| `a_conversation_with_a_held_party_is_kept_whole` | L'autre partie est gelée : la conversation et tous ses messages restent (même prédicat que la purge) ; une conversation non couverte est effacée |
+| `held_connection_logs_keep_the_identity_and_a_confidential_hold_is_not_told` | Données de connexion gelées : pseudo, @ de créateur et vérification d'identité gardés ; gel venu d'une réquisition confidentielle : `erasureDeferred` faux, DEFER_ERASURE note la confidentialité |
 | `dsa_notices_statements_and_complaints_are_exported_and_the_notifier_anonymised` | DSA : l'export liste les signalements faits (connecté ou avec son adresse), les exposés des motifs reçus et les réclamations ; la suppression du compte efface nom et adresse de l'auteur sur ses signalements, qui restent le temps de leur conservation |
 
 ## `profile.rs`, profil, limites et réglages
@@ -367,6 +371,7 @@ Port de `identity-retention.test.ts` (la commande `npm run identity:reveal` n'ex
 | `flag_on_keeps_the_sign_up_identity_encrypted` | Une ligne, datée de la suppression, illisible en clair, qui se déchiffre en e-mail, nom, identifiant Google et date de création d'avant la pseudonymisation |
 | `flag_on_keeps_a_creators_names` | Identifiant et nom de créateur d'avant la suppression |
 | `flag_on_without_a_key_still_erases_and_keeps_nothing` | Clé absente ou mal formée : compte pseudonymisé, aucune ligne, le contrôle de la clé l'annonce |
+| `flag_on_under_a_legal_hold_the_erasure_is_still_deferred` | Gel judiciaire sur le compte : l'effacement reste reporté (e-mail et pseudo gardés sur le compte), la ligne chiffrée est écrite à la fermeture, avec l'identifiant Google lu avant d'être effacé |
 
 ## Écarts connus
 

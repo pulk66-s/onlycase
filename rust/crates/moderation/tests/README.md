@@ -1,7 +1,7 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
-`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`), `src/server/client-errors.ts`,
+`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`), `src/server/legal.ts` (autorités), `src/server/client-errors.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
 `/api/flags`, `/api/client-errors`, `/api/photos/{id}/report`, `/api/series/{slug}/report` et `/api/csp-report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
@@ -9,7 +9,7 @@ chaque refus et chaque branche du TypeScript.
 
 ```bash
 npm run db:start
-cargo test -p moderation                    # tout (128 tests)
+cargo test -p moderation                    # tout
 cargo test -p moderation --test broadcasts  # un seul fichier
 ```
 
@@ -223,7 +223,7 @@ lui-même.
 | `a_member_gets_not_found_on_admin_routes` | Un membre reçoit 404 `NOT_FOUND` partout sous `/api/admin` |
 | `with_a_super_admin_only_that_account_moderates` | Un ADMIN ordinaire : 404 ; le super admin (adresse comparée sans casse ni espaces) : 200, et il est promu ADMIN |
 | `broadcasts_are_for_the_super_admin_only` | Sans SUPER_ADMIN_EMAIL, même un ADMIN reçoit 404 ; le super admin : 200 |
-| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 33 flags |
+| `the_public_flags_need_nothing_and_are_not_cached` | `GET /api/flags` sans session, `Cache-Control: no-store`, les 34 flags |
 
 ## `api_moderation.rs`, les routes de modération
 
@@ -238,7 +238,7 @@ lui-même.
 | `listing_banning_and_unbanning_accounts` | `{ users, total }` avec `?q=` (première valeur d'un paramètre répété), `?banned=1`, `?skip=` (non numérique : 0 ; décimal : 500 comme Prisma) ; ban avec motif, unban, second unban : 404, action inconnue : 400, bannir un modérateur : 403 |
 | `the_journal_and_the_dashboard` | Le journal et le tableau de bord en JSON |
 | `the_overview_of_the_panel` | Compteurs fusionnés (modération dont les photos en attente, demandes d'accès, retours ouverts, accès en attente, budgets null), contenus retirés, file de relecture (collections et photos ajoutées après publication) ; super admin + TEST_BUDGET=1 : budgets visibles |
-| `the_flags_admin` | Liste des 33 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
+| `the_flags_admin` | Liste des 34 flags, changement journalisé et visible dans `/api/flags`, clé inconnue : « Unknown feature. », corps invalides : 400 |
 | `reporting_a_photo_over_http` | Corps invalides : 400 ; OTHER sans détails : 400 avec le message ; MINOR : `hidden: true` ; doublon : 409 ; inconnu : 404 |
 | `a_foreign_origin_is_refused` | Origine étrangère : 403, rien ne change |
 
@@ -272,6 +272,30 @@ fait que compter.
 | `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
 | `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
+| `the_legal_hold_exclusion_is_the_same_sql_as_node` | Pour chaque règle, dans l'ordre : la condition complète avec l'exclusion des gels (`with_holds`) est exactement celle de Node (`tests/retention_holds.json`, écrit par `rust/tools/retention-holds-golden.ts`) |
+| `the_purge_deletes_nothing_held_rule_by_rule_until_the_holds_end` | Un gel sur chaque compte, chaque adresse et chaque photo : règle par règle, la passe à blanc et la vraie passe ne suppriment rien (ni ligne ni fichier) ; gels levés, tout ce qui est échu part |
+| `a_narrow_hold_keeps_only_what_it_covers` | Gel d'une conversation (et de ses messages), d'une adresse, des données de connexion d'un compte : seules ces lignes restent, le reste est purgé normalement |
+
+## `legal.rs`, les autorités : retrait d'urgence, gels judiciaires, registre des réquisitions
+
+**Fonctionnalité.** Un modérateur retire d'urgence une photo, une collection ou un compte (contenu pédopornographique,
+ou injonction inscrite au registre) : masqué partout tout de suite, preuves gelées, journalisé, exposé des motifs envoyé
+sauf confidentialité exigée par l'autorité (alors une date ou une condition, et l'envoi se fait à la main plus tard).
+Rien ne le réaffiche (rétablir, lever le ban, réclamation) tant que le retrait ou le gel tient. Le super admin tient le
+registre (les comptes visés sont gelés), ses fichiers privés, et exporte un paquet JSON par réquisition dont le SHA-256
+est inscrit ; chaque consultation et chaque export sont journalisés.
+
+| Test | Comportement attendu |
+|---|---|
+| `a_photo_is_taken_down_at_once_with_its_evidence_held` | Photo masquée ; gels : la photo, les données de connexion et le compte de la créatrice ; EMERGENCY_TAKEDOWN ; exposé des motifs REMOVED / ILLEGAL envoyé ; « Rétablir » et un second retrait refusés ; retrait levé : rétablissement possible, les gels restent |
+| `a_collection_is_taken_down_with_all_its_photos` | Collection SUSPENDED et marquée, toutes ses photos masquées ; rétablissement refusé ; levée : plus marquée |
+| `an_account_is_taken_down_and_an_order_needs_the_register` | Injonction sans réquisition : `INVALID_INPUT` ; compte banni et marqué, levée du ban refusée, ses photos sous retrait |
+| `a_confidential_takedown_sends_the_statement_later` | Confidentiel sans date ni condition : `INVALID_INPUT` ; aucun exposé, liste « retenu » ; envoi à la main une fois, la seconde refusée |
+| `a_complaint_reversal_never_undoes_a_held_takedown` | Réclamation annulée : `restored` faux, la photo reste masquée |
+| `the_register_holds_journals_and_exports_one_hashed_package` | Comptes et conversations visés gelés ; seule la conversation visée est exportée (`requisition.messages` = `named`) ; la consultation du registre est journalisée ; VIEW_REQUISITION ; PDF gardé octet pour octet sous `legal/`, HTML refusé, téléchargement journalisé ; paquet : format, référence, identité, données de connexion, statut KYC sans le lien du fournisseur, rien de non demandé ; SHA-256 et taille inscrits, EXPORT_REQUISITION |
+| `in_production_the_register_needs_super_admin_email` | `NODE_ENV=production` sans SUPER_ADMIN_EMAIL : `access` = `{ register: false, fallback: false, missing: true }`, le registre répond 404 même à un ADMIN |
+| `a_taken_down_collection_cannot_be_approved` | Collection retirée puis soumise : l'approbation est refusée (`INVALID_INPUT`) |
+| `the_register_is_the_super_admins_only` | Avec SUPER_ADMIN_EMAIL, un autre ADMIN reçoit 404 ; sans, accès avec `fallback` ; l'export par la route renvoie `X-Content-SHA256` égal à celui du registre ; gel d'une adresse mise en minuscules |
 
 ## `dsa.rs`, le règlement sur les services numériques : signalements, exposés des motifs, réclamations
 

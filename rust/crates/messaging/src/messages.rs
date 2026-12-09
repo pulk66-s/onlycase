@@ -66,9 +66,12 @@ const CONV_SELECT: &str = r#"SELECT c."id", c."userId", c."creatorId", cr."userI
     cr."displayName" AS "creatorDisplayName", u."username" AS "userUsername"
     FROM "Conversation" c JOIN "Creator" cr ON cr."id" = c."creatorId" JOIN "User" u ON u."id" = c."userId""#;
 
+/// Conversations with an account taken down in an emergency (`moderation::legal`) disappear for the other side.
+const NO_TAKEDOWN: &str = r#"u."takenDownAt" IS NULL AND NOT EXISTS (SELECT 1 FROM "User" cu WHERE cu."id" = cr."userId" AND cu."takenDownAt" IS NOT NULL)"#;
+
 /// The conversation and `me`'s side: NOT_FOUND whether it does not exist or is not yours.
 async fn participant(p: &Platform, me: &str, conversation_id: &str) -> Result<(ConvRow, Side)> {
-    let conv: Option<ConvRow> = sqlx::query_as(&format!(r#"{CONV_SELECT} WHERE c."id" = $1"#)).bind(conversation_id).fetch_optional(&p.pool).await?;
+    let conv: Option<ConvRow> = sqlx::query_as(&format!(r#"{CONV_SELECT} WHERE c."id" = $1 AND {NO_TAKEDOWN}"#)).bind(conversation_id).fetch_optional(&p.pool).await?;
     match conv {
         Some(conv) => match conv.side(me) {
             Some(side) => Ok((conv, side)),
@@ -197,7 +200,7 @@ pub struct ConversationSummary {
 /// at 140 characters) and the unread count. Conversations without any message are left out.
 pub async fn list_conversations(p: &Platform, user_id: &str) -> Result<Vec<ConversationSummary>> {
     let convs: Vec<ConvRow> = sqlx::query_as(&format!(
-        r#"{CONV_SELECT} WHERE (c."userId" = $1 OR cr."userId" = $1) AND EXISTS (SELECT 1 FROM "Message" m WHERE m."conversationId" = c."id")
+        r#"{CONV_SELECT} WHERE (c."userId" = $1 OR cr."userId" = $1) AND {NO_TAKEDOWN} AND EXISTS (SELECT 1 FROM "Message" m WHERE m."conversationId" = c."id")
            ORDER BY c."lastMessageAt" DESC LIMIT 100"#
     ))
     .bind(user_id)
@@ -228,6 +231,8 @@ async fn unread_by_conversation(p: &Platform, user_id: &str) -> Result<HashMap<S
         r#"SELECT c."id", count(m."id") AS n
            FROM "Conversation" c
            JOIN "Creator" cr ON cr."id" = c."creatorId"
+           JOIN "User" fan ON fan."id" = c."userId" AND fan."takenDownAt" IS NULL
+           JOIN "User" cu ON cu."id" = cr."userId" AND cu."takenDownAt" IS NULL
            JOIN "Message" m ON m."conversationId" = c."id" AND m."senderId" <> $1
              AND m."createdAt" > CASE WHEN c."userId" = $1 THEN c."userReadAt" ELSE c."creatorReadAt" END
            WHERE c."userId" = $1 OR cr."userId" = $1

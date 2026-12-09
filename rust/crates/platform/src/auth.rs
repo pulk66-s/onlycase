@@ -122,6 +122,15 @@ pub fn may_moderate_role(p: &Platform, user: &User) -> bool {
     user.role == "ADMIN" && (p.settings.super_admin_email().is_none() || is_super_admin(p, &user.email))
 }
 
+/// `requisitionAccess`: the register of requisitions, the legal holds and the exports for an authority belong to the super
+/// admin only. Without SUPER_ADMIN_EMAIL: nobody in production (`missing`), any ADMIN elsewhere (`fallback`, the page warns).
+/// Returns `(allowed, fallback, missing)`.
+pub fn requisition_access(p: &Platform, user: &User) -> (bool, bool, bool) {
+    let unset = p.settings.super_admin_email().is_none();
+    let missing = unset && p.settings.production();
+    (user.role == "ADMIN" && !missing && (unset || is_super_admin(p, &user.email)), unset && !missing, missing)
+}
+
 /// `hiddenInReview` (src/server/review-visibility.ts): a collection submitted for review (IN_REVIEW) has not been approved
 /// yet, so its case page, odds, collection page, cover and favourites answer only its creator and the moderators; a shared
 /// link can't get around the review. Drafts keep each caller's own rule. `viewer`: the signed-in member (None signed out).
@@ -175,7 +184,7 @@ pub async fn current_user(p: &Platform, headers: &HeaderMap) -> Result<Option<Us
 pub async fn current_user_or_stale(p: &Platform, headers: &HeaderMap) -> Result<(Option<User>, Option<HeaderValue>)> {
     let Some(token) = cookie(headers, SESSION_COOKIE).filter(|t| !t.is_empty()) else { return Ok((None, None)) };
     match find_session_user(p, &token).await? {
-        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() => {
+        Some(user) if user.email_verified_at.is_some() && user.banned_at.is_none() && user.deleted_at.is_none() => {
             let mut member = promote_if_super_admin(p, user).await?;
             // Flag twoFactor: a moderator whose session did not pass 2FA has member rights only.
             if may_moderate(p, &member) && moderation_locked(p, &member.id, &token).await? {
@@ -198,6 +207,19 @@ pub async fn require_user(p: &Platform, headers: &HeaderMap) -> Result<User> {
 pub async fn require_admin(p: &Platform, headers: &HeaderMap) -> Result<User> {
     let user = require_user(p, headers).await?;
     if !may_moderate_role(p, &user) {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
+    if user.two_factor_locked {
+        return Err(two_factor_required(p, &user.id).await?);
+    }
+    Ok(user)
+}
+
+/// `requireRequisitionAccess`: requisitions, legal holds and exports (see [`requisition_access`]); two-factor
+/// authentication as for [`require_admin`].
+pub async fn require_requisition_access(p: &Platform, headers: &HeaderMap) -> Result<User> {
+    let user = require_user(p, headers).await?;
+    if !requisition_access(p, &user).0 {
         return Err(Error::app(ErrorCode::NOT_FOUND));
     }
     if user.two_factor_locked {

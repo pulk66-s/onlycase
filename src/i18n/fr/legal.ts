@@ -6,6 +6,7 @@ const dict: Record<string, string> = {
   "Cookies and local storage": "Cookies et stockage local",
   "Responsible play and odds": "Jeu responsable et probabilités",
   "Creator terms": "Conditions créateurs",
+  "How OnlyCase works": "Comment fonctionne OnlyCase",
   "Report content": "Signaler un contenu",
 
   "Rarity": "Rareté",

@@ -601,7 +601,7 @@ async fn accept_tx(p: &Platform, user_id: &str, trade_id: &str) -> Result<Accept
     for (receiver, from_sender) in [(user_id, true), (sender_id.as_str(), false)] {
         let mut seen = HashSet::new();
         for it in items.iter().filter(|i| i.from_sender == from_sender) {
-            if seen.insert(it.series_id.clone()) && complete_series_if_done(&mut tx, receiver, &it.series_id, now).await? && receiver == user_id {
+            if seen.insert(it.series_id.clone()) && complete_series_if_done(&mut tx, &p.flags, receiver, &it.series_id, now).await? && receiver == user_id {
                 completed += 1;
             }
         }
@@ -754,11 +754,12 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
             status: if o.status == "PENDING" && !pending { "EXPIRED".into() } else { o.status.clone() },
             created_at: iso::format(&o.created_at),
             expires_at: iso::format(&o.expires_at),
-            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&urls, &i.photo, owns(&i.photo.id), i.foil)).collect::<Result<_>>()?,
+            // A hidden photo (removed by a moderator, or taken down) is never served: no media URL at all.
+            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&urls, &i.photo, owns(&i.photo.id) && i.hidden_at.is_none(), i.foil)).collect::<Result<_>>()?,
             get: mine
                 .iter()
                 .filter(|i| i.from_sender != sent)
-                .map(|i| Ok(GetPhoto { photo: photo_view(&urls, &i.photo, owns(&i.photo.id), i.foil)?, is_new: !owns(&i.photo.id) }))
+                .map(|i| Ok(GetPhoto { photo: photo_view(&urls, &i.photo, owns(&i.photo.id) && i.hidden_at.is_none(), i.foil)?, is_new: !owns(&i.photo.id) }))
                 .collect::<Result<_>>()?,
             available: pending
                 && mine.iter().all(|i| !i.is_bonus && i.hidden_at.is_none() && TRADABLE_SERIES.contains(&i.series_status.as_str()))

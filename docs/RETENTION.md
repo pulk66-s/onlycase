@@ -26,6 +26,14 @@ Durées validées par Hugo le 8 décembre 2026, sauf les lignes marquées ⚖️
   - `npm run retention:purge -- --force` : supprime même flag coupé, pour un nettoyage ponctuel décidé à la main.
 - **Trace** : chaque passe écrit son résumé dans les logs ; une vraie passe qui a supprimé quelque chose ajoute une entrée
   `RETENTION_PURGE` au journal de modération (auteur « system », comptes par table en note).
+- **Gel judiciaire (prime sur toutes les durées)** : une donnée sous gel actif (table `LegalHold`, posé par une réquisition
+  ou un retrait d'urgence, voir [`AUTHORITIES.md`](AUTHORITIES.md)) n'est **jamais** supprimée par la purge, quelle que soit
+  sa durée. Chaque règle dit quels gels couvrent ses lignes (`heldBy` : le compte, son adresse, ses données de connexion, la
+  photo, la collection, le message, la conversation…) et `withHolds` ajoute l'exclusion à toutes les règles au même endroit
+  (purge, passe à blanc, KYC ; même SQL en Rust). Un gel levé rend la donnée purgeable à la passe suivante. Les tests posent
+  un gel sur tout et vérifient, règle par règle, que rien n'est supprimé, puis que tout part une fois les gels levés.
+  Une suppression de compte demandée pendant un gel ferme le compte tout de suite mais **reporte l'effacement** des données
+  gelées (RGPD art. 17-3-b et e) ; il se fait de lui-même à la levée du gel (et chaque jour, avant la purge).
 - **Jamais touchés** : factures et compteur de factures, achats, ouvertures (`Opening`, trigger append-only), registre des
   éclats, comptes (`User`, pseudonymisés à la suppression). Une ligne encore utilisée est exclue par sa règle (voir la
   colonne « Épargné »). Les tests vérifient qu'aucune règle ne vise ces tables.
@@ -56,8 +64,8 @@ Durées validées par Hugo le 8 décembre 2026, sauf les lignes marquées ⚖️
 | Parties de combat de cartes terminées (`CombatGame` : decks et coups) | 1 an | la fin de la partie | la partie en cours ; la progression (badges, niveau d'entraîneur) reste tant que le compte existe | Le journal des coups ne sert qu'à rejouer et vérifier une partie récente ; aucune valeur en jeu |
 | Parties de combat de cartes abandonnées en cours (`CombatGame` sans coup depuis 30 jours) | 30 jours | le dernier coup | — | Partie oubliée : supprimée sans rien compter (ni défaite ni progression) ; aucune valeur en jeu. L'historique des consentements des créateurs (`CombatConsent`) n'est jamais purgé : c'est la preuve d'un consentement |
 | Erreurs du navigateur (`ClientError`, flag `clientErrors`) | 30 jours | le dernier signalement de l'erreur ce jour-là | — | Diagnostic technique seulement ; aucune donnée personnelle (message nettoyé, fichier:ligne:colonne du site, chemin réduit, navigateur et version majeure, nombre de sessions connectées, jamais qui) ; un mois suffit pour suivre une erreur et sa correction |
-| **Identité des comptes fermés** (`RetainedIdentity` : e-mail, nom d'utilisateur, identifiant Google, date de création du compte, identifiant et nom de créateur, chiffrés par `IDENTITY_RETENTION_KEY` ; flag `retainDeletedIdentity`) ⚖️ | **1 an proposé (5 ans si l'avocat range l'e-mail dans l'identité civile, décret art. 1)** | la suppression du compte | — | **LCEN art. 6-II, décret n° 2021-1362** : informations fournies à la création du compte. Écrite seulement flag activé, dans la transaction de la suppression (le compte reste pseudonymisé aussitôt). Lue seulement par `npm run identity:reveal -- --user <id pseudonymisé> --reason "<motif>"` (motif obligatoire, journalisé `IDENTITY_REVEAL` sans les données déchiffrées). Purgée à la fin de sa durée même flag coupé. La durée vient de `RETENTION_DAYS.retainedIdentity` seule ; la politique de confidentialité écrit « 1 an » en toutes lettres : à changer avec elle |
-| Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | — | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
+| **Identité des comptes fermés** (`RetainedIdentity` : e-mail, nom d'utilisateur, identifiant Google, date de création du compte, identifiant et nom de créateur, chiffrés par `IDENTITY_RETENTION_KEY` ; flag `retainDeletedIdentity`) ⚖️ | **1 an proposé (5 ans si l'avocat range l'e-mail dans l'identité civile, décret art. 1)** | la suppression du compte | ligne d'un compte visé par un gel judiciaire actif (`LegalHold`), comme toutes les règles | **LCEN art. 6-II, décret n° 2021-1362** : informations fournies à la création du compte. Écrite seulement flag activé, à la fermeture du compte (étape jamais reportée, lue avant que le lien Google soit effacé) ; le compte est pseudonymisé aussitôt, ou plus tard si un gel judiciaire reporte l'effacement (le gel garde alors aussi cette ligne). Lue seulement par `npm run identity:reveal -- --user <id pseudonymisé> --reason "<motif>"` (motif obligatoire, journalisé `IDENTITY_REVEAL` sans les données déchiffrées). Purgée à la fin de sa durée même flag coupé. La durée vient de `RETENTION_DAYS.retainedIdentity` seule ; la politique de confidentialité écrit « 1 an » en toutes lettres : à changer avec elle |
+| Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | entrées des réquisitions, retraits d'urgence et gels (`targetType` requisition, takedown, hold) : jamais purgées, elles prouvent ce qui a été demandé, remis et conservé | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
 
 ### Conservé sans purge automatique
 
@@ -70,8 +78,12 @@ Durées validées par Hugo le 8 décembre 2026, sauf les lignes marquées ⚖️
 | Alertes de nouvelle connexion (flag `loginAlerts`) | Rien de nouveau | Aucune table : les appareils connus se lisent dans `ConnectionLog` (navigateur, système, réseau /24 ou /64, sur 90 jours). L'e-mail envoyé est dans `EmailLog` (180 jours), le compteur horaire dans `RateLimitHit` (`login-alert:<compte>`, 2 jours) ; les deux sont effacés à la suppression du compte |
 | Personnes représentées et autorisations signées (`DepictedPerson`, `DepictedAttestation`, `ModelRelease` chiffré, `ReleaseAccessLog` ; flag `modelReleases`) | Tant que les photos de la collection restent accessibles sur OnlyCase, puis 6 ans | Preuve du consentement : prescription des délits (art. 8 CPP ; C. pén. 226-1, 226-2-1). Supprimées avec un brouillon jamais publié ; aucune suppression définitive des photos publiées n'existe, donc pas de purge à brancher aujourd'hui (crochet `releasesDeletable`, docs/MODEL_RELEASES.md) |
 | Annonces aux membres (`Broadcast`) | Durée du service | Texte écrit par l'admin, pas de données personnelles (les envois sont dans `EmailLog`) |
+| Registre des réquisitions, pièces jointes, exports, gels et retraits d'urgence (`Requisition`, `RequisitionAttachment`, `RequisitionExport`, `LegalHold`, `Takedown`) ⚖️ | Sans purge pour l'instant | Preuve de ce qui a été demandé et remis aux autorités. Durée à fixer avec l'avocat (voir « À décider ») |
 
 ### À décider plus tard
+
+- **Registre des réquisitions** : combien de temps garder une réquisition close, ses pièces et la trace de ses exports
+  (5 ans comme le journal ? la prescription de l'action publique ?). Aucune règle de purge tant que ce n'est pas tranché.
 
 - **Comptes inactifs** (aucune connexion depuis 3 ans) et **comptes jamais vérifiés** : la CNIL recommande de les
   supprimer ; ça touche aux achats et aux tirages, donc à traiter à part (pseudonymisation comme une suppression).

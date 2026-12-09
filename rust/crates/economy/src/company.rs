@@ -71,7 +71,7 @@ pub fn terms_outdated(accepted: Option<&str>, locale: &str) -> bool {
 }
 
 /// (slug, title) of the legal pages.
-pub const LEGAL_PAGES: [(&str, &str); 8] = [
+pub const LEGAL_PAGES: [(&str, &str); 9] = [
     ("mentions-legales", "Legal notice"),
     ("cgu", "Terms of Use"),
     ("cgv", "Terms of Sale"),
@@ -79,5 +79,6 @@ pub const LEGAL_PAGES: [(&str, &str); 8] = [
     ("cookies", "Cookies and local storage"),
     ("jeu-responsable", "Responsible play and odds"),
     ("conditions-createurs", "Creator terms"),
+    ("fonctionnement", "How OnlyCase works"),
     ("signalement", "Report content"),
 ];

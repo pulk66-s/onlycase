@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReleaseCryptoError } from "@/lib/release-crypto";
+import { RETENTION_DAYS } from "@/lib/retention";
 import { resetDb } from "../../test/db";
 import { deleteAccount } from "./account-deletion";
 import { prisma } from "./db";
@@ -8,7 +9,9 @@ import { resetFlagCache } from "./flags";
 import {
   decryptIdentity, encryptIdentity, identityRetentionKeyring, payloadOf, reportIdentityRetentionKey, revealIdentity,
 } from "./identity-retention";
+import { liftHold, placeHold } from "./legal";
 import { hashPassword } from "./password";
+import { purgeExpiredData } from "./retention";
 
 /** Test keys only (random, never used anywhere else). */
 const KEY = "Zk3v9QpL2mX8rT4wB6nH1cY7dF0sJ5gA3eK9uV2iO8Q=";
@@ -106,6 +109,27 @@ describe("flag on", () => {
     expect(() => decryptIdentity(row, identityRetentionKeyring())).toThrow(ReleaseCryptoError);
     process.env.IDENTITY_RETENTION_KEYS_PREVIOUS = OLD_KEY;
     expect(decryptIdentity(row, identityRetentionKeyring()).email).toBe("Ann@Test.local");
+  });
+
+  it("under a legal hold: the erasure is still deferred, the row is written at closure, and the purge keeps it while held", async () => {
+    const adminId = (await prisma.user.create({ data: { email: "admin@test.local", username: "admin", role: "ADMIN" } })).id;
+    const hold = await placeHold(adminId, { entityType: "USER", ref: "ann", reason: "Requisition PV-7" });
+    expect(await deleteAccount(userId, PASSWORD)).toEqual({ erasureDeferred: true });
+    const u = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(u).toMatchObject({ email: "Ann@Test.local", username: "ann", googleId: null, passwordHash: null });
+    expect(u.erasureDeferredAt).not.toBeNull();
+    const row = await prisma.retainedIdentity.findUniqueOrThrow({ where: { userId } });
+    expect(row.deletedAt).toEqual(u.deletedAt);
+    // Read before the closure cleared the Google link.
+    expect(decryptIdentity(row, identityRetentionKeyring())).toMatchObject({ email: "Ann@Test.local", googleId: "g-ann" });
+    const later = new Date(Date.now() + (RETENTION_DAYS.retainedIdentity + 1) * 86_400_000);
+    await purgeExpiredData({ dryRun: false, now: later });
+    expect(await prisma.retainedIdentity.count({ where: { userId } })).toBe(1);
+    await liftHold(adminId, hold.id, "Case closed");
+    await expectPseudonymised(userId);
+    expect(await prisma.retainedIdentity.count({ where: { userId } })).toBe(1); // completing the erasure keeps the row
+    await purgeExpiredData({ dryRun: false, now: later });
+    expect(await prisma.retainedIdentity.count({ where: { userId } })).toBe(0);
   });
 });
 

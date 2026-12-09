@@ -12,6 +12,7 @@ import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
 import { ComplaintQueue, FactsField, NoticeQueue } from "./dsa-admin";
+import { LegalSection } from "./legal-admin";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -68,7 +69,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-const SECTIONS = ["overview", "review", "reports", "collections", "messages", "notices", "complaints", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
+const SECTIONS = ["overview", "review", "reports", "collections", "messages", "notices", "complaints", "legal", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
 type Section = (typeof SECTIONS)[number];
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
@@ -80,6 +81,9 @@ const ACTION_LABEL: Record<string, string> = {
   SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge", VIEW_MODEL_RELEASE: "Model release opened",
   RESET_TWO_FACTOR: "Two-factor authentication reset",
   RECEIVE_NOTICE: "Notice received (DSA)", DECIDE_NOTICE: "Notice decided (DSA)", SEND_STATEMENT: "Statement of reasons sent", RECEIVE_COMPLAINT: "Complaint received (DSA)", DECIDE_COMPLAINT: "Complaint decided (DSA)",
+  EMERGENCY_TAKEDOWN: "Emergency takedown", LIFT_TAKEDOWN: "Takedown lifted", PLACE_HOLD: "Legal hold placed", LIFT_HOLD: "Legal hold lifted",
+  RECORD_REQUISITION: "Requisition recorded", UPDATE_REQUISITION: "Requisition updated", VIEW_REQUISITION: "Requisition viewed", EXPORT_REQUISITION: "Data exported for an authority",
+  VIEW_REQUISITION_FILE: "Requisition file downloaded", DEFER_ERASURE: "Erasure deferred (legal hold)", COMPLETE_ERASURE: "Deferred erasure completed",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -115,7 +119,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
   }
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["notices", t("Notices (DSA)"), c?.openNotices], ["complaints", t("Complaints (DSA)"), c?.openComplaints], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["notices", t("Notices (DSA)"), c?.openNotices], ["complaints", t("Complaints (DSA)"), c?.openComplaints], ["legal", t("Authorities"), undefined], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback], ["leaderboard", t("Leaderboard"), undefined],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
     ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
@@ -141,6 +145,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "messages" && <MessageReports key={version} run={run} />}
       {section === "notices" && <NoticeQueue key={version} run={run} />}
       {section === "complaints" && <ComplaintQueue key={version} run={run} />}
+      {section === "legal" && <LegalSection run={run} toast={toast} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} superAdmin={!!overview?.superAdmin} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}

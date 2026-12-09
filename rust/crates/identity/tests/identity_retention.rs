@@ -2,7 +2,7 @@
 //!
 //! With the flag on, erasing an account first keeps what the member gave at sign-up (e-mail address, username, Google
 //! identifier, creation date, a creator's handle and display name), encrypted with `IDENTITY_RETENTION_KEY`, in
-//! `RetainedIdentity`, in the deletion's transaction; the account is pseudonymised as before. Flag on without a usable
+//! `RetainedIdentity`, at closure (whether or not a legal hold defers the erasure); the account is pseudonymised as before. Flag on without a usable
 //! key: the account is still erased and nothing is kept. Flag off: nothing changes.
 //!
 //! ## What is tested
@@ -145,4 +145,23 @@ async fn flag_on_without_a_key_still_erases_and_keeps_nothing() {
         assert_eq!(lines.len(), 1);
         assert!(lines[0].starts_with("flag retainDeletedIdentity is on but IDENTITY_RETENTION_KEY "), "{}", lines[0]);
     }
+}
+
+/// Under a legal hold on the account: the erasure is still deferred (the identity stays on the account), and the row is
+/// written at closure all the same, read before the Google link was cleared.
+#[tokio::test]
+async fn flag_on_under_a_legal_hold_the_erasure_is_still_deferred() {
+    let ctx = ctx(Some(KEY), true).await;
+    let u = ctx.member("ann", None).await;
+    ctx.exec(&format!(r#"UPDATE "User" SET "googleId" = 'g-ann' WHERE "id" = '{}'"#, u.id)).await;
+    ctx.exec(&format!(r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") VALUES ('h1', 'USER', '{}', 'ann', 'Requisition PV-7')"#, u.id)).await;
+    assert!(delete_account(&ctx.p, &u.id, None).await.unwrap());
+    let after = ctx.user_by_id(&u.id).await;
+    assert_eq!((after.email.as_str(), after.username.as_str(), after.google_id), ("ann@test.local", "ann", None));
+    assert!(after.deleted_at.is_some());
+    let (key_id, ciphertext, deleted_at): (String, Vec<u8>, chrono::NaiveDateTime) =
+        sqlx::query_as(r#"SELECT "keyId", "ciphertext", "deletedAt" FROM "RetainedIdentity" WHERE "userId" = $1"#).bind(&u.id).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(Some(deleted_at), after.deleted_at);
+    let payload = decrypt_identity(&u.id, &key_id, &ciphertext, &identity_retention_keyring(&ctx.p)).unwrap();
+    assert_eq!(payload.google_id.as_deref(), Some("g-ann"));
 }

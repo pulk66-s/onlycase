@@ -13,7 +13,9 @@ use sqlx::PgConnection;
 use platform::error::{Error, ErrorCode, Result};
 use platform::media_url::MediaUrls;
 use platform::time::iso;
-use platform::Flag;
+use platform::{Flag, Flags};
+
+use crate::draw_pool::{draw_exclusions, empty_rarities};
 use crate::Economy;
 
 
@@ -27,18 +29,24 @@ pub fn media_kind(storage_key: &str) -> &'static str {
 }
 
 /// Records series completion if the user owns every drawable photo, and grants them the bonus photos. Returns true only
-/// the first time.
-pub async fn complete_series_if_done(conn: &mut PgConnection, user_id: &str, series_id: &str, now: NaiveDateTime) -> Result<bool> {
-    let total: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "Photo" WHERE "seriesId" = $1 AND "isBonus" = false AND "pendingAt" IS NULL"#)
+/// the first time. While `excludeHiddenFromDraws` is on, a photo the draws leave out (hidden by moderation) is no longer
+/// needed, and a hidden bonus photo is not granted (`draw_pool`); while it is off, every released photo counts, as before.
+pub async fn complete_series_if_done(conn: &mut PgConnection, flags: &Flags, user_id: &str, series_id: &str, now: NaiveDateTime) -> Result<bool> {
+    let excluded: Vec<String> = draw_exclusions(&mut *conn, flags, series_id).await?.map(|e| e.into_iter().collect()).unwrap_or_default();
+    let total: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM "Photo" WHERE "seriesId" = $1 AND "isBonus" = false AND "pendingAt" IS NULL AND NOT ("id" = ANY($2))"#,
+    )
         .bind(series_id)
+        .bind(&excluded)
         .fetch_one(&mut *conn)
         .await?;
     let owned: i64 = sqlx::query_scalar(
         r#"SELECT count(*) FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
-           WHERE i."userId" = $1 AND p."seriesId" = $2 AND p."isBonus" = false"#,
+           WHERE i."userId" = $1 AND p."seriesId" = $2 AND p."isBonus" = false AND NOT (p."id" = ANY($3))"#,
     )
     .bind(user_id)
     .bind(series_id)
+    .bind(&excluded)
     .fetch_one(&mut *conn)
     .await?;
     if owned < total {
@@ -55,12 +63,13 @@ pub async fn complete_series_if_done(conn: &mut PgConnection, user_id: &str, ser
     }
     sqlx::query(
         r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source", "firstObtainedAt")
-           SELECT $1, "id", 1, 'REWARD', $3 FROM "Photo" WHERE "seriesId" = $2 AND "isBonus" = true
+           SELECT $1, "id", 1, 'REWARD', $3 FROM "Photo" WHERE "seriesId" = $2 AND "isBonus" = true AND NOT ("id" = ANY($4))
            ON CONFLICT ("userId", "photoId") DO NOTHING"#,
     )
     .bind(user_id)
     .bind(series_id)
     .bind(now)
+    .bind(&excluded)
     .execute(&mut *conn)
     .await?;
     Ok(true)
@@ -183,7 +192,7 @@ impl Economy {
         let series: Option<SeriesRow> = sqlx::query_as(
             r#"SELECT s."id", s."slug", s."title", s."status"::text AS "status", s."rarities", s."shardConfig",
                       cr."active" AS "creatorActive", cr."userId" AS "creatorUserId"
-               FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."slug" = $1"#,
+               FROM "Series" s JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE s."slug" = $1 AND s."takenDownAt" IS NULL"#,
         )
         .bind(series_slug)
         .fetch_optional(&self.p.pool)
@@ -254,7 +263,25 @@ impl Economy {
                 }
             })
             .collect();
-        let drawable: Vec<&CollectionPhoto> = photos.iter().filter(|p| !p.is_bonus).collect();
+        // While `excludeHiddenFromDraws` is on, the photos the draws leave out are not counted (completion no longer needs
+        // them), and a case with a rarity left without photos can't be opened (`draw_pool`); while it is off (None),
+        // everything is as before.
+        let excluded = draw_exclusions(&mut *self.p.pool.acquire().await?, &self.p.flags, &series.id).await?;
+        let is_excluded = |id: &str| excluded.as_ref().is_some_and(|e| e.contains(id));
+        let drawable: Vec<&CollectionPhoto> = photos.iter().filter(|p| !p.is_bonus && !is_excluded(&p.id)).collect();
+        let cases: Vec<&CaseRow> = match &excluded {
+            None => cases.iter().collect(),
+            Some(ex) => {
+                let in_draw = || photos.iter().filter(|p| !p.is_bonus).map(|p| (p.id.as_str(), p.rarity.as_str()));
+                let mut open = Vec::new();
+                for c in &cases {
+                    if empty_rarities(&DrawConfig::parse(&c.draw_config)?, &tiers, in_draw(), Some(ex)).is_empty() {
+                        open.push(c);
+                    }
+                }
+                open
+            }
+        };
 
         // Cases the user can craft with this collection's shards (a creator can't open their own).
         let craftable = series.status == "LIVE" && series.creator_active && series.creator_user_id != user_id;

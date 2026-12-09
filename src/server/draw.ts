@@ -6,6 +6,7 @@ import { drawFloats } from "@/lib/draw/fairness";
 import { FOIL_CHANCE, isFoil, spareRegular } from "@/lib/draw/foil";
 import { completeSeriesIfDone, releasedPhoto } from "./collection";
 import { prisma, type Tx } from "./db";
+import { drawExclusions, emptyRarities } from "./draw-pool";
 import { AppError } from "./errors";
 import { isEnabled } from "./flags";
 import { mediaUrls } from "./media-url";
@@ -121,6 +122,10 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
   // still joins the inventory), so it is never paid twice. Otherwise (either flag off, or a copy decraft can never take)
   // the duplicate credits its value at once, as before.
   const shardsOnDecraftOnly = (await isEnabled("shardsOnDecraftOnly")) && (await isEnabled("decraft"));
+  // Photos hidden by moderation, left out of these draws while `excludeHiddenFromDraws` is on (null while off: nothing is
+  // left out, as before). A rarity the draw can reach with no photo left closes the drop rather than changing its odds.
+  const excluded = await drawExclusions(tx, seriesId);
+  if (excluded && emptyRarities(drawCfg, tiers, kase.series.photos, excluded).length > 0) throw new AppError("CASE_UNAVAILABLE");
 
   // 1. Draws (pure computation, nothing written yet)
   let pity: Pity = { sinceLegendary: pityRow.sinceLegendary, sinceRare: pityRow.sinceRare };
@@ -129,7 +134,8 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
     const nonce = seed.nextNonce + index;
     const [u1, u2, u3] = drawFloats(seed.seed, clientSeed, nonce);
     const rarity = rollRarity(u1, pity, drawCfg);
-    const pool = kase.series.photos.filter((p) => p.rarity === tiers[rarity].key);
+    const inRarity = kase.series.photos.filter((p) => p.rarity === tiers[rarity].key);
+    const pool = excluded ? inRarity.filter((p) => !excluded.has(p.id)) : inRarity;
     if (pool.length === 0) throw new Error(`Series ${seriesId} has no ${tiers[rarity].key} photo`);
     const photo = pickPhoto(u2, pool, owned);
     const isNew = !owned.has(photo.id);
@@ -147,6 +153,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       shardsGained: paidOnDecraft ? 0 : duplicateValue,
       decraftValue: paidOnDecraft && duplicateValue > 0 ? duplicateValue : undefined,
       pityBefore: pity,
+      excludedPhotoIds: pool.length < inRarity.length ? inRarity.filter((p) => excluded?.has(p.id)).map((p) => p.id) : [],
     });
     pity = nextPity(pity, rarity, drawCfg);
   }
@@ -170,6 +177,7 @@ export async function fulfillInTx(tx: Tx, purchaseId: string): Promise<FulfillRe
       shardsGained: d.shardsGained,
       pityLegendaryBefore: d.pityBefore.sinceLegendary,
       pityRareBefore: d.pityBefore.sinceRare,
+      excludedPhotoIds: d.excludedPhotoIds,
       createdAt: now,
     })),
     select: { id: true, index: true },

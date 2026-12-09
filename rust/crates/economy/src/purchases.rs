@@ -165,6 +165,9 @@ impl Economy {
         }
 
         let kase = sellable_case(&mut tx, input.case_slug, input.user_id, "You can't buy your own draws.").await?;
+        if !crate::draw_pool::case_openable(&mut tx, &self.p.flags, &kase.id).await? {
+            return Err(Error::app(ErrorCode::CASE_UNAVAILABLE));
+        }
         let amount_cents = if input.quantity == 10 { kase.bundle_price_cents } else { kase.price_cents };
         if let Some(limit) = user.weekly_spend_limit_cents {
             let spent = weekly_spend_cents(&mut tx, input.user_id, now).await?;

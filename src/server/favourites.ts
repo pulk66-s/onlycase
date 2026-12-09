@@ -13,12 +13,12 @@ import { searchCatalog } from "./search";
  * collection in review only by its creator).
  */
 async function visibleCaseId(userId: string, slug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, series: { select: { status: true, creator: { select: { userId: true } } } } } });
-  if (!kase || kase.series.status === "DRAFT" || hiddenInReview(kase.series.status, kase.series.creator.userId, userId)) throw new AppError("NOT_FOUND");
+  const kase = await prisma.case.findUnique({ where: { slug }, select: { id: true, series: { select: { status: true, takenDownAt: true, creator: { select: { userId: true } } } } } });
+  if (!kase || kase.series.status === "DRAFT" || kase.series.takenDownAt || hiddenInReview(kase.series.status, kase.series.creator.userId, userId)) throw new AppError("NOT_FOUND");
   return kase.id;
 }
 
-const countOf = (userId: string) => prisma.favourite.count({ where: { userId, case: { series: { status: { not: "DRAFT" } } } } });
+const countOf = (userId: string) => prisma.favourite.count({ where: { userId, case: { series: { status: { not: "DRAFT" }, takenDownAt: null } } } });
 
 /** Stars a case. Starring it again keeps the first date. */
 export async function addFavourite(userId: string, caseSlug: string) {
