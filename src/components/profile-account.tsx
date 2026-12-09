@@ -71,6 +71,13 @@ export function AccountSection({ p, toast, onChanged }: { p: Profile; toast: (m:
     } catch (err) { toast((err as Error).message); }
   }
 
+  async function toggleNewsletter(enabled: boolean) {
+    try {
+      await api("/api/me/newsletter", json("PUT", { enabled }));
+      await onChanged();
+    } catch (err) { toast((err as Error).message); }
+  }
+
   const newName = username.trim();
   return (
     <section className="section wide" id="account">
@@ -115,6 +122,16 @@ export function AccountSection({ p, toast, onChanged }: { p: Profile; toast: (m:
               <i aria-hidden />
             </label>
           } />
+
+        {flags.newsletter && (
+          <Row icon="bell" title={t("Weekly newsletter")} value={t("Once a week, the new features and fixes of OnlyCase.")}
+            action={
+              <label className="switch">
+                <input type="checkbox" role="switch" checked={p.newsletter} onChange={(e) => void toggleNewsletter(e.target.checked)} aria-label={t("Weekly newsletter")} />
+                <i aria-hidden />
+              </label>
+            } />
+        )}
       </div>
       <p className="note">{t("Account emails (verification, password reset, invoices) are always sent.")}</p>
     </section>

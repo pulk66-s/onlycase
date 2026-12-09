@@ -9,6 +9,7 @@ import { FEEDBACK_RATINGS } from "@/lib/beta-score";
 import type { FlagState } from "@/lib/flags";
 import { setFlagsLocally, useFlags } from "./flags";
 import { Broadcasts } from "./broadcasts";
+import { NewsletterAdmin } from "./newsletter-admin";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
 import { ComplaintQueue, FactsField, NoticeQueue } from "./dsa-admin";
@@ -151,7 +152,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} superAdmin={!!overview?.superAdmin} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
-      {section === "mail" && <Broadcasts toast={toast} />}
+      {section === "mail" && <><NewsletterAdmin toast={toast} /><Broadcasts toast={toast} /></>}
       {section === "sent" && <EmailLog key={version} toast={toast} />}
       {section === "log" && <Journal key={version} />}
     </div>

@@ -55,6 +55,7 @@ export async function getProfile(userId: string) {
     googleLinked: user.googleId !== null,
     spendAlert: spendAlertLevel(spentWeek, user.weeklySpendLimitCents),
     spendAlertEmails: user.spendAlertEmails,
+    newsletter: user.newsletterOptOutAt === null,
     selfExcludedUntil: user.selfExcludedUntil && user.selfExcludedUntil.getTime() > Date.now() ? user.selfExcludedUntil : null,
     weeklySpendLimitCents: user.weeklySpendLimitCents,
     pendingLimit: user.pendingWeeklySpendLimitCents !== null && user.pendingLimitAt ? { cents: user.pendingWeeklySpendLimitCents, effectiveAt: user.pendingLimitAt } : null,

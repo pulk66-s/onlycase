@@ -42,6 +42,11 @@ export async function register() {
   const { runDailyRetention } = await import("./server/retention");
   shutdown.every("retention purge", 24 * 60 * 60_000, () => runDailyRetention());
 
+  // Weekly newsletter (flag `newsletter`): every 15 minutes, draft last week's once it is over and, on Monday from 10:00
+  // (Paris), email the super admin once that it is ready to review. Nothing goes to the members until they send it.
+  const { runWeeklyNewsletter } = await import("./server/newsletter");
+  shutdown.every("weekly newsletter", 15 * 60_000, () => runWeeklyNewsletter());
+
   // « Top créateurs »: every 10 minutes, compute the rankings again once 6 h (Paris) has passed. Kept in memory; nothing
   // right after start-up (not due yet: the first request computes them when missing).
   const { refreshTopCreatorsIfDue } = await import("./server/top-creators");
