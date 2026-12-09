@@ -5,6 +5,7 @@ import { mails, sendMail } from "./mail";
 import { issueInvoice, type SellerSnapshot } from "./invoices";
 import { checkSpendAlert } from "./spend-alerts";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
+import { caseOpenable } from "./draw-pool";
 import { FREE_PROVIDERS, fulfillInTx, lockPurchase, type FulfillResult, type LockedPurchase } from "./draw";
 import { AppError } from "./errors";
 import { assertAgeVerified } from "./flags";
@@ -64,6 +65,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
       if (!kase) throw new AppError("NOT_FOUND");
       if (!kase.active || kase.series.status !== "LIVE" || !kase.series.creator.active) throw new AppError("CASE_UNAVAILABLE");
       if (kase.series.creator.userId === userId) throw new AppError("OWN_CASE", "You can't buy your own draws.");
+      if (!(await caseOpenable(tx, kase))) throw new AppError("CASE_UNAVAILABLE");
 
       const amountCents = quantity === 10 ? kase.bundlePriceCents : kase.priceCents;
       if (user.weeklySpendLimitCents !== null) {

@@ -169,14 +169,14 @@ tous les autres.
 
 ## `flags.rs`, les interrupteurs
 
-**Fonctionnalité.** Les 32 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts`, `subscriptionCancellation` et `dsa`. Une ligne de `FeatureFlag` remplace le
+**Fonctionnalité.** Les 33 flags de `src/lib/flags.ts` sont actifs par défaut, sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts`, `subscriptionCancellation`, `excludeHiddenFromDraws` et `dsa`. Une ligne de `FeatureFlag` remplace le
 défaut, l'état est mis en cache 3 secondes, et un changement est journalisé (`TOGGLE_FLAG`) seulement s'il change
 vraiment quelque chose. L'achat et les actions apparentées exigent un âge vérifié, sauf si le flag `ageVerification`
 est coupé.
 
 | Test | Comportement attendu |
 |---|---|
-| `the_flags_are_those_of_typescript` | Les 32 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts`, `subscriptionCancellation` et `dsa`, avec leurs libellés |
+| `the_flags_are_those_of_typescript` | Les 33 flags du TS, dans le même ordre, actifs par défaut sauf `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts`, `subscriptionCancellation`, `excludeHiddenFromDraws` et `dsa`, avec leurs libellés |
 | `rows_override_the_defaults` | Une ligne coupe son flag, une ligne inconnue est ignorée ; forme JSON de `GET /api/flags` |
 | `the_state_is_cached_until_reset` | Un changement fait ailleurs n'est visible qu'après le cache ou un reset |
 | `require_refuses_a_switched_off_feature` | Flag coupé : 503 `FEATURE_DISABLED` « This feature is temporarily unavailable. » |

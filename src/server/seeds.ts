@@ -106,7 +106,8 @@ export async function rotateSeed(userId: string) {
  * Recomputes every opening made with a revealed seed: the rarity (seed + pity) AND the photo
  * (number u2 + the rarity's photos + the user's collection at that moment).
  * Assumption: a case's drawConfig and a series' photos no longer change once openings have started, except for photos added
- * after publication, which enter the computation only from their approval (`releasedAt`).
+ * after publication, which enter the computation only from their approval (`releasedAt`), and photos hidden by moderation,
+ * which an opening records as left out (`excludedPhotoIds`, flag `excludeHiddenFromDraws`, src/server/draw-pool.ts).
  */
 export async function verifySeed(userId: string, seedId: string) {
   const seed = await prisma.serverSeed.findFirst({ where: { id: seedId, userId } });
@@ -143,7 +144,7 @@ export async function verifySeed(userId: string, seedId: string) {
     if (!history.has(sid)) history.set(sid, await loadSeriesHistory(userId, sid));
     const h = history.get(sid)!;
 
-    const poolAt = h.photos.filter((p) => p.rarity === o.rarity && p.releasedAt <= o.createdAt);
+    const poolAt = h.photos.filter((p) => p.rarity === o.rarity && p.releasedAt <= o.createdAt && !o.excludedPhotoIds.includes(p.id));
     const before = h.openings.filter((x) => x.createdAt < o.createdAt || (x.createdAt.getTime() === o.createdAt.getTime() && x.purchaseId === o.purchaseId && x.index < o.index));
     const ownedBase = new Set(before.map((x) => x.photoId));
     for (const c of h.crafts) if (c.createdAt < o.createdAt) ownedBase.add(c.photoId);

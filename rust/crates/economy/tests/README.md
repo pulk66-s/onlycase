@@ -111,6 +111,27 @@ tirage sont comptées dans `InventoryItem.creditedCopies` (ce qu'elles deviennen
 | `on_a_new_photo_has_no_decraft_value` | Allumé : une nouvelle photo n'a pas de `decraftValue` (absente du JSON) ; un doublon ×1 en a une |
 | `on_the_draws_still_verify` | Allumé puis éteint : après révélation de la graine, les 20 tirages se vérifient (les shards ne font pas partie de la preuve) |
 
+## `exclude_hidden.rs`, une photo masquée ou retirée n'est plus tirée (flag `excludeHiddenFromDraws`)
+
+**Fonctionnalité.** Flag allumé (éteint par défaut), `fulfill_in_tx` écarte du tirage de la rareté obtenue toute photo
+masquée par la modération (`hiddenAt`) ou sous retrait d'urgence actif, et l'inscrit sur l'ouverture
+(`excludedPhotoIds`) pour que la vérification rejoue le même lot. La rareté est tirée avec les chances publiées,
+inchangées. Une rareté atteignable sans plus aucune photo ferme le tirage (CASE_UNAVAILABLE, rien de débité). La
+complétion n'exige plus les photos écartées et une photo bonus masquée n'est pas offerte. Éteint : rien ne change.
+
+**Méthode.** Photo n°1 masquée, n°2 sous retrait (sans `hiddenAt`, pour vérifier que le retrait suffit) ; caisse « tout
+Commun » et autres Communes possédées, donc sans le flag la règle anti-doublon tire n°1 ou n°2. Mêmes cas que
+`src/server/draw-hidden.test.ts` (parrainage, abonnement et série passent par le même `fulfill_in_tx`).
+
+| Test | Comportement attendu |
+|---|---|
+| `off_a_hidden_or_taken_down_photo_is_still_drawn_and_nothing_is_recorded` | Éteint : les deux premiers tirages donnent n°1 et n°2, aucune ouverture n'inscrit de photo écartée |
+| `on_paid_and_crafted_draws_leave_them_out_and_record_them` | Allumé : ×10 payé et craft ne donnent jamais n°1 ni n°2 ; chaque ouverture inscrit [n°1, n°2] |
+| `on_the_draws_still_verify_and_a_tampered_record_does_not` | Allumé : les 20 tirages se vérifient ; une ouverture qui prétend avoir écarté sa propre photo ne se vérifie plus |
+| `the_empty_rarities_are_those_the_draw_can_reach` | `reachable` / `empty_rarities` : rareté avec un taux, ou la plus haute tant que sa pity peut la forcer |
+| `on_a_rarity_left_without_photos_closes_the_drop_without_charging_anything` | Légendaire unique masquée : éteint, l'achat passe ; allumé, achat et craft refusés (solde intact, aucune ouverture), la collection ne propose plus la caisse ; rétablie, ×10 normal |
+| `on_completion_no_longer_needs_the_photos_left_out_and_a_hidden_bonus_is_not_granted` | Allumé : complétion sans n°1 ni n°2, bonus masqué non offert, collection 16/16 |
+
 ## `craft.rs`, ouvrir une caisse avec des shards
 
 **Fonctionnalité.** Les doublons rapportent des shards de leur collection. Les shards permettent d'ouvrir gratuitement

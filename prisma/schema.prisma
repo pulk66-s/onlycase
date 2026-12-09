@@ -539,6 +539,9 @@ model Opening {
   shardsGained        Int
   pityLegendaryBefore Int
   pityRareBefore      Int
+  /// Photos of the drawn rarity left out of this draw because moderation had hidden them (flag `excludeHiddenFromDraws`,
+  /// src/server/draw-pool.ts): the verification takes them out of the pool too. Empty when nothing was left out.
+  excludedPhotoIds    String[]   @default([])
   createdAt           DateTime   @default(now())
 
   shardTransaction ShardTransaction?

@@ -601,7 +601,7 @@ async fn accept_tx(p: &Platform, user_id: &str, trade_id: &str) -> Result<Accept
     for (receiver, from_sender) in [(user_id, true), (sender_id.as_str(), false)] {
         let mut seen = HashSet::new();
         for it in items.iter().filter(|i| i.from_sender == from_sender) {
-            if seen.insert(it.series_id.clone()) && complete_series_if_done(&mut tx, receiver, &it.series_id, now).await? && receiver == user_id {
+            if seen.insert(it.series_id.clone()) && complete_series_if_done(&mut tx, &p.flags, receiver, &it.series_id, now).await? && receiver == user_id {
                 completed += 1;
             }
         }

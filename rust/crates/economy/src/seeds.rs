@@ -181,6 +181,8 @@ struct OpeningRow {
     pity_legendary_before: i32,
     pity_rare_before: i32,
     created_at: NaiveDateTime,
+    /// Photos of the drawn rarity the draw left out (hidden by moderation, flag `excludeHiddenFromDraws`).
+    excluded_photo_ids: Vec<String>,
     draw_config: Value,
     series_id: String,
     rarities: Value,
@@ -275,9 +277,10 @@ impl Economy {
     }
 
     /// Recomputes every opening made with a revealed seed: the rarity (seed + pity), the photo (number u2 + the rarity's
-    /// photos + the user's collection at that moment) AND the foil (number u3 + the opening's foil chance). Assumption: a case's drawConfig and a series' photos no longer
-    /// change once openings have started, except for photos added after publication, which enter the computation only
-    /// from their approval (`releasedAt`).
+    /// photos + the user's collection at that moment) AND the foil (number u3 + the opening's foil chance). Assumption: a
+    /// case's drawConfig and a series' photos no longer change once openings have started, except for photos added after
+    /// publication, which enter the computation only from their approval (`releasedAt`), and photos hidden by moderation,
+    /// which an opening records as left out (`excludedPhotoIds`, flag `excludeHiddenFromDraws`).
     pub async fn verify_seed(&self, user_id: &str, seed_id: &str) -> Result<VerifyReport> {
         let seed: Option<RevealedSeed> =
             sqlx::query_as(r#"SELECT "id", "seed", "hash", "nextNonce", "revealedAt" FROM "ServerSeed" WHERE "id" = $1 AND "userId" = $2"#)
@@ -292,7 +295,8 @@ impl Economy {
 
         let openings: Vec<OpeningRow> = sqlx::query_as(
             r#"SELECT o."id", o."purchaseId", o."index", o."clientSeed", o."nonce", o."rarity", o."photoId", o."isNew", o."foil", o."foilChance",
-                      o."pityLegendaryBefore", o."pityRareBefore", o."createdAt", c."drawConfig", c."seriesId", s."rarities"
+                      o."pityLegendaryBefore", o."pityRareBefore", o."createdAt", COALESCE(o."excludedPhotoIds", '{}') AS "excludedPhotoIds",
+                      c."drawConfig", c."seriesId", s."rarities"
                FROM "Opening" o JOIN "Case" c ON c."id" = o."caseId" JOIN "Series" s ON s."id" = c."seriesId"
                WHERE o."serverSeedId" = $1 ORDER BY o."nonce" ASC"#,
         )
@@ -334,7 +338,8 @@ impl Economy {
             }
             let h = &history[&o.series_id];
 
-            let pool_at: Vec<&HistoryPhoto> = h.photos.iter().filter(|p| p.rarity == o.rarity && p.released_at <= o.created_at).collect();
+            let pool_at: Vec<&HistoryPhoto> =
+                h.photos.iter().filter(|p| p.rarity == o.rarity && p.released_at <= o.created_at && !o.excluded_photo_ids.contains(&p.id)).collect();
             let mut owned_base: HashSet<&str> = h
                 .openings
                 .iter()
