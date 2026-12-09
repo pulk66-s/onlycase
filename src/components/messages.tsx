@@ -79,7 +79,7 @@ const initials = (name: string) => name.slice(0, 2).toUpperCase();
 export function MessageBubble({ count, lifted, onOpen }: { count: number; lifted: boolean; onOpen: () => void }) {
   const t = useT();
   return (
-    <button key={count} className={`msg-bubble${lifted ? " lifted" : ""}`} onClick={onOpen} aria-label={count === 1 ? t("{n} unread message. Open messages", { n: count }) : t("{n} unread messages. Open messages", { n: count })}>
+    <button key={count} className={`msg-bubble${lifted ? " lifted" : ""}`} onClick={onOpen} aria-label={t.plural(count, { one: "{n} unread message. Open messages", other: "{n} unread messages. Open messages" })}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" /></svg>
       <span className="msg-bubble-count">{count > 99 ? "99+" : count}</span>
     </button>
@@ -120,7 +120,7 @@ export function MessagesView({ openId, toast, onRead }: { openId: string | null;
               <span className="conv-last">{c.last.mine ? t("You: ") : ""}{c.last.body}</span>
             </div>
             <small className="note">{time(c.last.createdAt, locale)}</small>
-            {c.unread > 0 && <span className="badge" aria-label={t("{n} unread", { n: c.unread })}>{c.unread}</span>}
+            {c.unread > 0 && <span className="badge" aria-label={t.plural(c.unread, "{n} unread")}>{c.unread}</span>}
           </button>
         ))}
       </div>

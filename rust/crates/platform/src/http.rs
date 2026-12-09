@@ -4,10 +4,9 @@
 //! - [`localize`] (middleware) translates that message into the request's language (`oc_locale` cookie), like
 //!   `errorResponse(e, req)`.
 //! - [`same_origin`] (middleware) is the CSRF check of `handle()`.
-//! - Request bodies are read like `await req.json()`: a body that is not JSON is an uncaught exception in Node, so a
-//!   500 `INTERNAL` here as well.
+//! - Request bodies are read capped, like `readJson(req)` (src/server/request-body.ts, [`crate::request_body`]): over the
+//!   cap 413 `PAYLOAD_TOO_LARGE`, a body that is not JSON 400 `INVALID_JSON`.
 
-use axum::body::Bytes;
 use axum::extract::Request;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
@@ -16,6 +15,7 @@ use axum::Json;
 use serde_json::{json, Value};
 
 use crate::error::{Error, Issue, Vars};
+use crate::request_body::BodyBytes;
 use crate::i18n::{locale_of, translate};
 
 /// What [`localize`] needs to translate an error response.
@@ -52,10 +52,23 @@ impl IntoResponse for Error {
     }
 }
 
-/// Middleware: error messages in the request's language.
+/// Middleware: error messages in the request's language (among the always-on languages).
 pub async fn localize(req: Request, next: Next) -> Response {
     let locale = locale_of(req.headers());
-    let res = next.run(req).await;
+    localized(locale, next.run(req).await)
+}
+
+/// [`localize`] with the languages on offer right now (`errorResponse(e, req, await enabledLocales())`): a language behind
+/// a flag counts while its flag is on. The flags are only read when some language is gated.
+pub async fn localize_offered(axum::extract::State(p): axum::extract::State<crate::AppState>, req: Request, next: Next) -> Response {
+    let locale = match crate::i18n::enabled_locales(&p.flags).await {
+        Ok(enabled) => crate::i18n::locale_of_enabled(req.headers(), &enabled),
+        Err(_) => locale_of(req.headers()),
+    };
+    localized(locale, next.run(req).await)
+}
+
+fn localized(locale: crate::Locale, res: Response) -> Response {
     if let Some(l) = res.extensions().get::<Localizable>().cloned() {
         let status = res.status();
         let message = translate(locale, &l.template, &l.vars);
@@ -135,8 +148,9 @@ pub fn assert_same_origin(method: &Method, headers: &HeaderMap, app_url: Option<
 }
 
 /// Routes the Next.js app does not wrap in `handle()`: they make their own origin check (and answer in their own
-/// format), so the common layer leaves them alone. Only `access-requests/decide`, which answers with an HTML page.
-pub const ORIGIN_CHECK_EXEMPT: &[&str] = &["/api/access-requests/decide"];
+/// format), so the common layer leaves them alone: `access-requests/decide`, which answers with an HTML page, and
+/// `csp-report`, which browsers post with whatever Origin (none, `null`) and which changes no state.
+pub const ORIGIN_CHECK_EXEMPT: &[&str] = &["/api/access-requests/decide", "/api/csp-report"];
 
 /// Middleware form of [`assert_same_origin`] (`APP_URL` from the settings), skipping [`ORIGIN_CHECK_EXEMPT`].
 pub async fn same_origin(axum::extract::State(p): axum::extract::State<crate::AppState>, req: Request, next: Next) -> Response {
@@ -151,12 +165,27 @@ pub async fn same_origin(axum::extract::State(p): axum::extract::State<crate::Ap
 
 /// Wraps a router with the layers every route of `handle()` gets: origin check, then translated errors.
 pub fn with_common_layers(router: axum::Router<crate::AppState>, state: crate::AppState) -> axum::Router {
-    router.layer(axum::middleware::from_fn_with_state(state.clone(), same_origin)).layer(axum::middleware::from_fn(localize)).with_state(state)
+    router.layer(axum::middleware::from_fn_with_state(state.clone(), same_origin)).layer(axum::middleware::from_fn_with_state(state.clone(), localize_offered)).with_state(state)
 }
 
-/// `await req.json()`: the parsed body; anything that is not JSON is a 500, as in Node.
-pub fn json_body(body: &Bytes) -> Result<Value, Error> {
-    serde_json::from_slice(body).map_err(|e| Error::internal(format!("request body is not JSON: {e}")))
+/// `readJson(req)` (src/server/request-body.ts): the parsed body; 413 `PAYLOAD_TOO_LARGE` when a [`CappedBody`] was over
+/// its cap, 400 `INVALID_JSON` when the body is not JSON. A leading UTF-8 BOM is dropped, as `TextDecoder` does.
+///
+/// [`CappedBody`]: crate::request_body::CappedBody
+pub fn json_body(body: &impl BodyBytes) -> Result<Value, Error> {
+    let bytes = body.body_bytes()?;
+    serde_json::from_slice(strip_bom(bytes)).map_err(|_| Error::msg(crate::ErrorCode::INVALID_JSON, "The request body is not valid JSON."))
+}
+
+/// `readOptionalJson(req)`: for a route whose body is optional, anything that is not JSON reads as `{}`; an oversized body
+/// is still refused.
+pub fn optional_json_body(body: &impl BodyBytes) -> Result<Value, Error> {
+    let bytes = body.body_bytes()?;
+    Ok(serde_json::from_slice(strip_bom(bytes)).unwrap_or_else(|_| serde_json::json!({})))
+}
+
+fn strip_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(bytes)
 }
 
 /// `Number(s)` for a string (`z.coerce.number()`): `None` stands for `NaN`. Trimmed like `String.prototype.trim`; empty

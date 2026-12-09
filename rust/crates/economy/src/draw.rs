@@ -1,10 +1,10 @@
 //! Dealing the draws of a paid purchase (`src/server/draw.ts`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDateTime;
 use draw_engine::fairness::draw_floats;
-use draw_engine::foil::{is_foil, FOIL_CHANCE};
+use draw_engine::foil::{is_foil, spare_regular, FOIL_CHANCE};
 use draw_engine::rarity::{parse_tiers, tier_info, Tier, TierInfo};
 use draw_engine::{case_craft_cost, next_pity, pick_photo, roll_rarity, DrawConfig, Pity, ShardConfig};
 use serde::Serialize;
@@ -12,6 +12,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use crate::collection::{complete_series_if_done, media_kind};
+use crate::draw_pool::{draw_exclusions, empty_rarities};
 use platform::media_url::MediaUrls;
 use platform::error::{Error, ErrorCode, Result};
 use crate::seeds::lock_active_seed;
@@ -54,7 +55,13 @@ pub struct DrawResult {
     pub is_new: bool,
     /// Shiny version of the photo.
     pub foil: bool,
+    /// Shards credited by the draw itself: what a duplicate gives, or 0 for a new photo (and for a duplicate decraft can
+    /// take while `shardsOnDecraftOnly` and `decraft` are both on).
     pub shards_gained: i32,
+    /// Only on a duplicate that earned nothing at draw time because of `shardsOnDecraftOnly` (absent otherwise, so the
+    /// answer is unchanged while the flag is off): the shards decrafting a copy of it gives, for the opening screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decraft_value: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -137,7 +144,10 @@ struct Draw {
     is_new: bool,
     foil: bool,
     shards_gained: i32,
+    decraft_value: Option<i32>,
     pity_before: Pity,
+    /// Photos of the drawn rarity this draw left out (flag `excludeHiddenFromDraws`), recorded for the verification.
+    excluded_photo_ids: Vec<String>,
 }
 
 /// Deals the draws of a paid purchase, inside the caller's transaction. Idempotent: an already-dealt purchase returns its
@@ -198,18 +208,32 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
     // Normally impossible: the purchase already rejects a seed without a client seed, and rotation is blocked while a
     // purchase is in progress.
     let client_seed = seed.client_seed.clone().ok_or(Error::app(ErrorCode::CLIENT_SEED_REQUIRED))?;
-    let mut owned: HashSet<String> = sqlx::query_scalar(
-        r#"SELECT i."photoId" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
+    let items: Vec<(String, i32, i32)> = sqlx::query_as(
+        r#"SELECT i."photoId", i."quantity", i."foils" FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId" WHERE i."userId" = $1 AND p."seriesId" = $2"#,
     )
     .bind(user_id)
     .bind(series_id)
     .fetch_all(&mut *conn)
-    .await?
-    .into_iter()
-    .collect();
+    .await?;
+    let mut owned: HashSet<String> = items.iter().map(|(id, _, _)| id.clone()).collect();
+    // Copies and foils held of each photo, followed draw by draw: tells whether a drawn copy can ever be decrafted.
+    let mut held: HashMap<String, (i32, i32)> = items.into_iter().map(|(id, quantity, foils)| (id, (quantity, foils))).collect();
 
     // Foil roll of these draws; None while the `foils` flag is off: no roll at all, like the openings made before foils.
     let foil_chance = if p.flags.is_enabled(Flag::Foils).await? { Some(FOIL_CHANCE) } else { None };
+    // Read once for the whole purchase, so a ×10 never mixes both rules. With `shardsOnDecraftOnly` and `decraft` both on,
+    // a duplicate that decrafting can take credits nothing now: its shards come when the member decrafts the copy (which
+    // still joins the inventory), so it is never paid twice. Otherwise (either flag off, or a copy decraft can never take)
+    // the duplicate credits its value at once, as before.
+    let shards_on_decraft_only = p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await? && p.flags.is_enabled(Flag::Decraft).await?;
+    // Photos hidden by moderation, left out of these draws while `excludeHiddenFromDraws` is on (None while off: nothing is
+    // left out, as before). A rarity the draw can reach with no photo left closes the drop rather than changing its odds.
+    let excluded = draw_exclusions(&mut *conn, &p.flags, series_id).await?;
+    if let Some(ex) = &excluded {
+        if !empty_rarities(&draw_cfg, &tiers, photos.iter().map(|p| (p.id.as_str(), p.rarity.as_str())), Some(ex)).is_empty() {
+            return Err(Error::app(ErrorCode::CASE_UNAVAILABLE));
+        }
+    }
 
     // 1. Draws (pure computation, nothing written yet)
     let mut pity = Pity { since_legendary, since_rare };
@@ -219,17 +243,25 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let (u1, u2, u3) = draw_floats(&seed.seed, &client_seed, i64::from(nonce));
         let rarity = roll_rarity(u1, pity, &draw_cfg);
         let tier = tiers.get(rarity).ok_or_else(|| Error::Internal(format!("Series {series_id} has no rarity #{rarity}")))?;
-        let pool: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
+        let in_rarity: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
+        let is_excluded = |p: &PhotoRow| excluded.as_ref().is_some_and(|e| e.contains(&p.id));
+        let pool: Vec<&PhotoRow> = in_rarity.iter().copied().filter(|p| !is_excluded(p)).collect();
+        let excluded_photo_ids: Vec<String> = in_rarity.iter().filter(|p| is_excluded(p)).map(|p| p.id.clone()).collect();
         let photo = (*pick_photo(u2, &pool, |p| owned.contains(&p.id)).ok_or_else(|| Error::Internal(format!("Series {series_id} has no {} photo", tier.key)))?).clone();
         let is_new = owned.insert(photo.id.clone());
+        let foil = foil_chance.is_some_and(|chance| is_foil(u3, chance));
+        let duplicate_value = if is_new { 0 } else { shard_cfg.shards(rarity) };
+        let paid_on_decraft = shards_on_decraft_only && adds_spare_copy(&mut held, &photo.id, foil);
         draws.push(Draw {
             index,
             nonce,
             rarity: tier.key.clone(),
             is_new,
-            foil: foil_chance.is_some_and(|chance| is_foil(u3, chance)),
-            shards_gained: if is_new { 0 } else { shard_cfg.shards(rarity) },
+            foil,
+            shards_gained: if paid_on_decraft { 0 } else { duplicate_value },
+            decraft_value: (paid_on_decraft && duplicate_value > 0).then_some(duplicate_value),
             pity_before: pity,
+            excluded_photo_ids,
             photo,
         });
         pity = next_pity(pity, rarity, &draw_cfg);
@@ -242,8 +274,9 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let id = new_id();
         sqlx::query(
             r#"INSERT INTO "Opening" ("id", "purchaseId", "index", "userId", "caseId", "serverSeedId", "clientSeed", "nonce", "rarity",
-                                      "photoId", "isNew", "foil", "foilChance", "shardsGained", "pityLegendaryBefore", "pityRareBefore", "createdAt")
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)"#,
+                                      "photoId", "isNew", "foil", "foilChance", "shardsGained", "pityLegendaryBefore", "pityRareBefore", "createdAt",
+                                      "excludedPhotoIds")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)"#,
         )
         .bind(&id)
         .bind(purchase_id)
@@ -262,34 +295,40 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         .bind(d.pity_before.since_legendary)
         .bind(d.pity_before.since_rare)
         .bind(now)
+        .bind(&d.excluded_photo_ids)
         .execute(&mut *conn)
         .await?;
         opening_ids.push(id);
     }
 
-    // Copies (and foil copies) per photo, in draw order.
-    let mut per_photo: Vec<(&str, i32, i32)> = Vec::new();
+    // Copies, foil copies and copies credited although `shardsOnDecraftOnly` is on (decraft can never take them, so it
+    // must never pay them again, even once traded: see `credited_left`) per photo, in draw order.
+    let mut per_photo: Vec<(&str, i32, i32, i32)> = Vec::new();
     for d in &draws {
         let f = i32::from(d.foil);
-        match per_photo.iter_mut().find(|(id, _, _)| *id == d.photo.id) {
-            Some((_, n, foils)) => {
+        let c = i32::from(shards_on_decraft_only && d.shards_gained > 0);
+        match per_photo.iter_mut().find(|(id, _, _, _)| *id == d.photo.id) {
+            Some((_, n, foils, credited)) => {
                 *n += 1;
                 *foils += f;
+                *credited += c;
             }
-            None => per_photo.push((&d.photo.id, 1, f)),
+            None => per_photo.push((&d.photo.id, 1, f, c)),
         }
     }
-    for (photo_id, count, foils) in per_photo {
+    for (photo_id, count, foils, credited) in per_photo {
         sqlx::query(
-            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "source", "firstObtainedAt") VALUES ($1, $2, $3, $4, 'DRAW', $5)
+            r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "creditedCopies", "source", "firstObtainedAt") VALUES ($1, $2, $3, $4, $6, 'DRAW', $5)
                ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + EXCLUDED."quantity",
-                                                               "foils" = "InventoryItem"."foils" + EXCLUDED."foils""#,
+                                                               "foils" = "InventoryItem"."foils" + EXCLUDED."foils",
+                                                               "creditedCopies" = "InventoryItem"."creditedCopies" + EXCLUDED."creditedCopies""#,
         )
         .bind(user_id)
         .bind(photo_id)
         .bind(count)
         .bind(foils)
         .bind(now)
+        .bind(credited)
         .execute(&mut *conn)
         .await?;
     }
@@ -330,7 +369,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         .bind(now)
         .execute(&mut *conn)
         .await?;
-    let series_completed = complete_series_if_done(&mut *conn, user_id, series_id, now).await?;
+    let series_completed = complete_series_if_done(&mut *conn, &p.flags, user_id, series_id, now).await?;
 
     Ok(FulfillResult {
         purchase_id: purchase_id.to_string(),
@@ -345,6 +384,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
                 is_new: d.is_new,
                 foil: d.foil,
                 shards_gained: d.shards_gained,
+                decraft_value: d.decraft_value,
             })
             .collect(),
         pity,
@@ -384,6 +424,7 @@ struct FulfilledPurchase {
     fulfilled_at: Option<NaiveDateTime>,
     series_id: String,
     rarities: Value,
+    shard_config: Value,
 }
 
 #[derive(sqlx::FromRow)]
@@ -400,10 +441,27 @@ struct FulfilledOpening {
     photo: PhotoRow,
 }
 
+/// Adds a drawn copy to `held` (copies, foils) and tells whether it gives one more copy that decraft can take
+/// (`addsSpareCopy`, the very rule of decraft: the member keeps one copy and every foil). A regular duplicate always
+/// does; a foil duplicate only while no foil was held; a new photo never does.
+pub fn adds_spare_copy(held: &mut HashMap<String, (i32, i32)>, photo_id: &str, foil: bool) -> bool {
+    let (quantity, foils) = held.get(photo_id).copied().unwrap_or((0, 0));
+    let after = (quantity + 1, foils + i32::from(foil));
+    held.insert(photo_id.to_string(), after);
+    spare_regular(after.0, after.1) > spare_regular(quantity, foils)
+}
+
+/// `decraftValue` of a replayed draw (`replayedDecraftValue`). A duplicate that credited nothing although its rarity is
+/// worth shards was drawn under `shardsOnDecraftOnly` (with the flag off, a duplicate always credits its value), so it
+/// gets the same field as when it was dealt; any other draw gets none, as before the flag existed.
+pub fn replayed_decraft_value(is_new: bool, shards_gained: i32, value: i32) -> Option<i32> {
+    (!is_new && shards_gained == 0 && value > 0).then_some(value)
+}
+
 /// Response for an already-dealt purchase (replayed webhook or request).
 async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls: &MediaUrls) -> Result<FulfillResult> {
     let p: FulfilledPurchase = sqlx::query_as(
-        r#"SELECT p."fulfilledAt", c."seriesId", s."rarities" FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" JOIN "Series" s ON s."id" = c."seriesId"
+        r#"SELECT p."fulfilledAt", c."seriesId", s."rarities", s."shardConfig" FROM "Purchase" p JOIN "Case" c ON c."id" = p."caseId" JOIN "Series" s ON s."id" = c."seriesId"
            WHERE p."id" = $1"#,
     )
     .bind(&purchase.id)
@@ -417,6 +475,7 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls
     .fetch_all(&mut *conn)
     .await?;
     let tiers: Vec<Tier> = parse_tiers(&p.rarities)?;
+    let shard_cfg = ShardConfig::parse(&p.shard_config)?;
     let (since_legendary, since_rare): (i32, i32) =
         sqlx::query_as(r#"SELECT "sinceLegendary", "sinceRare" FROM "PityState" WHERE "userId" = $1 AND "caseId" = $2"#)
             .bind(&purchase.user_id)
@@ -447,6 +506,11 @@ async fn load_fulfilled(conn: &mut PgConnection, purchase: &LockedPurchase, urls
                 is_new: o.is_new,
                 foil: o.foil,
                 shards_gained: o.shards_gained,
+                decraft_value: replayed_decraft_value(
+                    o.is_new,
+                    o.shards_gained,
+                    tiers.iter().position(|t| t.key == o.rarity).map_or(0, |i| shard_cfg.shards(i)),
+                ),
             })
             .collect(),
         pity: Pity { since_legendary, since_rare },

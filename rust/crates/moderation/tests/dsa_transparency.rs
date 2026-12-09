@@ -61,6 +61,9 @@ fn recent() -> Period {
 /// Same scenario as the TypeScript test: 8 notices (6 privacy, 1 scam, 1 child abuse anonymous), 7 decided; a photo
 /// hidden automatically then removed on reports; an own-initiative ban; 3 complaints (maintained, partly reversed, open).
 async fn seed(ctx: &Ctx) {
+    // The public DSA tools (notices, statements e-mailed on member reports) are behind the flag `dsa`, off by default; the
+    // report itself is for moderators and does not depend on it.
+    ctx.set_flag("dsa", true).await;
     let p = &ctx.p;
     let mut ip = 0;
     let mut next_ip = || {
@@ -69,10 +72,10 @@ async fn seed(ctx: &Ctx) {
     };
     let mut privacy = Vec::new();
     for _ in 0..6 {
-        privacy.push(submit_notice(p, &notice(ctx), &next_ip(), None, Locale::En).await.unwrap().id);
+        privacy.push(submit_notice(p, &notice(ctx), &next_ip(), None, Locale::EN).await.unwrap().id);
     }
-    let scam = submit_notice(p, &NoticeInput { target_type: "series".into(), target_id: ctx.demo.series_slug.clone(), reason: "SCAM_OR_FRAUD".into(), ..notice(ctx) }, &next_ip(), None, Locale::En).await.unwrap().id;
-    let csam = submit_notice(p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), reason: "CHILD_SEXUAL_ABUSE".into(), name: None, email: None, ..notice(ctx) }, &next_ip(), None, Locale::En)
+    let scam = submit_notice(p, &NoticeInput { target_type: "series".into(), target_id: ctx.demo.series_slug.clone(), reason: "SCAM_OR_FRAUD".into(), ..notice(ctx) }, &next_ip(), None, Locale::EN).await.unwrap().id;
+    let csam = submit_notice(p, &NoticeInput { target_type: "creator".into(), target_id: "lunarivera".into(), reason: "CHILD_SEXUAL_ABUSE".into(), name: None, email: None, ..notice(ctx) }, &next_ip(), None, Locale::EN)
         .await
         .unwrap()
         .id;
@@ -165,7 +168,7 @@ async fn counts_notices_decisions_own_initiatives_complaints_and_suspensions() {
         json!({ "received": "<5", "byComplainant": { "PERSON_AFFECTED": "<5", "NOTIFIER": "<5" }, "stillOpen": "<5", "decided": "<5", "outcomes": { "MAINTAINED": "<5", "REVERSED": 0, "PARTIALLY_REVERSED": "<5" }, "medianHours": null })
     );
     assert_eq!(r["accountSuspensions"], json!({ "total": "<5", "ON_NOTICES": "<5", "OWN_INITIATIVE": "<5" }));
-    assert_eq!(r["automatedMeans"], json!({ "detection": "none", "decisions": "none", "automaticHidesPendingReview": "<5" }));
+    assert_eq!(r["automatedMeans"], json!({ "contentAnalysis": "none", "automatedHiding": "pending human review", "automaticHides": "<5", "decisionAfterReview": "moderator" }));
     assert_eq!(r["smallCountFloor"], 5);
 
     // No personal data: no e-mail, no id, no name, no label, no free text.

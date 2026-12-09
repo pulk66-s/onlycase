@@ -140,6 +140,12 @@ that already has openings**: verification of past draws depends on it. New confi
   user (root is allowed) and videos deleted during the run. On the
   server: `cd /srv/onlycase/app && sudo -u onlycase HOME=/srv/onlycase npm run media:strip-video-metadata -- --dry-run`.
   Fixtures: `test/fixtures/video` (rebuilt by `make-fixtures.sh`, which needs GStreamer).
+- **Demo art without metadata** (`STORAGE_DIR/_demo-cache`): the demo seeds cache the art they download (picsum,
+  Wikimedia Commons). A JPEG/PNG/WebP is re-encoded in the same format before it is cached, orientation applied, with no
+  EXIF/GPS/XMP/IPTC/comments (`src/server/demo-exif.ts`; Rust: `rust/crates/demo/src/demo_exif.rs`). Files cached
+  before this change: `npm run media:strip-demo-exif -- --dry-run`, then without `--dry-run` (`--limit N` to go step by
+  step). Same guarantees as the video one: idempotent, atomic, mode and owner kept, files of another user refused. On
+  the server: `cd /srv/onlycase/app && sudo -u onlycase HOME=/srv/onlycase npm run media:strip-demo-exif -- --dry-run`.
 
 ## API
 

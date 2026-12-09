@@ -4,7 +4,7 @@ Ces tests vérifient les **règles métier sur une vraie base PostgreSQL** : ach
 décraft, collection, tirage vérifiable, interrupteurs (flags), rate limit, échanges entre membres, statistiques des
 caisses, factures, reçus, alertes de dépense, paiement des périodes d'abonnement et budget de test. Ils reprennent les
 tests de `src/server/draw.test.ts`, `decraft.test.ts`, `trades.test.ts`, `test-budget.test.ts`, `receipt.test.ts`,
-`spend-alerts.test.ts`, la partie paiement de `subscriptions.test.ts` et `src/lib/vat.test.ts`, et ajoutent les règles
+`spend-alerts.test.ts`, la partie paiement de `subscriptions.test.ts`, `src/lib/vat.test.ts` et `src/lib/revenue-share.test.ts`, et ajoutent les règles
 que ces fichiers ne couvraient pas encore. Les e-mails envoyés sont lus dans le transport en mémoire
 (`p.mailer.sent()`, l'équivalent de `vi.spyOn(mail, "sendMail")`).
 
@@ -84,6 +84,54 @@ dernier test recalcule chaque tirage avec le moteur pur, à partir de la graine 
 | `a_subscription_period_is_never_drawn` | Une période d'abonnement est créditée, jamais tirée : `NOT_FOUND`, aucune ouverture |
 | `the_draws_written_are_those_of_the_pure_engine` | Le recalcul avec le moteur pur donne la même rareté, la même photo, le même « nouvelle » et la même pity finale |
 
+## `shards_on_decraft.rs`, un doublon ne paie ses éclats qu'une fois, au décraft (flag `shardsOnDecraftOnly`)
+
+**Fonctionnalité.** Un doublon tiré créditait ses shards au tirage et rejoignait aussi l'inventaire, où le décrafter
+payait une seconde fois. Flags `shardsOnDecraftOnly` (éteint par défaut) et `decraft` tous deux allumés : le tirage ne
+crédite rien pour un doublon que le décraft pourra prendre (aucune ligne `DUPLICATE`, `Opening.shardsGained` = 0), la
+copie rejoint l'inventaire, la réponse porte sa `decraftValue`, et le décraft paie comme avant. Un exemplaire que le
+décraft ne prendra jamais (une foil en double quand une foil est déjà possédée, règle `spare_regular`) est crédité au
+tirage, comme tout doublon quand le décraft est coupé. Les flags sont lus une fois par achat : un ×10 ne mélange jamais
+les deux règles. `shardsOnDecraftOnly` éteint, rien ne change, jusqu'aux champs de la réponse. Les foils créditées au
+tirage sont comptées dans `InventoryItem.creditedCopies` (ce qu'elles deviennent dans un échange : `trades.rs`).
+
+**Méthode.** Le fan possède d'abord une copie de chaque photo, donc chaque tirage est un doublon ; flag basculé avec
+`Ctx::set_flag`, journal des shards et inventaire relus en SQL. Mêmes cas que le bloc `shardsOnDecraftOnly` de
+`src/server/draw.test.ts`.
+
+| Test | Comportement attendu |
+|---|---|
+| `off_a_duplicate_credits_its_value_at_draw_time_as_before` | Éteint : chaque doublon d'un ×10 crédite sa valeur (10 lignes `DUPLICATE`, solde = somme), aucun `creditedCopies`, la réponse garde exactement ses 8 champs, un rejeu la renvoie à l'identique |
+| `on_a_duplicate_credits_nothing_and_carries_its_decraft_value` | Allumé : ×10 de doublons à 0 shard avec leur `decraftValue` (sauf une 2ᵉ foil de la même photo, créditée), journal = crédits, 10 copies en plus ; rejeu identique flag éteint |
+| `on_decrafting_pays_what_the_opening_announced` | Allumé : décrafter les copies payées au décraft (foils comprises) paie la somme de leurs `decraftValue`, en lignes `DECRAFT` |
+| `on_with_decrafting_off_credits_at_draw_time` | Allumé mais décraft coupé : chaque doublon est crédité au tirage (10 lignes `DUPLICATE`), sans `decraftValue` |
+| `on_a_foil_duplicate_decraft_can_never_take_credits_at_draw_time` | Allumé, une foil déjà possédée de chaque photo : une foil en double est créditée au tirage (et comptée dans `creditedCopies`), une copie normale payée au décraft ; le décraft prend exactement ces copies, pas une de plus, et laisse le compteur intact |
+| `which_drawn_copy_decraft_can_take` | `adds_spare_copy` : un doublon normal toujours, une foil seulement sans foil possédée, une nouvelle photo jamais |
+| `off_decrafting_pays_as_today` | Éteint : décrafter un doublon tiré paie sa valeur, comme aujourd'hui |
+| `on_a_new_photo_has_no_decraft_value` | Allumé : une nouvelle photo n'a pas de `decraftValue` (absente du JSON) ; un doublon ×1 en a une |
+| `on_the_draws_still_verify` | Allumé puis éteint : après révélation de la graine, les 20 tirages se vérifient (les shards ne font pas partie de la preuve) |
+
+## `exclude_hidden.rs`, une photo masquée ou retirée n'est plus tirée (flag `excludeHiddenFromDraws`)
+
+**Fonctionnalité.** Flag allumé (éteint par défaut), `fulfill_in_tx` écarte du tirage de la rareté obtenue toute photo
+masquée par la modération (`hiddenAt`) ou sous retrait d'urgence actif, et l'inscrit sur l'ouverture
+(`excludedPhotoIds`) pour que la vérification rejoue le même lot. La rareté est tirée avec les chances publiées,
+inchangées. Une rareté atteignable sans plus aucune photo ferme le tirage (CASE_UNAVAILABLE, rien de débité). La
+complétion n'exige plus les photos écartées et une photo bonus masquée n'est pas offerte. Éteint : rien ne change.
+
+**Méthode.** Photo n°1 masquée, n°2 sous retrait (sans `hiddenAt`, pour vérifier que le retrait suffit) ; caisse « tout
+Commun » et autres Communes possédées, donc sans le flag la règle anti-doublon tire n°1 ou n°2. Mêmes cas que
+`src/server/draw-hidden.test.ts` (parrainage, abonnement et série passent par le même `fulfill_in_tx`).
+
+| Test | Comportement attendu |
+|---|---|
+| `off_a_hidden_or_taken_down_photo_is_still_drawn_and_nothing_is_recorded` | Éteint : les deux premiers tirages donnent n°1 et n°2, aucune ouverture n'inscrit de photo écartée |
+| `on_paid_and_crafted_draws_leave_them_out_and_record_them` | Allumé : ×10 payé et craft ne donnent jamais n°1 ni n°2 ; chaque ouverture inscrit [n°1, n°2] |
+| `on_the_draws_still_verify_and_a_tampered_record_does_not` | Allumé : les 20 tirages se vérifient ; une ouverture qui prétend avoir écarté sa propre photo ne se vérifie plus |
+| `the_empty_rarities_are_those_the_draw_can_reach` | `reachable` / `empty_rarities` : rareté avec un taux, ou la plus haute tant que sa pity peut la forcer |
+| `on_a_rarity_left_without_photos_closes_the_drop_without_charging_anything` | Légendaire unique masquée : éteint, l'achat passe ; allumé, achat et craft refusés (solde intact, aucune ouverture), la collection ne propose plus la caisse ; rétablie, ×10 normal |
+| `on_completion_no_longer_needs_the_photos_left_out_and_a_hidden_bonus_is_not_granted` | Allumé : complétion sans n°1 ni n°2, bonus masqué non offert, collection 16/16 |
+
 ## `craft.rs`, ouvrir une caisse avec des shards
 
 **Fonctionnalité.** Les doublons rapportent des shards de leur collection. Les shards permettent d'ouvrir gratuitement
@@ -137,9 +185,10 @@ collection (`buyCases` : nom, prix ×1 et ×10 ; même règle que le craft). À 
 | `lists_the_craftable_cases_except_for_the_creator` | Le fan voit la caisse crafable pour 46 ; le créateur ne voit aucune caisse crafable dans sa propre collection |
 | `lists_the_buyable_cases_with_their_prices` | Caisses à acheter : seulement les actives, de la moins chère à la plus chère, avec leurs prix (299/2690, 500/4500) ; mêmes caisses que le craft |
 | `cases_at_the_same_price_are_ordered_by_slug` | Deux caisses au même prix : triées par slug, dans la liste à acheter comme dans la liste à crafter |
-| `no_buyable_case_for_the_creator_off_live_or_inactive_creator` | Aucune caisse à acheter pour le créateur, ni pour une collection archivée, suspendue ou en revue, ni quand le créateur est désactivé |
+| `no_buyable_case_for_the_creator_off_live_or_inactive_creator` | Aucune caisse à acheter pour le créateur, ni pour une collection archivée ou suspendue (en revue : la collection elle-même est introuvable), ni quand le créateur est désactivé |
 | `reports_the_shard_balance_and_the_completion` | Après un ×10 : même solde de shards, autant de photos possédées que de nouveaux tirages |
 | `a_draft_or_unknown_series_is_not_found` | Collection inconnue ou en brouillon : `NOT_FOUND` |
+| `a_collection_in_review_is_only_for_its_creator` | Audit d'autorisation : collection en revue → `NOT_FOUND` pour un autre membre ; son créateur la voit |
 
 ## `fairness.rs`, le tirage vérifiable de bout en bout
 
@@ -180,7 +229,8 @@ services, et restent exacts en concurrence (verrou consultatif par clé).
 
 **Fonctionnalité.** Une facture est un document légal : le service Rust doit imprimer les mêmes montants, taux de TVA,
 dates et textes que Node (en anglais et en français), découper un prix TTC en HT + TVA de la même façon, lire
-`VAT_RATE_BPS` de la même façon, déclencher les mêmes alertes de dépense et publier les mêmes cotes « consolidées »
+`VAT_RATE_BPS` de la même façon, calculer la même part créateur (hors TVA et hors frais du prestataire de paiement,
+`PSP_FEE_*` lus de la même façon), déclencher les mêmes alertes de dépense et publier les mêmes cotes « consolidées »
 (pity comprise) sur les pages des caisses.
 
 **Méthode.** `tests/golden/economy.json` est produit **par le code TypeScript lui-même**
@@ -192,9 +242,31 @@ nombres à virgule compris.
 | `amounts_rates_and_dates_are_formatted_like_intl` | 68 valeurs : montants (`€2.99` / `2,99 €` avec les espaces insécables français), taux (`5.5` / `5,5`), dates longues (`October 18, 2026` / `18 octobre 2026`), comme `Intl` |
 | `vat_splits_like_node` | 72 découpages HT + TVA identiques à `splitVat` (6 taux × 12 prix) |
 | `the_vat_rate_variable_is_read_like_node` | `VAT_RATE_BPS` lu comme `Number(env)` : entier de 0 à 3000 (espaces, `5.0`, `0x10`, `1e3` compris), sinon 20 % |
+| `the_creator_share_is_computed_like_node` | 480 parts créateur identiques à `creatorShareCents` (4 réglages TVA/frais × 12 montants × avec ou sans HT de facture × 5 parts), frais PSP compris |
+| `the_psp_fee_variables_are_read_like_node` | `PSP_FEE_FIXED_CENTS` (0 à 1000) et `PSP_FEE_BPS` (0 à 2000) lus comme `Number(env)`, sinon 0 |
 | `spending_alert_levels_match` | HIGH_SPEND dès 100 € sans limite, NEAR_LIMIT dès 80 % de la limite, LIMIT_REACHED à la limite, rien si la limite est en pause |
 | `invoice_pages_are_identical` | 8 pages de facture identiques caractère par caractère (en/fr, bandeau brouillon tant que le vendeur contient `[`, échappement HTML, gros montants) |
 | `consolidated_odds_match` | Cotes consolidées (300 000 tirages simulés) identiques : taux, moyenne d'ouvertures par légendaire, histogramme, pity active ou non |
+
+## `revenue_share.rs`, la part du créateur hors TVA et hors frais
+
+**Fonctionnalité.** Les conditions créateurs versent `revenueShareBps` du prix payé « hors taxes et hors frais du
+prestataire de paiement », arrondi vers le bas, achat par achat : part = ⌊(TTC − TVA − frais PSP) × bps / 10 000⌋. La
+TVA est celle de la facture quand il y en a une (`Invoice.netCents`), sinon le découpage au taux courant. Jusqu'en
+décembre 2026, elle était prise sur le prix TTC.
+
+**Méthode.** Fonctions pures, sans base ; les chiffres sont ceux de `src/lib/revenue-share.test.ts`.
+
+| Test | Comportement attendu |
+|---|---|
+| `one_case_at_2_99` | ×1 à 2,99 € et 80 % : 1,99 € (avant : 2,39 €) |
+| `a_bundle_at_26_90` | ×10 à 26,90 € : 17,93 € (avant : 21,52 €) |
+| `a_non_default_share` | 4,99 € à 70 % : 2,91 € (avant : 3,49 €) |
+| `takes_the_invoiced_vat` | Facture à 5,5 % (HT 2,83 €) : 2,26 €, comme sans facture au taux de 5,5 % |
+| `takes_the_psp_fee_off` | Frais de 0,25 € + 1,4 % : 0,29 € sur 2,99 €, part 1,76 € ; 17,43 € sur 26,90 € |
+| `never_negative` | Frais plus grands que le HT : 0 ; rien sur un montant nul |
+| `a_dashboard_total` | 2 × 2,99 € + 26,90 € : 21,91 € (avant : 26,30 €), somme des parts achat par achat |
+| `reads_the_settings` | `VAT_RATE_BPS`, `PSP_FEE_FIXED_CENTS`, `PSP_FEE_BPS` ; aucun frais par défaut |
 
 ## `invoices.rs`, les factures des achats payés
 
@@ -234,6 +306,7 @@ légendaire, sa dépense de la semaine et son alerte, et son auto-exclusion.
 | `highlights_keep_the_two_rarest_tiers_newest_first_ten_at_most` | Le fil ne garde qu'Épique et Légendaire, du plus récent au plus ancien, 10 au plus |
 | `without_pity_there_is_no_maximum_nor_histogram` | Pity désactivée : ni maximum, ni moyenne, ni histogrammes |
 | `an_unknown_case_is_not_found` | Caisse inconnue : `NOT_FOUND` |
+| `drafts_and_cases_in_review_are_not_public` | Audit d'autorisation : brouillon → `NOT_FOUND` pour tous (comme la page) ; en revue → `NOT_FOUND` hors créateur et modérateurs |
 | `the_histogram_buckets_gaps_by_five` | Tranches de 5 (la dernière plus courte), parts pondérées, écart au-delà du max dans la dernière tranche |
 | `a_fresh_member_starts_with_empty_counters` | Nouveau membre : légendaire garanti dans 90, Rare+ dans 10, 1 %, pas de pity souple, rien dépensé |
 | `soft_pity_shows_in_the_member_state` | 80 ouvertures sans légendaire : garanti dans 10, chance 37 %, pity souple active |
@@ -287,6 +360,11 @@ données » relève de l'identité.
 | `partners_are_active_traders_only` | Bannis, supprimés, non vérifiés (flag actif) exclus ; flag coupé, non vérifiés inclus |
 | `usernames_sort_like_locale_compare` | Tri des pseudos comme `localeCompare` : sans casse d'abord, ponctuation < chiffres < lettres |
 | `a_photo_waiting_for_review_is_not_tradable` | Une photo en attente de validation ne s'échange pas : l'offre est refusée (« One of these photos can't be traded. ») et elle n'apparaît pas dans la recherche de partenaires |
+| `on_a_credited_foil_traded_to_a_member_without_a_foil_is_paid_once` | Flag `shardsOnDecraftOnly` allumé : Alice a 2 foils dont une créditée au tirage (`creditedCopies` 1), elle en donne une à Bob qui n'a qu'une copie normale ; le compteur suit la foil (Alice 1/1/0, Bob 2/1/1), la collection de Bob affiche `paidSpares` 1, son décraft rapporte 0 : payée une seule fois en tout, journal = solde |
+| `off_the_same_trade_and_decraft_pay_as_today` | Flag éteint : même échange, pas de `paidSpares`, le décraft de Bob paie la valeur comme aujourd'hui |
+| `on_regular_copies_and_uncredited_foils_keep_paying_once_traded` | Allumé : une copie normale échangée (le crédité reste chez Alice), et une foil jamais créditée, paient toujours leur valeur au décraft chez le receveur |
+| `on_trading_a_credited_foil_back_and_forth_never_pays_it_again` | Allumé : la foil créditée fait 3 allers-retours puis repart ; ni Alice ni Bob n'en tirent d'éclats, total payé = le crédit du tirage |
+| `how_the_credited_copies_follow_the_copies_that_leave_a_holding` | `credited_left` / `paid_spares` : une foil échangée emporte d'abord un exemplaire crédité, une copie normale qui part prend d'abord un non payé, la copie gardée n'est jamais créditée |
 
 ## `test_budget.rs`, le budget d'argent fictif de la bêta
 

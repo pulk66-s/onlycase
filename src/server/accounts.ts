@@ -1,10 +1,11 @@
 import { Prisma } from "@/generated/prisma/client";
 import { asLocale, type Locale } from "@/i18n/config";
-import { TERMS_VERSION } from "@/lib/legal/company";
+import { termsVersionFor } from "@/lib/legal/company";
 import { assertMayRegister, claimInvitation, invitation, markAccessUsed, sendBetaWelcome } from "./access-requests";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { requireFlag } from "./flags";
+import { inBackground } from "./background";
 import { appUrl, mails, sendMail } from "./mail";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 import { referrerForSignup, rewardReferral } from "./referrals";
@@ -50,6 +51,9 @@ async function sendVerification(user: { id: string; email: string; locale: strin
   await sendMail(mails.verify(user.email, `${appUrl()}/api/auth/verify-email?token=${token}`, asLocale(user.locale)));
 }
 
+/** The verification email, sent after the answer (see background.ts): its timing and failures never depend on the address. */
+const sendVerificationLater = (user: { id: string; email: string; locale: string }) => inBackground("verification email", () => sendVerification(user));
+
 type SignUp = {
   email: string; username: string; password: string; acceptTerms: boolean; adult: boolean; locale?: Locale; inviteToken?: string | null;
   /** Code of the referral link the person came through (cookie), if any. */
@@ -68,14 +72,20 @@ export async function register(input: SignUp): Promise<string | null> {
   if (input.inviteToken) return registerInvited(input, input.inviteToken);
   const email = normalizeEmail(input.email);
   assertStrongPassword(input.password, email);
+  // Before looking the address up: during the closed beta an unapproved address is refused whether or not it has an account.
+  await assertMayRegister(email);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    // Same response in every case so as not to reveal which addresses have an account.
-    if (!existing.emailVerifiedAt && existing.passwordHash) await sendVerification(existing);
+    // Same response, status and (roughly) time as a new account, so as not to reveal which addresses have one: a taken username
+    // is refused the same way, the password is hashed all the same, and the link is sent after the answer.
+    if (await prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) {
+      throw new AppError("USERNAME_TAKEN", "This username is already taken.");
+    }
+    await hashPassword(input.password);
+    if (!existing.emailVerifiedAt && existing.passwordHash) sendVerificationLater(existing);
     return null;
   }
-  await assertMayRegister(email);
   const referredById = await referrerForSignup(email, input.referralCode);
   const now = new Date();
   let user;
@@ -89,10 +99,10 @@ export async function register(input: SignUp): Promise<string | null> {
   }
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, referredById },
+    data: { passwordHash: await hashPassword(input.password), locale: input.locale ?? "en", termsAcceptedAt: now, termsVersion: termsVersionFor(input.locale ?? "en"), adultDeclaredAt: now, referredById },
   });
   await markAccessUsed(email, user.id);
-  await sendVerification({ ...user, locale: input.locale ?? "en" });
+  sendVerificationLater({ ...user, locale: input.locale ?? "en" });
   void sendBetaWelcome(email);
   return null;
 }
@@ -111,7 +121,7 @@ async function registerInvited(input: SignUp, token: string) {
       const user = await createUser({ email, username: input.username, ageVerifiedAt: ageMock() ? now : null }, tx);
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, referredById },
+        data: { passwordHash, locale: input.locale ?? "en", emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(input.locale ?? "en"), adultDeclaredAt: now, referredById },
       });
       await tx.accessRequest.update({ where: { id: requestId }, data: { userId: user.id } });
       return user.id;
@@ -141,12 +151,15 @@ export async function verifyEmail(token: string) {
   await rewardReferrer(userId);
 }
 
+/** Silent for an unknown, verified or Google-only address; the link leaves after the answer (same timing either way). */
 export async function resendVerification(emailRaw: string) {
   const user = await prisma.user.findUnique({ where: { email: normalizeEmail(emailRaw) } });
-  if (user && !user.emailVerifiedAt && user.passwordHash) await sendVerification(user);
+  if (user && !user.emailVerifiedAt && user.passwordHash) sendVerificationLater(user);
 }
 
-export function assertNotBanned(user: { bannedAt: Date | null }) {
+export function assertNotBanned(user: { bannedAt: Date | null; deletedAt?: Date | null }) {
+  // A closed account whose erasure waits for a legal hold keeps its address: it answers like an unknown account.
+  if (user.deletedAt) throw new AppError("INVALID_CREDENTIALS", "Incorrect email or password.");
   if (user.bannedAt) throw new AppError("ACCOUNT_BANNED", "This account has been suspended by a moderator.");
 }
 
@@ -159,11 +172,17 @@ export async function login(emailRaw: string, password: string) {
   return user;
 }
 
+/**
+ * Only verified addresses get the 1-hour link. The token and the email are made after the answer: an unknown address and a known
+ * one get the same status in the same time (one lookup), and a mail server failure no longer shows for known addresses only.
+ */
 export async function requestPasswordReset(emailRaw: string) {
   const user = await prisma.user.findUnique({ where: { email: normalizeEmail(emailRaw) } });
   if (!user || !user.emailVerifiedAt) return;
-  const token = await issueToken(user.id, "RESET_PASSWORD", RESET_TTL_MS);
-  await sendMail(mails.reset(user.email, `${appUrl()}/?reset=${token}`, asLocale(user.locale)));
+  inBackground("password reset email", async () => {
+    const token = await issueToken(user.id, "RESET_PASSWORD", RESET_TTL_MS);
+    await sendMail(mails.reset(user.email, `${appUrl()}/?reset=${token}`, asLocale(user.locale)));
+  });
 }
 
 export async function resetPassword(token: string, password: string) {
@@ -220,7 +239,7 @@ export async function loginWithGoogle(g: GoogleProfile, consent: boolean, referr
       await markAccessUsed(email, user.id);
       const created = await prisma.user.update({
         where: { id: user.id },
-        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null, referredById },
+        data: { googleId: g.sub, emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(user.locale), adultDeclaredAt: now, ageVerifiedAt: ageMock() ? now : null, referredById },
       });
       await rewardReferrer(created.id);
       void sendBetaWelcome(email);
@@ -238,5 +257,5 @@ export async function createDevAccount() {
   const id = Math.random().toString(36).slice(2, 8);
   const now = new Date();
   const user = await createUser({ email: `dev-${id}@onlycase.local`, username: `dev_${id}`, ageVerifiedAt: now });
-  return prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: TERMS_VERSION, adultDeclaredAt: now } });
+  return prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: now, termsAcceptedAt: now, termsVersion: termsVersionFor(user.locale), adultDeclaredAt: now } });
 }

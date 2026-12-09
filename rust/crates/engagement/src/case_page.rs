@@ -7,6 +7,7 @@ use draw_engine::js::JsNum;
 use draw_engine::opening_fx::read_opening_fx;
 use draw_engine::rarity::{parse_tiers, Tier};
 use draw_engine::DrawConfig;
+use economy::draw_pool::{draw_exclusions, empty_rarities};
 use economy::stats::{consolidated, get_user_case_state};
 use platform::time::iso;
 use platform::users::User;
@@ -65,12 +66,14 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
                   s."id" AS "seriesId", s."slug" AS "seriesSlug", s."title" AS "seriesTitle", s."description" AS "seriesDescription",
                   s."status"::text AS "seriesStatus", s."coverKey", s."rarities", cr."active" AS "creatorActive", cr."userId" AS "creatorUserId",
                   cr."handle", cr."displayName"
-           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1"#,
+           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1 AND s."takenDownAt" IS NULL"#,
     )
     .bind(slug)
     .fetch_optional(&p.pool)
     .await?;
-    let kase = kase.filter(|k| k.series_status != "DRAFT").ok_or(Error::app(ErrorCode::NOT_FOUND))?;
+    let kase = kase
+        .filter(|k| k.series_status != "DRAFT" && !platform::auth::hidden_in_review(p, &k.series_status, &k.creator_user_id, viewer))
+        .ok_or(Error::app(ErrorCode::NOT_FOUND))?;
     let photos: Vec<PhotoRow> = sqlx::query_as(
         r#"SELECT "id", "title", "rarity", "isBonus", "isPreview", "hiddenAt" FROM "Photo" WHERE "seriesId" = $1 AND "pendingAt" IS NULL ORDER BY "number" ASC"#,
     )
@@ -81,7 +84,12 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
     let cfg = DrawConfig::parse(&kase.draw_config)?;
     let tiers = parse_tiers(&kase.rarities)?;
     let sim = consolidated(&cfg);
-    let drawable: Vec<&PhotoRow> = photos.iter().filter(|p| !p.is_bonus).collect();
+    // While `excludeHiddenFromDraws` is on, the photos the draws leave out are not counted, and a rarity left without photos
+    // closes the drop (economy::draw_pool); while it is off (None), everything is as before.
+    let excluded = draw_exclusions(&mut *p.pool.acquire().await?, &p.flags, &kase.series_id).await?;
+    let excluded_ids: Vec<String> = excluded.iter().flatten().cloned().collect();
+    let drawable: Vec<&PhotoRow> = photos.iter().filter(|p| !p.is_bonus && !excluded_ids.contains(&p.id)).collect();
+    let openable = excluded.is_none() || empty_rarities(&cfg, &tiers, drawable.iter().map(|p| (p.id.as_str(), p.rarity.as_str())), excluded.as_ref()).is_empty();
 
     let plans = list_public_plans(p, None, Some(&kase.id)).await?;
     let (subscriptions, streak_rewards) = match viewer {
@@ -92,10 +100,12 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
         Some(u) => {
             let me = to_json(&get_user_case_state(p, &u.id, &kase.id, &kase.draw_config).await?)?;
             let owned: i64 = sqlx::query_scalar(
-                r#"SELECT count(*) FROM "InventoryItem" i JOIN "Photo" ph ON ph."id" = i."photoId" WHERE i."userId" = $1 AND ph."seriesId" = $2 AND ph."isBonus" = false"#,
+                r#"SELECT count(*) FROM "InventoryItem" i JOIN "Photo" ph ON ph."id" = i."photoId"
+                   WHERE i."userId" = $1 AND ph."seriesId" = $2 AND ph."isBonus" = false AND NOT (ph."id" = ANY($3))"#,
             )
             .bind(&u.id)
             .bind(&kase.series_id)
+            .bind(&excluded_ids)
             .fetch_one(&p.pool)
             .await?;
             let balance: Option<i32> = sqlx::query_scalar(r#"SELECT "balance" FROM "ShardBalance" WHERE "userId" = $1 AND "seriesId" = $2"#)
@@ -138,7 +148,7 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
         "case": {
             "slug": kase.slug,
             "name": kase.name,
-            "active": case_available(kase.active, &kase.series_status, kase.creator_active),
+            "active": case_available(kase.active, &kase.series_status, kase.creator_active) && openable,
             "priceCents": kase.price_cents,
             "bundlePriceCents": kase.bundle_price_cents,
             "currency": "EUR",

@@ -10,7 +10,7 @@ le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes
 
 ```bash
 npm run db:start                         # le Postgres de dev
-cargo test -p catalog                    # tout (164 tests)
+cargo test -p catalog                    # tout (189 tests, +1 ignoré)
 cargo test -p catalog --test creator     # un seul fichier
 npx tsx rust/tools/catalog-golden.ts     # régénère golden.json (et src/emoji_table.rs) depuis le TypeScript
 ```
@@ -77,6 +77,7 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `submission_needs_kyc_unless_the_flag_is_off` | Sans KYC : `KYC_REQUIRED`, sauf flag `kycVerification` coupé |
 | `rejects_files_that_are_not_images` | Fichier non image ou vide : `INVALID_IMAGE`, aucune photo créée |
 | `a_creator_only_touches_their_own_items` | Photos, drops et collections d'un autre créateur : `NOT_FOUND` ; non-créateur : `CREATOR_REQUIRED` |
+| `only_the_creator_allows_card_combat` | Consentement au combat de cartes (`combatAllowed`) : coupé par défaut ; un membre : `CREATOR_REQUIRED`, un autre créateur : `NOT_FOUND` ; la date reste tant que rien ne change, effacée quand on coupe ; le studio l'affiche ; chaque vraie bascule est enregistrée dans `CombatConsent` (collection, créateur, membre, activé ou coupé, date), un essai refusé ou une valeur inchangée n'ajoute rien |
 | `collection_titles_and_descriptions` | Titre de 2 à 60 caractères, description coupée à 500, `null` l'efface, slug sans accents ou « serie » |
 | `deleting_a_collection` | Un brouillon sans achat est supprimé avec photos, drops et fichiers ; avec un achat : `SERIES_LOCKED` |
 | `setting_a_cover_replaces_the_old_file` | La nouvelle couverture remplace l'ancien fichier ; un fichier invalide est refusé |
@@ -93,7 +94,7 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `configurable_pity_guarantees_the_top_rarity_at_n` | Pity à 12 : légendaire au plus tard à la 12ᵉ ouverture |
 | `typed_in_odds_are_validated` | Une cote par rareté, cotes positives, garanties dans leurs bornes, cotes et pity envoyées ensemble |
 | `drop_names_availability_and_deletion` | Nom de 2 à 60 caractères ; désactivation ; prix seul contrôlé contre le lot stocké ; pas de suppression si un abonnement donne ce drop |
-| `several_drops_per_collection_and_sales_figures` | Plusieurs drops par collection ; pas d'achat de son propre drop ; chiffres de vente (achats, ouvertures, brut, part créateur 80 %) |
+| `several_drops_per_collection_and_sales_figures` | Plusieurs drops par collection ; pas d'achat de son propre drop ; chiffres de vente (achats, ouvertures, brut, part créateur 80 % du HT : 60 € sur 90 €, avant 72 €) |
 | `draw_verification_works_on_a_creator_collection` | La vérification du tirage passe sur une collection de créateur |
 | `simple_flow_resyncs_the_suggested_odds` | Prix d'abord, photos ensuite : renvoyer les cotes suggérées permet la publication |
 | `opening_effects_are_saved_validated_and_reset` | Effets enregistrés, validés, modifiables après vente ; effets par défaut stockés comme null ; une valeur stockée cassée se lit « sans effets » |
@@ -106,6 +107,35 @@ mode créateur retire tout de la vente sans toucher à ce que possèdent les ach
 | `a_pending_photo_does_not_count_anywhere_public` | Une photo en attente ne change ni la vitrine, ni les contrôles de cotes des drops |
 | `a_collection_in_review_can_be_withdrawn` | Une collection en relecture refuse les ajouts, peut être retirée en brouillon puis modifiée ; la retirer une seconde fois est refusé (« This collection is not being reviewed. ») |
 | `submissions_email_the_moderators` | Soumettre une collection prévient les modérateurs (SERIES_SUBMITTED, lien vers l'onglet de relecture) ; ajouter des photos à une collection publiée les prévient une fois par lot (PHOTOS_SUBMITTED) et efface le motif d'un refus précédent |
+
+## `storage_quota.rs`, le quota de stockage (flag `storageQuota`)
+
+**Fonctionnalité.** Flag `storageQuota` (coupé par défaut) : par compte, octets stockés sur 24 heures glissantes (2048 Mo),
+octets stockés en tout (20480 Mo : photos, vidéos, couvertures, autorisations signées, pièces jointes des demandes de
+fonctionnalités) et collections en brouillon à la fois (10), réglables par `STORAGE_QUOTA_DAILY_MB`,
+`STORAGE_QUOTA_TOTAL_MB`, `STORAGE_QUOTA_DRAFTS`. Au-delà : 409 `STORAGE_QUOTA_REACHED`, un message qui dit quelle limite,
+l'usage et quand ça se libère, rien n'est stocké. Les modérateurs sont exemptés ; ils reçoivent un e-mail (lien vers
+l'onglet Accounts) quand les fichiers d'un membre atteignent 80 % du total et à chaque refus, au plus un par membre et par
+limite sur 24 heures (`StorageQuotaAlert`). Flag coupé : rien ne change. Tests
+unitaires de l'arithmétique dans `src/storage_quota.rs` (défauts et surcharges, Mo arrondis, heure UTC, libération).
+
+| Test | Comportement attendu |
+|---|---|
+| `flag_off_uploads_behave_as_before` | Flag coupé : photo, couverture, collections passent au-delà de toutes les limites, mêmes réponses, rien n'est compté |
+| `each_file_is_counted_with_its_size_on_disk` | Une ligne `StorageUpload` par fichier, avec sa taille sur disque ; lignes de plus de 24 h oubliées ; total = disque + colonnes |
+| `daily_limit_with_no_room_left` | Plus de place sur 24 h : refusé avant traitement, message français avec l'usage et l'heure UTC où le fichier passera |
+| `daily_limit_once_the_file_is_stored` | Un fichier stocké qui dépasse est supprimé ; les envois de plus de 24 h ne comptent plus |
+| `total_limit` | Total atteint : photo et couverture refusées (français, anglais), rien de stocké ; un fichier qui ferait dépasser est supprimé |
+| `draft_limit` | Au plus `STORAGE_QUOTA_DRAFTS` brouillons (10 par défaut) ; une collection sortie du brouillon libère une place |
+| `moderators_are_exempt` | Modérateur exempté et non compté ; avec `SUPER_ADMIN_EMAIL`, seul ce compte l'est |
+| `model_releases_count` | Une autorisation signée compte (taille chiffrée) ; au-delà du total, refusée sans fichier chiffré laissé |
+| `total_refusal_emails_the_moderator` | Un refus sur le total envoie un e-mail au modérateur : limite, usage, lien vers l'onglet Accounts |
+| `daily_refusal_emails_when_room_frees_up_in_french` | Un refus sur 24 h dit jusqu'à quand les envois sont refusés, dans la langue du modérateur |
+| `draft_refusal_emails_the_count` | Un refus de brouillon donne le nombre de brouillons et le maximum |
+| `near_the_total_limit_emails_the_share` | Un envoi qui amène les fichiers à 80 % du total envoie la part utilisée ; en dessous, rien |
+| `at_most_one_email_per_member_and_limit_a_day` | Au plus un e-mail par membre et par limite sur 24 h ; limites et membres comptés à part ; refus simultanés : un seul e-mail |
+| `a_second_refusal_the_same_day_sends_nothing` | Le membre refusé de nouveau reçoit l'erreur, sans second e-mail le même jour |
+| `no_email_with_the_flag_off_or_for_moderators` | Flag coupé ou modérateur : aucun e-mail, rien d'enregistré |
 
 ## `storage.rs`, le stockage privé des médias
 
@@ -127,7 +157,9 @@ sont des images (réencodées) ou des zips (gardés tels quels, jamais ouverts).
 | `the_teaser_is_small_with_its_bottom_blurred` | Teaser ≤ 360×480, haut net (contraste > 80), bas flou (contraste 4 fois moindre), construit une seule fois |
 | `missing_thumbnails_are_rebuilt` | Une miniature manquante est reconstruite et gardée |
 | `files_are_private_and_deleted_with_their_derivatives` | Mode 0600 ; la suppression retire original, miniature et teaser ; clés inconnues ignorées |
+| `a_thumbnail_that_cannot_be_written_takes_the_original_with_it` | Miniature impossible à écrire : l'original est supprimé aussi, aucun fichier orphelin |
 | `feature_request_attachments` | Zip gardé (50 Mo max, archive vide acceptée) ; image réencodée dans 2400×2400 ; autre fichier refusé ; GIF animé gardé animé ; suppression |
+| `animations_are_limited_in_total_pixels` | Une animation compte toutes ses images dans la limite de 50 millions de pixels (comme sharp) : 15 images de 2000×2000 en 56 Ko refusées en photo et en pièce jointe, sans tout décoder ; un GIF ordinaire de 3 images reste animé |
 
 ## `video_metadata.rs`, les vidéos sans métadonnées
 
@@ -254,13 +286,15 @@ Port de `src/lib/top-creators.test.ts` et `src/server/top-creators.test.ts`.
 
 ## `dashboard.rs`, le tableau de bord des ventes
 
-**Fonctionnalité.** Sur N jours comparés aux N précédents : chiffre d'affaires (achats payés seulement), part du
-créateur, achats, ouvertures, panier moyen, audience (acheteurs, nouveaux, taux de réachat, collections complétées),
+**Fonctionnalité.** Sur N jours comparés aux N précédents : chiffre d'affaires (achats payés seulement, TTC), part du
+créateur (hors TVA et hors frais du prestataire de paiement, achat par achat, arrondie vers le bas), achats, ouvertures, panier moyen, audience (acheteurs, nouveaux, taux de réachat, collections complétées),
 courbe journalière complète et 5 meilleures ventes. Réservé aux créateurs.
 
 | Test | Comportement attendu |
 |---|---|
-| `sums_paid_sales_with_share_audience_and_a_zero_filled_curve` | 3 achats, CA, part à 80 %, 12 ouvertures, 2 acheteurs dont 50 % de réachat, courbe de 30 jours avec tout aujourd'hui, pas de tendance sans période précédente |
+| `sums_paid_sales_with_share_audience_and_a_zero_filled_curve` | 3 achats, CA, part à 80 % du HT (21,91 €, avant 26,30 €), 12 ouvertures, 2 acheteurs dont 50 % de réachat, courbe de 30 jours avec tout aujourd'hui, pas de tendance sans période précédente |
+| `takes_the_share_on_the_invoiced_vat_and_the_psp_fee` | Facture à 5,5 % (HT 2,83 €) : part 2,26 € malgré le taux courant de 20 % ; avec 0,25 € + 1,4 % de frais : 2,03 € |
+| `leaves_refunds_and_chargebacks_out` | Achats `REFUNDED` et `CHARGEBACK` : ni CA ni part |
 | `is_for_creators_only` | Non-créateur : `CREATOR_REQUIRED` |
 | `previous_period_trends_free_openings_and_completions` | Période précédente → tendances ; un craft compte en ouverture mais pas en vente ; un ancien acheteur n'est pas « nouveau » ; complétions comptées ; fenêtre de 7 jours |
 | `best_sellers_by_revenue_five_at_most` | Classées par CA, 5 au plus, nommées « collection · drop » |
@@ -292,6 +326,10 @@ corps, puis règles. Les messages d'erreur sont dans la langue du membre.
 | `uploads_are_rate_limited` | Photos et couvertures partagent 120 envois par heure : le 121ᵉ reçoit 429 |
 | `drops_over_http` | Création avec ou sans cotes et pity, validation de l'objet pity, prix invalide (400), effets puis `openingFx: null`, suppression |
 | `rarities_publication_public_page_and_dashboard_over_http` | `{ ratesReset }`, validation des raretés, publication (`attestRights`), page publique, tableau de bord (30 jours), 403 pour un non-créateur |
+| `photo_bodies_are_capped_before_they_are_buffered` | Taille annoncée au-delà de 50 Mo + l'enveloppe multipart : 400 `INVALID_IMAGE` sans lecture du corps, rien de stocké ; une photo honnête de 3 Mo passe (au-delà des 2 Mo par défaut d'axum) |
+| `a_streamed_cover_stops_being_read_past_the_limit` | Corps sans taille (chunked) et sans fin : la lecture s'arrête après 12 Mo + l'enveloppe, 400 `INVALID_IMAGE` |
+| `a_cover_the_database_refuses_leaves_no_file` | Si l'écriture en base échoue, ou ne trouve plus la collection (`NOT_FOUND`), la nouvelle couverture est supprimée du disque |
+| `a_collection_or_photo_deleted_meanwhile_is_not_found` | Collection ou photo supprimée entre la vérification et l'écriture (renommage, consentement, suppression, photo modifiée ou supprimée) : `NOT_FOUND`, pas une 500 ; la suppression de collection est annulée |
 | `withdrawing_from_review_over_http` | `DELETE /api/creator/series/{id}/publish` : `{ ok: true }`, puis 400 avec le motif si la collection n'est plus en relecture ; un non-créateur reçoit 403 |
 
 ## `api_catalog.rs`, catalogue et médias en HTTP
@@ -310,6 +348,7 @@ brouillon n'est visible que par son créateur ; une collection suspendue montre 
 | `seeded_photos_get_a_placeholder` | Photo de démo sans fichier : SVG de remplacement, `no-store` |
 | `teasers_are_served_for_collections_on_sale` | Photo marquée teaser, collection en vente ou la sienne, jamais masquée ni en attente de validation ; modérateurs ; SVG pour la démo |
 | `search_and_favourites_routes` | `GET /api/search` (formes JSON, 400 `INVALID_BODY` sur un paramètre invalide), `PUT`/`DELETE /api/me/favourites/{slug}` (`{ favourite, count }`, 401 sans session, 404 à l'ajout d'une case inconnue, retrait identique pour tout slug, 403 depuis un autre site, 429 après 300 par heure), `GET /api/me/favourites` (`slugs`) ; recherche limitée à 120 par minute et par membre (429) |
+| `a_collection_in_review_is_only_for_its_creator_and_moderators` | Audit d'autorisation : collection en revue → couverture 404 pour un autre membre, vraie couverture pour le créateur et les modérateurs ; mise en favori 404 sauf pour son créateur |
 | `collection_covers` | Brouillon : son créateur seulement ; couverture stockée ; suspendue : remplacement pour les membres, vraie couverture pour le créateur et les modérateurs |
 
 ## `kyc.rs`, la vérification d'identité des créateurs (Didit)
@@ -330,6 +369,38 @@ suppressions de session et journalise chaque appel.
 | `erases_the_sessions_at_didit` | Suppression de compte : `DELETE` chez Didit, fournisseurs inconnus ignorés |
 | `maps_decisions_an_approved_session_needs_an_adult_id_document` | `Approved` sans pièce d'identité d'un majeur = refusé |
 | `accepts_the_canonical_v2_signature_even_on_a_re_encoded_body` | `X-Signature-V2` : clés triées, compact, non-ASCII tel quel, flottants entiers écrits en entiers |
+
+## `model_releases.rs`, personnes représentées et autorisations signées chiffrées
+
+**Fonctionnalité.** Flag `modelReleases` : la liste attestée des personnes représentées remplace la case unique pour toute
+nouvelle soumission et chaque photo ajoutée à une collection en ligne ; une autorisation signée (PDF, JPEG, PNG,
+10 Mo) est chiffrée en AES-256-GCM (clé de données par fichier, enveloppée par `MODEL_RELEASE_KEY`) ; la rotation
+ré-enveloppe les clés de données seulement. Port de `src/lib/release-crypto.test.ts` et `src/server/model-releases.test.ts`
+(le côté modérateurs est dans `moderation/tests/model_releases.rs`). Voir docs/MODEL_RELEASES.md.
+
+**Méthode.** Clés de test fixes (hex et base64) ; un vecteur chiffré par le TypeScript est déchiffré ici ; fichiers lus
+directement dans le `STORAGE_DIR` temporaire.
+
+| Test | Comportement attendu |
+|---|---|
+| `keys_are_32_random_bytes_in_hex_or_base64` | 64 hex, base64 avec ou sans `=`, base64url : 32 octets ; tout le reste refusé ; clé faible (moins de 16 octets distincts) refusée |
+| `the_keyring_never_fails_and_never_leaks` | `keyId` = empreinte identique au TS ; clé absente, mal formée ou faible : pas de clé courante, raison sans la valeur ; une ancienne clé invalide est ignorée (position notée), les autres restent |
+| `releases_round_trip` | Aller-retour ; nouvelle clé de données et nouvel IV à chaque fois ; pas de clair dans le fichier |
+| `decrypts_the_typescript_vector` | Le vecteur produit par `release-crypto.ts` se déchiffre à l'octet près |
+| `print_the_rust_vector` (ignoré) | Affiche le vecteur chiffré par le Rust, que `release-crypto.test.ts` déchiffre (`--ignored --nocapture`) |
+| `tampering_and_wrong_keys_are_detected` | Chiffré, tag, IV, magie, longueur, clé enveloppée, identifiants liés, mauvaise clé, `keyId` inconnu ou ré-étiqueté : toujours la même erreur |
+| `rewrap_moves_the_data_key` | Ré-enveloppement : lisible avec la nouvelle clé seule, plus avec l'ancienne ; clé cible inconnue refusée |
+| `flag_off_keeps_the_checkbox` | Flag coupé : `attestRights` seul suffit, une liste envoyée est ignorée ; dépôt et liste refusés `FEATURE_DISABLED` |
+| `flag_on_requires_the_people_depicted` | Flag actif : liste absente, vide, non majeur, sans accord (`CONSENT_REQUIRED`), pseudo vide ou deux « moi » (`INVALID_INPUT`) ; liste enregistrée avec la version, texte anglais et français conservé |
+| `live_photos_are_attested_again` | Photo ajoutée à une collection en ligne (même soumise avant le flag) : liste exigée puis ré-horodatée ; brouillon : rien par photo |
+| `the_list_keeps_people_with_a_release` | Liste verrouillée pendant la revue (`SERIES_LOCKED`) ; une personne retirée est supprimée, sauf si elle a une autorisation ; autre créateur : 404 |
+| `attestations_are_append_only` | Chaque attestation est une ligne `DepictedAttestation` (qui, quand, version) jamais modifiée ; renommer une personne qui a une autorisation est refusé ; une photo refusée n'enregistre aucune attestation |
+| `uploads_need_a_valid_key` | Clé absente, vide, trop courte ou faible : 503 `RELEASE_KEY_UNAVAILABLE`, rien d'enregistré ; une ancienne clé invalide seule n'empêche pas le dépôt |
+| `the_keyring_report_gives_ids_only` | Le rapport donne la position des anciennes clés ignorées et les `keyId` stockés inconnus, jamais une clé ; rien quand la fonctionnalité est inutilisée |
+| `uploads_are_checked_and_encrypted` | Type détecté, 10 Mo, bonne collection, créateur ; route multipart refusée sans `Content-Length`, illisible ou trop grand, avant lecture du corps ; fichier `releases/…bin` en 0600, sans clair |
+| `the_routes_carry_the_list` | `publish` avec `depicted`, `photos` avec `depicted` en JSON, `PUT depicted` remplace la liste |
+| `rotation_rewraps_data_keys_only` | Essai à blanc sans écriture ; vraie rotation (fichiers intacts) ; relance sans effet ; même clé ou clé inconnue refusées ; enregistrement illisible signalé et laissé |
+| `deleting_a_draft_removes_its_releases` | Supprimer un brouillon supprime ses autorisations et leurs fichiers |
 
 ## Écarts connus
 

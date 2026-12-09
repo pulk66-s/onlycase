@@ -13,12 +13,11 @@
 //! Pure checks, no database: the "demo perks" and "demo collections" tests of demo-creators.test.ts, plus the caption
 //! helpers on hand-computed values.
 
-use std::collections::HashMap;
 
 use catalog::creator::case_issues;
 use catalog::creator_rules::{is_free_plan, plan_issue, price_error, PlanTerms, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH};
 use demo::data::CaseSpec;
-use demo::demo_creators::{caption_svg, demo_creators, demo_perks, demo_perks_all, draw_config_for, esc, gradient, hue_of, rates_for, tiers_of, wrap, Artwork, Badge};
+use demo::demo_creators::{caption_svg, demo_creators, demo_perks, demo_perks_all, draw_config_for, esc, gradient, hue_of, numbered_photos, photo_counts, rates_for, tiers_of, wrap, Artwork, Badge};
 use engagement::rules::streak::{goal_issue, GoalTerms};
 use platform::Locale;
 
@@ -76,6 +75,12 @@ fn collections_have_unique_slugs_and_publishable_photo_counts() {
     for s in all {
         let n = s.photos.iter().map(Vec::len).sum::<usize>() as i64;
         assert!((MIN_PHOTOS_TO_PUBLISH..=MAX_PHOTOS_PER_SERIES).contains(&n), "{}", s.slug);
+        assert!(numbered_photos(s).unwrap().len() as i64 <= MAX_PHOTOS_PER_SERIES, "{}", s.slug);
+        let mut titles: Vec<&str> = numbered_photos(s).unwrap().iter().map(|p| p.title).collect();
+        let total = titles.len();
+        titles.sort();
+        titles.dedup();
+        assert_eq!(titles.len(), total, "{}: duplicate photo title", s.slug);
     }
 }
 
@@ -84,9 +89,9 @@ fn collections_have_unique_slugs_and_publishable_photo_counts() {
 fn every_drop_is_one_a_creator_could_publish() {
     for s in demo_creators().iter().flat_map(|c| &c.series) {
         let tiers = tiers_of(s).unwrap();
-        let counts: HashMap<String, i64> = s.photos.iter().enumerate().map(|(i, p)| (tiers[i].key.clone(), p.len() as i64)).collect();
+        let counts = photo_counts(s, &tiers).unwrap();
         for c in &s.cases {
-            assert_eq!(price_error(c.price as f64, c.bundle.unwrap_or(c.price * 9) as f64, Locale::En), None, "{} / {}", s.slug, c.name);
+            assert_eq!(price_error(c.price as f64, c.bundle.unwrap_or(c.price * 9) as f64, Locale::EN), None, "{} / {}", s.slug, c.name);
             let cfg = draw_config_for(tiers.len(), c, s.steep).unwrap();
             assert_eq!(case_issues(&tiers, &counts, &cfg), Vec::<String>::new(), "{} / {}", s.slug, c.name);
         }

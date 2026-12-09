@@ -15,6 +15,15 @@ export async function register() {
   const graceWarning = mediaGraceWarning();
   if (graceWarning) console.warn(graceWarning);
 
+  // Model releases: a missing or weak key, a skipped previous key, releases wrapped by a key nobody configured (ids only).
+  const { reportKeyring } = await import("./server/model-releases");
+  await reportKeyring().catch((e) => console.error("model release key check failed", e));
+
+  // Identity of closed accounts (flag retainDeletedIdentity): every hour (and at start), an `[identity-retention]` error line
+  // while the flag is on and IDENTITY_RETENTION_KEY is missing or invalid (the journal_errors monitor check counts it).
+  const { reportIdentityRetentionKey } = await import("./server/identity-retention");
+  shutdown.every("identity retention key check", 60 * 60_000, () => reportIdentityRetentionKey());
+
   // Subscription renewals: every few minutes, bill (or end) the subscriptions whose period is over. Several instances can run it.
   const { renewDueSubscriptions } = await import("./server/subscriptions");
   shutdown.every("subscription renewals", 5 * 60_000, () => renewDueSubscriptions());

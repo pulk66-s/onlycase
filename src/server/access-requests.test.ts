@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "./background";
 import { decideAccessRequest, listAccessRequests, requestAccess } from "./access-requests";
 import { loginWithGoogle, register } from "./accounts";
 import { getCurrentUser, requireAdmin } from "./auth";
@@ -54,6 +55,7 @@ describe("closed beta", () => {
     expect(await decideAccessRequest(id, true)).toEqual({ mailed: true });
     expect(sent.at(-1)).toMatchObject({ to: "fan@test.local", text: expect.stringMatching(/^http:\/\/app\.test\/\?invite=[\w-]+$/) });
     await register(signup);
+    await settleBackground();
     expect(await prisma.user.count({ where: { email: "fan@test.local" } })).toBe(1);
   });
 
@@ -66,6 +68,7 @@ describe("closed beta", () => {
     await expect(register(signup)).rejects.toMatchObject({ code: "ACCESS_NOT_GRANTED" });
     await decideAccessRequest(id, true);
     await register(signup);
+    await settleBackground();
   });
 
   it("approves even when the email can't be sent, and says so", async () => {
@@ -78,6 +81,7 @@ describe("closed beta", () => {
   it("ignores requests from existing accounts and lists who signed up", async () => {
     await openSignUp();
     await register(signup);
+    await settleBackground();
     await ask();
     expect(await prisma.accessRequest.count()).toBe(0);
 
@@ -85,6 +89,7 @@ describe("closed beta", () => {
     const { id } = await requestOf("other@test.local");
     await decideAccessRequest(id, true);
     await register({ ...signup, email: "other@test.local", username: "other" });
+    await settleBackground();
     expect(await listAccessRequests("APPROVED")).toMatchObject([{ email: "other@test.local", registered: true }]);
     expect(await listAccessRequests("PENDING")).toEqual([]);
   });
@@ -92,6 +97,7 @@ describe("closed beta", () => {
   it("is open to everyone outside the closed beta", async () => {
     await openSignUp();
     await register(signup);
+    await settleBackground();
     expect(await prisma.user.count()).toBe(1);
   });
 });
@@ -112,9 +118,11 @@ describe("super admin", () => {
 
   it("signs up without a request, becomes the only moderator, and other admins are demoted", async () => {
     await register({ ...signup, email: boss, username: "boss" });
+    await settleBackground();
     await prisma.user.update({ where: { email: "boss@test.local" }, data: { emailVerifiedAt: new Date() } });
     await openSignUp();
     await register(signup);
+    await settleBackground();
     await prisma.user.update({ where: { email: "fan@test.local" }, data: { emailVerifiedAt: new Date(), role: "ADMIN" } });
 
     await signIn("fan@test.local");

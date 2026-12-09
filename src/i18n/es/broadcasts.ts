@@ -1,0 +1,82 @@
+/** Spanish translations of the emails the super admin sends to the members. */
+const dict: Record<string, string> = {
+  // Admin panel
+  "Emails": "Correos",
+  "Email the members": "Escribir a los miembros",
+  "Only verified, active accounts receive it (never banned or demo accounts). Write {username} to greet each member by name.":
+    "Solo lo reciben las cuentas verificadas y activas (nunca las cuentas baneadas ni las de demostración). Escribe {username} para saludar a cada miembro por su nombre.",
+  "Everyone": "Todos",
+  "Pick members": "Elegir miembros",
+  "Selected members": "Miembros elegidos",
+  "Subject": "Asunto",
+  "News from OnlyCase": "Novedades de OnlyCase",
+  "Hello {username},\n\n…": "Hola, {username}:\n\n…",
+  "Send me a test": "Enviarme una prueba",
+  "Send to {n} member": "Enviar a {n} miembro",
+  "Send to {n} members": "Enviar a {n} miembros",
+  "Test sent to {email}": "Prueba enviada a {email}",
+  "Send “{subject}” to {n} members? This can't be undone.": "¿Enviar «{subject}» a {n} miembros? No se puede deshacer.",
+  "Sending to {n} members…": "Enviando a {n} miembros…",
+  "An email is being sent: wait until it's done before sending another one.": "Se está enviando un correo: espera a que termine antes de enviar otro.",
+  "Sent emails": "Correos enviados",
+  "No email sent yet.": "Aún no se ha enviado ningún correo.",
+  "Sending {sent}/{total}": "Enviando {sent}/{total}",
+  "{sent} sent · {failed} failed": "{sent} enviados · {failed} fallidos",
+  "{n} sent": "{n} enviados",
+  "Search members": "Buscar miembros",
+  "Remove @{username}": "Quitar a @{username}",
+  "Add all {n}": "Añadir los {n}",
+  "Email sent to members": "Correo enviado a los miembros",
+  "Recipients · {n}": "Destinatarios · {n}",
+  "No trace of this email in the log (it keeps 180 days).": "No hay rastro de este correo en el registro (se conserva 180 días).",
+
+  // Server errors
+  "Write a subject.": "Escribe un asunto.",
+  "Write a message.": "Escribe un mensaje.",
+  "This message is too long.": "Este mensaje es demasiado largo.",
+  "Select at least one member.": "Elige al menos un miembro.",
+  "Too many members selected.": "Demasiados miembros elegidos.",
+  "Another email is still being sent. Wait until it's done.": "Todavía se está enviando otro correo. Espera a que termine.",
+  "No member can receive this email.": "Ningún miembro puede recibir este correo.",
+
+  // The email itself
+  "You receive this email because you have an OnlyCase account: {link}": "Recibes este correo porque tienes una cuenta en OnlyCase: {link}",
+  "You receive this email because you have an OnlyCase account.": "Recibes este correo porque tienes una cuenta en OnlyCase.",
+  // Email log (every email the app sent)
+  "Email log": "Registro de correos",
+  "Last 7 days: {sent} sent, {failed} failed. Emails are kept 180 days.": "Últimos 7 días: {sent} enviados, {failed} fallidos. Los correos se conservan 180 días.",
+  "Search a recipient": "Buscar un destinatario",
+  "Failed": "Fallido",
+  "No email found.": "No se ha encontrado ningún correo.",
+  "Show more": "Ver más",
+  "Address confirmation": "Confirmación de dirección",
+  "Password reset": "Restablecer contraseña",
+  "Email to members": "Correo a los miembros",
+  "Test email": "Correo de prueba",
+  "Beta access granted": "Acceso a la beta concedido",
+  "New access request": "Nueva solicitud de acceso",
+  "New feature request": "Nueva sugerencia",
+  "Comment on a followed request": "Comentario en una sugerencia seguida",
+  "Followed request updated": "Sugerencia seguida actualizada",
+  "Beta welcome": "Bienvenida a la beta",
+  "New beta feedback": "Nuevo feedback de la beta",
+  "Photo reported": "Foto denunciada",
+  "Collection reported": "Colección denunciada",
+  "Message reported": "Mensaje denunciado",
+  "Collection to review": "Colección por revisar",
+  "Test budget request": "Solicitud de presupuesto de prueba",
+  "Storage nearly full": "Almacenamiento casi lleno",
+  "Storage limit reached": "Límite de almacenamiento alcanzado",
+  "Spending alert": "Alerta de gasto",
+  "Subscription ended": "Fin de suscripción",
+  "Format": "Formato",
+  "Text": "Texto",
+  "Preview": "Vista previa",
+  "Paste a complete HTML email: it is sent as written, with its own design and footer. The plain-text version is made from it.":
+    "Pega un correo HTML completo: se envía tal cual, con su propio diseño y pie de página. La versión en texto plano se genera a partir de él.",
+
+  // photos added after publication, creator form
+  "Photos to review": "Fotos por revisar",
+};
+
+export default dict;

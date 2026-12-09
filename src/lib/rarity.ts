@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /**
  * Rarities of a collection: defined by the creator (name, color, shards), ordered from most common to rarest.
@@ -8,6 +8,8 @@ export type Tier = { key: string; label: string; color: string; /** Shards earne
 
 export const MIN_TIERS = 2;
 export const MAX_TIERS = 7;
+/** Longest rarity name, in characters (the key derived from it stays at most 24). */
+export const MAX_TIER_LABEL = 100;
 export const SHARD_LADDER = [1, 3, 10, 30, 100, 300, 1000];
 export const TIER_PALETTE = ["#9aa5b1", "#22c55e", "#3b82f6", "#a855f7", "#f5b301", "#ef4444", "#14b8a6"];
 
@@ -21,7 +23,7 @@ export const DEFAULT_TIERS: Tier[] = [
 
 export const tierSchema = z.object({
   key: z.string().regex(/^[A-Za-z0-9_]{1,24}$/),
-  label: z.string().trim().min(1).max(24),
+  label: z.string().trim().min(1).max(MAX_TIER_LABEL),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   shards: z.int().min(1).max(10_000),
 });

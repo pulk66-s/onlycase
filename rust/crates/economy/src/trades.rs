@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::NaiveDateTime;
-use draw_engine::foil::{spare_foils, spare_regular};
+use draw_engine::foil::{credited_left, spare_foils, spare_regular};
 use draw_engine::rarity::parse_tiers;
 use platform::db::new_id;
 use platform::error::{Error, ErrorCode, Result};
@@ -480,26 +480,39 @@ pub async fn create_offer(p: &Platform, sender_id: &str, input: &OfferInput) -> 
 async fn move_copy(conn: &mut PgConnection, from_id: &str, to_id: &str, photo_id: &str, foil: bool, now: NaiveDateTime) -> Result<()> {
     let f = i32::from(foil);
     // The giver keeps one copy, and every foil they don't give (see `can_give`).
-    let taken = sqlx::query(
+    let taken: Option<(i32, i32)> = sqlx::query_as(
         r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - 1, "foils" = "foils" - $3
-           WHERE "userId" = $1 AND "photoId" = $2 AND "foils" >= $3 AND "quantity" - 1 >= GREATEST(1, "foils" - $3)"#,
+           WHERE "userId" = $1 AND "photoId" = $2 AND "foils" >= $3 AND "quantity" - 1 >= GREATEST(1, "foils" - $3)
+           RETURNING "quantity", "creditedCopies""#,
     )
     .bind(from_id)
     .bind(photo_id)
     .bind(f)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    if taken.rows_affected() != 1 {
-        return Err(Error::msg(ErrorCode::TRADE_UNAVAILABLE, "A spare copy in this offer is no longer available."));
+    let (quantity, credited) =
+        taken.ok_or_else(|| Error::msg(ErrorCode::TRADE_UNAVAILABLE, "A spare copy in this offer is no longer available."))?;
+    // A copy already paid at draw time stays paid in the receiver's hands, so it is never paid twice (`credited_left`).
+    let left = credited_left(credited, quantity, foil);
+    if left != credited {
+        sqlx::query(r#"UPDATE "InventoryItem" SET "creditedCopies" = $3 WHERE "userId" = $1 AND "photoId" = $2"#)
+            .bind(from_id)
+            .bind(photo_id)
+            .bind(left)
+            .execute(&mut *conn)
+            .await?;
     }
+    // The receiver's first copy is kept for good, so what it carried is never paid again: a new holding starts at 0.
     sqlx::query(
         r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "foils", "source", "firstObtainedAt") VALUES ($1, $2, 1, $3, 'TRADE', $4)
-           ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + 1, "foils" = "InventoryItem"."foils" + EXCLUDED."foils""#,
+           ON CONFLICT ("userId", "photoId") DO UPDATE SET "quantity" = "InventoryItem"."quantity" + 1, "foils" = "InventoryItem"."foils" + EXCLUDED."foils",
+                                                           "creditedCopies" = "InventoryItem"."creditedCopies" + $5"#,
     )
     .bind(to_id)
     .bind(photo_id)
     .bind(f)
     .bind(now)
+    .bind(credited - left)
     .execute(conn)
     .await?;
     Ok(())
@@ -588,7 +601,7 @@ async fn accept_tx(p: &Platform, user_id: &str, trade_id: &str) -> Result<Accept
     for (receiver, from_sender) in [(user_id, true), (sender_id.as_str(), false)] {
         let mut seen = HashSet::new();
         for it in items.iter().filter(|i| i.from_sender == from_sender) {
-            if seen.insert(it.series_id.clone()) && complete_series_if_done(&mut tx, receiver, &it.series_id, now).await? && receiver == user_id {
+            if seen.insert(it.series_id.clone()) && complete_series_if_done(&mut tx, &p.flags, receiver, &it.series_id, now).await? && receiver == user_id {
                 completed += 1;
             }
         }
@@ -741,11 +754,12 @@ pub async fn list_trades(p: &Platform, user_id: &str) -> Result<TradesPage> {
             status: if o.status == "PENDING" && !pending { "EXPIRED".into() } else { o.status.clone() },
             created_at: iso::format(&o.created_at),
             expires_at: iso::format(&o.expires_at),
-            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&urls, &i.photo, owns(&i.photo.id), i.foil)).collect::<Result<_>>()?,
+            // A hidden photo (removed by a moderator, or taken down) is never served: no media URL at all.
+            give: mine.iter().filter(|i| i.from_sender == sent).map(|i| photo_view(&urls, &i.photo, owns(&i.photo.id) && i.hidden_at.is_none(), i.foil)).collect::<Result<_>>()?,
             get: mine
                 .iter()
                 .filter(|i| i.from_sender != sent)
-                .map(|i| Ok(GetPhoto { photo: photo_view(&urls, &i.photo, owns(&i.photo.id), i.foil)?, is_new: !owns(&i.photo.id) }))
+                .map(|i| Ok(GetPhoto { photo: photo_view(&urls, &i.photo, owns(&i.photo.id) && i.hidden_at.is_none(), i.foil)?, is_new: !owns(&i.photo.id) }))
                 .collect::<Result<_>>()?,
             available: pending
                 && mine.iter().all(|i| !i.is_bonus && i.hidden_at.is_none() && TRADABLE_SERIES.contains(&i.series_status.as_str()))

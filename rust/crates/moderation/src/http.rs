@@ -1,17 +1,18 @@
 //! HTTP routes of moderation, with the same contract as the Next.js routes (`src/app/api/admin/**`, `src/app/api/flags`,
-//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`). Each handler checks in the order of its Next.js twin: session/role first, then
+//! `src/app/api/photos/[id]/report`, `src/app/api/series/[slug]/report`, `src/app/api/csp-report`, `src/app/api/client-errors`). Each handler checks in the order of its Next.js twin: session/role first, then
 //! the body.
 
 use std::collections::HashMap;
 
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{header, HeaderMap};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use platform::auth::{is_super_admin, require_admin, require_super_admin, require_user};
-use platform::http::json_body;
+use platform::auth::{is_super_admin, require_admin, require_requisition_access, require_super_admin, require_user, requisition_access};
+use platform::http::{json_body, optional_json_body};
+use platform::request_body::{CappedBody, BROADCAST_BODY_MAX_BYTES};
 use platform::text::js_len;
 use platform::{AppState, Error, ErrorCode, Flag, Platform};
 use serde_json::{json, Map, Value};
@@ -29,6 +30,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/series-reports/{seriesId}", post(decide_on_series))
         .route("/api/admin/photos/{id}", post(decide_on_pending_photo).delete(restore_photo))
         .route("/api/admin/series/{id}", post(series_action))
+        .route("/api/admin/series/{id}/depicted", get(series_depicted))
+        .route("/api/admin/releases/{id}", post(open_release))
         .route("/api/admin/users", get(search_users))
         .route("/api/admin/users/{id}", post(user_action))
         .route("/api/admin/log", get(moderation_log))
@@ -36,6 +39,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/overview", get(overview))
         .route("/api/admin/flags", get(list_flags).put(set_flag))
         .route("/api/flags", get(public_flags))
+        .route("/api/csp-report", post(crate::csp_report::csp_report))
+        .route("/api/client-errors", post(crate::client_errors::client_errors))
         .route("/api/photos/{id}/report", post(report_photo))
         .route("/api/series/{slug}/report", post(report_series))
         .route("/api/admin/broadcasts", get(list_broadcasts).post(create_broadcast))
@@ -49,6 +54,15 @@ pub fn router() -> Router<AppState> {
         .route("/api/admin/complaints", get(complaint_queue))
         .route("/api/admin/complaints/{id}", post(decide_on_complaint))
         .route("/api/admin/transparency", get(transparency))
+        .route("/api/admin/legal", get(legal_overview))
+        .route("/api/admin/legal/takedowns", post(create_takedown))
+        .route("/api/admin/legal/takedowns/{id}", post(takedown_action))
+        .route("/api/admin/legal/holds", get(hold_list).post(hold_place))
+        .route("/api/admin/requisitions", get(requisition_list).post(requisition_create))
+        .route("/api/admin/requisitions/{id}", get(requisition_get).put(requisition_update))
+        .route("/api/admin/requisitions/{id}/files", post(requisition_file_upload))
+        .route("/api/admin/requisitions/{id}/export", post(requisition_export))
+        .route("/api/admin/requisition-files/{id}", get(requisition_file_download))
 }
 
 fn ok() -> Response {
@@ -85,7 +99,7 @@ async fn report_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Q
 }
 
 /// Settles all the open reports of a photo.
-async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_photo(State(p): State<AppState>, Path(photo_id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -104,7 +118,7 @@ async fn series_report_queue(State(p): State<AppState>, headers: HeaderMap, Quer
 }
 
 /// Settles all the open reports of a collection.
-async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -116,7 +130,7 @@ async fn decide_on_series(State(p): State<AppState>, Path(series_id): Path<Strin
 }
 
 /// Decides on a photo added to a live collection: `{ action: "approve" | "reject", note? }`.
-async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -131,15 +145,48 @@ async fn decide_on_pending_photo(State(p): State<AppState>, Path(id): Path<Strin
 }
 
 /// Shows a hidden photo again. The body is optional: anything that is not JSON counts as `{}`.
-async fn restore_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn restore_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
-    let v: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
+    let v = optional_json_body(&body)?;
     let note = nullish_string(object(&v)?, "note", MAX_NOTE)?;
     m::restore_photo(&p, &admin.id, &id, note.as_deref()).await?;
     Ok(ok())
 }
 
-async fn series_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// Moderators: the people depicted in a collection and their releases (metadata only, never the files).
+async fn series_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    require_admin(&p, &headers).await?;
+    let people = catalog::model_releases::list_depicted_for_moderation(&p, &id).await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({ "people": people }))).into_response())
+}
+
+/// Moderators: opens a model release with a reason (POST: the reason never lands in a URL). Journaled before the file is
+/// decrypted in memory; answered as a download nothing may cache or sniff.
+async fn open_release(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let reason = match object(&v)?.get("reason") {
+        Some(Value::String(r)) if js_len(r) <= 1000 => r.clone(),
+        Some(Value::String(_)) => return Err(Error::invalid(&["reason"], "Too big: expected string to have <=1000 characters")),
+        Some(_) => return Err(Error::invalid(&["reason"], "Invalid input: expected string")),
+        None => return Err(Error::invalid(&["reason"], "Invalid input: expected string, received undefined")),
+    };
+    let opened = catalog::model_releases::open_release(&p, &admin.id, &id, &reason).await?;
+    let len = opened.body.len().to_string();
+    Ok((
+        [
+            (header::CONTENT_TYPE, opened.mime_type),
+            (header::CONTENT_LENGTH, len),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", opened.filename)),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        opened.body,
+    )
+        .into_response())
+}
+
+async fn series_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -184,7 +231,7 @@ async fn broadcast_recipients(State(p): State<AppState>, Path(id): Path<String>,
     Ok(Json(json!({ "recipients": broadcasts::broadcast_recipients(&p, &id).await? })).into_response())
 }
 
-async fn user_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn user_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -248,7 +295,7 @@ async fn list_flags(State(p): State<AppState>, headers: HeaderMap) -> ApiResult 
     Ok(Json(json!({ "flags": p.flags.list().await? })).into_response())
 }
 
-async fn set_flag(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_flag(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -265,7 +312,7 @@ async fn public_flags(State(p): State<AppState>) -> ApiResult {
 }
 
 /// A member reports a photo they own.
-async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -275,7 +322,7 @@ async fn report_photo(State(p): State<AppState>, Path(id): Path<String>, headers
 }
 
 /// A member reports a whole collection, owned or not.
-async fn report_series(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn report_series(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -293,7 +340,7 @@ async fn list_broadcasts(State(p): State<AppState>, headers: HeaderMap) -> ApiRe
 }
 
 /// Records the broadcast, answers with the recipient count, then sends the messages in the background (`after()`).
-async fn create_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_broadcast(State(p): State<AppState>, headers: HeaderMap, body: CappedBody<BROADCAST_BODY_MAX_BYTES>) -> ApiResult {
     let admin = require_super_admin(&p, &headers).await?;
     let input = parse_broadcast_body(&json_body(&body)?)?;
     let (broadcast, recipients) = broadcasts::create_broadcast(&p, &admin.id, &input).await?;
@@ -316,7 +363,7 @@ async fn search_recipients(State(p): State<AppState>, headers: HeaderMap, Query(
 }
 
 /// Sends the draft to the super admin's own address, to check how it looks.
-async fn test_broadcast(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn test_broadcast(State(p): State<AppState>, headers: HeaderMap, body: CappedBody<BROADCAST_BODY_MAX_BYTES>) -> ApiResult {
     let admin = require_super_admin(&p, &headers).await?;
     let input = parse_broadcast_body(&json_body(&body)?)?;
     let me = Recipient { email: admin.email.clone(), username: admin.username.clone(), locale: admin.locale.clone() };
@@ -360,7 +407,11 @@ fn require_origin(p: &Platform, headers: &HeaderMap) -> Result<(), Error> {
 }
 
 /// DSA art. 16: anyone, with or without an account, reports illegal content. Same-origin required, rate limit per address.
-async fn dsa_notice(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn dsa_notice(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    // Flag dsa off: the endpoint does not exist.
+    if !p.flags.is_enabled(platform::Flag::Dsa).await? {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
     require_origin(&p, &headers)?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -378,13 +429,16 @@ async fn dsa_notice(State(p): State<AppState>, headers: HeaderMap, body: Bytes) 
     }
     let input = crate::dsa::NoticeInput { target_type, target_id: target_id.to_string(), location, reason, explanation, name, email, good_faith: true };
     let user = platform::auth::current_user(&p, &headers).await?;
-    let ip = platform::ratelimit::ip_bucket(&platform::ratelimit::client_ip(&headers));
+    let ip = platform::ratelimit::limit_ip(&headers);
     let receipt = crate::dsa::submit_notice(&p, &input, &ip, user.as_ref().map(|u| u.id.as_str()), platform::i18n::locale_of(&headers)).await?;
     Ok(Json(receipt).into_response())
 }
 
 /// DSA art. 20: contests a decision with the link of its e-mail (`kind` s = statement, n = notice). No session needed.
-async fn dsa_complaint(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn dsa_complaint(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    if !p.flags.is_enabled(platform::Flag::Dsa).await? {
+        return Err(Error::app(ErrorCode::NOT_FOUND));
+    }
     require_origin(&p, &headers)?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -392,7 +446,7 @@ async fn dsa_complaint(State(p): State<AppState>, headers: HeaderMap, body: Byte
     let id = non_empty("id", string_max(obj, "id", 100)?)?;
     let token = non_empty("token", string_max(obj, "token", 200)?)?;
     let text = string_max(obj, "body", crate::dsa::MAX_COMPLAINT)?;
-    let receipt = crate::dsa::submit_complaint(&p, kind, id, token, text, &platform::ratelimit::ip_bucket(&platform::ratelimit::client_ip(&headers))).await?;
+    let receipt = crate::dsa::submit_complaint(&p, kind, id, token, text, &platform::ratelimit::limit_ip(&headers)).await?;
     Ok(Json(receipt).into_response())
 }
 
@@ -404,7 +458,7 @@ async fn notice_queue(State(p): State<AppState>, headers: HeaderMap, Query(q): Q
 }
 
 /// Decides on a notice: `{ decision, ground?, clause?, facts?, note? }`.
-async fn decide_on_notice(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_notice(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -440,7 +494,7 @@ async fn complaint_queue(State(p): State<AppState>, headers: HeaderMap, Query(q)
 }
 
 /// Upholds or reverses the contested decision: `{ outcome: "UPHELD" | "REVERSED", note }`.
-async fn decide_on_complaint(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn decide_on_complaint(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let admin = require_admin(&p, &headers).await?;
     let v = json_body(&body)?;
     let obj = object(&v)?;
@@ -448,4 +502,218 @@ async fn decide_on_complaint(State(p): State<AppState>, Path(id): Path<String>, 
     let note = string_max(obj, "note", crate::dsa::MAX_FACTS)?.to_string();
     let restored = crate::dsa::decide_on_complaint(&p, &admin.id, &id, &outcome, &note).await?;
     Ok(Json(json!({ "ok": true, "restored": restored })).into_response())
+}
+
+/* ---------- Authorities (src/app/api/admin/legal, src/app/api/admin/requisitions, src/app/api/admin/requisition-files) ---------- */
+
+/// `z.boolean().optional()`.
+fn optional_bool(obj: &Map<String, Value>, key: &str) -> Result<bool, Error> {
+    match obj.get(key) {
+        None => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected boolean")),
+    }
+}
+
+/// `z.array(z.string().max(max_len)).max(max_items)` with a default of `[]`.
+fn string_array(obj: &Map<String, Value>, key: &str, max_len: usize, max_items: usize, allowed: Option<&[&str]>) -> Result<Vec<String>, Error> {
+    match obj.get(key) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            if items.len() > max_items {
+                return Err(Error::invalid(&[key], format!("Too big: expected array to have <={max_items} items")));
+            }
+            items
+                .iter()
+                .map(|v| match v.as_str() {
+                    Some(s) if allowed.is_some_and(|a| !a.contains(&s)) => Err(Error::invalid(&[key], "Invalid option")),
+                    Some(s) if js_len(s) <= max_len => Ok(s.to_string()),
+                    Some(_) => Err(Error::invalid(&[key], format!("Too big: expected string to have <={max_len} characters"))),
+                    None => Err(Error::invalid(&[key], "Invalid input: expected string")),
+                })
+                .collect()
+        }
+        Some(_) => Err(Error::invalid(&[key], "Invalid input: expected array, received object")),
+    }
+}
+
+/// `GET /api/admin/legal`: takedowns (any moderator), and whether this moderator may open the register (`access`).
+async fn legal_overview(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_admin(&p, &headers).await?;
+    let (register, fallback, missing) = requisition_access(&p, &user);
+    let counts = crate::legal::legal_counts(&p).await?;
+    let takedowns = crate::legal::list_takedowns(&p).await?;
+    Ok(Json(json!({ "access": { "register": register, "fallback": fallback, "missing": missing }, "counts": counts, "takedowns": takedowns, "pharosUrl": crate::legal::PHAROS_URL })).into_response())
+}
+
+/// Emergency takedown of a photo, a collection or an account.
+async fn create_takedown(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let target_type = one_of(obj, "targetType", &crate::legal::TAKEDOWN_TARGETS)?.to_string();
+    let reference = non_empty("ref", string_max(obj, "ref", 200)?)?.to_string();
+    let ground = one_of(obj, "ground", &crate::legal::TAKEDOWN_GROUNDS)?.to_string();
+    let input = crate::legal::TakedownInput {
+        target_type,
+        reference,
+        ground,
+        requisition_id: nullish_string(obj, "requisitionId", 40)?,
+        facts: string_max(obj, "facts", 1000)?.to_string(),
+        note: nullish_string(obj, "note", 300)?,
+        confidential: optional_bool(obj, "confidential")?,
+        confidential_reason: nullish_string(obj, "confidentialReason", crate::legal::MAX_REASON)?,
+        notify_after: nullish_string(obj, "notifyAfter", 40)?,
+        notify_condition: nullish_string(obj, "notifyCondition", crate::legal::MAX_REASON)?,
+    };
+    let (id, sent) = crate::legal::emergency_takedown(&p, &admin.id, &input).await?;
+    Ok(Json(json!({ "id": id, "statementSent": sent })).into_response())
+}
+
+/// `{ action: "send_statement" }` (any moderator) or `{ action: "lift", note }` (super admin).
+async fn takedown_action(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_admin(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    match one_of(obj, "action", &["lift", "send_statement"])? {
+        "send_statement" => crate::legal::send_deferred_statement(&p, &admin.id, &id).await?,
+        _ => {
+            let note = string_max(obj, "note", 300)?.to_string();
+            let user = require_requisition_access(&p, &headers).await?;
+            crate::legal::lift_takedown(&p, &user.id, &id, Some(&note)).await?;
+        }
+    }
+    Ok(ok())
+}
+
+/// `{ items }`: legal holds, active ones first (super admin).
+async fn hold_list(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    require_requisition_access(&p, &headers).await?;
+    Ok(Json(json!({ "items": crate::legal::list_holds(&p).await? })).into_response())
+}
+
+/// Places a legal hold: `{ entityType, ref, reason, requisitionId? }`.
+async fn hold_place(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let obj = object(&v)?;
+    let input = crate::legal::HoldInput {
+        entity_type: one_of(obj, "entityType", &crate::legal::HOLD_ENTITIES)?.to_string(),
+        reference: non_empty("ref", string_max(obj, "ref", 200)?)?.to_string(),
+        reason: string_max(obj, "reason", crate::legal::MAX_REASON)?.to_string(),
+        requisition_id: nullish_string(obj, "requisitionId", 40)?,
+        takedown_id: None,
+    };
+    Ok(Json(json!({ "id": crate::legal::place_hold(&p, &admin.id, &input).await? })).into_response())
+}
+
+/// The body of `POST /api/admin/requisitions` and `PUT /api/admin/requisitions/{id}` (`requisitionBody`).
+fn requisition_body(body: &CappedBody) -> Result<crate::legal::RequisitionInput, Error> {
+    use crate::legal::{MAX_ACCOUNTS, MAX_SHORT, MAX_TEXT, REQUESTED_DATA, REQUISITION_STATUSES};
+    let v = json_body(body)?;
+    let obj = object(&v)?;
+    let status = match obj.get("status") {
+        None => None,
+        Some(_) => Some(one_of(obj, "status", &REQUISITION_STATUSES)?.to_string()),
+    };
+    Ok(crate::legal::RequisitionInput {
+        authority: string_max(obj, "authority", MAX_SHORT)?.to_string(),
+        reference: string_max(obj, "reference", MAX_SHORT)?.to_string(),
+        received_at: string_max(obj, "receivedAt", 40)?.to_string(),
+        subject: string_max(obj, "subject", MAX_TEXT)?.to_string(),
+        data_concerned: match obj.get("dataConcerned") {
+            None => String::new(),
+            Some(_) => string_max(obj, "dataConcerned", MAX_TEXT)?.to_string(),
+        },
+        accounts: string_array(obj, "accounts", 200, MAX_ACCOUNTS, None)?,
+        conversations: string_array(obj, "conversations", 40, crate::legal::MAX_CONVERSATIONS, None)?,
+        requested: string_array(obj, "requested", 100, REQUESTED_DATA.len(), Some(&REQUESTED_DATA))?,
+        deadline: nullish_string(obj, "deadline", 40)?,
+        confidential: optional_bool(obj, "confidential")?,
+        response_text: nullish_string(obj, "responseText", MAX_TEXT)?,
+        responded_at: nullish_string(obj, "respondedAt", 40)?,
+        status,
+    })
+}
+
+/// `{ items }`: the register (super admin).
+async fn requisition_list(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    Ok(Json(json!({ "items": crate::legal::list_requisitions(&p, &admin.id).await? })).into_response())
+}
+
+/// Records a requisition; the accounts it names are put under a legal hold.
+async fn requisition_create(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let input = requisition_body(&body)?;
+    Ok(Json(json!({ "id": crate::legal::create_requisition(&p, &admin.id, &input).await? })).into_response())
+}
+
+/// One requisition (every view journaled).
+async fn requisition_get(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    Ok(Json(crate::legal::get_requisition(&p, &admin.id, &id).await?).into_response())
+}
+
+/// Updates a requisition.
+async fn requisition_update(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let input = requisition_body(&body)?;
+    crate::legal::update_requisition(&p, &admin.id, &id, &input).await?;
+    Ok(ok())
+}
+
+/// Attaches a file (multipart `file`: PDF, JPEG or PNG, 20 MB at most).
+async fn requisition_file_upload(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let choose = || Error::msg(ErrorCode::INVALID_INPUT, "Choose a file.");
+    // Read capped (the file plus the multipart envelope); past it, the same refusal as a too large file.
+    let too_large = || Error::msg(ErrorCode::INVALID_INPUT, "File is empty or too large (20 MB maximum).");
+    let max = catalog::storage::MAX_LEGAL_FILE_BYTES + catalog::upload_body::MULTIPART_ENVELOPE_BYTES;
+    let body = catalog::upload_body::read_upload(&headers, body, max, too_large).await?;
+    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let boundary = multer::parse_boundary(content_type).map_err(|_| choose())?;
+    let stream = futures_util::stream::once(async move { Ok::<Bytes, std::io::Error>(body) });
+    let mut multipart = multer::Multipart::new(stream, boundary);
+    let mut file: Option<(String, Bytes)> = None;
+    while let Some(field) = multipart.next_field().await.map_err(|_| choose())? {
+        if field.name() == Some("file") && file.is_none() {
+            let Some(name) = field.file_name().map(str::to_string) else { continue };
+            file = Some((name, field.bytes().await.map_err(|_| choose())?));
+        }
+    }
+    let (name, data) = file.filter(|(_, d)| !d.is_empty()).ok_or_else(choose)?;
+    if data.len() > catalog::storage::MAX_LEGAL_FILE_BYTES {
+        return Err(Error::msg(ErrorCode::INVALID_INPUT, "File is empty or too large (20 MB maximum)."));
+    }
+    Ok(Json(json!({ "id": crate::legal::add_requisition_file(&p, &admin.id, &id, &name, data.to_vec()).await? })).into_response())
+}
+
+/// Builds and downloads the package for the authority (its SHA-256 also in `X-Content-SHA256`).
+async fn requisition_export(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let out = crate::legal::export_requisition(&p, &admin.id, &id).await?;
+    let mut res = out.bytes.into_response();
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, "application/json; charset=utf-8".parse().expect("header"));
+    h.insert(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{}\"", out.file_name).parse().map_err(|_| Error::internal("file name"))?);
+    h.insert("x-content-sha256", out.sha256.parse().expect("hex"));
+    h.insert(header::CACHE_CONTROL, "no-store".parse().expect("header"));
+    h.insert("x-content-type-options", "nosniff".parse().expect("header"));
+    Ok(res)
+}
+
+/// A file of the register: always downloaded, never rendered; every download is journaled.
+async fn requisition_file_download(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> ApiResult {
+    let admin = require_requisition_access(&p, &headers).await?;
+    let (name, key, data) = crate::legal::requisition_file(&p, &admin.id, &id).await?;
+    let ascii: String = name.chars().map(|c| if (' '..='~').contains(&c) && c != '"' && c != '\\' { c } else { '_' }).collect();
+    let encoded = url::form_urlencoded::byte_serialize(name.as_bytes()).collect::<String>().replace('+', "%20");
+    let mut res = data.into_response();
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, catalog::storage::legal_content_type(&key).parse().expect("header"));
+    h.insert(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}").parse().map_err(|_| Error::internal("file name"))?);
+    h.insert(header::CACHE_CONTROL, "no-store".parse().expect("header"));
+    h.insert("x-content-type-options", "nosniff".parse().expect("header"));
+    Ok(res)
 }

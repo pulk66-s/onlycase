@@ -53,7 +53,7 @@ async fn computed_numbers_of_the_case_pages_are_written_like_javascript() {
     let state = text(&get_user_case_state(ctx.eco.platform(), &ctx.user, &ctx.demo.case_id, &cfg).await.unwrap());
     assert!(state.contains(r#""nextLegendaryChance":1,"#), "{state}");
     ctx.buy_and_open(1).await;
-    let stats = text(&get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug).await.unwrap());
+    let stats = text(&get_case_stats(ctx.eco.platform(), &ctx.demo.case_slug, None).await.unwrap());
     assert!(stats.contains(r#"{"from":86,"to":90,"share":1}"#), "{stats}");
     assert!(stats.contains(r#"{"from":1,"to":5,"share":0}"#));
     assert!(stats.contains(r#""observedRate":1}"#) || stats.contains(r#""observedRate":1,"#));

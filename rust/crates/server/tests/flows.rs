@@ -26,6 +26,7 @@ async fn open_signups(ctx: &Ctx) {
 /// Signs up and confirms the address through the emailed link, then signs in.
 async fn sign_up(ctx: &Ctx, browser: &mut Browser, email: &str, username: &str) {
     let res = browser.json("POST", "/api/auth/register", json!({ "email": email, "username": username, "password": "a-long-passphrase", "acceptTerms": true, "adult": true })).await;
+    platform::background::settle().await;
     assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true, "signedIn": false })), "{}", res.text());
     let mail = ctx.p.mailer.sent().into_iter().rev().find(|m| m.to == email).expect("verification email");
     let link = mail.text.split_whitespace().find(|w| w.contains("/api/auth/verify-email?token=")).expect("link").to_string();
@@ -157,6 +158,6 @@ async fn errors_come_back_in_the_visitors_language() {
     assert_eq!(en["error"]["code"], "INVALID_CREDENTIALS");
     assert_eq!(fr["error"]["code"], "INVALID_CREDENTIALS");
     let english = en["error"]["message"].as_str().unwrap();
-    assert_eq!(fr["error"]["message"], platform::i18n::t(platform::Locale::Fr, english));
+    assert_eq!(fr["error"]["message"], platform::i18n::t(platform::Locale::FR, english));
     assert_ne!(fr["error"]["message"], en["error"]["message"]);
 }

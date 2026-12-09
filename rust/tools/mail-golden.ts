@@ -75,6 +75,20 @@ for (const locale of LOCALES) {
   ]) {
     add("spendAlert", locale, { to: "a@x.fr", alert: a }, mails.spendAlert("a@x.fr", a, locale));
   }
+  // New sign-in alert: summer and winter time in Paris, a known and an unknown device, with and without the code step.
+  for (const a of [
+    { at: new Date(Date.UTC(2026, 6, 1, 12, 5)), browser: "Firefox", os: "Linux", method: "password" as const, twoFactor: false },
+    { at: new Date(Date.UTC(2026, 11, 31, 23, 30)), browser: null, os: null, method: "google" as const, twoFactor: true },
+  ]) {
+    add("loginAlert", locale, { to: "a@x.fr", alert: { ...a, at: ms(a.at) } }, mails.loginAlert("a@x.fr", a, locale));
+  }
+  for (const c of [
+    { reference: "sub_1", plan: "Weekly fan", creator: "Léa", credits: 2, free: false, receivedAt: new Date(Date.UTC(2026, 11, 7, 18, 5)), effectiveAt: new Date(Date.UTC(2026, 11, 14, 18, 0)), immediate: false },
+    { reference: "sub_2", plan: "Daily gift", creator: "Bob", credits: 1, free: true, receivedAt: new Date(Date.UTC(2026, 11, 31, 23, 30)), effectiveAt: new Date(Date.UTC(2027, 0, 1, 23, 30)), immediate: false },
+    { reference: "sub_3", plan: "Pending", creator: "Léa", credits: 0, free: false, receivedAt: new Date(Date.UTC(2026, 6, 1, 9, 0)), effectiveAt: new Date(Date.UTC(2026, 6, 1, 9, 0)), immediate: true },
+  ]) {
+    add("subscriptionCancelled", locale, { to: "a@x.fr", cancellation: { ...c, receivedAt: ms(c.receivedAt), effectiveAt: ms(c.effectiveAt) } }, mails.subscriptionCancelled("a@x.fr", c, locale));
+  }
   for (const msg of [
     { subject: "Hi {username}", body: "Hello {username}, see https://onlycase.fr/news.\nBye {username}!" },
     { subject: "<News> & co", body: '<b>"Hi"</b> https://a.fr/x?y=1&z=2.\n(see http://b.fr/«x»)', html: false },

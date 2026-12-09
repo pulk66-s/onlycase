@@ -1,7 +1,8 @@
 //! # Feature: the member's own routes (`/api/me/*`), the language and the development switcher
 //!
 //! Every `/api/me*` route needs a session (401 otherwise).
-//! - `GET /api/me`: the profile; the account's language follows the `oc_locale` cookie (it is the emails' language).
+//! - `GET /api/me`: the profile; the account's language follows the `oc_locale` cookie (it is the emails' language);
+//!   without that cookie, the account's language becomes the cookie. Signing in also sets it when the browser has none.
 //! - `PUT /api/me/limit` `{ weeklySpendLimitCents: int ≥ 0 }`, `POST /api/me/self-exclusion` `{ days: int }`,
 //!   `POST /api/me/withdrawal-waiver`, `POST /api/me/terms`, `PUT /api/me/username` `{ username: ≤ 40 }` (trimmed),
 //!   `GET /api/me/history` (list parameters + `onlyNew=1`, `bundle=1`).
@@ -68,7 +69,15 @@ async fn me_returns_the_profile_and_follows_the_language_cookie() {
         assert!(v.get(key).is_some(), "{key}");
     }
     assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
-    ctx.call(req("GET", "/api/me").session(&token)).await;
+    // No cookie: the account keeps its language, which the browser gets as its cookie.
+    let res = ctx.call(req("GET", "/api/me").session(&token)).await;
+    assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
+    assert!(res.set_cookies().iter().any(|c| c.starts_with("oc_locale=fr; Path=/;")), "{:?}", res.set_cookies());
+    // A cookie with an unknown language is replaced by the member's language (browser, else account).
+    let res = ctx.call(req("GET", "/api/me").cookie(format!("oc_session={token}; oc_locale=de"))).await;
+    assert_eq!(ctx.user_by_id(&u.id).await.locale, "fr");
+    assert!(res.set_cookies().iter().any(|c| c.starts_with("oc_locale=fr;")), "{:?}", res.set_cookies());
+    ctx.call(req("GET", "/api/me").cookie(format!("oc_session={token}; oc_locale=en"))).await;
     assert_eq!(ctx.user_by_id(&u.id).await.locale, "en");
 }
 
@@ -96,7 +105,7 @@ async fn the_settings_routes_validate_and_apply() {
     assert_eq!(call("POST", "/api/me/terms", json!({})).await.json(), json!({ "ok": true }));
     let me = ctx.user_by_id(&u.id).await;
     assert!(me.withdrawal_waived_at.is_some());
-    assert_eq!(me.terms_version.as_deref(), Some(economy::company::TERMS_VERSION));
+    assert_eq!(me.terms_version.as_deref(), Some(economy::company::terms_version_for("en")));
 
     assert_eq!(call("PUT", "/api/me/username", json!({ "username": "  new_name  " })).await.json(), json!({ "username": "new_name" }));
     assert_eq!(call("PUT", "/api/me/username", json!({ "username": "x".repeat(41) })).await.code(), json!("INVALID_BODY"));
@@ -123,6 +132,30 @@ async fn the_password_route_keeps_this_device_signed_in() {
     assert_eq!(ctx.call(req("PUT", "/api/me/password").session(&fresh).json(json!({}))).await.status, StatusCode::TOO_MANY_REQUESTS);
 }
 
+/// A session the server no longer knows: `GET /api/me` (the app's bootstrap call) answers 401 and clears the cookie
+/// (`Max-Age=0`); any other route answers a plain 401 with no `Set-Cookie`, so a request still in flight after a
+/// password change cannot delete the new cookie.
+#[tokio::test]
+async fn only_the_profile_route_clears_a_stale_session_cookie() {
+    let ctx = setup().await;
+    let (_, token) = signed_in(&ctx, Some(PASSWORD)).await;
+    let res = ctx.call(req("PUT", "/api/me/password").session(&token).json(json!({ "current": PASSWORD, "password": "another-password-1" }))).await;
+    assert_eq!(res.status, StatusCode::OK);
+    for stale in [token.as_str(), "forged"] {
+        let me = ctx.call(req("GET", "/api/me").session(stale)).await;
+        assert_eq!((me.status, me.code()), (StatusCode::UNAUTHORIZED, json!("UNAUTHENTICATED")), "{stale}");
+        assert_eq!(me.set_cookies(), vec!["oc_session=; Path=/; Max-Age=0; HttpOnly; SameSite=lax".to_string()], "{stale}");
+        for path in ["/api/me/history", "/api/me/export"] {
+            let other = ctx.call(req("GET", path).session(stale)).await;
+            assert_eq!((other.status, other.set_cookies()), (StatusCode::UNAUTHORIZED, Vec::<String>::new()), "{path} {stale}");
+        }
+    }
+    // A valid session is never cleared.
+    let fresh = res.session_token().unwrap();
+    let me = ctx.call(req("GET", "/api/me").session(&fresh)).await;
+    assert!(me.set_cookies().iter().all(|c| !c.starts_with("oc_session=")), "{:?}", me.set_cookies());
+}
+
 /// Erasing: the password is checked; a body that is not JSON reads as `{}`; the cookie is cleared.
 #[tokio::test]
 async fn the_delete_route_erases_the_account_and_signs_out() {
@@ -132,7 +165,7 @@ async fn the_delete_route_erases_the_account_and_signs_out() {
     assert_eq!((res.status, res.code()), (StatusCode::UNAUTHORIZED, json!("INVALID_CREDENTIALS")));
     assert_eq!(ctx.call(req("POST", "/api/me/delete").session(&token).json(json!({ "password": 5 }))).await.status, StatusCode::BAD_REQUEST);
     let res = ctx.call(req("POST", "/api/me/delete").session(&token).json(json!({ "password": PASSWORD }))).await;
-    assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true })));
+    assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true, "erasureDeferred": false })));
     assert!(res.set_cookies()[0].starts_with("oc_session=; Path=/; Max-Age=0"));
     assert!(ctx.user_by_id(&u.id).await.deleted_at.is_some());
 }
@@ -208,7 +241,7 @@ async fn the_dev_switcher_lists_and_signs_into_local_accounts_in_development_onl
     let old = dev.session_for(&outsider.id).await;
     let res = dev.call(req("POST", "/api/dev/switch").session(&old).json(json!({ "userId": local }))).await;
     assert_eq!((res.status, res.json()), (StatusCode::OK, json!({ "ok": true })));
-    assert_eq!(res.set_cookies().len(), 1, "one cookie per name, the new session");
+    assert_eq!(res.set_cookies().iter().filter(|c| c.starts_with("oc_session=")).count(), 1, "one cookie per name, the new session");
     let token = res.session_token().unwrap();
     assert_eq!(dev.call(req("GET", "/api/dev/accounts").session(&token)).await.json()["current"], json!(local));
     assert_eq!(dev.count("Session", &format!(r#""userId" = '{}'"#, outsider.id)).await, 0, "the previous session ended");

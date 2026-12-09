@@ -20,7 +20,7 @@ type Report = {
   ownInitiative: { total: Cell; byType: Breakdown; statementsOfReasons: { total: Cell; byType: Breakdown; byGround: Breakdown } };
   complaints: { received: Cell; byComplainant: Breakdown; stillOpen: Cell; decided: Cell; outcomes: Breakdown; medianHours: number | null };
   accountSuspensions: { total: Cell; ON_NOTICES: Cell; OWN_INITIATIVE: Cell };
-  automatedMeans: { detection: string; decisions: string; automaticHidesPendingReview: Cell };
+  automatedMeans: { contentAnalysis: string; automatedHiding: string; automaticHides: Cell; decisionAfterReview: string };
 };
 
 const LABEL: Record<string, string> = {
@@ -129,9 +129,9 @@ export function TransparencyReport() {
             </div>
             <div className="section">
               <h3>{t("Automated means")}</h3>
-              <p className="note">{t("None: no automated detection and no automated decision, every decision is taken by a moderator. A photo is only hidden automatically, until a moderator reviews it, when a member's report is serious or enough members report it.")}</p>
+              <p className="note">{t("No automated analysis of content. Automated hiding exists: a photo is hidden automatically, pending a moderator's review, when one report gives a serious reason (minor, no consent, illegal content) or when three reports are open on it. These hides are counted separately below. The decision that follows is taken by a moderator.")}</p>
               <ul className="dash-list">
-                <li><span>{label(t, "AUTOMATIC_HIDE_PHOTO")}</span><b>{r.automatedMeans.automaticHidesPendingReview}</b></li>
+                <li><span>{label(t, "AUTOMATIC_HIDE_PHOTO")}</span><b>{r.automatedMeans.automaticHides}</b></li>
                 <li><span>{t("Orders from authorities (art. 9 and 10)")}</span><b>{r.notices.authorityOrders}</b></li>
               </ul>
             </div>

@@ -1,0 +1,66 @@
+# /etc/default/onlycase-monitor (root, 0600): read by /usr/local/sbin/onlycase-monitor (sourced by bash: KEY=value, quote
+# values with spaces). Every line is optional except ALERT_EMAIL_TO; the commented values are the defaults.
+# docs/MONITORING.md
+
+# --- Alert channel -----------------------------------------------------------------------------------------------------
+# mail (SMTP straight from curl, with the app's SMTP_URL/MAIL_FROM read from APP_ENV_FILE), my_world, or mail,my_world
+# (then delivered when at least one of them takes it).
+#ALERT_CHANNEL=mail
+ALERT_EMAIL_TO=
+#APP_ENV_FILE=/srv/onlycase/.env
+# Override the app's SMTP settings (same form as SMTP_URL: smtps://user:pass@host:465, smtp://host:587):
+#ALERT_SMTP_URL=
+#ALERT_FROM="OnlyCase <no-reply@onlycase.fr>"
+# smtp:// only: STARTTLS required (auto: yes except to localhost), yes, no
+#ALERT_SMTP_STARTTLS=auto
+# my_world (optional): a task per message, POST $MY_WORLD_API_URL/tasks. Empty = the values of APP_ENV_FILE, if any.
+#MY_WORLD_API_URL=
+#MY_WORLD_API_TOKEN=
+#MY_WORLD_PROJECT_ID=
+# Reminder while a check stays bad, in hours (0 = never)
+#REMIND_HOURS=6
+
+# --- Checks --------------------------------------------------------------------------------------------------------------
+#CHECKS="nginx_5xx journal_errors restarts client_errors site_app site_nginx disk backup"
+#STATE_DIR=/var/lib/onlycase-monitor   # keep in line with the unit's StateDirectory/ReadWritePaths
+
+# nginx 5xx (combined format): at least THRESHOLD 5xx over the last WINDOW_MIN minutes
+#NGINX_ACCESS_LOG=/var/log/nginx/access.log
+#NGINX_ROTATED_LOG=/var/log/nginx/access.log.1
+#NGINX_5XX_THRESHOLD=20
+#NGINX_5XX_WINDOW_MIN=5
+
+# App journal: « Failed to proxy », « EPROTO », « ⨯ », « [identity-retention] »
+# The blue-green instances; the journal is read for onlycase@<port>.service of each. Name units explicitly: a glob
+# (-u 'onlycase@*') makes journalctl walk every journal file, seconds of CPU per pass ('onlycase@*' itself is mapped).
+#INSTANCE_PORTS="3000 3001"
+#JOURNAL_UNITS="onlycase@3000.service onlycase@3001.service"
+#JOURNAL_ERRORS_THRESHOLD=1
+#JOURNAL_WINDOW_MIN=15
+
+# Restart loop: automatic restarts after a crash only (« Scheduled restart job » in the journal, NRestarts of the live
+# instance); the starts and stops of onlycase-deploy never count
+#RESTART_THRESHOLD=3
+#RESTART_WINDOW_MIN=15
+
+# Browser errors (flag clientErrors): « [client-error] » lines in the same journal read, one per browser error new for
+# the day and one more at its 10th, 100th… report of the day. Nothing while the flag is off. A deploy renames the chunks,
+# so the errors that recur come back as new ones over the next hour: keep the threshold above that background.
+#CLIENT_ERRORS_THRESHOLD=10
+#CLIENT_ERRORS_WINDOW_MIN=15
+
+# Site: the live port (from UPSTREAM_FILE) with nginx's headers, and https://SITE_HOST through the local nginx
+#UPSTREAM_FILE=/etc/nginx/onlycase-upstream.conf
+#SITE_HOST=onlycase.fr
+#SITE_PATH=/
+#HTTP_TIMEOUT=8
+#HTTP_FAILS=2
+#DEPLOY_LOG=/var/log/onlycase-deploy.log
+
+# Disk
+#DISK_MOUNTS="/ /srv"
+#DISK_MAX_PCT=85
+
+# Nightly backup (the unit the backup timer starts: see docs/MONITORING.md to find its name)
+#BACKUP_UNIT=onlycase-backup.service
+#BACKUP_MAX_AGE_H=26

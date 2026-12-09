@@ -1,0 +1,30 @@
+const dict: Record<string, string> = {
+  // profile: appearance (colour theme, light / dark mode)
+  "Appearance": "Apariencia",
+  "Pick your colours: the whole app follows. Only you see them, on this device.": "Elige tus colores: toda la app los sigue. Solo los ves tú, en este dispositivo.",
+  "Display mode": "Modo de visualización",
+  "Light": "Claro",
+  "Dark": "Oscuro",
+  "System": "Sistema",
+  "Hue": "Tono",
+  "Colour to edit": "Color a editar",
+  "Main": "Principal",
+  "Secondary": "Secundario",
+  "Lightness": "Luminosidad",
+  "Surprise me": "Sorpréndeme",
+  "Classic": "Clásico",
+  "Flame": "Llama",
+  "Neon orange": "Naranja neón",
+  "Sky": "Cielo",
+  "Indigo": "Índigo",
+  "Amethyst": "Amatista",
+  "Sunset": "Atardecer",
+  "Ruby": "Rubí",
+  "Coral": "Coral",
+  "Mint": "Menta",
+  "Forest": "Bosque",
+  "Lagoon": "Laguna",
+  "Midnight": "Medianoche",
+};
+
+export default dict;

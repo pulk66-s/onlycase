@@ -16,14 +16,17 @@ use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use platform::auth::{may_moderate, require_user};
 use platform::http::json_body;
+use platform::request_body::{CappedBody, KYC_WEBHOOK_MAX_BYTES};
 use platform::media_url::{check_media_signature, MediaSize, MediaUrls};
 use platform::ratelimit::rate_limit;
 use platform::{AppState, Error, ErrorCode, Flag};
 use serde_json::{json, Map, Value};
 
 use crate::creator::{self, AddPhotoMeta, CaseInput, EnableCreatorInput, PityInput, TierInput, UpdateCaseInput, UpdatePhotoInput};
+use crate::model_releases::{self, DepictedInput};
 use crate::placeholder_art::{placeholder_cover, placeholder_svg};
 use crate::storage::{self, Size};
+use crate::upload_body::{read_upload, MULTIPART_ENVELOPE_BYTES};
 
 type ApiResult = Result<Response, Error>;
 
@@ -42,6 +45,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/creator/series/{id}/cover", post(set_cover))
         .route("/api/creator/series/{id}/photos", post(add_photo))
         .route("/api/creator/series/{id}/publish", post(publish).delete(withdraw))
+        .route("/api/creator/series/{id}/depicted", put(attest_depicted))
+        .route("/api/creator/series/{id}/depicted/{personId}/release", post(upload_release))
         .route("/api/creator/series/{id}/rarities", put(set_rarities))
         .route("/api/creator/cases/{id}", patch(update_case).delete(delete_case))
         .route("/api/creator/photos/{id}", patch(update_photo).delete(delete_photo))
@@ -205,7 +210,7 @@ fn form_text(fields: &[FormField], name: &str, max: usize) -> Result<Option<Stri
 
 /* ---------- creator mode ---------- */
 
-async fn enable(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn enable(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Studio).await?;
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
@@ -224,7 +229,7 @@ async fn enable(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> A
 async fn start_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     p.flags.require(Flag::Studio).await?;
     let user = require_user(&p, &headers).await?;
-    Ok(Json(crate::kyc::start_kyc(&p, &user.id, platform::i18n::locale_of(&headers)).await?).into_response())
+    Ok(Json(crate::kyc::start_kyc(&p, &user.id, platform::i18n::request_locale(&p.flags, &headers).await?).await?).into_response())
 }
 
 /// Back from the provider's page: reads the outcome of the pending verification without waiting for the webhook.
@@ -235,8 +240,8 @@ async fn refresh_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult
 }
 
 /// Called by the KYC provider when a verification changes (signed: see the provider's module).
-async fn kyc_webhook(State(p): State<AppState>, Path(provider): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    crate::kyc::handle_kyc_webhook(&p, &provider, &body, &headers).await?;
+async fn kyc_webhook(State(p): State<AppState>, Path(provider): Path<String>, headers: HeaderMap, body: CappedBody<KYC_WEBHOOK_MAX_BYTES>) -> ApiResult {
+    crate::kyc::handle_kyc_webhook(&p, &provider, body.bytes()?, &headers).await?;
     Ok(ok())
 }
 
@@ -253,7 +258,7 @@ async fn dashboard(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
 }
 
 /// Shows or hides the creator's public web page (/creators/<handle>).
-async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let enabled = req_bool(object(&v)?, "enabled")?;
@@ -263,7 +268,7 @@ async fn public_page(State(p): State<AppState>, headers: HeaderMap, body: Bytes)
 
 /* ---------- collections ---------- */
 
-async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     p.flags.require(Flag::Studio).await?;
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
@@ -274,13 +279,14 @@ async fn create_series(State(p): State<AppState>, headers: HeaderMap, body: Byte
     Ok(Json(json!({ "id": id, "slug": slug })).into_response())
 }
 
-async fn update_series(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_series(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
     let title = opt_str(m, "title", 120)?;
     let description = nullish_str(m, "description", 1000)?;
-    creator::update_series(&p, &user.id, &id, title.as_deref(), description.as_ref().map(|d| d.as_deref())).await?;
+    let combat_allowed = opt_bool(m, "combatAllowed")?;
+    creator::update_series(&p, &user.id, &id, title.as_deref(), description.as_ref().map(|d| d.as_deref()), combat_allowed).await?;
     Ok(ok())
 }
 
@@ -290,7 +296,7 @@ async fn delete_series(State(p): State<AppState>, Path(id): Path<String>, header
     Ok(ok())
 }
 
-async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -305,9 +311,12 @@ async fn create_case(State(p): State<AppState>, Path(id): Path<String>, headers:
     Ok(Json(json!({ "id": id, "slug": slug })).into_response())
 }
 
-async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// A body larger than the largest cover accepted (a 12 MB image) is refused before it is buffered.
+async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Image is empty or too large (12 MB maximum).");
+    let body = read_upload(&headers, body, storage::MAX_UPLOAD_BYTES + MULTIPART_ENVELOPE_BYTES, too_big).await?;
     let fields = form_data(&headers, body).await?;
     let file = form_file(&fields)?;
     creator::set_cover(&p, &user.id, &id, file).await?;
@@ -315,9 +324,12 @@ async fn set_cover(State(p): State<AppState>, Path(id): Path<String>, headers: H
 }
 
 /// Adds a photo (multipart: `file`, and optionally `title`, `rarity`, `isBonus`). One photo per request.
-async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// A body larger than the largest file accepted (a 50 MB video) is refused before it is buffered.
+async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Body) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Video is empty or too large (50 MB maximum).");
+    let body = read_upload(&headers, body, storage::MAX_VIDEO_BYTES + MULTIPART_ENVELOPE_BYTES, too_big).await?;
     let fields = form_data(&headers, body).await?;
     let file = form_file(&fields)?;
     let title = form_text(&fields, "title", 60)?;
@@ -328,17 +340,75 @@ async fn add_photo(State(p): State<AppState>, Path(id): Path<String>, headers: H
         Some("false") => Some(false),
         Some(_) => return Err(Error::invalid(&["isBonus"], "Invalid option: expected one of \"true\"|\"false\"")),
     };
+    let depicted = match form_text(&fields, "depicted", 20_000)? {
+        None => None,
+        Some(raw) => {
+            let v: Value = serde_json::from_str(&raw).map_err(|_| Error::msg(ErrorCode::INVALID_INPUT, "Invalid list of people depicted."))?;
+            Some(depicted_list(&v, &[])?)
+        }
+    };
     let meta = AddPhotoMeta { title, rarity, is_bonus: Some(is_bonus == Some(true)) };
-    let (id, number) = creator::add_photo(&p, &user.id, &id, file, meta).await?;
+    let (id, number) = creator::add_photo_attested(&p, &user.id, &id, file, meta, depicted.as_deref()).await?;
     Ok(Json(json!({ "id": id, "number": number })).into_response())
 }
 
-async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+/// `depictedSchema`: `z.array(z.object({ id: z.string().max(40).optional(), alias: z.string().max(200), isCreator, adult,
+/// consent: z.boolean() })).max(100)`; `path` is where the array sits in the body (for the issues).
+fn depicted_list(v: &Value, path: &[&str]) -> Result<Vec<DepictedInput>, Error> {
+    let a = v.as_array().filter(|a| a.len() <= 100).ok_or_else(|| Error::invalid(path, "Invalid input"))?;
+    a.iter()
+        .map(|item| {
+            let m = item.as_object().ok_or_else(|| Error::invalid(path, "Invalid input: expected object"))?;
+            Ok(DepictedInput {
+                id: opt_str(m, "id", 40)?,
+                alias: req_str(m, "alias", 200)?,
+                is_creator: req_bool(m, "isCreator")?,
+                adult: req_bool(m, "adult")?,
+                consent: req_bool(m, "consent")?,
+            })
+        })
+        .collect()
+}
+
+/// `depicted`: the people depicted, required while the `modelReleases` flag is on (ignored otherwise).
+async fn publish(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
-    let attest = req_bool(object(&v)?, "attestRights")?;
-    creator::publish_series(&p, &user.id, &id, attest).await?;
+    let m = object(&v)?;
+    let attest = req_bool(m, "attestRights")?;
+    let depicted = m.get("depicted").map(|d| depicted_list(d, &["depicted"])).transpose()?;
+    creator::publish_series_with(&p, &user.id, &id, attest, depicted.as_deref()).await?;
     Ok(ok())
+}
+
+/// Replaces the list of the people depicted in a collection, attested again (flag `modelReleases`).
+async fn attest_depicted(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let list = match object(&v)?.get("depicted") {
+        Some(d) => depicted_list(d, &["depicted"])?,
+        None => return Err(Error::invalid(&["depicted"], "Invalid input: expected array, received undefined")),
+    };
+    model_releases::attest_depicted(&p, &user.id, &id, Some(&list)).await?;
+    Ok(ok())
+}
+
+/// Attaches a signed model release (multipart `file`: PDF, JPEG or PNG) to one person depicted. Stored encrypted.
+/// The declared size is checked before the body is read: no Content-Length, or more than the limit, is refused at once.
+async fn upload_release(State(p): State<AppState>, Path((id, person_id)): Path<(String, String)>, headers: HeaderMap, body: Body) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    let too_big = || Error::msg(ErrorCode::INVALID_IMAGE, "Upload the signed release as a PDF, JPEG or PNG file (10 MB maximum).");
+    let declared = headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()));
+    match declared.and_then(|v| v.parse::<usize>().ok()) {
+        Some(n) if n <= model_releases::MAX_RELEASE_REQUEST_BYTES => {}
+        _ => return Err(too_big()),
+    }
+    rate_limit(&p, &format!("upload:{}", user.id), 120, Duration::from_secs(3600)).await?;
+    let body = axum::body::to_bytes(body, model_releases::MAX_RELEASE_REQUEST_BYTES).await.map_err(|_| too_big())?;
+    let fields = form_data(&headers, body).await?;
+    let file = form_file(&fields)?;
+    let release = model_releases::upload_release(&p, &user.id, &id, &person_id, file).await?;
+    Ok(Json(json!({ "id": release })).into_response())
 }
 
 /// Takes the collection back from review, to change it.
@@ -349,7 +419,7 @@ async fn withdraw(State(p): State<AppState>, Path(id): Path<String>, headers: He
 }
 
 /// Replaces a draft collection's rarities (name, color, shards, order).
-async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -375,7 +445,7 @@ async fn set_rarities(State(p): State<AppState>, Path(id): Path<String>, headers
     Ok(Json(json!({ "ratesReset": reset })).into_response())
 }
 
-async fn update_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_case(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -398,7 +468,7 @@ async fn delete_case(State(p): State<AppState>, Path(id): Path<String>, headers:
     Ok(ok())
 }
 
-async fn update_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: Bytes) -> ApiResult {
+async fn update_photo(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
     let v = json_body(&body)?;
     let m = object(&v)?;
@@ -619,21 +689,23 @@ async fn photo_preview(State(p): State<AppState>, Path(id): Path<String>, header
     Ok(with_headers(StatusCode::OK, svg, &[("content-type", "image/svg+xml".into()), ("cache-control", "private, max-age=3600".into()), ("vary", "Cookie".into())]))
 }
 
-/// Cover of a collection (signed-in members; a draft only for its creator). A suspended collection keeps the
+/// Cover of a collection (signed-in members; a draft only for its creator, one in review only for its creator and the
+/// moderators). A suspended collection keeps the
 /// placeholder for everyone except its creator and moderators.
 async fn series_cover(State(p): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> ApiResult {
     let user = require_user(&p, &headers).await?;
-    let series: Option<(String, String, Option<String>, String)> = sqlx::query_as(
-        r#"SELECT s."slug", s."status"::text, s."coverKey", c."userId" FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."slug" = $1"#,
+    let series: Option<(String, String, Option<String>, String, bool)> = sqlx::query_as(
+        r#"SELECT s."slug", s."status"::text, s."coverKey", c."userId", s."takenDownAt" IS NOT NULL FROM "Series" s JOIN "Creator" c ON c."id" = s."creatorId" WHERE s."slug" = $1"#,
     )
     .bind(&slug)
     .fetch_optional(&p.pool)
     .await?;
-    let (slug, status, cover_key, creator_user) = match series {
-        Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) => s,
+    let (slug, status, cover_key, creator_user, taken_down) = match series {
+        Some(s) if !(s.1 == "DRAFT" && s.3 != user.id) && !platform::auth::hidden_in_review(&p, &s.1, &s.3, Some(&user)) => s,
         _ => return Err(Error::app(ErrorCode::NOT_FOUND)),
     };
-    let cover_visible = status != "SUSPENDED" || creator_user == user.id || may_moderate(&p, &user);
+    // Taken down in an emergency (`moderation::legal`): the placeholder for everyone but the moderators.
+    let cover_visible = may_moderate(&p, &user) || (!taken_down && (status != "SUSPENDED" || creator_user == user.id));
     if let Some(key) = cover_key.filter(|k| cover_visible && storage::is_stored_key(k)) {
         let body = storage::read_image(&p, &key, Size::Full).await?;
         return Ok(with_headers(

@@ -173,14 +173,14 @@ async fn plan_edits_are_checked_and_cleaned() {
     assert_eq!(code(delete_plan(&ctx.p, &other.creator_user_id, &p.id).await), ErrorCode::NOT_FOUND);
 }
 
-/// The studio shows each plan's active subscribers, gross revenue and the creator's 80 % share (rounded down).
+/// The studio shows each plan's active subscribers, gross revenue and the creator's 80 % share of it excluding VAT (rounded down).
 #[tokio::test]
 async fn plans_report_subscribers_and_revenue() {
     let ctx = setup().await;
     let p = plan(&ctx, |_| {}).await.unwrap();
     subscribe_and_pay(&ctx, &ctx.fan, &p.id).await;
     let rows = list_creator_plans(&ctx.p, &ctx.demo.creator_id, 8000).await.unwrap();
-    assert_eq!((rows[0].subscribers, rows[0].gross_cents, rows[0].creator_share_cents), (1, 499, 399));
+    assert_eq!((rows[0].subscribers, rows[0].gross_cents, rows[0].creator_share_cents), (1, 499, 332)); // 80 % of 4,16 € excl. VAT (was 3,99 €)
     assert_eq!(rows[0].case.name, "Case Golden Hour");
 }
 
@@ -397,6 +397,31 @@ async fn cancel_and_resume() {
     assert_eq!(sub(&ctx, &unpaid).await, ("ENDED".into(), 0, false, Some("CANCELED".into())));
     assert_eq!(code(resume_subscription(&ctx.p, &fan, &unpaid).await), ErrorCode::PLAN_UNAVAILABLE);
     cancel_subscription(&ctx.p, &fan, &unpaid).await.unwrap(); // ended: nothing happens
+}
+
+/// Flag subscriptionCancellation (L.215-1-1 C. conso): the cancellation is confirmed by email once, by the request that
+/// actually cancelled (paid or never paid); nothing is sent while the flag is off. The text is checked by the mail goldens.
+#[tokio::test]
+async fn a_cancellation_is_confirmed_by_email_with_the_flag() {
+    let ctx = setup().await;
+    let mails = r#""kind" = 'SUBSCRIPTION_CANCELLED' AND "status" = 'SENT'"#;
+    let p = plan(&ctx, |_| {}).await.unwrap();
+    let s = subscribe_and_pay(&ctx, &ctx.fan, &p.id).await;
+    cancel_subscription(&ctx.p, &ctx.fan, &s).await.unwrap();
+    assert_eq!(ctx.count("EmailLog", mails).await, 0);
+
+    resume_subscription(&ctx.p, &ctx.fan, &s).await.unwrap();
+    ctx.set_flag("subscriptionCancellation", true).await;
+    cancel_subscription(&ctx.p, &ctx.fan, &s).await.unwrap();
+    cancel_subscription(&ctx.p, &ctx.fan, &s).await.unwrap(); // already cancelled: nothing sent
+    assert!(sub(&ctx, &s).await.2);
+    assert_eq!(ctx.count("EmailLog", mails).await, 1);
+
+    let fan = ctx.buyer("f@test.local", "fan2").await;
+    let unpaid = subscribe_as(&ctx, &fan, &p.id).await.unwrap().subscription_id.unwrap();
+    cancel_subscription(&ctx.p, &fan, &unpaid).await.unwrap();
+    assert_eq!(sub(&ctx, &unpaid).await, ("ENDED".into(), 0, false, Some("CANCELED".into())));
+    assert_eq!(ctx.count("EmailLog", &format!(r#"{mails} AND "to" = 'f@test.local'"#)).await, 1);
 }
 
 /* ---------- renewals ---------- */

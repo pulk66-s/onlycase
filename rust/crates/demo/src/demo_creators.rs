@@ -74,6 +74,9 @@ pub fn tiers_of(spec: &SeriesSpec) -> Result<Vec<Tier>> {
     if spec.photos.len() != spec.tiers.len() {
         return Err(Error::internal(format!("{}: one photo list per rarity is required.", spec.slug)));
     }
+    if spec.extra.as_ref().map_or(0, Vec::len) > spec.tiers.len() {
+        return Err(Error::internal(format!("{}: more extra photo lists than rarities.", spec.slug)));
+    }
     let mut tiers: Vec<Tier> = Vec::new();
     for (i, label) in spec.tiers.iter().enumerate() {
         let taken: Vec<String> = tiers.iter().map(|t| t.key.clone()).collect();
@@ -355,27 +358,67 @@ pub struct SeriesArt {
     pub cover: String,
 }
 
-/// `seriesArt`: every card of a collection and its cover, stored through the regular upload pipeline.
-async fn series_art(p: &AppState, handle: &str, spec: &SeriesSpec, tiers: &[Tier]) -> Result<SeriesArt> {
+/// Number of the bonus photo; the collectibles are numbered from 1 and must stay below it.
+pub const BONUS_NUMBER: i32 = 99;
+
+/// One collectible of a demo collection with its number (`NumberedPhoto`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NumberedPhoto<'a> {
+    pub number: i32,
+    pub title: &'a str,
+    pub query: &'a str,
+    pub tier: usize,
+}
+
+/// `numberedPhotos`: every collectible of a demo collection with its number, `photos` tier by tier, then `extra`.
+pub fn numbered_photos(spec: &SeriesSpec) -> Result<Vec<NumberedPhoto<'_>>> {
+    let mut out = Vec::new();
+    for lists in [Some(&spec.photos), spec.extra.as_ref()].into_iter().flatten() {
+        for (tier, list) in lists.iter().enumerate() {
+            for (title, query) in list {
+                out.push(NumberedPhoto { number: out.len() as i32 + 1, title, query, tier });
+            }
+        }
+    }
+    if out.len() as i32 >= BONUS_NUMBER {
+        return Err(Error::internal(format!("{}: too many photos.", spec.slug)));
+    }
+    Ok(out)
+}
+
+/// `photoCounts`: collectibles per rarity key, `extra` included.
+pub fn photo_counts(spec: &SeriesSpec, tiers: &[Tier]) -> Result<HashMap<String, i64>> {
+    let mut counts: HashMap<String, i64> = tiers.iter().map(|t| (t.key.clone(), 0)).collect();
+    for p in numbered_photos(spec)? {
+        *counts.get_mut(&tiers[p.tier].key).expect("tier") += 1;
+    }
+    Ok(counts)
+}
+
+/// `seriesArt`: every card of a collection and its cover, stored through the regular upload pipeline. `only` draws just
+/// those photo numbers, without bonus nor cover (an empty cover then), for pictures added to a collection already there.
+async fn series_art(p: &AppState, handle: &str, spec: &SeriesSpec, tiers: &[Tier], only: Option<&HashSet<i32>>) -> Result<SeriesArt> {
     let mut picker = PicturePicker::new(&spec.query);
     let mut photos = HashMap::new();
-    let mut n = 0;
-    for (tier, list) in spec.photos.iter().enumerate() {
-        for (title, query) in list {
-            n += 1;
-            let picture = picker.pick(p, query).await;
-            let img = artwork(Artwork {
-                picture,
-                w: 900,
-                h: 1200,
-                title,
-                subtitle: &spec.title,
-                badge: Some(Badge { label: &tiers[tier].label, color: &tiers[tier].color }),
-                corner: Some(format!("#{n:02}")),
-            })
-            .await?;
-            photos.insert(n, save_image(p, img, Kind::Photo).await?);
+    for NumberedPhoto { number: n, title, query, tier } in numbered_photos(spec)? {
+        if only.is_some_and(|o| !o.contains(&n)) {
+            continue;
         }
+        let picture = picker.pick(p, query).await;
+        let img = artwork(Artwork {
+            picture,
+            w: 900,
+            h: 1200,
+            title,
+            subtitle: &spec.title,
+            badge: Some(Badge { label: &tiers[tier].label, color: &tiers[tier].color }),
+            corner: Some(format!("#{n:02}")),
+        })
+        .await?;
+        photos.insert(n, save_image(p, img, Kind::Photo).await?);
+    }
+    if only.is_some() {
+        return Ok(SeriesArt { photos, cover: String::new() });
     }
     if let Some((title, query)) = &spec.bonus {
         let top = tiers.last().expect("tiers");
@@ -390,7 +433,7 @@ async fn series_art(p: &AppState, handle: &str, spec: &SeriesSpec, tiers: &[Tier
             corner: Some("BONUS".into()),
         })
         .await?;
-        photos.insert(99, save_image(p, img, Kind::Photo).await?);
+        photos.insert(BONUS_NUMBER, save_image(p, img, Kind::Photo).await?);
     }
     let picture = picker.pick(p, &spec.query).await;
     let cover = artwork(Artwork { picture, w: 1200, h: 1200, title: &spec.title, subtitle: &format!("@{handle}"), badge: None, corner: None }).await?;
@@ -488,13 +531,13 @@ pub struct DemoCase {
 
 /// The drops of a collection, or the first problem a creator would be shown (`${slug} / ${name}: ${problem}`).
 pub fn demo_cases(spec: &SeriesSpec, tiers: &[Tier]) -> Result<Vec<DemoCase>> {
-    let counts: HashMap<String, i64> = spec.photos.iter().enumerate().map(|(i, list)| (tiers[i].key.clone(), list.len() as i64)).collect();
+    let counts = photo_counts(spec, tiers)?;
     spec.cases
         .iter()
         .map(|c| {
             let bundle = c.bundle.unwrap_or(c.price * 9);
             let cfg = draw_config_for(tiers.len(), c, spec.steep)?;
-            let problem = price_error(c.price as f64, bundle as f64, Locale::En).or_else(|| case_issues(tiers, &counts, &cfg).into_iter().next());
+            let problem = price_error(c.price as f64, bundle as f64, Locale::EN).or_else(|| case_issues(tiers, &counts, &cfg).into_iter().next());
             if let Some(problem) = problem {
                 return Err(Error::internal(format!("{} / {}: {problem}", spec.slug, c.name)));
             }
@@ -507,7 +550,7 @@ pub fn demo_cases(spec: &SeriesSpec, tiers: &[Tier]) -> Result<Vec<DemoCase>> {
 async fn create_series(p: &AppState, creator_id: &str, handle: &str, spec: &SeriesSpec) -> Result<()> {
     let tiers = tiers_of(spec)?;
     let cases = demo_cases(spec, &tiers)?;
-    let art = series_art(p, handle, spec, &tiers).await?;
+    let art = series_art(p, handle, spec, &tiers, None).await?;
 
     let status = spec.status.clone().unwrap_or_else(|| "LIVE".into());
     let now = p.now();
@@ -530,24 +573,20 @@ async fn create_series(p: &AppState, creator_id: &str, handle: &str, spec: &Seri
     .bind(now)
     .execute(&mut *tx)
     .await?;
-    let mut number = 0;
-    for (tier, list) in spec.photos.iter().enumerate() {
-        for (title, _) in list {
-            number += 1;
-            sqlx::query(
-                r#"INSERT INTO "Photo" ("id", "seriesId", "number", "title", "rarity", "storageKey", "isPreview", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"#,
-            )
-            .bind(new_id())
-            .bind(&series_id)
-            .bind(number)
-            .bind(title)
-            .bind(&tiers[tier].key)
-            .bind(&art.photos[&number])
-            .bind(number <= 3)
-            .bind(now)
-            .execute(&mut *tx)
-            .await?;
-        }
+    for photo in numbered_photos(spec)? {
+        sqlx::query(
+            r#"INSERT INTO "Photo" ("id", "seriesId", "number", "title", "rarity", "storageKey", "isPreview", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"#,
+        )
+        .bind(new_id())
+        .bind(&series_id)
+        .bind(photo.number)
+        .bind(photo.title)
+        .bind(&tiers[photo.tier].key)
+        .bind(&art.photos[&photo.number])
+        .bind(photo.number <= 3)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
     }
     if let Some((title, _)) = &spec.bonus {
         sqlx::query(
@@ -581,13 +620,70 @@ async fn create_series(p: &AppState, creator_id: &str, handle: &str, spec: &Seri
     Ok(())
 }
 
+/// `syncSeries`: brings a demo collection already in the database up to its spec without touching what is there. Adds
+/// the photos whose number is missing (they enter the draw now, `releasedAt`, like a photo approved after publication)
+/// and the drops whose slug is missing. A collection owned by someone else is left alone. Returns how many rows were added.
+pub async fn sync_series(p: &AppState, creator_id: &str, handle: &str, spec: &SeriesSpec) -> Result<usize> {
+    let series: Option<(String, String)> =
+        sqlx::query_as(r#"SELECT "id", "creatorId" FROM "Series" WHERE "slug" = $1"#).bind(&spec.slug).fetch_optional(&p.pool).await?;
+    let Some((series_id, owner)) = series else { return Ok(0) };
+    if owner != creator_id {
+        return Ok(0);
+    }
+    let tiers = tiers_of(spec)?;
+    let numbers: HashSet<i32> =
+        sqlx::query_scalar::<_, i32>(r#"SELECT "number" FROM "Photo" WHERE "seriesId" = $1"#).bind(&series_id).fetch_all(&p.pool).await?.into_iter().collect();
+    let slugs: HashSet<String> =
+        sqlx::query_scalar::<_, String>(r#"SELECT "slug" FROM "Case" WHERE "seriesId" = $1"#).bind(&series_id).fetch_all(&p.pool).await?.into_iter().collect();
+    let cases: Vec<DemoCase> = demo_cases(spec, &tiers)?.into_iter().filter(|c| !slugs.contains(&c.slug)).collect();
+    let missing: Vec<NumberedPhoto> = numbered_photos(spec)?.into_iter().filter(|ph| !numbers.contains(&ph.number)).collect();
+    if missing.is_empty() && cases.is_empty() {
+        return Ok(0);
+    }
+    let wanted: HashSet<i32> = missing.iter().map(|ph| ph.number).collect();
+    let art = if missing.is_empty() { None } else { Some(series_art(p, handle, spec, &tiers, Some(&wanted)).await?) };
+    let now = p.now();
+    let mut tx = p.pool.begin().await?;
+    for photo in &missing {
+        sqlx::query(
+            r#"INSERT INTO "Photo" ("id", "seriesId", "number", "title", "rarity", "storageKey", "releasedAt", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $7)"#,
+        )
+        .bind(new_id())
+        .bind(&series_id)
+        .bind(photo.number)
+        .bind(photo.title)
+        .bind(&tiers[photo.tier].key)
+        .bind(&art.as_ref().expect("art").photos[&photo.number])
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for c in &cases {
+        sqlx::query(
+            r#"INSERT INTO "Case" ("id", "seriesId", "slug", "name", "priceCents", "bundlePriceCents", "drawConfig", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"#,
+        )
+        .bind(new_id())
+        .bind(&series_id)
+        .bind(&c.slug)
+        .bind(&c.name)
+        .bind(c.price_cents as i32)
+        .bind(c.bundle_price_cents as i32)
+        .bind(catalog::util::draw_config_json(&c.draw_config))
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(missing.len() + cases.len())
+}
+
 /// `refreshSeriesArt`: redraws the pictures of an existing demo collection in place (same photo rows, so inventories
 /// and openings stay valid), deleting the old files.
 async fn refresh_series_art(p: &AppState, handle: &str, spec: &SeriesSpec) -> Result<()> {
     let series: Option<(String, Option<String>)> =
         sqlx::query_as(r#"SELECT "id", "coverKey" FROM "Series" WHERE "slug" = $1"#).bind(&spec.slug).fetch_optional(&p.pool).await?;
     let Some((series_id, old_cover)) = series else { return Ok(()) };
-    let art = series_art(p, handle, spec, &tiers_of(spec)?).await?;
+    let art = series_art(p, handle, spec, &tiers_of(spec)?, None).await?;
     let photos: Vec<(String, i32, String)> = sqlx::query_as(r#"SELECT "id", "number", "storageKey" FROM "Photo" WHERE "seriesId" = $1 ORDER BY "id""#)
         .bind(&series_id)
         .fetch_all(&p.pool)
@@ -610,8 +706,9 @@ pub struct SeedOptions<'a> {
 }
 
 /// `seedDemoCreators(password, opts)` (development only): creates the demo creators (who can sign in with `password`)
-/// with their collections, pictures and drops. Creators already present (same handle) only get their missing
-/// collections and perks, and their pictures redrawn with `refresh_art`; a real member who took a demo handle is never
+/// with their collections, pictures and drops. Creators already present (same handle) only get what is missing
+/// (collections, photos and drops of their collections, see [`sync_series`], and perks), and their pictures redrawn
+/// with `refresh_art`; a real member who took a demo handle is never
 /// touched. Returns the handles touched.
 pub async fn seed_demo_creators(p: &AppState, password: &str, opts: SeedOptions<'_>) -> Result<Vec<String>> {
     seed_creators(p, demo_creators(), password, opts).await
@@ -659,6 +756,11 @@ pub async fn seed_creators(p: &AppState, specs: &[CreatorSpec], password: &str, 
             for s in &spec.series {
                 let found: Option<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Series" WHERE "slug" = $1"#).bind(&s.slug).fetch_optional(&p.pool).await?;
                 if found.is_some() {
+                    let added = sync_series(p, &creator_id, &spec.handle, s).await?;
+                    if added > 0 {
+                        log(&format!("{} / {}: {added} added", spec.handle, s.title));
+                        touch(&mut touched, &spec.handle);
+                    }
                     continue;
                 }
                 log(&format!("{} / {} (new)…", spec.handle, s.title));
@@ -693,7 +795,7 @@ pub async fn seed_creators(p: &AppState, specs: &[CreatorSpec], password: &str, 
         .bind(&user.id)
         .bind(&password_hash)
         .bind(now)
-        .bind(economy::company::TERMS_VERSION)
+        .bind(economy::company::terms_version_for(&user.locale))
         .execute(&mut *conn)
         .await?;
         let creator_id = new_id();

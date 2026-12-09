@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, randomClientSeed, type Opening, type OpenResult } from "../types";
 import { frameNo, Media } from "../lab/shared";
 import { click } from "./machine";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /** One pull: a paid one (1 coin or the 10連) or a free one exchanged for medals. */
 export type Pull = { id: string; kind: "open" | "craft"; slug: string; quantity: 1 | 10; seriesSlug: string; caseName: string };
@@ -183,7 +184,7 @@ export function Card({ o, big = false }: { o: Opening; big?: boolean }) {
         <span className="card-title">{o.photo.title}</span>
       </figcaption>
       <span className="card-band">{o.tier.label}</span>
-      {o.isNew ? <span className="card-new" title="Nouvelle">新</span> : <span className="card-dup">ダブり +{o.shardsGained}</span>}
+      {o.isNew ? <span className="card-new" title="Nouvelle">新</span> : <span className="card-dup">{creditedOr(o, (n) => `ダブり +${n}`, "ダブり")}</span>}
       {lvl >= 3 && <span className="card-atari">当たり</span>}
     </figure>
   );

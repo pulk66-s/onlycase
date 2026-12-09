@@ -8,6 +8,7 @@ import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { decideOnComplaint, decideOnNotice, submitComplaint, submitNotice, type NoticeInput } from "./dsa";
 import { breakdown, defaultPeriods, durations, parsePeriod, transparencyCounts, transparencyReport } from "./dsa-transparency";
+import { resetFlagCache } from "./flags";
 import { banUser, decideOnPhoto, reportPhoto } from "./moderation";
 import { createSession } from "./session";
 import { createUser } from "./users";
@@ -32,6 +33,10 @@ const newUser = async (name: string) => {
 
 beforeEach(async () => {
   await resetDb();
+  // The public DSA tools (notices, statements of reasons e-mailed on member reports) are behind the flag `dsa`, off by
+  // default; the report itself is for moderators and does not depend on it.
+  await prisma.featureFlag.create({ data: { key: "dsa", enabled: true } });
+  resetFlagCache();
   sent.length = 0;
   sessionToken = null;
   const demo = await createDemoSeries();
@@ -131,7 +136,7 @@ describe("DSA transparency report", () => {
     expect(r.ownInitiative.total).toBe("<5");
     expect(r.complaints).toEqual({ received: "<5", byComplainant: { PERSON_AFFECTED: "<5", NOTIFIER: "<5" }, stillOpen: "<5", decided: "<5", outcomes: { MAINTAINED: "<5", REVERSED: 0, PARTIALLY_REVERSED: "<5" }, medianHours: null });
     expect(r.accountSuspensions).toEqual({ total: "<5", ON_NOTICES: "<5", OWN_INITIATIVE: "<5" });
-    expect(r.automatedMeans).toEqual({ detection: "none", decisions: "none", automaticHidesPendingReview: "<5" });
+    expect(r.automatedMeans).toEqual({ contentAnalysis: "none", automatedHiding: "pending human review", automaticHides: "<5", decisionAfterReview: "moderator" });
     expect(r.smallCountFloor).toBe(5);
 
     // No personal data: no e-mail, no id, no name, no label, no free text.

@@ -3,7 +3,8 @@
 //!
 //! The sources can be pointed elsewhere (tests use a local server): `DEMO_MDN_URL`, `DEMO_GIF_URL`, `DEMO_PICSUM_URL`
 //! and `DEMO_COMMONS_API` (see `demo_creators`), each defaulting to the URL of the TypeScript code.
-//! `DEMO_FETCH_SPACING_MS` (700 by default) spaces the requests.
+//! `DEMO_FETCH_SPACING_MS` (700 by default) spaces the requests; `DEMO_FETCH_TIMEOUT_MS` (30 000 by default) bounds
+//! each one.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -103,19 +104,63 @@ pub fn retry_delay(retry_after: Option<&str>) -> Duration {
     Duration::from_millis((secs * 1000.0 + 500.0).max(0.0) as u64)
 }
 
+/// A download larger than this is aborted while it is read (demo media are a few MB at most).
+pub const MAX_DOWNLOAD_BYTES: usize = 15 * 1024 * 1024;
+/// Redirects followed per request, each to an https URL only.
+pub const MAX_REDIRECTS: usize = 3;
+
+fn timeout(p: &Platform) -> Duration {
+    let ms = p.settings.var("DEMO_FETCH_TIMEOUT_MS").and_then(|v| v.parse::<u64>().ok()).filter(|ms| *ms > 0).unwrap_or(30_000);
+    Duration::from_millis(ms)
+}
+
+/// Whether a redirect to `next` may be followed after `followed` redirects: at most `MAX_REDIRECTS`, https only.
+pub fn redirect_allowed(next: &url::Url, followed: usize) -> std::result::Result<(), &'static str> {
+    if followed >= MAX_REDIRECTS {
+        return Err("too many redirects");
+    }
+    if next.scheme() != "https" {
+        return Err("redirect to a non-https URL refused");
+    }
+    Ok(())
+}
+
+/// The body, read chunk by chunk and aborted past `MAX_DOWNLOAD_BYTES` (a declared size over it is refused unread).
+async fn read_capped(mut res: reqwest::Response, url: &str) -> Result<Vec<u8>> {
+    let too_large = || Error::internal(format!("{url}: larger than {MAX_DOWNLOAD_BYTES} bytes"));
+    if res.content_length().is_some_and(|n| n > MAX_DOWNLOAD_BYTES as u64) {
+        return Err(too_large());
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| Error::internal(format!("{url}: {e}")))? {
+        if out.len() + chunk.len() > MAX_DOWNLOAD_BYTES {
+            return Err(too_large());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
 fn write_cache(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(path.parent().expect("cache dir"))?;
     std::fs::write(path, bytes)
 }
 
 /// `download(url, headers)`: downloads once, then reads from the local cache (so re-running the seed works offline).
-/// A 429/503 is retried (up to 6 times) after the delay the server asks for.
+/// A 429/503 is retried (up to 6 times) after the delay the server asks for. A JPEG/PNG/WebP is stripped of its
+/// metadata (`demo_exif::strip_still_image`) before it is cached. Bounded like any outgoing request: 15 MB at most
+/// (read in chunks), a timeout, at most 3 redirects, https only.
 pub async fn download(p: &Platform, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
     let file = cache_file(p, url);
     if let Ok(bytes) = std::fs::read(&file) {
         return Ok(bytes);
     }
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| Error::internal(e.to_string()))?;
+    // `previous()` holds the URLs already requested, the original one included.
+    let policy = reqwest::redirect::Policy::custom(|attempt| match redirect_allowed(attempt.url(), attempt.previous().len().saturating_sub(1)) {
+        Ok(()) => attempt.follow(),
+        Err(why) => attempt.error(why),
+    });
+    let client = reqwest::Client::builder().timeout(timeout(p)).redirect(policy).build().map_err(|e| Error::internal(e.to_string()))?;
     let mut attempt = 0;
     loop {
         wait_turn(spacing(p)).await;
@@ -134,7 +179,11 @@ pub async fn download(p: &Platform, url: &str, headers: &[(&str, &str)]) -> Resu
         if !res.status().is_success() {
             return Err(Error::internal(format!("{url}: HTTP {status}")));
         }
-        let bytes = res.bytes().await.map_err(|e| Error::internal(format!("{url}: {e}")))?.to_vec();
+        let bytes = read_capped(res, url).await?;
+        let bytes = tokio::task::spawn_blocking(move || crate::demo_exif::strip_still_image(bytes))
+            .await
+            .map_err(|e| Error::internal(e.to_string()))?
+            .map_err(|e| Error::internal(format!("{url}: {e}")))?;
         write_cache(&file, &bytes).map_err(|e| Error::internal(e.to_string()))?;
         return Ok(bytes);
     }

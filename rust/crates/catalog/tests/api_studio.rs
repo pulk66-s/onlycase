@@ -3,7 +3,7 @@
 //! Same paths, bodies, statuses and JSON as the Next.js routes: `{ ok: true }` for most writes, `{ id, slug }` for a new
 //! collection or drop, `{ id, number }` for a new photo, `{ ratesReset }` for rarities. Check order: the `studio` flag
 //! (for enabling creator mode and creating a collection), then the session, then the upload rate limit (120 per hour),
-//! then the body (zod: 400 `INVALID_BODY`; a body that is not JSON / not multipart: 500 as in Node), then the rules.
+//! then the body (zod: 400 `INVALID_BODY`; a body that is not JSON: 400 `INVALID_JSON`; not multipart: 500 as in Node), then the rules.
 //! Error messages come back in the member's language (`oc_locale` cookie).
 //!
 //! ## What is tested
@@ -83,7 +83,7 @@ async fn enabling_creator_mode() {
         assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, json!("INVALID_BODY")), "{bad}");
     }
     let r = send(&ctx, "POST", "/api/creator/enable", Some(&cookie), Some("application/json"), b"{nope".to_vec(), &[]).await;
-    assert_eq!((r.status, r.json()), (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": { "code": "INTERNAL" } })));
+    assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, json!("INVALID_JSON")));
 
     let fr = format!("{cookie}; oc_locale=fr");
     let r = json_req(&ctx, "POST", "/api/creator/enable", Some(&fr), json!({ "handle": "lea_x", "displayName": "Bob", "bio": null, "acceptTerms": true })).await;
@@ -275,4 +275,118 @@ async fn withdrawing_from_review_over_http() {
     assert_eq!((r.status, r.json()), (StatusCode::OK, json!({ "ok": true })));
     let r = send(&ctx, "DELETE", &uri, Some(&cookie), None, Vec::new(), &[]).await;
     assert_eq!((r.status, r.json()["error"]["message"].clone()), (StatusCode::BAD_REQUEST, json!("This collection is not being reviewed.")));
+}
+
+/* ---------- Upload audit: bodies capped before they are buffered, no orphan cover (src/server/upload-audit.test.ts) ---------- */
+
+/// A PNG of noise, a little over 3 MB: larger than axum's default 2 MB body limit, well under the 12 MB of an image.
+fn noisy_png() -> Vec<u8> {
+    use rand::RngCore;
+    let mut raw = vec![0u8; 1100 * 1000 * 3];
+    rand::thread_rng().fill_bytes(&mut raw);
+    let img = image::RgbImage::from_raw(1100, 1000, raw).unwrap();
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// Photo: a declared size over the largest video (50 MB + the multipart envelope) is refused unread (400
+/// `INVALID_IMAGE`), nothing stored; an honest upload of 3 MB goes through.
+#[tokio::test]
+async fn photo_bodies_are_capped_before_they_are_buffered() {
+    let ctx = setup().await;
+    let cookie = creator_cookie(&ctx).await;
+    let s = new_series(&ctx, &cookie).await;
+    let uri = format!("/api/creator/series/{s}/photos");
+    let (ct, body) = multipart(&[("file", Some("a.png"), &png(1))]);
+    let over = (catalog::storage::MAX_VIDEO_BYTES + catalog::upload_body::MULTIPART_ENVELOPE_BYTES + 1).to_string();
+    let r = send(&ctx, "POST", &uri, Some(&cookie), Some(&ct), body, &[("content-length", &over)]).await;
+    assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, json!("INVALID_IMAGE")));
+    assert_eq!(r.json()["error"]["message"], json!("Video is empty or too large (50 MB maximum)."));
+    assert_eq!(scalar_i64(&ctx, r#"SELECT count(*) FROM "Photo""#).await, 0);
+    assert!(!ctx.storage.path().join("photos").exists());
+
+    let big = noisy_png();
+    assert!(big.len() > 3 * 1024 * 1024, "{}", big.len());
+    let (ct, body) = multipart(&[("file", Some("big.png"), &big), ("title", None, b"Dusk")]);
+    let len = body.len().to_string();
+    let r = send(&ctx, "POST", &uri, Some(&cookie), Some(&ct), body, &[("content-length", &len)]).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    assert_eq!(scalar_str(&ctx, r#"SELECT "title" FROM "Photo""#).await, "Dusk");
+}
+
+/// Cover: a body streamed without a size (chunked) stops being read past 12 MB + the envelope: an endless body gets its
+/// 400 `INVALID_IMAGE` instead of being read forever.
+#[tokio::test]
+async fn a_streamed_cover_stops_being_read_past_the_limit() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+    let ctx = setup().await;
+    let cookie = creator_cookie(&ctx).await;
+    let s = new_series(&ctx, &cookie).await;
+    let pulled = Arc::new(AtomicUsize::new(0));
+    let counter = pulled.clone();
+    let chunks = futures_util::stream::repeat_with(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Ok::<_, std::io::Error>(axum::body::Bytes::from(vec![0u8; 1024 * 1024]))
+    });
+    let req = axum::http::Request::builder()
+        .method("POST")
+        .uri(format!("/api/creator/series/{s}/cover"))
+        .header("host", "localhost:4001")
+        .header("cookie", &cookie)
+        .header("content-type", "multipart/form-data; boundary=----oc-test-boundary")
+        .body(axum::body::Body::from_stream(chunks))
+        .unwrap();
+    let res = app(&ctx).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    let limit_mb = (catalog::storage::MAX_UPLOAD_BYTES + catalog::upload_body::MULTIPART_ENVELOPE_BYTES) / (1024 * 1024);
+    assert!(pulled.load(Ordering::SeqCst) <= limit_mb + 2, "{} chunks read", pulled.load(Ordering::SeqCst));
+    assert!(!ctx.storage.path().join("covers").exists());
+}
+
+/// A cover whose database write fails, or matches no row, leaves no file behind (triggers make the update fail, then skip the row).
+#[tokio::test]
+async fn a_cover_the_database_refuses_leaves_no_file() {
+    let ctx = setup().await;
+    let s = make_series(&ctx, &["COMMON"], false).await;
+    exec(&ctx, r#"CREATE FUNCTION oc_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db down'; END $$ LANGUAGE plpgsql"#).await;
+    exec(&ctx, r#"CREATE TRIGGER oc_fail BEFORE UPDATE ON "Series" FOR EACH ROW EXECUTE FUNCTION oc_fail()"#).await;
+    assert!(catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(2)).await.is_err());
+    let covers = ctx.storage.path().join("covers");
+    assert_eq!(std::fs::read_dir(&covers).map(|d| d.count()).unwrap_or(0), 0);
+
+    // The collection gone between the ownership check and the update (simulated by a trigger that skips the row):
+    // the update matches nothing, NOT_FOUND, and the new file goes too.
+    exec(&ctx, r#"DROP TRIGGER oc_fail ON "Series""#).await;
+    exec(&ctx, r#"CREATE FUNCTION oc_skip() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql"#).await;
+    exec(&ctx, r#"CREATE TRIGGER oc_skip BEFORE UPDATE ON "Series" FOR EACH ROW EXECUTE FUNCTION oc_skip()"#).await;
+    assert_eq!(code(catalog::creator::set_cover(&ctx.p, &ctx.creator, &s, png(3)).await), platform::ErrorCode::NOT_FOUND);
+    assert_eq!(std::fs::read_dir(&covers).map(|d| d.count()).unwrap_or(0), 0);
+}
+
+/// A collection or photo deleted by a concurrent request after the ownership check answers NOT_FOUND, not a 500 (Prisma's
+/// P2025 in the TypeScript). Simulated by triggers that skip the row, so the write matches nothing.
+#[tokio::test]
+async fn a_collection_or_photo_deleted_meanwhile_is_not_found() {
+    use catalog::creator::{delete_photo, delete_series, update_photo, update_series, UpdatePhotoInput};
+    use platform::ErrorCode::NOT_FOUND;
+    let ctx = setup().await;
+    let s = make_series(&ctx, &["COMMON"], false).await;
+    let photo = photos(&ctx, &s).await.remove(0);
+    exec(&ctx, r#"CREATE FUNCTION oc_skip() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql"#).await;
+    for table in ["Series", "Photo"] {
+        exec(&ctx, &format!(r#"CREATE TRIGGER oc_skip BEFORE UPDATE OR DELETE ON "{table}" FOR EACH ROW EXECUTE FUNCTION oc_skip()"#)).await;
+    }
+    assert_eq!(code(update_series(&ctx.p, &ctx.creator, &s, Some("Dawns"), None, None).await), NOT_FOUND);
+    assert_eq!(code(update_series(&ctx.p, &ctx.creator, &s, None, None, Some(true)).await), NOT_FOUND);
+    assert_eq!(code(update_photo(&ctx.p, &ctx.creator, &photo.0, UpdatePhotoInput { title: Some("Late".into()), ..Default::default() }).await), NOT_FOUND);
+    assert_eq!(code(delete_photo(&ctx.p, &ctx.creator, &photo.0).await), NOT_FOUND);
+    // The photo still has its row here, so its file stays.
+    assert!(ctx.storage.path().join(&photo.2).is_file());
+    exec(&ctx, r#"DROP TRIGGER oc_skip ON "Photo""#).await;
+    assert_eq!(code(delete_series(&ctx.p, &ctx.creator, &s).await), NOT_FOUND);
+    // Rolled back: the photos deleted in the same transaction are still there.
+    assert_eq!(photos(&ctx, &s).await.len(), 1);
 }

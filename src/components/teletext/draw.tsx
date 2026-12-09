@@ -5,6 +5,7 @@ import { api, randomClientSeed, type OpenResult } from "../types";
 import { frameNo } from "../lab/shared";
 import { Reveal } from "./pages";
 import { Body, clean, colPage, fit, L, onBand, s, tone, useTT, type Job, type Line } from "./screen";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,7 +59,7 @@ export function Draw({ job, onClose, onAgain }: { job: Job; onClose: () => void;
   const o = res.openings[Math.min(ctl.sub, n) - 1];
   const c = tone(o.tier.color), lvl = o.tier.level;
   at(1, { s: [s(` ${clean(o.tier.label).toUpperCase()}${lvl >= 4 ? " !!!" : lvl >= 3 ? " !" : ""}`, onBand(c), { flash: lvl >= 3 })], bg: c, dh: true });
-  at(3, L(o.isNew ? s(" NOUVELLE", "g") : s(` DOUBLE +${o.shardsGained} ÉCLATS`, "m"), s(fit("", 4)), s(fit(job.caseName.toUpperCase(), 25), "c")));
+  at(3, L(o.isNew ? s(" NOUVELLE", "g") : s(creditedOr(o, (n) => ` DOUBLE +${n} ÉCLATS`, " DOUBLE"), "m"), s(fit("", 4)), s(fit(job.caseName.toUpperCase(), 25), "c")));
   at(21, L(s(` N° ${frameNo(o.photo.number)} `, "y"), s(fit(clean(o.photo.title), 32), "w", { conceal: true })));
   at(22, res.seriesCompleted ? L(s(" SÉRIE COMPLÈTE ", "k", { bg: "y", flash: true })) : L(s(" RÉVÉLER: touche ? ou jaune", "c")));
   // One cell per photo of the pack, in the colour of its rarity: the subpage being shown is marked.

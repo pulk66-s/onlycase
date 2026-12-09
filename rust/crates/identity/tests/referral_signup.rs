@@ -35,6 +35,7 @@ async fn remembers_the_referrer_at_sign_up_and_credits_them_once_verified() {
     let ctx = setup().await;
     let (referrer_id, code) = referrer(&ctx).await;
     register(&ctx.p, SignUp { referral_code: Some(&code), ..signup("filleul@test.local", "filleul") }).await.unwrap();
+    platform::background::settle().await;
     let referee = ctx.user("filleul@test.local").await;
     assert_eq!(referee.referred_by_id.as_deref(), Some(referrer_id.as_str()));
     assert_eq!(credits(&ctx, &referrer_id).await, 0);
@@ -50,7 +51,9 @@ async fn ignores_an_unknown_code_and_a_sign_up_without_a_code() {
     let ctx = setup().await;
     referrer(&ctx).await;
     register(&ctx.p, SignUp { referral_code: Some("ZZZZZZZZ"), ..signup("a@test.local", "aaa") }).await.unwrap();
+    platform::background::settle().await;
     register(&ctx.p, signup("b@test.local", "bbb")).await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.count("User", r#""referredById" IS NOT NULL"#).await, 0);
 }
 
@@ -70,6 +73,7 @@ async fn linking_google_to_an_unverified_referred_account_rewards_the_referrer()
     let ctx = setup().await;
     let (referrer_id, code) = referrer(&ctx).await;
     register(&ctx.p, SignUp { referral_code: Some(&code), ..signup("late@test.local", "late") }).await.unwrap();
+    platform::background::settle().await;
     let g = GoogleProfile { sub: "g-9".into(), email: "late@test.local".into(), email_verified: true, name: None };
     login_with_google(&ctx.p, &g, false, None).await.unwrap();
     assert_eq!(credits(&ctx, &referrer_id).await, REFERRAL_CREDITS);
@@ -87,6 +91,7 @@ async fn keeps_the_referrer_with_the_access_request_and_rewards_them_when_the_in
     decide_access_request(&ctx.p, &pending[0].id, true, None).await.unwrap();
     let token = ctx.invite_token("jeanne@test.local");
     register(&ctx.p, SignUp { invite_token: Some(&token), ..signup("", "jeanne") }).await.unwrap();
+    platform::background::settle().await;
     assert_eq!(ctx.user("jeanne@test.local").await.referred_by_id.as_deref(), Some(referrer_id.as_str()));
     assert_eq!(credits(&ctx, &referrer_id).await, REFERRAL_CREDITS);
 }

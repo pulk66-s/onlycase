@@ -90,6 +90,18 @@ impl Ctx {
         &self.db.pool
     }
 
+    /// Switches a feature flag, as an admin would (a `FeatureFlag` row), and forgets the cached state.
+    #[allow(dead_code)]
+    pub async fn set_flag(&self, key: &str, enabled: bool) {
+        sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ($1, $2, now()) ON CONFLICT ("key") DO UPDATE SET "enabled" = $2"#)
+            .bind(key)
+            .bind(enabled)
+            .execute(self.pool())
+            .await
+            .unwrap();
+        self.p.flags.reset();
+    }
+
     pub async fn is_hidden(&self, photo: &str) -> bool {
         count(self.pool(), &format!(r#"SELECT count(*) FROM "Photo" WHERE "id" = '{photo}' AND "hiddenAt" IS NOT NULL"#)).await == 1
     }

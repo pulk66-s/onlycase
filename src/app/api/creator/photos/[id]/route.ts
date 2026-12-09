@@ -2,6 +2,7 @@ import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import { deletePhoto, updatePhoto } from "@/server/creator";
 import { handle } from "@/server/http";
+import { readJson } from "@/server/request-body";
 
 const body = z.object({
   title: z.string().max(60).optional(),
@@ -12,7 +13,7 @@ const body = z.object({
 
 export const PATCH = handle(async (req, ctx: RouteContext<"/api/creator/photos/[id]">) => {
   const user = await requireUser();
-  await updatePhoto(user.id, (await ctx.params).id, body.parse(await req.json()));
+  await updatePhoto(user.id, (await ctx.params).id, body.parse(await readJson(req)));
   return Response.json({ ok: true });
 });
 

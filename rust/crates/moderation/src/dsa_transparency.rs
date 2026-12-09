@@ -366,6 +366,13 @@ pub async fn transparency_report(p: &Platform, period: Period) -> Result<Value> 
             "medianHours": hours_json(durations(&c.complaint_durations).0),
         },
         "accountSuspensions": suspensions,
-        "automatedMeans": { "detection": "none", "decisions": "none", "automaticHidesPendingReview": cell(get(&c.own, "AUTOMATIC_HIDE_PHOTO")) },
+        // Facts only: no automated analysis of content; automated hiding pending a moderator's review (one serious report or
+        // three open reports), counted separately; the decision after the review is a moderator's (`automatedMeans` in TS).
+        "automatedMeans": {
+            "contentAnalysis": "none",
+            "automatedHiding": "pending human review",
+            "automaticHides": cell(get(&c.own, "AUTOMATIC_HIDE_PHOTO")),
+            "decisionAfterReview": "moderator",
+        },
     }))
 }

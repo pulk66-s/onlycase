@@ -3,14 +3,15 @@
 //! Brute force and spam are slowed down by a sliding window counted in the database, so limits hold across instances
 //! and services and survive restarts. A per-key advisory lock makes "count then record" atomic. Openings of any kind are
 //! limited to 500 per hour and 30 per minute per member. The client address is the last `X-Forwarded-For` entry (the
-//! one the reverse proxy appended), else `X-Real-IP`, else "local".
+//! one the reverse proxy appended), else `X-Real-IP`, else "local". Rate-limit keys use its bucket: an IPv6 address
+//! counts for its whole /64 (a subscriber gets at least that many addresses), an IPv4-mapped one as its IPv4 address.
 //!
 //! ## What is tested
-//! `rate_limit`, `limit_openings`, `client_ip` (src/ratelimit.rs).
+//! `rate_limit`, `limit_openings`, `client_ip`, `ip_bucket`, `limit_ip` (src/ratelimit.rs).
 //!
 //! ## How
 //! A real database; hits aged in SQL to leave the window; concurrency with spawned calls; `client_ip` compared with the
-//! TypeScript `clientIp` on 9 header sets (golden vectors).
+//! TypeScript `clientIp` on 9 header sets and `ip_bucket` with `ipBucket` on 38 addresses (golden vectors).
 
 mod common;
 
@@ -18,7 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{golden, headers, platform};
-use platform::ratelimit::{client_ip, limit_openings, rate_limit, OPENINGS_PER_HOUR, OPENINGS_PER_MINUTE};
+use platform::ratelimit::{client_ip, ip_bucket, limit_ip, limit_openings, rate_limit, OPENINGS_PER_HOUR, OPENINGS_PER_MINUTE};
 use platform::{ErrorCode, Settings};
 
 /// Up to the maximum within the window, then 429 RATE_LIMITED "Too many attempts…"; other keys are independent; hits
@@ -83,4 +84,17 @@ fn client_ip_matches_typescript() {
         let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         assert_eq!(client_ip(&headers(&refs)), v["out"].as_str().unwrap(), "{v}");
     }
+}
+
+/// Rate-limit buckets are computed like `ipBucket` in TypeScript: IPv6 cut to its /64 whatever its spelling, IPv4-mapped
+/// addresses as IPv4, anything that isn't an address kept as it is.
+#[test]
+fn ip_buckets_match_typescript() {
+    let vectors = golden()["ipBuckets"].as_array().unwrap().clone();
+    assert!(vectors.len() >= 30);
+    for v in vectors {
+        assert_eq!(ip_bucket(v["ip"].as_str().unwrap()), v["out"].as_str().unwrap(), "{v}");
+    }
+    assert_eq!(limit_ip(&headers(&[("x-forwarded-for", "1.1.1.1, 2001:db8:a:b:c:d:e:f")])), "2001:db8:a:b::/64");
+    assert_eq!(limit_ip(&headers(&[("x-forwarded-for", "203.0.113.7")])), "203.0.113.7");
 }

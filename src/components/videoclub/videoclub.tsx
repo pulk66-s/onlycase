@@ -9,6 +9,7 @@ import { Barcode, BoxFront, boxOf, Spine } from "./parts";
 import { clean, hash, hrefOf, parseRoute, rental, type Job, type Route } from "./shared";
 import { Shelf } from "./shelf";
 import { Vcr } from "./vcr";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 const NAV: { route: Route; label: string; on: Route["v"][] }[] = [
   { route: { v: "store" }, label: "Rayons", on: ["store", "box"] },
@@ -284,7 +285,7 @@ function Card({ me }: { me: Profile }) {
                   <td>{r.caseName}{r.bundle > 1 && <small> · coffret</small>}</td>
                   <td>N° {String(r.photo.number).padStart(2, "0")} {r.photo.title}</td>
                   <td><i className="vc-dot" style={{ background: r.rarity.color }} />{r.rarity.label}</td>
-                  <td className={r.isNew ? "vc-new" : ""}>{r.isNew ? "Gardée" : `Double +${r.shardsGained}`}{i === 0 && <span className="vc-tick" aria-hidden="true" />}</td>
+                  <td className={r.isNew ? "vc-new" : ""}>{r.isNew ? "Gardée" : creditedOr(r, (n) => `Double +${n}`, "Double")}{i === 0 && <span className="vc-tick" aria-hidden="true" />}</td>
                 </tr>
               ))}
             </tbody>

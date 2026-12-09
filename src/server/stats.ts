@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { spendAlertLevel } from "@/lib/spend-alert";
 import { applyDueLimit } from "./limit";
 import { AppError } from "./errors";
+import { hiddenInReview, type ReviewViewer } from "./review-visibility";
 import { weeklySpendCents } from "./purchases";
 
 const SIMULATION_DRAWS = 300_000;
@@ -71,10 +72,13 @@ function histogram<T>(items: T[], max: number, gapOf: (item: T) => number, weigh
   }));
 }
 
-/** Public stats of a case: announced, consolidated, observed. No personal data. */
-export async function getCaseStats(caseSlug: string) {
-  const kase = await prisma.case.findUnique({ where: { slug: caseSlug }, include: { series: { select: { rarities: true } } } });
-  if (!kase) throw new AppError("NOT_FOUND");
+/**
+ * Public stats of a case: announced, consolidated, observed. No personal data. `viewer` (null when signed out): a draft's case is nobody's to see, one in review only its creator's and
+ * the moderators' (the same rule as the case page).
+ */
+export async function getCaseStats(caseSlug: string, viewer: ReviewViewer = null) {
+  const kase = await prisma.case.findUnique({ where: { slug: caseSlug }, include: { series: { select: { rarities: true, status: true, takenDownAt: true, creator: { select: { userId: true } } } } } });
+  if (!kase || kase.series.status === "DRAFT" || kase.series.takenDownAt || hiddenInReview(kase.series.status, kase.series.creator.userId, viewer)) throw new AppError("NOT_FOUND");
   const cfg = parseDrawConfig(kase.drawConfig);
   const tiers = parseTiers(kase.series.rarities);
 
@@ -86,7 +90,7 @@ export async function getCaseStats(caseSlug: string) {
       _count: { _all: true },
     }),
     prisma.opening.findMany({
-      where: { caseId: kase.id, rarity: { in: tiers.slice(-2).map((t) => t.key) } },
+      where: { caseId: kase.id, rarity: { in: tiers.slice(-2).map((t) => t.key) }, photo: { hiddenAt: null } },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: { rarity: true, createdAt: true, photo: { select: { number: true, title: true } } },

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocale, useT } from "@/i18n/provider";
 import type { TFunction } from "@/i18n/translate";
+import { useFlags } from "./flags";
 import { api } from "./types";
 
 export const REPORT_REASONS = [
@@ -98,10 +99,18 @@ const NOTICE_TARGETS: { key: NoticeTargetKind; label: string }[] = [
 /** Address of the public notice form, prefilled for this content. */
 export const noticeHref = (type: NoticeTargetKind, id: string) => `/dsa?type=${type}&id=${encodeURIComponent(id)}#notice`;
 
-/** "Illegal content? Notify us" link to the public notice form (opens in a new tab, the app keeps its state). */
+/** "Illegal content? Notify us" link to the public notice form (opens in a new tab, the app keeps its state). Only with the dsa flag on. */
 export function NoticeLink({ type, id, className = "auth-link report-link" }: { type: NoticeTargetKind; id: string; className?: string }) {
   const t = useT();
+  if (!useFlags().dsa) return null;
   return <a className={className} href={noticeHref(type, id)} target="_blank" rel="noopener">{t("⚖ Report illegal content (DSA)")}</a>;
+}
+
+/** The same link as a note paragraph of the public pages (creator page, its collections), same tab. Only with the dsa flag on. */
+export function NoticeNote({ type, id, className = "note" }: { type: NoticeTargetKind; id: string; className?: string }) {
+  const t = useT();
+  if (!useFlags().dsa) return null;
+  return <p className={className}><a href={noticeHref(type, id)}>{t("⚖ Report illegal content (DSA)")}</a></p>;
 }
 
 /**

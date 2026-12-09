@@ -8,6 +8,8 @@ const PAGE = 100;
 
 /** Conversations the user takes part in, either as the user who started them or as the creator. */
 const mine = (userId: string) => ({ OR: [{ userId }, { creator: { userId } }] });
+/** Conversations with an account taken down in an emergency (src/server/legal.ts) disappear for the other side. */
+const noTakedown = { user: { takenDownAt: null }, creator: { user: { takenDownAt: null } } };
 
 type Conv = { userId: string; creator: { userId: string } };
 const sideOf = (c: Conv, me: string) => (c.userId === me ? "user" as const : c.creator.userId === me ? "creator" as const : null);
@@ -15,10 +17,11 @@ const sideOf = (c: Conv, me: string) => (c.userId === me ? "user" as const : c.c
 async function participant(me: string, conversationId: string) {
   const conv = await prisma.conversation.findUnique({
     where: { id: conversationId },
-    include: { creator: { select: { userId: true, handle: true, displayName: true } }, user: { select: { username: true } } },
+    include: { creator: { select: { userId: true, handle: true, displayName: true, user: { select: { takenDownAt: true } } } }, user: { select: { username: true, takenDownAt: true } } },
   });
   const side = conv && sideOf(conv, me);
   if (!conv || !side) throw new AppError("NOT_FOUND"); // same answer whether it does not exist or is not yours
+  if (conv.user.takenDownAt || conv.creator.user.takenDownAt) throw new AppError("NOT_FOUND");
   return { conv, side };
 }
 
@@ -65,7 +68,7 @@ const toMessage = (m: { id: string; senderId: string; body: string; createdAt: D
 /** Inbox: most recently active first, with the other party, the last message and the unread count. */
 export async function listConversations(userId: string) {
   const convs = await prisma.conversation.findMany({
-    where: { ...mine(userId), messages: { some: {} } },
+    where: { ...mine(userId), ...noTakedown, messages: { some: {} } },
     orderBy: { lastMessageAt: "desc" },
     take: 100,
     include: {
@@ -92,6 +95,8 @@ async function unreadByConversation(userId: string) {
     SELECT c."id", count(m."id") AS n
     FROM "Conversation" c
     JOIN "Creator" cr ON cr."id" = c."creatorId"
+    JOIN "User" fan ON fan."id" = c."userId" AND fan."takenDownAt" IS NULL
+    JOIN "User" cu ON cu."id" = cr."userId" AND cu."takenDownAt" IS NULL
     JOIN "Message" m ON m."conversationId" = c."id" AND m."senderId" <> ${userId}
       AND m."createdAt" > CASE WHEN c."userId" = ${userId} THEN c."userReadAt" ELSE c."creatorReadAt" END
     WHERE c."userId" = ${userId} OR cr."userId" = ${userId}

@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 
 use crate::moderation::{ban_user_tx, suspend_series_tx};
+use platform::legal_hold::{is_photo_held, is_series_held, is_user_held, message_held, under_takedown};
 
 pub const NOTICE_REASONS: [&str; 8] =
     ["CHILD_SEXUAL_ABUSE", "NON_CONSENSUAL_INTIMATE", "HATE_OR_VIOLENCE", "TERRORISM", "INTELLECTUAL_PROPERTY", "PRIVACY", "SCAM_OR_FRAUD", "OTHER_ILLEGAL"];
@@ -366,7 +367,7 @@ pub struct StatementInput {
 /// A statement recorded in a decision's transaction, to e-mail once committed (`PendingStatement`).
 #[derive(Debug, Clone)]
 pub struct PendingStatement {
-    id: String,
+    pub id: String,
     token: String,
     to: String,
     locale: Locale,
@@ -429,6 +430,7 @@ pub async fn send_statements(p: &Platform, pending: Vec<Option<PendingStatement>
 #[allow(clippy::too_many_arguments)]
 pub async fn report_statement_tx(
     conn: &mut PgConnection,
+    dsa_on: bool,
     admin_id: &str,
     user_id: &str,
     decision: &'static str,
@@ -439,6 +441,9 @@ pub async fn report_statement_tx(
     effects: Effects,
     now: NaiveDateTime,
 ) -> Result<Option<PendingStatement>> {
+    if !dsa_on {
+        return Ok(None);
+    }
     let written = note(facts, MAX_FACTS).ok_or_else(|| Error::msg(ErrorCode::INVALID_INPUT, "Describe the facts for the person concerned: they receive them by e-mail."))?;
     let locale: Option<String> = sqlx::query_scalar(r#"SELECT "locale" FROM "User" WHERE "id" = $1"#).bind(user_id).fetch_optional(&mut *conn).await?;
     let l = as_locale(locale.as_deref());
@@ -679,6 +684,9 @@ pub async fn decide_on_notice(p: &Platform, admin_id: &str, notice_id: &str, inp
                 }
             }
             ("MESSAGE", "REMOVED") => {
+                if message_held(&mut tx, &notice.target_id).await? {
+                    return Err(Error::msg(ErrorCode::INVALID_INPUT, "This message is under a legal hold: it cannot be deleted."));
+                }
                 sqlx::query(r#"DELETE FROM "Message" WHERE "id" = $1"#).bind(&notice.target_id).execute(&mut *tx).await?;
                 effects.message_deleted = true;
             }
@@ -970,6 +978,7 @@ async fn later(conn: &mut PgConnection, action: &str, target_id: &str, since: Na
 async fn reverse_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, created_at: NaiveDateTime, e: &Effects, note_text: &str, now: NaiveDateTime) -> Result<bool> {
     let since = created_at + chrono::Duration::milliseconds(SAME_DECISION_MS);
     let mut complete = !e.message_deleted;
+    // Evidence under a legal hold, or content under an emergency takedown, is never restored by a complaint.
 
     let mut ban_lifted = false;
     if e.banned {
@@ -977,7 +986,7 @@ async fn reverse_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, crea
         match u {
             Some((username, Some(banned_at))) => {
                 let same_ban = (banned_at - created_at).num_milliseconds().abs() <= SAME_DECISION_MS;
-                if same_ban && !later(conn, "BAN_USER", user_id, since).await? {
+                if same_ban && !later(conn, "BAN_USER", user_id, since).await? && !is_user_held(conn, user_id).await? && !under_takedown(conn, "user", user_id).await? {
                     sqlx::query(r#"UPDATE "User" SET "bannedAt" = NULL, "banReason" = NULL WHERE "id" = $1"#).bind(user_id).execute(&mut *conn).await?;
                     log(conn, Some(admin_id), "UNBAN_USER", "user", user_id, &username, Some(note_text), now).await?;
                     ban_lifted = true;
@@ -1012,7 +1021,7 @@ async fn reverse_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, crea
         if status != "SUSPENDED" {
             continue;
         }
-        if banned_at.is_some() || later(conn, "SUSPEND_SERIES", &x.id, since).await? {
+        if banned_at.is_some() || later(conn, "SUSPEND_SERIES", &x.id, since).await? || is_series_held(conn, &x.id).await? || under_takedown(conn, "series", &x.id).await? {
             complete = false;
             continue;
         }
@@ -1027,7 +1036,7 @@ async fn reverse_tx(conn: &mut PgConnection, admin_id: &str, user_id: &str, crea
         .fetch_optional(&mut *conn)
         .await?;
         let Some((number, title, Some(_), series)) = ph else { continue };
-        if later(conn, "HIDE_PHOTO", id, since).await? {
+        if later(conn, "HIDE_PHOTO", id, since).await? || is_photo_held(conn, id).await? || under_takedown(conn, "photo", id).await? {
             complete = false;
             continue;
         }

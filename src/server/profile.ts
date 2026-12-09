@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import { TERMS_VERSION } from "@/lib/legal/company";
+import { termsOutdated, termsVersionFor } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { spendAlertLevel } from "@/lib/spend-alert";
 import { asLocale } from "@/i18n/config";
@@ -8,6 +8,8 @@ import { mails, sendMail } from "./mail";
 import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
 import { FREE_PROVIDERS } from "./draw";
 import { AppError } from "./errors";
+import { REMOVED_TITLE, shownPhoto, takenDownPhoto } from "./legal-hold";
+import { isEnabled } from "./flags";
 import { weeklySpendCents } from "./purchases";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 
@@ -48,7 +50,7 @@ export async function getProfile(userId: string) {
     ageVerifiedAt: user.ageVerifiedAt,
     emailVerifiedAt: user.emailVerifiedAt,
     withdrawalWaived: user.withdrawalWaivedAt !== null,
-    termsOutdated: user.termsVersion !== TERMS_VERSION,
+    termsOutdated: termsOutdated(user.termsVersion, user.locale),
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
     spendAlert: spendAlertLevel(spentWeek, user.weeklySpendLimitCents),
@@ -128,14 +130,15 @@ export async function searchHistory(userId: string, query: HistoryQuery = {}) {
       orderBy: { createdAt: query.order ?? "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { photo: { select: { number: true, title: true } }, purchase: { select: { quantity: true } }, case: { select: { name: true, series: { select: { rarities: true } } } } },
+      include: { photo: { select: { id: true, number: true, title: true, series: { select: { takenDownAt: true } } } }, purchase: { select: { quantity: true } }, case: { select: { name: true, series: { select: { rarities: true } } } } },
     }),
   ]);
+  const takenDown = await takenDownPhoto(prisma);
   const openings = rows.map((o) => ({
     id: o.id,
     at: o.createdAt,
     rarity: (() => { const t = parseTiers(o.case.series.rarities).find((x) => x.key === o.rarity); return { label: t?.label ?? o.rarity, color: t?.color ?? "#9aa5b1" }; })(),
-    photo: { number: o.photo.number, title: o.photo.title },
+    photo: shownPhoto(takenDown, o.photo),
     caseName: o.case.name,
     isNew: o.isNew,
     foil: o.foil,
@@ -187,8 +190,8 @@ export async function exportUserData(userId: string) {
       select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, weeklySpendLimitCents: true, tradingOptInAt: true, referralCode: true, referralCredits: true, referredBy: { select: { username: true } } },
     }),
     prisma.purchase.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { id: true, quantity: true, amountCents: true, currency: true, status: true, provider: true, createdAt: true, paidAt: true } }),
-    prisma.opening.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { purchaseId: true, index: true, nonce: true, rarity: true, isNew: true, shardsGained: true, createdAt: true, photo: { select: { number: true, title: true } } } }),
-    prisma.inventoryItem.findMany({ where: { userId }, select: { quantity: true, source: true, firstObtainedAt: true, photo: { select: { number: true, title: true, rarity: true } } } }),
+    prisma.opening.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { purchaseId: true, index: true, nonce: true, rarity: true, isNew: true, shardsGained: true, createdAt: true, photo: { select: { id: true, number: true, title: true, series: { select: { takenDownAt: true } } } } } }),
+    prisma.inventoryItem.findMany({ where: { userId }, select: { quantity: true, source: true, firstObtainedAt: true, photo: { select: { id: true, number: true, title: true, rarity: true, series: { select: { takenDownAt: true } } } } } }),
     prisma.shardBalance.findMany({ where: { userId }, select: { balance: true, series: { select: { slug: true } } } }),
     prisma.shardTransaction.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { delta: true, reason: true, createdAt: true, series: { select: { slug: true } } } }),
     // The plain-text seed of the active server seed is never exported: it would reveal future draws.
@@ -202,7 +205,7 @@ export async function exportUserData(userId: string) {
       },
     }),
     prisma.userBlock.findMany({ where: { blockerId: userId }, select: { createdAt: true, blocked: { select: { username: true } } } }),
-    prisma.report.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, createdAt: true, photo: { select: { number: true, title: true } } } }),
+    prisma.report.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, createdAt: true, photo: { select: { id: true, number: true, title: true, series: { select: { takenDownAt: true } } } } } }),
     prisma.seriesReport.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, createdAt: true, series: { select: { title: true } } } }),
     prisma.messageReport.findMany({ where: { reporterId: userId }, select: { reason: true, details: true, status: true, bodySnapshot: true, createdAt: true } }),
     prisma.invoice.findMany({ where: { userId }, orderBy: { issuedAt: "asc" }, select: { number: true, issuedAt: true, description: true, quantity: true, totalCents: true, netCents: true, vatCents: true, vatRateBps: true, currency: true } }),
@@ -232,7 +235,7 @@ export async function exportUserData(userId: string) {
     prisma.favourite.findMany({ where: { userId }, orderBy: [{ createdAt: "asc" }, { caseId: "asc" }], select: { createdAt: true, case: { select: { slug: true, name: true } } } }),
   ]);
   // DSA: notices this member filed, statements of reasons about them, and their complaints (on either).
-  const [noticesFiled, statements, complaints] = await Promise.all([
+  const [noticesFiled, statements, complaints, dsaOn] = await Promise.all([
     prisma.notice.findMany({
       where: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, reason: true, targetLabel: true, location: true, explanation: true, notifierName: true, notifierEmail: true, status: true, decision: true, createdAt: true, resolvedAt: true },
@@ -245,31 +248,35 @@ export async function exportUserData(userId: string) {
       where: { OR: [{ statement: { userId } }, { notice: { OR: [{ notifierId: userId }, { notifierEmail: user.email.toLowerCase() }] } }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { statementId: true, noticeId: true, body: true, status: true, outcomeNote: true, createdAt: true, resolvedAt: true },
     }),
+    isEnabled("dsa"),
   ]);
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
     orderBy: { createdAt: "asc" },
     select: {
       senderId: true, status: true, createdAt: true, closedAt: true, sender: { select: { username: true } }, recipient: { select: { username: true } },
-      items: { select: { fromSender: true, photo: { select: { number: true, title: true, series: { select: { slug: true } } } } } },
+      items: { select: { fromSender: true, photo: { select: { id: true, number: true, title: true, series: { select: { slug: true, takenDownAt: true } } } } } },
     },
   });
+  // Exports never carry the title of a photo taken down (src/server/legal.ts), nor what a taken-down account wrote.
+  const takenDown = await takenDownPhoto(prisma);
+  const silenced = new Set((await prisma.user.findMany({ where: { takenDownAt: { not: null }, id: { in: [...new Set(conversations.flatMap((c) => c.messages.map((m) => m.senderId)))] } }, select: { id: true } })).map((u) => u.id));
   return {
     exportedAt: new Date().toISOString(),
     user,
     purchases,
-    openings,
-    inventory,
+    openings: openings.map(({ photo, ...o }) => ({ ...o, photo: shownPhoto(takenDown, photo) })),
+    inventory: inventory.map(({ photo, ...i }) => ({ ...i, photo: { ...shownPhoto(takenDown, photo), rarity: photo.rarity } })),
     shardBalances: shards,
     shardTransactions: shardTx,
     fairnessSeeds: seeds.map(({ seed, ...s }) => ({ ...s, serverSeed: s.revealedAt ? seed : null })),
     conversations: conversations.map((c) => ({
       with: c.user.username === user.username ? c.creator.handle : c.user.username,
       startedAt: c.createdAt,
-      messages: c.messages.map((m) => ({ from: m.senderId === userId ? "me" : "them", body: m.body, at: m.createdAt })),
+      messages: c.messages.map((m) => ({ from: m.senderId === userId ? "me" : "them", body: silenced.has(m.senderId) ? REMOVED_TITLE : m.body, at: m.createdAt })),
     })),
     blockedUsers: blocks.map((b) => ({ username: b.blocked.username, at: b.createdAt })),
-    reportsFiled: { photos: photoReports, collections: seriesReports, messages: messageReports },
+    reportsFiled: { photos: photoReports.map(({ photo, ...r }) => ({ ...r, photo: shownPhoto(takenDown, photo) })), collections: seriesReports, messages: messageReports },
     invoices,
     creator,
     betaAccessRequest: accessRequest,
@@ -281,17 +288,22 @@ export async function exportUserData(userId: string) {
     apiTokens,
     trades: trades.map((t) => {
       const sent = t.senderId === userId;
-      const photo = (i: (typeof t.items)[number]) => ({ series: i.photo.series.slug, number: i.photo.number, title: i.photo.title });
+      const photo = (i: (typeof t.items)[number]) => ({ series: i.photo.series.slug, ...shownPhoto(takenDown, i.photo) });
       return {
         with: sent ? t.recipient.username : t.sender.username, sentByMe: sent, status: t.status, createdAt: t.createdAt, closedAt: t.closedAt,
         gave: t.items.filter((i) => i.fromSender === sent).map(photo), got: t.items.filter((i) => i.fromSender !== sent).map(photo),
       };
     }),
-    dsa: {
-      noticesFiled,
-      statementsReceived: statements,
-      complaints: complaints.map(({ statementId, noticeId, ...c }) => ({ ...c, decisionRef: statementId ?? noticeId })),
-    },
+    // DSA section: with the dsa flag on, or whenever there is something to export (always for data that exists).
+    ...(dsaOn || noticesFiled.length || statements.length || complaints.length
+      ? {
+        dsa: {
+          noticesFiled,
+          statementsReceived: statements,
+          complaints: complaints.map(({ statementId, noticeId, ...c }) => ({ ...c, decisionRef: statementId ?? noticeId })),
+        },
+      }
+      : {}),
   };
 }
 
@@ -322,7 +334,8 @@ export async function waiveWithdrawal(userId: string) {
 
 /** Records that the user accepted the current version of the legal texts (re-consent after an update). */
 export async function acceptCurrentTerms(userId: string) {
-  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION } });
+  const { locale } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } });
+  await prisma.user.update({ where: { id: userId }, data: { termsAcceptedAt: new Date(), termsVersion: termsVersionFor(locale) } });
 }
 
 export async function setSpendAlertEmails(userId: string, enabled: boolean) {

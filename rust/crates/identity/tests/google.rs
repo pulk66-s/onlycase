@@ -46,7 +46,7 @@ async fn creates_an_already_verified_account_only_with_consent() {
     assert_eq!(u.password_hash, None);
     assert!(u.username.starts_with("newuser"));
     assert_eq!(u.google_id.as_deref(), Some("g-1"));
-    assert_eq!(u.terms_version.as_deref(), Some(economy::company::TERMS_VERSION));
+    assert_eq!(u.terms_version.as_deref(), Some(economy::company::terms_version_for("en")));
     assert_eq!(login_with_google(&ctx.p, &new, false, None).await.unwrap().id, u.id);
 }
 
@@ -77,6 +77,7 @@ async fn links_an_existing_account_and_invalidates_a_never_verified_password() {
 async fn a_verified_account_keeps_its_password_when_google_is_linked() {
     let ctx = setup().await;
     register(&ctx.p, signup("newuser@test.local", "fan")).await.unwrap();
+    platform::background::settle().await;
     verify_email(&ctx.p, &ctx.verify_token("newuser@test.local")).await.unwrap();
     let u = login_with_google(&ctx.p, &g("g-1", "newuser@test.local", None), false, None).await.unwrap();
     assert!(u.password_hash.is_some());
@@ -146,6 +147,7 @@ async fn the_age_mock_applies_to_google_sign_ups_and_links() {
     ctx.set_flag("beta", false).await;
     assert!(login_with_google(&ctx.p, &g("g-1", "new@test.local", None), true, None).await.unwrap().age_verified_at.is_some());
     register(&ctx.p, signup("linked@test.local", "linked")).await.unwrap();
+    platform::background::settle().await;
     assert!(login_with_google(&ctx.p, &g("g-2", "linked@test.local", None), false, None).await.unwrap().age_verified_at.is_some());
 }
 

@@ -2,14 +2,16 @@
 
 use std::collections::BTreeMap;
 
+use draw_engine::foil::credited_left;
 use draw_engine::rarity::parse_tiers;
 use draw_engine::ShardConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::draw::lock_shard_balance;
-use platform::error::{Error, ErrorCode, Result};
 use platform::db::new_id;
+use platform::error::{Error, ErrorCode, Result};
+use platform::Flag;
 use crate::Economy;
 
 /// Most copies decrafted in one request (a ×10 opening, or "decraft every duplicate" of a big collection).
@@ -76,6 +78,9 @@ impl Economy {
             value.insert(p.id.clone(), i64::from(shards));
         }
 
+        // Read once per request (decrafting itself needs the `decraft` flag, so this is the rule of the draws too).
+        let credited_counts = self.p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await?;
+
         let mut tx = self.p.pool.begin().await?;
         // Same lock order as a draw (ShardBalance, then the inventory rows), so a decraft and an opening never deadlock.
         let mut series_ids: Vec<String> = photos.iter().map(|p| p.series_id.clone()).collect();
@@ -92,18 +97,29 @@ impl Economy {
         for p in &photos {
             let count = counts[p.id.as_str()];
             // What is left must still cover one copy and every foil (see `spare_regular`).
-            let left: Option<i32> = sqlx::query_scalar(
+            let taken: Option<(i32, i32)> = sqlx::query_as(
                 r#"UPDATE "InventoryItem" SET "quantity" = "quantity" - $3
-                   WHERE "userId" = $1 AND "photoId" = $2 AND "quantity" - $3 >= GREATEST(1, "foils") RETURNING "quantity""#,
+                   WHERE "userId" = $1 AND "photoId" = $2 AND "quantity" - $3 >= GREATEST(1, "foils") RETURNING "quantity", "creditedCopies""#,
             )
             .bind(user_id)
             .bind(&p.id)
             .bind(count as i32)
             .fetch_optional(&mut *tx)
             .await?;
-            let left = left.ok_or_else(|| not_decraftable("You can only decraft your spare copies."))?;
+            let (left, credited_before) = taken.ok_or_else(|| not_decraftable("You can only decraft your spare copies."))?;
             quantities.insert(p.id.clone(), left);
-            let delta = value[&p.id] * count;
+            // Unpaid copies go first; the copies already paid at draw time are used up only once nothing else is left.
+            let credited = credited_left(credited_before, left, false);
+            if credited != credited_before {
+                sqlx::query(r#"UPDATE "InventoryItem" SET "creditedCopies" = $3 WHERE "userId" = $1 AND "photoId" = $2"#)
+                    .bind(user_id)
+                    .bind(&p.id)
+                    .bind(credited)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            let paid = if credited_counts { count - i64::from(credited_before - credited) } else { count };
+            let delta = value[&p.id] * paid;
             *gained_by_series.entry(p.series_id.clone()).or_default() += delta;
             if delta > 0 {
                 sqlx::query(

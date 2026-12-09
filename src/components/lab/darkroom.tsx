@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, randomClientSeed, type Opening, type OpenResult } from "../types";
 import { frameNo, Mark, Media } from "./shared";
+import { creditedOr } from "@/lib/draw/duplicates";
 
 /** One trip to the darkroom: a paid opening (1 or 10) or a free one crafted with shards. */
 export type Job = { id: string; kind: "open" | "craft"; slug: string; quantity: 1 | 10; seriesSlug: string; seriesTitle: string; caseName: string };
@@ -126,7 +127,7 @@ function Print({ o, big = false }: { o: Opening; big?: boolean }) {
       </figcaption>
       <div className="stamp">
         <b>{o.tier.label}</b>
-        <span>{o.isNew ? "Nouvelle" : `Double +${o.shardsGained} éclats`}</span>
+        <span>{o.isNew ? "Nouvelle" : creditedOr(o, (n) => `Double +${n} éclats`, "Double")}</span>
       </div>
     </figure>
   );

@@ -50,11 +50,11 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 22 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips and privateMedia", async () => {
+  it("lists the 34 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws, dsa and retainDeletedIdentity", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(22);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia"]);
-    expect(list.at(-1)).toMatchObject({ key: "privateMedia", label: "Private media links", enabled: false });
+    expect(list).toHaveLength(34);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity"]);
+    expect(list.at(-1)).toMatchObject({ key: "retainDeletedIdentity", label: "Retain deleted accounts' identity", enabled: false });
   });
 
   it("journals only real changes", async () => {

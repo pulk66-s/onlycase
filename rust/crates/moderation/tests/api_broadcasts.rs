@@ -86,6 +86,24 @@ async fn recipients_and_test_send() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
+/// The broadcast bodies have their own cap (`BROADCAST_BODY_MAX_BYTES`, 256 KiB): the longest draft (subject 200 and body
+/// 20,000 characters of 3 bytes each) to the most selected members (1,000) is over the default 64 KiB and goes through;
+/// a body over 256 KiB is 413 `PAYLOAD_TOO_LARGE`.
+#[tokio::test]
+async fn the_largest_honest_draft_fits_the_broadcast_cap() {
+    use platform::request_body::{BROADCAST_BODY_MAX_BYTES, JSON_BODY_MAX_BYTES};
+    let (ctx, token) = boss().await;
+    let ids: Vec<String> = (0..1000).map(|i| format!("u{i:024}")).collect();
+    let draft = json!({ "subject": "€".repeat(200), "body": "€".repeat(20_000), "audience": "SELECTED", "userIds": ids }).to_string();
+    assert!(draft.len() > JSON_BODY_MAX_BYTES, "{}", draft.len());
+    let (status, body, _) = send(&ctx.p, "POST", "/api/admin/broadcasts/test", Some(&token), Some(&draft)).await;
+    assert_eq!((status, body), (StatusCode::OK, json!({ "to": "admin@test.local" })));
+    let mut big = json!({ "subject": "S", "body": "B", "audience": "ALL" }).to_string();
+    big.push_str(&" ".repeat(BROADCAST_BODY_MAX_BYTES + 1 - big.len()));
+    let (status, body, _) = send(&ctx.p, "POST", "/api/admin/broadcasts", Some(&token), Some(&big)).await;
+    assert_eq!((status, body["error"]["code"].clone()), (StatusCode::PAYLOAD_TOO_LARGE, json!("PAYLOAD_TOO_LARGE")));
+}
+
 /// `GET /api/admin/broadcasts/{id}/recipients`: super admin only (404 for another moderator), `{ recipients }` read
 /// from the email log, 404 for an unknown broadcast.
 #[tokio::test]

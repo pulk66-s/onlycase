@@ -206,11 +206,17 @@ export async function transparencyReport(period: { from: Date; to: Date }, now =
     },
     accountSuspensions: { total: cell(total(c.suspensions)), ...breakdown(c.suspensions) },
     /**
-     * No automated detection and no automated decision: every decision is a moderator's. The only automatism is a temporary
-     * safety measure: a photo is hidden at once when a member's report is serious or enough members report it, until a
-     * moderator reviews it (counted in ownInitiative.byType.AUTOMATIC_HIDE_PHOTO).
+     * Facts only. No automated analysis of content. Automated hiding exists: a photo is hidden at once, pending a moderator's
+     * review, when one report gives a serious reason (MINOR, NON_CONSENSUAL, ILLEGAL) or three reports are open on it
+     * (src/server/moderation.ts, hideIfWarranted). Those hides are counted separately (`automaticHides`, the same number as
+     * ownInitiative.byType.AUTOMATIC_HIDE_PHOTO). The decision that follows the review is a moderator's.
      */
-    automatedMeans: { detection: "none", decisions: "none", automaticHidesPendingReview: cell(c.own.AUTOMATIC_HIDE_PHOTO) },
+    automatedMeans: {
+      contentAnalysis: "none",
+      automatedHiding: "pending human review",
+      automaticHides: cell(c.own.AUTOMATIC_HIDE_PHOTO),
+      decisionAfterReview: "moderator",
+    },
   };
 }
 

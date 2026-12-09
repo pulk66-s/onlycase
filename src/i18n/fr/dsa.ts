@@ -226,7 +226,6 @@ const dsa: Record<string, string> = {
   "Notices by source": "Signalements par origine",
   "Individuals": "Particuliers",
   "Trusted flaggers": "Signaleurs de confiance",
-  "Authorities": "Autorités",
   "Decisions on notices, by type": "Décisions sur signalement, par type",
   "Decisions on notices, by ground": "Décisions sur signalement, par motif",
   "No action (no ground)": "Aucune mesure (sans motif)",
@@ -249,8 +248,8 @@ const dsa: Record<string, string> = {
   "Still open": "En cours",
   "Median handling time": "Délai médian de traitement",
   "Automated means": "Moyens automatisés",
-  "None: no automated detection and no automated decision, every decision is taken by a moderator. A photo is only hidden automatically, until a moderator reviews it, when a member's report is serious or enough members report it.":
-    "Aucun : ni détection ni décision automatisées, chaque décision est prise par un modérateur. Une photo n'est masquée automatiquement, jusqu'à l'examen d'un modérateur, que si le signalement d'un membre est grave ou si assez de membres la signalent.",
+  "No automated analysis of content. Automated hiding exists: a photo is hidden automatically, pending a moderator's review, when one report gives a serious reason (minor, no consent, illegal content) or when three reports are open on it. These hides are counted separately below. The decision that follows is taken by a moderator.":
+    "Aucune analyse automatisée des contenus. Un masquage automatisé existe : une photo est masquée automatiquement, en attente de l'examen d'un modérateur, quand un signalement invoque un motif grave (mineur, absence de consentement, contenu illicite) ou quand trois signalements sont ouverts sur elle. Ces masquages sont comptés à part ci-dessous. La décision qui suit est prise par un modérateur.",
   "Orders from authorities (art. 9 and 10)": "Injonctions des autorités (art. 9 et 10)",
 };
 

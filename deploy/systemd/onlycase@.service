@@ -1,0 +1,40 @@
+# Installed as /etc/systemd/system/onlycase@.service by setup.sh. One instance per port: onlycase@3000 and onlycase@3001
+# (blue-green, docs/DEPLOY_BLUE_GREEN.md). nginx sends the traffic to one of them (/etc/nginx/onlycase-upstream.conf); the
+# other one is idle: the previous release, kept up for an instant rollback for ROLLBACK_WINDOW after a deploy, then stopped.
+# Runs the Next.js standalone server of the release /srv/onlycase/slots/<port> points to (a symlink into
+# /srv/onlycase/releases, only moved by onlycase-deploy while that instance is stopped); unlike `next start` it honours
+# HOSTNAME, so the app only listens on localhost behind nginx. Node resolves the symlink when it starts (server.js chdirs
+# to its real directory), so a running instance never follows a slot pointed elsewhere.
+# Media (photos, videos, covers, feature request attachments) go to STORAGE_DIR, set in the EnvironmentFile below
+# (/srv/onlycase/.env: STORAGE_DIR="/srv/onlycase/storage"), a permanent directory outside the releases, so a deploy never
+# touches the media. Keep it outside /srv/onlycase/releases: unset, it would default to "storage" under WorkingDirectory,
+# inside a release. Optional: PRIVATE_MEDIA_GRACE_UNTIL (flag privateMedia, see docs/LEGAL_TODO.md).
+# No MemoryMax (the single onlycase.service had none either): two instances only overlap during a deploy's health check
+# and the rollback window.
+[Unit]
+Description=OnlyCase (Next.js) on port %i
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=onlycase
+WorkingDirectory=/srv/onlycase/slots/%i
+# Required in /srv/onlycase/.env: SUPER_ADMIN_EMAIL (the only moderator; without it, the register of authority
+# requisitions, the legal holds and the exports for an authority are closed, see docs/AUTHORITIES.md).
+EnvironmentFile=/srv/onlycase/.env
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# PORT and HOSTNAME on the command line: systemd lets the EnvironmentFile override Environment=, and a PORT in .env would
+# put both instances on the same port.
+ExecStart=/usr/bin/env PORT=%i HOSTNAME=127.0.0.1 /usr/bin/node /srv/onlycase/slots/%i/.next/standalone/server.js
+Restart=always
+RestartSec=5
+# On SIGTERM Next drains the in-flight requests and exits 143 (128 + SIGTERM); src/lib/shutdown.ts turns that into 0, but a
+# release without it still counts as a clean stop. Its drain timeout (15 s) plus the close-down (2 s) fit under the stop timeout.
+SuccessExitStatus=143
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
