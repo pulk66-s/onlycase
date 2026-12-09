@@ -29,6 +29,7 @@ const dict: Record<string, string> = {
   "Last updated: {date}": "Última actualización: {date}",
   "Loading…": "Cargando…",
   "December 1, 2026": "1 de diciembre de 2026",
+  "How OnlyCase works": "Cómo funciona OnlyCase",
   // Banner of a legal page shown in French because its language has no translation validated by a lawyer yet.
   "This page is shown in French, the version that prevails. A translation validated by a lawyer is on its way.":
     "Esta página se muestra en francés: la versión francesa es la que da fe. Pronto habrá una traducción al español validada por un abogado.",

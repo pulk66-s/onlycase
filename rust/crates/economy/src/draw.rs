@@ -12,6 +12,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use crate::collection::{complete_series_if_done, media_kind};
+use crate::draw_pool::{draw_exclusions, empty_rarities};
 use platform::media_url::MediaUrls;
 use platform::error::{Error, ErrorCode, Result};
 use crate::seeds::lock_active_seed;
@@ -145,6 +146,8 @@ struct Draw {
     shards_gained: i32,
     decraft_value: Option<i32>,
     pity_before: Pity,
+    /// Photos of the drawn rarity this draw left out (flag `excludeHiddenFromDraws`), recorded for the verification.
+    excluded_photo_ids: Vec<String>,
 }
 
 /// Deals the draws of a paid purchase, inside the caller's transaction. Idempotent: an already-dealt purchase returns its
@@ -223,6 +226,14 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
     // still joins the inventory), so it is never paid twice. Otherwise (either flag off, or a copy decraft can never take)
     // the duplicate credits its value at once, as before.
     let shards_on_decraft_only = p.flags.is_enabled(Flag::ShardsOnDecraftOnly).await? && p.flags.is_enabled(Flag::Decraft).await?;
+    // Photos hidden by moderation, left out of these draws while `excludeHiddenFromDraws` is on (None while off: nothing is
+    // left out, as before). A rarity the draw can reach with no photo left closes the drop rather than changing its odds.
+    let excluded = draw_exclusions(&mut *conn, &p.flags, series_id).await?;
+    if let Some(ex) = &excluded {
+        if !empty_rarities(&draw_cfg, &tiers, photos.iter().map(|p| (p.id.as_str(), p.rarity.as_str())), Some(ex)).is_empty() {
+            return Err(Error::app(ErrorCode::CASE_UNAVAILABLE));
+        }
+    }
 
     // 1. Draws (pure computation, nothing written yet)
     let mut pity = Pity { since_legendary, since_rare };
@@ -232,7 +243,10 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let (u1, u2, u3) = draw_floats(&seed.seed, &client_seed, i64::from(nonce));
         let rarity = roll_rarity(u1, pity, &draw_cfg);
         let tier = tiers.get(rarity).ok_or_else(|| Error::Internal(format!("Series {series_id} has no rarity #{rarity}")))?;
-        let pool: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
+        let in_rarity: Vec<&PhotoRow> = photos.iter().filter(|p| p.rarity == tier.key).collect();
+        let is_excluded = |p: &PhotoRow| excluded.as_ref().is_some_and(|e| e.contains(&p.id));
+        let pool: Vec<&PhotoRow> = in_rarity.iter().copied().filter(|p| !is_excluded(p)).collect();
+        let excluded_photo_ids: Vec<String> = in_rarity.iter().filter(|p| is_excluded(p)).map(|p| p.id.clone()).collect();
         let photo = (*pick_photo(u2, &pool, |p| owned.contains(&p.id)).ok_or_else(|| Error::Internal(format!("Series {series_id} has no {} photo", tier.key)))?).clone();
         let is_new = owned.insert(photo.id.clone());
         let foil = foil_chance.is_some_and(|chance| is_foil(u3, chance));
@@ -247,6 +261,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
             shards_gained: if paid_on_decraft { 0 } else { duplicate_value },
             decraft_value: (paid_on_decraft && duplicate_value > 0).then_some(duplicate_value),
             pity_before: pity,
+            excluded_photo_ids,
             photo,
         });
         pity = next_pity(pity, rarity, &draw_cfg);
@@ -259,8 +274,9 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         let id = new_id();
         sqlx::query(
             r#"INSERT INTO "Opening" ("id", "purchaseId", "index", "userId", "caseId", "serverSeedId", "clientSeed", "nonce", "rarity",
-                                      "photoId", "isNew", "foil", "foilChance", "shardsGained", "pityLegendaryBefore", "pityRareBefore", "createdAt")
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)"#,
+                                      "photoId", "isNew", "foil", "foilChance", "shardsGained", "pityLegendaryBefore", "pityRareBefore", "createdAt",
+                                      "excludedPhotoIds")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)"#,
         )
         .bind(&id)
         .bind(purchase_id)
@@ -279,6 +295,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         .bind(d.pity_before.since_legendary)
         .bind(d.pity_before.since_rare)
         .bind(now)
+        .bind(&d.excluded_photo_ids)
         .execute(&mut *conn)
         .await?;
         opening_ids.push(id);
@@ -352,7 +369,7 @@ pub async fn fulfill_in_tx(conn: &mut PgConnection, p: &Platform, purchase_id: &
         .bind(now)
         .execute(&mut *conn)
         .await?;
-    let series_completed = complete_series_if_done(&mut *conn, user_id, series_id, now).await?;
+    let series_completed = complete_series_if_done(&mut *conn, &p.flags, user_id, series_id, now).await?;
 
     Ok(FulfillResult {
         purchase_id: purchase_id.to_string(),

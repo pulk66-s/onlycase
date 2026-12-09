@@ -280,7 +280,7 @@ pub async fn search_catalog(p: &Platform, user_id: &str, f: &SearchFilters) -> R
                   cr."active" AS "creatorActive", cr."createdAt" AS "creatorCreatedAt"
            FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId"
            LEFT JOIN "Favourite" f ON f."caseId" = c."id" AND f."userId" = $1
-           WHERE CASE WHEN $2 THEN f."userId" IS NOT NULL AND s."status" <> 'DRAFT'
+           WHERE CASE WHEN $2 THEN f."userId" IS NOT NULL AND s."status" <> 'DRAFT' AND s."takenDownAt" IS NULL
                       ELSE c."active" = true AND s."status" = 'LIVE' AND cr."active" = true END"#,
     )
     .bind(user_id)
@@ -533,7 +533,7 @@ pub struct Favourites {
 async fn count_of(p: &Platform, user_id: &str) -> Result<i64> {
     Ok(sqlx::query_scalar(
         r#"SELECT count(*) FROM "Favourite" f JOIN "Case" c ON c."id" = f."caseId" JOIN "Series" s ON s."id" = c."seriesId"
-           WHERE f."userId" = $1 AND s."status" <> 'DRAFT'"#,
+           WHERE f."userId" = $1 AND s."status" <> 'DRAFT' AND s."takenDownAt" IS NULL"#,
     )
     .bind(user_id)
     .fetch_one(&p.pool)
@@ -544,7 +544,7 @@ async fn count_of(p: &Platform, user_id: &str) -> Result<i64> {
 /// the first date.
 pub async fn add_favourite(p: &Platform, user_id: &str, case_slug: &str) -> Result<FavouriteState> {
     let case_id: Option<(String, String, String)> = sqlx::query_as(
-        r#"SELECT c."id", s."status"::text, cr."userId" FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1"#,
+        r#"SELECT c."id", s."status"::text, cr."userId" FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1 AND s."takenDownAt" IS NULL"#,
     )
     .bind(case_slug)
     .fetch_optional(&p.pool)
@@ -577,7 +577,7 @@ pub async fn list_favourites(p: &Platform, user_id: &str) -> Result<Favourites> 
     let r = search_catalog(p, user_id, &SearchFilters { favourites: true, sort: Some(Sort::Recent), ..Default::default() }).await?;
     let slugs: Vec<String> = sqlx::query_scalar(
         r#"SELECT c."slug" FROM "Favourite" f JOIN "Case" c ON c."id" = f."caseId" JOIN "Series" s ON s."id" = c."seriesId"
-           WHERE f."userId" = $1 AND s."status" <> 'DRAFT' ORDER BY f."createdAt" DESC, f."caseId" ASC"#,
+           WHERE f."userId" = $1 AND s."status" <> 'DRAFT' AND s."takenDownAt" IS NULL ORDER BY f."createdAt" DESC, f."caseId" ASC"#,
     )
     .bind(user_id)
     .fetch_all(&p.pool)

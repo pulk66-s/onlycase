@@ -50,10 +50,10 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 32 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation and dsa", async () => {
+  it("lists the 33 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws and dsa", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(32);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "dsa"]);
+    expect(list).toHaveLength(33);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa"]);
     expect(list.at(-1)).toMatchObject({ key: "dsa", label: "DSA (illegal content)", enabled: false });
   });
 

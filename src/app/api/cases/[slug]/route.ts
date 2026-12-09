@@ -3,6 +3,7 @@ import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
 import { getCurrentUser } from "@/server/auth";
 import { prisma } from "@/server/db";
+import { drawExclusions, emptyRarities } from "@/server/draw-pool";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { hiddenInReview } from "@/server/review-visibility";
@@ -26,11 +27,15 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     }),
     getCurrentUser(),
   ]);
-  if (!kase || kase.series.status === "DRAFT" || hiddenInReview(kase.series.status, kase.series.creator.userId, user)) throw new AppError("NOT_FOUND");
+  if (!kase || kase.series.status === "DRAFT" || kase.series.takenDownAt || hiddenInReview(kase.series.status, kase.series.creator.userId, user)) throw new AppError("NOT_FOUND");
 
   const cfg = parseDrawConfig(kase.drawConfig);
   const tiers = parseTiers(kase.series.rarities);
-  const drawable = kase.series.photos.filter((p) => !p.isBonus);
+  // While `excludeHiddenFromDraws` is on, the photos the draws leave out are not counted, and a rarity left without photos
+  // closes the drop (src/server/draw-pool.ts); while it is off (null), everything is as before.
+  const excluded = await drawExclusions(prisma, kase.seriesId);
+  const drawable = kase.series.photos.filter((p) => !p.isBonus && !excluded?.has(p.id));
+  const openable = !excluded || emptyRarities(cfg, tiers, drawable, excluded).length === 0;
 
   // Player state: pity/spending and a summary of their collection, in parallel. The summary saves the browser a second call.
   const [plans, subscriptions, streakRewards] = await Promise.all([
@@ -42,7 +47,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     ? await Promise.all([
         getUserCaseState(user.id, kase),
         Promise.all([
-          prisma.inventoryItem.count({ where: { userId: user.id, photo: { seriesId: kase.seriesId, isBonus: false } } }),
+          prisma.inventoryItem.count({ where: { userId: user.id, photo: { seriesId: kase.seriesId, isBonus: false, ...(excluded && { id: { notIn: [...excluded] } }) } } }),
           prisma.shardBalance.findUnique({ where: { userId_seriesId: { userId: user.id, seriesId: kase.seriesId } } }),
           prisma.seriesCompletion.findUnique({ where: { userId_seriesId: { userId: user.id, seriesId: kase.seriesId } } }),
         ]).then(([owned, balance, completion]) => ({
@@ -56,7 +61,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     case: {
       slug: kase.slug,
       name: kase.name,
-      active: kase.active && kase.series.status === "LIVE" && kase.series.creator.active,
+      active: kase.active && kase.series.status === "LIVE" && kase.series.creator.active && openable,
       priceCents: kase.priceCents,
       bundlePriceCents: kase.bundlePriceCents,
       currency: "EUR",

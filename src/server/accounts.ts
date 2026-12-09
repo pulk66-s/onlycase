@@ -157,7 +157,9 @@ export async function resendVerification(emailRaw: string) {
   if (user && !user.emailVerifiedAt && user.passwordHash) sendVerificationLater(user);
 }
 
-export function assertNotBanned(user: { bannedAt: Date | null }) {
+export function assertNotBanned(user: { bannedAt: Date | null; deletedAt?: Date | null }) {
+  // A closed account whose erasure waits for a legal hold keeps its address: it answers like an unknown account.
+  if (user.deletedAt) throw new AppError("INVALID_CREDENTIALS", "Incorrect email or password.");
   if (user.bannedAt) throw new AppError("ACCOUNT_BANNED", "This account has been suspended by a moderator.");
 }
 

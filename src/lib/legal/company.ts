@@ -62,6 +62,7 @@ export const LEGAL_PAGES = [
   { slug: "cookies", title: "Cookies and local storage" },
   { slug: "jeu-responsable", title: "Responsible play and odds" },
   { slug: "conditions-createurs", title: "Creator terms" },
+  { slug: "fonctionnement", title: "How OnlyCase works" },
   { slug: "signalement", title: "Report content" },
 ] as const;
 export type LegalSlug = (typeof LEGAL_PAGES)[number]["slug"];

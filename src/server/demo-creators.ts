@@ -4,7 +4,7 @@ import { drawConfigSchema, PITY_DISABLED, type DrawConfig } from "@/lib/draw/con
 import { planIssue, priceError } from "@/lib/creator-rules";
 import { goalIssue } from "@/lib/streak";
 import { termsVersionFor } from "@/lib/legal/company";
-import { SHARD_LADDER, TIER_PALETTE, shardConfigFromTiers, tierKey, type Tier } from "@/lib/rarity";
+import { SHARD_LADDER, TIER_PALETTE, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { caseIssues } from "./creator";
 import { prisma } from "./db";
 import { download } from "./demo-media";
@@ -31,6 +31,12 @@ type SeriesSpec = {
   /** Rarity names, from most common to rarest; `photos[i]` are the photos of rarity i. */
   tiers: string[];
   photos: PhotoSpec[][];
+  /**
+   * Photos added after the collection was first published, by rarity like `photos` (a shorter list leaves the rarest tiers
+   * alone). They are numbered after every photo of `photos`, so a collection already in the database keeps its numbers
+   * and only receives the missing ones (see syncSeries).
+   */
+  extra?: PhotoSpec[][];
   bonus?: PhotoSpec;
   /** How much rarer each tier is than the previous one (0.4 by default); lower values make the top tiers brutally hard to get. */
   steep?: number;
@@ -49,7 +55,7 @@ const ABYSSE: CaseSpec = { name: "Abysse", price: 999, bundle: 8990, boost: 0.6,
 
 
 /** Development only: absurd creators whose collections exercise every screen (several collections, several cases, custom rarities). */
-export const DEMO_CREATORS: CreatorSpec[] = [
+const FIRST_CREATORS: CreatorSpec[] = [
   {
     handle: "gerard_mobilier",
     displayName: "Gérard Mobilier",
@@ -822,6 +828,550 @@ export const DEMO_CREATORS: CreatorSpec[] = [
   },
 ];
 
+/**
+ * Content added to the collections above after their first release: `extra` photos (numbered after the others, see
+ * numberedPhotos) and new drops. A collection already in the database receives only what it lacks (see syncSeries).
+ */
+const DEMO_ADDITIONS: Record<string, { extra?: PhotoSpec[][]; cases?: CaseSpec[] }> = {
+  "chaises-de-caractere": {
+    extra: [
+      [["Chaise de camping qui pince les doigts", "camping chair"], ["Chaise haute de bébé", "high chair"], ["Chaise de salle d'attente", "waiting room chairs"]],
+      [["Chaise de bistrot", "bistro chair"], ["Chaise en rotin", "wicker chair"]],
+      [["Fauteuil de barbier", "barber chair"]],
+    ],
+    cases: [{ name: "Brocante", price: 249, boost: 1.2 }],
+  },
+  "tables-qui-ont-vecu": {
+    extra: [
+      [["Table de jardin rouillée", "rusty garden table"], ["Table à langer", "changing table"]],
+      [["Table d'établi", "workbench"], ["Table de mixage", "mixing console"]],
+      [["Table de chevet de l'hôtel", "hotel room"]],
+    ],
+  },
+  "lampes-de-chevet": {
+    extra: [
+      [["Lampe de poche sans piles", "flashlight"], ["Lampe à pince", "clamp lamp"], ["Bougie d'anniversaire", "birthday candle"]],
+      [["Lampe en sel de l'Himalaya", "salt lamp"], ["Lampe de lecture", "reading lamp"]],
+      [["Lampe à UV du salon de manucure", "ultraviolet lamp"]],
+      [["Lampe en néon rose", "neon sign"]],
+    ],
+  },
+  "canapes-defonces": {
+    extra: [
+      [["Canapé en cuir craquelé", "worn leather sofa"], ["Canapé plein de miettes", "living room couch"]],
+      [["Canapé modulable impossible à monter", "modular sofa"], ["Banquette de train", "train seat"]],
+      [["Divan de psychanalyste", "psychoanalysis couch"]],
+    ],
+    cases: [{ name: "Déménagement", price: 149, bundle: 1190, boost: 0.9 }],
+  },
+  "sommets-moyens": {
+    extra: [
+      [["Marmotte qui siffle", "alpine marmot"], ["Bâtons de marche perdus", "trekking poles"], ["Gourde vide", "water bottle hiking"]],
+      [["Lac d'altitude gelé", "frozen mountain lake"], ["Télésiège à l'arrêt", "chairlift"]],
+      [["Glacier qui recule", "glacier"]],
+    ],
+    cases: [{ name: "Bivouac", price: 149, bundle: 1190, boost: 0.9 }],
+  },
+  "chaussettes-de-rando": {
+    extra: [
+      [["Chaussette qui sèche sur le sac", "laundry drying"], ["Chaussette dépareillée", "mismatched socks"]],
+      [["Chaussette de ski", "ski socks"]],
+      [["Chaussette en alpaga", "alpaca wool"]],
+    ],
+  },
+  "refuges-perdus": {
+    extra: [
+      [["Poêle à bois qui enfume", "wood stove"], ["Réserve de bois", "firewood pile"]],
+      [["Table d'hôte du refuge", "mountain hut dining room"], ["Coucher de soleil depuis le dortoir", "mountain hut sunset"]],
+      [["Hélico du ravitaillement", "helicopter mountain hut"]],
+    ],
+  },
+  "boussoles-et-cartes": {
+    extra: [
+      [["Carte routière jamais repliée", "road map"], ["Plan du métro", "metro map"]],
+      [["Rose des vents", "compass rose"], ["Jumelles de randonnée", "binoculars"]],
+      [["Astrolabe", "astrolabe"]],
+    ],
+  },
+  "bonnets-de-bain": {
+    extra: [
+      [["Bonnet à oreilles de chat", "novelty swim cap"], ["Bonnet qui tire les cheveux", "swimmer"]],
+      [["Bonnet de water-polo", "water polo cap"]],
+      [["Bonnet de nage synchronisée", "synchronized swimming"]],
+    ],
+  },
+  "frites-de-piscine": {
+    extra: [
+      [["Frite oubliée au soleil", "pool float sun"], ["Frite qui flotte seule", "swimming pool water"]],
+      [["Frite transformée en épée", "foam sword"]],
+      [["Frite arc-en-ciel", "colorful pool noodles"]],
+    ],
+  },
+  "canards-en-plastique": {
+    extra: [
+      [["Canard dans la machine à laver", "rubber duck washing"], ["Canard débugger du développeur", "rubber duck debugging"]],
+      [["Canard licorne", "unicorn rubber duck"], ["Canard de course", "rubber duck race"]],
+      [["Canard en vacances", "inflatable duck pool"]],
+      [["Canard de la régate de Bâle", "rubber duck regatta"]],
+    ],
+    cases: [{ name: "Bain moussant", price: 299, boost: 1.3, softStart: 150, hard: 200, rareEvery: 8 }],
+  },
+  "lunettes-de-piscine": {
+    extra: [
+      [["Lunettes à la ficelle cassée", "broken goggles"], ["Lunettes sur le front", "swimmer goggles forehead"]],
+      [["Lunettes de nage en eau libre", "open water swimming"]],
+      [["Lunettes de plongée vintage", "vintage diving mask"]],
+    ],
+  },
+  "ecrans-bleus": {
+    extra: [
+      [["Barre de progression bloquée à 99 %", "progress bar"], ["Imprimante en bourrage", "printer paper jam"], ["Mot de passe expiré", "password"]],
+      [["Écran bleu sur le distributeur de billets", "ATM error"], ["Écran noir du vidéoprojecteur", "projector"]],
+      [["Écran bleu au stade", "stadium screen"]],
+    ],
+    cases: [{ name: "Patch Tuesday", price: 249, boost: 1.2 }],
+  },
+  "cimetiere-google": {
+    extra: [
+      [["Google Hangouts", "video call"], ["Google Answers", "question mark"]],
+      [["Google Video", "video camera"], ["iGoogle", "web portal"]],
+      [["Google Lively", "virtual world"]],
+    ],
+  },
+  "cables-emmeles": {
+    extra: [
+      [["Câble de chargeur effiloché", "frayed cable"], ["Prise Péritel tordue", "plug"], ["Câble de manette trop court", "game controller cable"]],
+      [["Câble FireWire", "FireWire"], ["Câble de modem 56k", "dial-up modem"]],
+      [["Patch panel arc-en-ciel", "patch panel"]],
+    ],
+  },
+  "machines-a-cafe": {
+    extra: [
+      [["Sucre en morceaux volé", "sugar cubes"], ["Mug fendu", "chipped mug"]],
+      [["Machine à thé que personne n'utilise", "tea bags"], ["Moulin à café manuel", "coffee grinder"]],
+      [["Siphon à café", "vacuum coffee maker"]],
+    ],
+  },
+  "nuages-en-forme-de": {
+    extra: [
+      [["Nuage en forme de mouton", "fair weather clouds"], ["Nuage en forme de point d'interrogation", "wispy clouds"]],
+      [["Nuage en forme de champignon", "cloud mushroom shape"], ["Nuage en forme de cœur", "heart shaped cloud"]],
+      [["Mammatus", "mammatus clouds"]],
+    ],
+  },
+  "meteo-du-lundi": {
+    extra: [
+      [["Chaussure trempée", "wet shoes"], ["Essuie-glace qui couine", "windshield wiper"]],
+      [["Grêle sur la voiture", "hail"]],
+      [["Tornade au loin", "tornado"]],
+    ],
+  },
+  "aurores-et-phenomenes": {
+    extra: [
+      [["Lune rousse", "blood moon"], ["Vénus au crépuscule", "Venus evening sky"]],
+      [["Arc-en-ciel de brume", "fog bow"], ["Irisation des nuages", "cloud iridescence"]],
+      [["Éclair en boule", "ball lightning"]],
+    ],
+  },
+  "couchers-de-soleil": {
+    extra: [
+      [["Coucher de soleil derrière les éoliennes", "wind turbines sunset"], ["Coucher de soleil depuis le train", "train window sunset"]],
+      [["Coucher de soleil sur le lac", "lake sunset"]],
+      [["Coucher de soleil dans le désert", "desert sunset"]],
+    ],
+    cases: [{ name: "Heure dorée", price: 249, boost: 1.2 }],
+  },
+  "pigeons-de-paris": {
+    extra: [
+      [["Pigeon sur le rebord de la fenêtre", "pigeon windowsill"], ["Pigeon qui roucoule", "pigeon cooing"], ["Pigeon dans une flaque", "pigeon bathing"]],
+      [["Pigeon au Sacré-Cœur", "pigeons Montmartre"], ["Pigeon dans la gare", "pigeon train station"]],
+      [["Pigeon paon", "fantail pigeon"]],
+    ],
+    cases: [{ name: "Place du Tertre", price: 349, boost: 1.3 }],
+  },
+  "goelands-agressifs": {
+    extra: [
+      [["Goéland sur le toit de la voiture", "gull on car"], ["Goéland sur la jetée", "gull pier"]],
+      [["Goéland qui ouvre une poubelle", "gull rubbish bin"]],
+      [["Goéland qui vole une crêpe", "gull stealing"]],
+    ],
+  },
+  "ecureuils-effrontes": {
+    extra: [
+      [["Écureuil sur la clôture", "squirrel fence"], ["Écureuil qui fait la sieste", "sleeping squirrel"]],
+      [["Écureuil et pomme de pin", "squirrel pine cone"]],
+      [["Écureuil sur la balançoire", "squirrel swing"]],
+    ],
+  },
+  "corneilles-geniales": {
+    extra: [
+      [["Corneille sur la poubelle", "crow garbage"], ["Corneille qui se baigne", "crow bathing"]],
+      [["Corneille qui casse une noix sur la route", "crow cracking nut"]],
+      [["Pie sur le dos d'un mouton", "magpie on sheep"]],
+    ],
+  },
+  "pulls-de-noel-moches": {
+    extra: [
+      [["Pull à motif sapin pixelisé", "knitted sweater pattern"], ["Pull à col roulé qui gratte", "turtleneck sweater"]],
+      [["Pull en forme de cadeau", "christmas present"], ["Pull à pompon nez rouge", "red nose"]],
+      [["Pull à LED qui clignote faux", "led lights"]],
+    ],
+  },
+  "pelotes-de-laine": {
+    extra: [
+      [["Pelote de coton", "cotton yarn"], ["Crochet perdu", "crochet hook"]],
+      [["Pelote de laine mérinos", "merino sheep"]],
+      [["Angora tout doux", "angora rabbit"]],
+    ],
+  },
+  "gratins-rates": {
+    extra: [
+      [["Gratin tombé par terre", "dropped food"], ["Plat qui a éclaté au four", "broken dish"]],
+      [["Gratin de chou-fleur fade", "cauliflower gratin"]],
+      [["Gratin de crozets", "crozets"]],
+    ],
+  },
+  "baguettes-de-france": {
+    extra: [
+      [["Baguette écrasée dans le sac", "squashed bread"], ["Baguette de supermarché", "supermarket bread"]],
+      [["Baguette aux céréales", "multigrain bread"]],
+      [["Pétrin de boulanger", "dough kneading"]],
+    ],
+  },
+  "chats-qui-jugent": {
+    extra: [
+      [["Chat sur le radiateur", "cat on radiator"], ["Chat dans le panier à linge", "cat in laundry basket"]],
+      [["Chat qui regarde la pluie", "cat watching rain"], ["Chat siamois", "Siamese cat"]],
+      [["Chat devant la gamelle vide", "cat food bowl"]],
+    ],
+  },
+  "chats-dans-des-cartons": {
+    extra: [
+      [["Chat dans un sac de courses", "cat in paper bag"], ["Chat dans un bonnet", "cat in hat"]],
+      [["Chat dans une boîte à pizza", "cat pizza box"]],
+      [["Chat dans le carton du déménagement", "cat moving box"]],
+    ],
+    cases: [{ name: "Livraison express", price: 249, boost: 1.2 }],
+  },
+  "voitures-de-campagne": {
+    extra: [
+      [["Voiture couverte de fientes", "dirty car"], ["Voiture avec un pare-chocs scotché", "damaged bumper"]],
+      [["Renault Espace", "Renault Espace"], ["Citroën Méhari", "Citroen Mehari"]],
+      [["Simca 1000", "Simca 1000"]],
+    ],
+  },
+  tracteurs: {
+    extra: [
+      [["Tracteur tondeuse cassée", "lawn tractor"], ["Bottes de foin rondes", "hay bales"]],
+      [["Tracteur orange", "orange tractor"]],
+      [["Vendangeuse", "grape harvester"]],
+    ],
+    cases: [{ name: "Comice agricole", price: 299, boost: 1.25 }],
+  },
+  "systeme-solaire": {
+    extra: [
+      [["Lune en plein jour", "moon daytime"], ["Croissant de lune", "crescent moon"]],
+      [["Ganymède", "Ganymede moon"], ["Encelade", "Enceladus"]],
+      [["Uranus", "Uranus planet"]],
+    ],
+  },
+  "ciel-profond": {
+    extra: [
+      [["Amas de la Crèche", "open star cluster"], ["Étoile variable", "variable star"]],
+      [["Nébuleuse de la Lyre", "Ring Nebula"], ["Nébuleuse de l'Œil de chat", "Cat's Eye Nebula"]],
+      [["Galaxie du Sombrero", "Sombrero Galaxy"]],
+    ],
+  },
+  "cailloux-remarquables": {
+    extra: [
+      [["Caillou de la cour de récré", "schoolyard gravel"], ["Silex", "flint"]],
+      [["Galet de rivière", "river stones"], ["Pierre ponce", "pumice"]],
+      [["Caillou qui ressemble à une patate", "potato shaped rock"]],
+    ],
+  },
+  "mineraux-qui-brillent": {
+    extra: [
+      [["Obsidienne", "obsidian"], ["Talc", "talc mineral"]],
+      [["Œil-de-tigre", "tiger's eye"], ["Jaspe", "jasper"]],
+      [["Galène", "galena"]],
+    ],
+  },
+  "fromages-qui-sentent": {
+    extra: [
+      [["Gouda", "Gouda cheese"], ["Fromage à raclette fondu", "raclette"]],
+      [["Abondance", "Abondance cheese"], ["Ossau-iraty", "Ossau-Iraty"]],
+      [["Fourme d'Ambert", "Fourme d'Ambert"]],
+    ],
+  },
+  "tour-de-france-des-fromages": {
+    extra: [
+      [["Coulommiers", "Coulommiers cheese"], ["Fromage en tranches", "cheese slices"]],
+      [["Mimolette", "Mimolette"], ["Langres", "Langres cheese"]],
+      [["Comté 36 mois", "aged Comté"]],
+    ],
+    cases: [{ name: "Marché du dimanche", price: 249, boost: 1.2 }],
+  },
+  "ronds-points-decores": {
+    extra: [
+      [["Rond-point en travaux", "roadworks roundabout"], ["Rond-point sous la neige", "snowy roundabout"]],
+      [["Rond-point aux tournesols", "sunflowers"]],
+      [["Rond-point à la tour Eiffel miniature", "Eiffel Tower replica"]],
+    ],
+  },
+  "panneaux-absurdes": {
+    extra: [
+      [["Panneau caché par un arbre", "sign hidden by tree"], ["Panneau à l'envers", "upside down sign"]],
+      [["Panneau attention grenouilles", "frog crossing sign"]],
+      [["Panneau de limitation à 7 km/h", "speed limit sign"]],
+    ],
+  },
+};
+
+/** Creators added after the first ones: same rules, each with a free subscription and a streak goal (see DEMO_PERKS). */
+const NEW_CREATORS: CreatorSpec[] = [
+  {
+    handle: "jardinier_du_dimanche",
+    displayName: "Jardinier du dimanche",
+    bio: "Un potager de 12 m², trois limaces apprivoisées et des légumes qu'aucun supermarché n'accepterait.",
+    series: [
+      {
+        slug: "legumes-difformes",
+        title: "Légumes difformes",
+        description: "Carottes à trois jambes, tomates à nez et la citrouille record. Tout est bio, rien n'est droit.",
+        query: "vegetable garden",
+        tiers: ["Tordu", "Biscornu", "Monstrueux", "Prix du comice", "Citrouille record"],
+        photos: [
+          [["Carotte à deux jambes", "forked carrot"], ["Tomate fendue", "cracked tomato"], ["Courgette oubliée", "giant zucchini"], ["Radis creux", "radish"], ["Salade montée en graine", "bolted lettuce"], ["Pomme de terre germée", "sprouting potato"]],
+          [["Tomate avec un nez", "heirloom tomato"], ["Concombre en spirale", "curly cucumber"], ["Poivron à quatre lobes", "bell pepper"], ["Aubergine qui boude", "eggplant"]],
+          [["Chou géant", "giant cabbage"], ["Betterave énorme", "beetroot"], ["Céleri-rave poilu", "celeriac"]],
+          [["Le potiron du comice", "agricultural show vegetables"], ["Courge en col de cygne", "gourd"]],
+          [["La citrouille record", "giant pumpkin"]],
+        ],
+        bonus: ["La limace championne", "garden slug"],
+        cases: [STANDARD, PREMIUM, BUDGET],
+      },
+      {
+        slug: "nains-de-jardin",
+        title: "Nains de jardin",
+        description: "Ils gardent les rosiers jour et nuit. Certains ont fait le tour du monde sans prévenir.",
+        query: "garden gnome",
+        tiers: ["Ébréché", "Repeint", "Collector", "Nain voyageur"],
+        photos: [
+          [["Nain au bonnet décoloré", "garden gnome"], ["Nain sans nez", "broken garden gnome"], ["Nain couvert de mousse", "moss statue"], ["Nain qui pêche", "fishing gnome"], ["Nain tombé dans la pelouse", "garden ornament"]],
+          [["Nain à la brouette", "gnome wheelbarrow"], ["Nain qui lit", "garden statue reading"], ["Nain en armée", "garden gnomes group"]],
+          [["Nain en céramique d'époque", "antique garden gnome"], ["Nain champignon", "toadstool garden"]],
+          [["Le nain qui a fait le tour du monde", "traveling gnome"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "bibliothecaire_ninja",
+    displayName: "Bibliothécaire ninja",
+    bio: "Je retrouve tous les livres non rendus. Tous. Même le vôtre, de 2009.",
+    series: [
+      {
+        slug: "livres-jamais-rendus",
+        title: "Livres jamais rendus",
+        description: "Retards de 3 jours ou de 40 ans : chaque livre a fini par revenir. Sauf un.",
+        query: "old books",
+        tiers: ["Poche", "Broché", "Relié", "Édition originale", "Incunable", "Manuscrit perdu"],
+        photos: [
+          [["Livre de poche corné", "paperback book"], ["Livre avec une tache de café", "coffee stained book"], ["Dictionnaire sans couverture", "dictionary"], ["Livre de recettes collant", "cookbook"], ["Annuaire de 1998", "telephone directory"], ["BD sans les dernières pages", "comic book"]],
+          [["Roman surligné partout", "highlighted book"], ["Livre dédicacé à quelqu'un d'autre", "book inscription"], ["Guide de voyage obsolète", "travel guide book"], ["Encyclopédie tome 7", "encyclopedia"]],
+          [["Livre relié cuir", "leather bound book"], ["Atlas géant", "atlas"], ["Livre pop-up", "pop-up book"]],
+          [["Édition originale jaunie", "first edition book"], ["Livre à la tranche dorée", "gilt edges book"]],
+          [["Incunable de la réserve", "incunabula"]],
+          [["Le manuscrit qu'on cherche encore", "illuminated manuscript"]],
+        ],
+        bonus: ["La carte de bibliothèque de 1987", "library card"],
+        steep: 0.26,
+        cases: [STANDARD, MARATHON, SANS_FILET],
+      },
+      {
+        slug: "marque-pages-improvises",
+        title: "Marque-pages improvisés",
+        description: "Ce qu'on trouve entre les pages des livres rendus. On ne juge pas. Enfin, un peu.",
+        query: "bookmark",
+        tiers: ["Ticket de caisse", "Carte postale", "Chaussette", "Billet de 500"],
+        photos: [
+          [["Ticket de caisse", "receipt"], ["Ticket de métro", "metro ticket"], ["Post-it plié", "post-it note"], ["Trombone", "paper clip book"], ["Feuille d'arbre séchée", "dried leaf"]],
+          [["Carte postale de Biarritz", "postcard"], ["Photo d'identité", "passport photo"], ["Faire-part de mariage", "wedding invitation"]],
+          [["Une chaussette (propre ?)", "sock"], ["Une tranche de jambon", "ham slice"]],
+          [["Le billet de 500 €", "500 euro banknote"]],
+        ],
+        cases: [BUDGET, STANDARD, PREMIUM],
+      },
+    ],
+  },
+  {
+    handle: "velotaf_du_matin",
+    displayName: "Vélotaf du matin",
+    bio: "14 km par jour, beau temps comme tempête. Je collectionne les pistes cyclables qui finissent dans un mur.",
+    series: [
+      {
+        slug: "pistes-cyclables-absurdes",
+        title: "Pistes cyclables absurdes",
+        description: "Elles commencent bien, puis un poteau, un arbre, un escalier. Le chef-d'œuvre mène droit dans un mur.",
+        query: "bike lane",
+        tiers: ["Peinture", "Trottoir", "Piège", "Chef-d'œuvre", "Dans le mur"],
+        photos: [
+          [["Piste cyclable effacée", "faded bike lane"], ["Piste sur le trottoir", "sidewalk bike path"], ["Piste de 4 mètres", "short bike lane"], ["Logo vélo délavé", "bicycle road marking"], ["Piste pleine de feuilles", "leaves on bike path"]],
+          [["Voiture garée sur la piste", "car parked bike lane"], ["Poubelles sur la piste", "bins on bike lane"], ["Piste qui traverse un arrêt de bus", "bus stop bike lane"], ["Piste en pavés", "cobblestone road"]],
+          [["Poteau au milieu de la piste", "pole in bike lane"], ["Arbre au milieu de la piste", "tree in bike lane"], ["Piste qui finit en escalier", "stairs bicycle"]],
+          [["Piste en colimaçon", "spiral bicycle ramp"], ["Piste sur l'eau", "floating bike path"]],
+          [["La piste qui mène dans un mur", "dead end wall"]],
+        ],
+        steep: 0.3,
+        cases: [STANDARD, SANS_FILET, BUDGET],
+      },
+      {
+        slug: "velos-abandonnes",
+        title: "Vélos abandonnés",
+        description: "Attachés à un poteau depuis 2014, sans roue avant. On les aime quand même.",
+        query: "abandoned bicycle",
+        tiers: ["Épave", "Rouillé", "Vintage", "Collector"],
+        photos: [
+          [["Vélo sans roue avant", "bicycle missing wheel"], ["Vélo dans le canal", "bicycle in canal"], ["Cadre seul attaché", "bicycle frame locked"], ["Vélo tordu", "bent bicycle wheel"], ["Selle volée", "bicycle without saddle"]],
+          [["Vélo rouillé contre la grille", "rusty bicycle"], ["BMX des années 90", "BMX"], ["Vélo couvert de lierre", "bicycle ivy"]],
+          [["Vélo hollandais", "Dutch bicycle"], ["Vélo de course en acier", "vintage road bike"]],
+          [["Le grand-bi du grenier", "penny-farthing"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "gardien_de_phare",
+    displayName: "Gardien de phare",
+    bio: "Ancien gardien de phare, aujourd'hui à la retraite au rez-de-chaussée. Les escaliers, c'est fini.",
+    series: [
+      {
+        slug: "phares-du-bout-du-monde",
+        title: "Phares du bout du monde",
+        description: "Des feux de port aux enfers de la mer d'Iroise. Le dernier, aucun gardien n'y restait plus d'un mois.",
+        query: "lighthouse",
+        tiers: ["Feu de port", "Tourelle", "Phare de côte", "Phare en mer", "Enfer des enfers"],
+        photos: [
+          [["Feu vert de la jetée", "harbour light"], ["Feu rouge du port", "breakwater lighthouse"], ["Balise dans la brume", "navigation buoy"], ["Phare en plastique du minigolf", "miniature lighthouse"], ["Feu de port au coucher du soleil", "pier lighthouse sunset"]],
+          [["Tourelle sur un rocher", "sea tower beacon"], ["Amer rayé", "daymark"], ["Petit phare blanc", "white lighthouse"], ["Phare à rayures", "striped lighthouse"]],
+          [["Phare de falaise", "cliff lighthouse"], ["Phare dans la tempête", "lighthouse storm"], ["Lentille de Fresnel", "Fresnel lens"]],
+          [["Phare de Cordouan", "Cordouan lighthouse"], ["Phare de la Jument", "La Jument lighthouse"]],
+          [["Ar-Men, l'enfer des enfers", "Ar-Men lighthouse"]],
+        ],
+        bonus: ["Le carnet du gardien", "logbook"],
+        steep: 0.3,
+        cases: [STANDARD, PREMIUM, MARATHON],
+      },
+      {
+        slug: "bouteilles-a-la-mer",
+        title: "Bouteilles à la mer",
+        description: "Ramassées sur la plage après chaque marée. La plupart sont vides. Pas toutes.",
+        query: "message in a bottle",
+        tiers: ["Vide", "Message", "Carte au trésor"],
+        photos: [
+          [["Bouteille vide", "bottle on beach"], ["Bouteille de soda", "plastic bottle beach"], ["Bouteille pleine de sable", "bottle sand"], ["Bouteille cassée", "sea glass"]],
+          [["Message d'amour délavé", "message in a bottle"], ["Lettre d'un enfant", "handwritten letter"], ["Message en trois langues", "old letter"]],
+          [["La carte au trésor", "pirate map"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "fossiliste_amateur",
+    displayName: "Fossiliste amateur",
+    bio: "Je creuse dans mon jardin depuis 15 ans. Trouvé : un os de poulet, 3 ammonites et beaucoup de patience.",
+    series: [
+      {
+        slug: "dinosaures-en-plastique",
+        title: "Dinosaures en plastique",
+        description: "Du dino du paquet de céréales au T. rex grandeur nature du parc d'attractions.",
+        query: "toy dinosaur",
+        tiers: ["Paquet de céréales", "Figurine", "Maquette", "Squelette", "Grandeur nature", "T. rex en or"],
+        photos: [
+          [["Dino de céréales", "plastic dinosaur"], ["Dino sous le canapé", "toy dinosaur floor"], ["Dino en gomme", "dinosaur eraser"], ["Dino gonflable", "inflatable dinosaur"], ["Dino dans la baignoire", "bath toy dinosaur"], ["Dino sans queue", "broken toy"]],
+          [["Tricératops en plastique", "triceratops toy"], ["Stégosaure du musée", "stegosaurus model"], ["Ptérodactyle suspendu", "pterosaur model"], ["Diplodocus en peluche", "dinosaur plush"]],
+          [["Maquette de diplodocus", "diplodocus"], ["Dinosaure du parc à thème", "dinosaur park"], ["Diorama préhistorique", "dinosaur diorama"]],
+          [["Squelette au muséum", "dinosaur skeleton"], ["Crâne de tricératops", "triceratops skull"]],
+          [["Le dino grandeur nature du rond-point", "dinosaur statue"]],
+          [["Le T. rex en or", "Tyrannosaurus rex"]],
+        ],
+        bonus: ["L'œuf de dinosaure", "dinosaur egg"],
+        steep: 0.26,
+        cases: [STANDARD, MARATHON, SANS_FILET],
+      },
+      {
+        slug: "ammonites-et-compagnie",
+        title: "Ammonites et compagnie",
+        description: "Coquillages vieux de 200 millions d'années, dents de requin et un trilobite très fier.",
+        query: "ammonite fossil",
+        tiers: ["Débris", "Coquille", "Ammonite", "Trilobite"],
+        photos: [
+          [["Bout de coquille", "shell fragment fossil"], ["Os de poulet (fausse alerte)", "chicken bone"], ["Empreinte de feuille", "leaf fossil"], ["Corail fossile", "fossil coral"], ["Oursin fossile", "fossil sea urchin"]],
+          [["Bélemnite", "belemnite"], ["Dent de requin", "fossil shark tooth"], ["Bivalve fossile", "fossil bivalve"]],
+          [["Ammonite polie", "polished ammonite"], ["Ammonite géante", "giant ammonite"]],
+          [["Le trilobite", "trilobite"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+    ],
+  },
+  {
+    handle: "train_en_retard",
+    displayName: "Train en retard",
+    bio: "Abonné TER depuis 22 ans. J'ai eu le temps de photographier toutes les gares de France.",
+    series: [
+      {
+        slug: "gares-de-campagne",
+        title: "Gares de campagne",
+        description: "Un quai, un banc, une horloge arrêtée. Et parfois un train, mais pas aujourd'hui.",
+        query: "rural railway station",
+        tiers: ["Halte", "Gare", "Gare d'époque", "Gare fantôme"],
+        photos: [
+          [["Abri de quai", "railway platform shelter"], ["Horloge arrêtée", "station clock"], ["Distributeur de billets en panne", "ticket machine"], ["Banc du quai", "platform bench"], ["Panneau « train supprimé »", "departure board"]],
+          [["Gare de village", "village railway station"], ["Salle d'attente vide", "station waiting room"], ["Passage à niveau", "level crossing"]],
+          [["Gare en brique", "historic railway station"], ["Marquise en fer forgé", "station canopy"]],
+          [["La gare fantôme", "abandoned railway station"]],
+        ],
+        cases: [BUDGET, STANDARD],
+      },
+      {
+        slug: "trains-de-legende",
+        title: "Trains de légende",
+        description: "Du TER de 7 h 12 (en retard) à l'Orient-Express. La micheline dorée n'est jamais arrivée à l'heure.",
+        query: "train",
+        tiers: ["TER", "Corail", "TGV", "Train de nuit", "Vapeur", "Micheline dorée"],
+        photos: [
+          [["TER bondé", "regional train"], ["Train de banlieue", "commuter train"], ["Autorail tagué", "graffiti train"], ["Train sous la neige", "train snow"], ["Locomotive de manœuvre", "shunting locomotive"], ["Train de marchandises interminable", "freight train"]],
+          [["Voiture Corail", "Corail train"], ["Train à crémaillère", "rack railway"], ["Wagon-restaurant", "dining car"], ["Funiculaire", "funicular"]],
+          [["TGV Sud-Est orange", "TGV Sud-Est"], ["TGV à grande vitesse", "TGV"], ["Train à deux étages", "double-decker train"]],
+          [["Couchette du train de nuit", "sleeper train"], ["Train de nuit sous les étoiles", "night train"]],
+          [["Locomotive à vapeur", "steam locomotive"]],
+          [["La micheline dorée", "Micheline railcar"]],
+        ],
+        bonus: ["Le billet composté", "train ticket"],
+        steep: 0.25,
+        cases: [STANDARD, MARATHON, ABYSSE],
+      },
+    ],
+  },
+];
+
+/** The first creators plus the new ones, with DEMO_ADDITIONS merged into their collections. */
+export const DEMO_CREATORS: CreatorSpec[] = [...FIRST_CREATORS, ...NEW_CREATORS].map((c) => ({
+  ...c,
+  series: c.series.map((s) => {
+    const add = DEMO_ADDITIONS[s.slug];
+    if (!add) return s;
+    return { ...s, extra: add.extra ?? s.extra, cases: [...s.cases, ...(add.cases ?? [])] };
+  }),
+}));
+
+/** Collection slugs of DEMO_ADDITIONS, so a typo is caught by the tests instead of silently doing nothing. */
+export const DEMO_ADDITION_SLUGS = Object.keys(DEMO_ADDITIONS);
+
 /** A subscription plan of a demo creator, on the case `caseName` of their collection `series`. `price` 0 = free plan. */
 type PlanSpec = { series: string; caseName: string; name: string; description?: string; price: number; every: number; cases: number };
 /** A streak goal of a demo creator: `days` in a row → `cases` free openings of the case `caseName`. */
@@ -923,6 +1473,45 @@ export const DEMO_PERKS: Record<string, { plans: PlanSpec[]; goals: GoalSpec[] }
   ronds_points_fr: {
     plans: [{ series: "panneaux-absurdes", caseName: "Fond de tiroir", name: "Tour de rond-point", description: "Un panneau offert tous les trois jours. Prenez la deuxième sortie.", price: 0, every: 3, cases: 1 }],
     goals: [{ series: "ronds-points-decores", caseName: "Standard", days: 4, cases: 1, repeat: true }],
+  },
+  jardinier_du_dimanche: {
+    plans: [
+      { series: "nains-de-jardin", caseName: "Fond de tiroir", name: "Graines gratuites", description: "Un nain offert chaque semaine. Arrosage non compris.", price: 0, every: 7, cases: 1 },
+      { series: "legumes-difformes", caseName: "Premium", name: "Panier de saison", price: 899, every: 30, cases: 3 },
+    ],
+    goals: [{ series: "legumes-difformes", caseName: "Standard", days: 4, cases: 1, repeat: true }],
+  },
+  bibliothecaire_ninja: {
+    plans: [{ series: "marque-pages-improvises", caseName: "Fond de tiroir", name: "Carte de lecteur", description: "Un marque-page par jour. À rendre sous trois semaines.", price: 0, every: 1, cases: 1 }],
+    goals: [
+      { series: "livres-jamais-rendus", caseName: "Standard", days: 3, cases: 1, repeat: true },
+      { series: "livres-jamais-rendus", caseName: "Marathon", days: 14, cases: 2 },
+    ],
+  },
+  velotaf_du_matin: {
+    plans: [{ series: "velos-abandonnes", caseName: "Fond de tiroir", name: "Rustine du lundi", description: "Un vélo offert chaque semaine, roue avant non garantie.", price: 0, every: 7, cases: 1 }],
+    goals: [{ series: "pistes-cyclables-absurdes", caseName: "Standard", days: 5, cases: 2, repeat: true }],
+  },
+  gardien_de_phare: {
+    plans: [
+      { series: "bouteilles-a-la-mer", caseName: "Fond de tiroir", name: "Marée du jour", description: "Une bouteille ramassée tous les deux jours.", price: 0, every: 2, cases: 1 },
+      { series: "phares-du-bout-du-monde", caseName: "Premium", name: "Relève du gardien", price: 1199, every: 30, cases: 3 },
+    ],
+    goals: [{ series: "phares-du-bout-du-monde", caseName: "Standard", days: 7, cases: 2 }],
+  },
+  fossiliste_amateur: {
+    plans: [{ series: "ammonites-et-compagnie", caseName: "Fond de tiroir", name: "Coup de pioche", description: "Une fouille offerte chaque semaine. Apportez votre pinceau.", price: 0, every: 7, cases: 1 }],
+    goals: [
+      { series: "dinosaures-en-plastique", caseName: "Standard", days: 3, cases: 1, repeat: true },
+      { series: "dinosaures-en-plastique", caseName: "Marathon", days: 10, cases: 2 },
+    ],
+  },
+  train_en_retard: {
+    plans: [
+      { series: "gares-de-campagne", caseName: "Fond de tiroir", name: "Billet de quai", description: "Une gare offerte chaque semaine. Le train, c'est une autre histoire.", price: 0, every: 7, cases: 1 },
+      { series: "trains-de-legende", caseName: "Marathon", name: "Abonnement TER", price: 699, every: 30, cases: 2 },
+    ],
+    goals: [{ series: "trains-de-legende", caseName: "Standard", days: 5, cases: 1, repeat: true }],
   },
 };
 
@@ -1036,26 +1625,53 @@ async function artwork(o: { picture: Buffer | null; w: number; h: number; title:
 
 export function tiersOf(spec: SeriesSpec): Tier[] {
   if (spec.photos.length !== spec.tiers.length) throw new Error(`${spec.slug}: one photo list per rarity is required.`);
+  if ((spec.extra?.length ?? 0) > spec.tiers.length) throw new Error(`${spec.slug}: more extra photo lists than rarities.`);
   const tiers: Tier[] = [];
   spec.tiers.forEach((label, i) => tiers.push({ key: tierKey(label, tiers.map((t) => t.key)), label, color: TIER_PALETTE[i], shards: SHARD_LADDER[i] }));
+  // Same rules as a creator's rarities (setRarities): every reader of Series.rarities parses them with this schema.
+  const checked = tiersSchema.safeParse(tiers);
+  if (!checked.success) throw new Error(`${spec.slug}: invalid rarities: ${checked.error.message}`);
   return tiers;
 }
 
-/** Photo number -> its picture (collectibles numbered from 1, the bonus is 99), plus the cover. Stored through the regular upload pipeline. */
-async function seriesArt(handle: string, spec: SeriesSpec, tiers: Tier[]) {
+/** Number of the bonus photo; the collectibles are numbered from 1 and must stay below it. */
+const BONUS_NUMBER = 99;
+
+export type NumberedPhoto = { number: number; title: string; query: string; tier: number };
+
+/** Every collectible of a demo collection with its number: `photos` tier by tier, then `extra` tier by tier. */
+export function numberedPhotos(spec: SeriesSpec): NumberedPhoto[] {
+  const out: NumberedPhoto[] = [];
+  for (const lists of [spec.photos, spec.extra ?? []]) {
+    lists.forEach((list, tier) => list.forEach(([title, query]) => out.push({ number: out.length + 1, title, query, tier })));
+  }
+  if (out.length >= BONUS_NUMBER) throw new Error(`${spec.slug}: too many photos.`);
+  return out;
+}
+
+/** Collectibles per rarity key, `extra` included. */
+export function photoCounts(spec: SeriesSpec, tiers: Tier[]): Record<string, number> {
+  const counts: Record<string, number> = Object.fromEntries(tiers.map((t) => [t.key, 0]));
+  for (const p of numberedPhotos(spec)) counts[tiers[p.tier].key]++;
+  return counts;
+}
+
+/**
+ * Photo number -> its picture (collectibles numbered from 1, the bonus is 99), plus the cover. Stored through the regular upload pipeline.
+ * `only` draws just those photo numbers, without bonus nor cover (pictures added to a collection already there).
+ */
+async function seriesArt(handle: string, spec: SeriesSpec, tiers: Tier[], only?: Set<number>) {
   const pick = picturePicker(spec.query);
   const photos = new Map<number, string>();
-  let n = 0;
-  for (const [tier, list] of spec.photos.entries()) {
-    for (const [title, query] of list) {
-      n++;
-      const img = await artwork({ picture: await pick(query), w: 900, h: 1200, title, subtitle: spec.title, badge: tiers[tier], corner: `#${String(n).padStart(2, "0")}` });
-      photos.set(n, await saveImage(img, "photo"));
-    }
+  for (const { number: n, title, query, tier } of numberedPhotos(spec)) {
+    if (only && !only.has(n)) continue;
+    const img = await artwork({ picture: await pick(query), w: 900, h: 1200, title, subtitle: spec.title, badge: tiers[tier], corner: `#${String(n).padStart(2, "0")}` });
+    photos.set(n, await saveImage(img, "photo"));
   }
+  if (only) return { photos, cover: null };
   if (spec.bonus) {
     const top = tiers.at(-1)!;
-    photos.set(99, await saveImage(await artwork({ picture: await pick(spec.bonus[1]), w: 900, h: 1200, title: spec.bonus[0], subtitle: spec.title, badge: top, corner: "BONUS" }), "photo"));
+    photos.set(BONUS_NUMBER, await saveImage(await artwork({ picture: await pick(spec.bonus[1]), w: 900, h: 1200, title: spec.bonus[0], subtitle: spec.title, badge: top, corner: "BONUS" }), "photo"));
   }
   const cover = await saveImage(await artwork({ picture: await pick(spec.query), w: 1200, h: 1200, title: spec.title, subtitle: `@${handle}` }), "cover");
   return { photos, cover };
@@ -1095,17 +1711,22 @@ export async function seedPerks(creatorId: string, handle: string) {
   return created;
 }
 
-async function createSeries(creatorId: string, handle: string, spec: SeriesSpec) {
-  const tiers = tiersOf(spec);
-  const photos = spec.photos.flatMap((list, tier) => list.map(([title]) => ({ title, tier })));
-  const counts = Object.fromEntries(spec.photos.map((p, i) => [tiers[i].key, p.length]));
-  const cases = spec.cases.map((c) => {
+/** The drops of a demo collection, each checked like a creator's (`priceError`, then `caseIssues`, `extra` photos counted). */
+function demoCases(spec: SeriesSpec, tiers: Tier[]) {
+  const counts = photoCounts(spec, tiers);
+  return spec.cases.map((c) => {
     const bundle = c.bundle ?? c.price * 9;
     const cfg = drawConfigFor(tiers.length, c, spec.steep);
     const problem = priceError(c.price, bundle) ?? caseIssues(tiers, counts, cfg)[0];
     if (problem) throw new Error(`${spec.slug} / ${c.name}: ${problem}`);
     return { slug: caseSlug(spec.slug, c.name), name: `${spec.title} — ${c.name}`, priceCents: c.price, bundlePriceCents: bundle, drawConfig: cfg };
   });
+}
+
+async function createSeries(creatorId: string, handle: string, spec: SeriesSpec) {
+  const tiers = tiersOf(spec);
+  const photos = numberedPhotos(spec);
+  const cases = demoCases(spec, tiers);
   const art = await seriesArt(handle, spec, tiers);
 
   const status = spec.status ?? "LIVE";
@@ -1122,13 +1743,41 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
       shardConfig: shardConfigFromTiers(tiers),
       photos: {
         create: [
-          ...photos.map((p, i) => ({ number: i + 1, title: p.title, rarity: tiers[p.tier].key, storageKey: art.photos.get(i + 1)!, isPreview: i < 3 })),
-          ...(spec.bonus ? [{ number: 99, title: spec.bonus[0], rarity: tiers.at(-1)!.key, storageKey: art.photos.get(99)!, isBonus: true }] : []),
+          ...photos.map((p) => ({ number: p.number, title: p.title, rarity: tiers[p.tier].key, storageKey: art.photos.get(p.number)!, isPreview: p.number <= 3 })),
+          ...(spec.bonus ? [{ number: BONUS_NUMBER, title: spec.bonus[0], rarity: tiers.at(-1)!.key, storageKey: art.photos.get(BONUS_NUMBER)!, isBonus: true }] : []),
         ],
       },
       cases: { create: cases },
     },
   });
+}
+
+/**
+ * Brings a demo collection already in the database up to its spec without touching what is there: adds the photos whose
+ * number is missing (they enter the draw now, `releasedAt`, like a photo approved after publication) and the cases whose
+ * slug is missing. A collection owned by someone else is left alone. Returns how many rows were added.
+ */
+export async function syncSeries(creatorId: string, handle: string, spec: SeriesSpec): Promise<number> {
+  const series = await prisma.series.findUnique({
+    where: { slug: spec.slug },
+    select: { id: true, creatorId: true, rarities: true, photos: { select: { number: true } }, cases: { select: { slug: true } } },
+  });
+  if (!series || series.creatorId !== creatorId) return 0;
+  // Photos store the rarity key: keep the keys already in the database, even if a rarity was renamed in the spec since.
+  const stored = parseTiers(series.rarities);
+  const tiers = tiersOf(spec).map((t, i) => ({ ...t, key: stored[i]?.key ?? t.key }));
+  const cases = demoCases(spec, tiers).filter((c) => !series.cases.some((x) => x.slug === c.slug));
+  const taken = new Set(series.photos.map((p) => p.number));
+  const missing = numberedPhotos(spec).filter((p) => !taken.has(p.number));
+  if (missing.length === 0 && cases.length === 0) return 0;
+  const art = missing.length > 0 ? await seriesArt(handle, spec, tiers, new Set(missing.map((p) => p.number))) : null;
+  await prisma.$transaction([
+    ...missing.map((p) =>
+      prisma.photo.create({ data: { seriesId: series.id, number: p.number, title: p.title, rarity: tiers[p.tier].key, storageKey: art!.photos.get(p.number)! } }),
+    ),
+    ...cases.map((c) => prisma.case.create({ data: { seriesId: series.id, ...c } })),
+  ]);
+  return missing.length + cases.length;
 }
 
 /** Redraws the pictures of an existing demo collection in place (same photo rows, so inventories and openings stay valid). */
@@ -1148,7 +1797,8 @@ async function refreshSeriesArt(handle: string, spec: SeriesSpec) {
 
 /**
  * Development only: creates the DEMO_CREATORS (who can sign in with `password`) with their collections, pictures and cases.
- * Creators already present (same handle) only get their missing collections and perks, and their pictures redrawn with `refreshArt`.
+ * Creators already present (same handle) only get what is missing (collections, photos and cases of their collections, see
+ * syncSeries, and perks), and their pictures redrawn with `refreshArt`.
  * Returns the handles touched.
  */
 export async function seedDemoCreators(password: string, opts: { refreshArt?: boolean; log?: (msg: string) => void } = {}): Promise<string[]> {
@@ -1169,7 +1819,14 @@ export async function seedDemoCreators(password: string, opts: { refreshArt?: bo
       }
       const created = new Set<string>();
       for (const s of spec.series) {
-        if (await prisma.series.findUnique({ where: { slug: s.slug }, select: { id: true } })) continue;
+        if (await prisma.series.findUnique({ where: { slug: s.slug }, select: { id: true } })) {
+          const added = await syncSeries(existing.id, spec.handle, s);
+          if (added > 0) {
+            opts.log?.(`${spec.handle} / ${s.title}: ${added} added`);
+            if (!touched.includes(spec.handle)) touched.push(spec.handle);
+          }
+          continue;
+        }
         opts.log?.(`${spec.handle} / ${s.title} (new)…`);
         await createSeries(existing.id, spec.handle, s);
         created.add(s.slug);

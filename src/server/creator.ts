@@ -13,6 +13,7 @@ import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
 import { assertAgeVerified, isEnabled } from "./flags";
 import { kycState } from "./kyc";
+import { isPhotoHeld, isSeriesHeld } from "./legal-hold";
 import { checkDepicted, deleteReleaseFiles, depictedForStudio, saveDepicted } from "./model-releases";
 import type { DepictedInput } from "@/lib/model-releases";
 import { mediaUrls, seriesCoverUrl } from "./media-url";
@@ -40,7 +41,15 @@ async function ownedSeries(userId: string, seriesId: string) {
   const creator = await requireCreator(userId);
   const series = await prisma.series.findFirst({ where: { id: seriesId, creatorId: creator.id } });
   if (!series) throw new AppError("NOT_FOUND");
+  notTakenDown(series);
   return { creator, series };
+}
+/**
+ * A collection under an emergency takedown (src/server/legal.ts) is frozen in the studio: nothing can be edited, added,
+ * submitted or deleted until the takedown is lifted. The creator is not told why.
+ */
+function notTakenDown(series: { takenDownAt: Date | null }) {
+  if (series.takenDownAt) throw new AppError("SERIES_LOCKED", "This collection can't be changed right now.");
 }
 /**
  * Prisma's P2025: the row an update or delete targets is gone, deleted by a concurrent request after the ownership check.
@@ -151,6 +160,8 @@ export async function updateSeries(userId: string, seriesId: string, input: { ti
 export async function deleteSeries(userId: string, seriesId: string) {
   const { series } = await ownedSeries(userId, seriesId);
   requireDraft(series.status);
+  // Evidence under a legal hold (src/server/legal.ts) is never destroyed; the creator is not told why.
+  if (await isSeriesHeld(prisma, seriesId)) throw new AppError("SERIES_LOCKED", "This collection can't be deleted right now.");
   const photos = await prisma.photo.findMany({ where: { seriesId }, select: { storageKey: true } });
   const purchases = await prisma.purchase.count({ where: { case: { seriesId } } });
   if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
@@ -272,6 +283,7 @@ async function ownedPhoto(userId: string, photoId: string) {
   const creator = await requireCreator(userId);
   const photo = await prisma.photo.findFirst({ where: { id: photoId, series: { creatorId: creator.id } }, include: { series: true } });
   if (!photo) throw new AppError("NOT_FOUND");
+  notTakenDown(photo.series);
   return photo;
 }
 
@@ -316,6 +328,7 @@ export async function deletePhoto(userId: string, photoId: string) {
   const photo = await ownedPhoto(userId, photoId);
   // A photo waiting for review was never drawn: it can go.
   if (!photo.pendingAt) requireDraft(photo.series.status);
+  if (await isPhotoHeld(prisma, photoId)) throw new AppError("SERIES_LOCKED", "This photo can't be deleted right now.");
   // Deleted meanwhile: whoever deleted the row removes its files.
   await orNotFound(prisma.photo.delete({ where: { id: photoId } }));
   await deleteImage(photo.storageKey);
@@ -476,6 +489,7 @@ async function ownedCase(userId: string, caseId: string) {
   const creator = await requireCreator(userId);
   const kase = await prisma.case.findFirst({ where: { id: caseId, series: { creatorId: creator.id } }, include: { series: true } });
   if (!kase) throw new AppError("NOT_FOUND");
+  notTakenDown(kase.series);
   return kase;
 }
 
@@ -705,7 +719,7 @@ export async function listMyCollections(userId: string) {
       WHERE i."userId" = ${userId} AND p."isBonus" = false
       GROUP BY p."seriesId", p."rarity"`,
     prisma.series.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, takenDownAt: null },
       select: {
         id: true, slug: true, title: true, coverKey: true, rarities: true, creator: { select: { displayName: true, handle: true } },
         photos: { where: { isBonus: false, ...releasedPhoto }, select: { rarity: true } },

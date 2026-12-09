@@ -17,8 +17,9 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/series/[slug]/cov
     throw new AppError("NOT_FOUND");
   }
 
-  // A suspended collection keeps its placeholder cover for everyone except its creator and moderators.
-  const coverVisible = series.status !== "SUSPENDED" || series.creator.userId === user.id || mayModerate(user);
+  // A suspended collection keeps its placeholder cover for everyone except its creator and moderators; one taken down in an
+  // emergency (src/server/legal.ts), for everyone but the moderators.
+  const coverVisible = mayModerate(user) || (!series.takenDownAt && (series.status !== "SUSPENDED" || series.creator.userId === user.id));
   if (coverVisible && series.coverKey && isStoredKey(series.coverKey)) {
     return new Response(new Uint8Array(await readImage(series.coverKey)), {
       headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" },

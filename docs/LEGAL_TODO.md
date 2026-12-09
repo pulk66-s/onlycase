@@ -11,7 +11,7 @@
   - [ ] Risque de qualification en jeu de hasard (L.320-1 CSI)
   - [ ] Statut des créateurs (professionnels ou particuliers)
 - [ ] Créer la structure juridique (SAS ou autre) : SIREN, RCS, TVA
-- [ ] Rédiger la politique de contenu (autorisé / interdit)
+- [ ] Rédiger la politique de contenu (autorisé / interdit) — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/politique-de-contenu.md`
 - [ ] Trouver un PSP adulte et un prestataire de vérification d'âge qui acceptent le projet (ils conditionnent l'architecture)
 
 ## Phase 1 – Bloquants lancement
@@ -25,21 +25,27 @@
 - [x] Back-office admin (le rôle `ADMIN` existe mais n'est branché nulle part)
 - [x] Validation humaine avant publication d'une série
 - [ ] Détection de contenus pédocriminels (hash matching) + procédure de signalement PHAROS
-- [ ] Retrait immédiat et gestion des réquisitions des autorités
+- [x] Retrait immédiat et gestion des réquisitions des autorités : retrait d'urgence (photo, collection, compte), gels
+  judiciaires (purge, suppression de compte, réclamations), registre des réquisitions (super admin), export horodaté avec
+  SHA-256, procédure PHAROS sans signalement automatique (décembre 2026, [`AUTHORITIES.md`](AUTHORITIES.md))
+  - [ ] Faire valider par l'avocat : durée de conservation du registre, contenu de l'export, message au membre dont
+    l'effacement est reporté (risque d'alerter la personne visée par une enquête confidentielle)
 - [x] Signalement et blocage dans la messagerie
 
 ### Créateurs
 - [x] Vrai KYC (identité et majorité du créateur) : Didit branché (`KYC_VERIFICATION=didit`, 22 octobre 2026)
   - [ ] Créer le workflow et le webhook dans la console Didit, renseigner les clés en production
   - [ ] Confirmer par écrit que Didit accepte une plateforme de contenus adultes ; signer son DPA (sous-traitant, art. 28)
-  - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation)
+  - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation) — PR #98 fusionné le 09/12, non validé par l’avocat
+    - [ ] [AVOCAT] Base légale du KYC (obligation légale ou intérêt légitime) ; la comparaison faciale traite une donnée biométrique (art. 9 RGPD) : quelle exception (consentement explicite ?) (retiré des pages publiques le 9 décembre 2026)
+    - [ ] [À DÉCIDER] Raison sociale et siège de Didit, durée de conservation chez Didit, sous-traitants ultérieurs et transferts hors UE, d'après le DPA à signer. La page dit aujourd'hui « pour notre compte et selon nos instructions » et « garanties appropriées » : à confirmer par le DPA (retiré des pages publiques le 9 décembre 2026)
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
   - [x] Liste attestée des personnes représentées (pseudo/nom, majeur·e, accord écrit, texte versionné) à chaque nouvelle soumission et à chaque photo ajoutée à une collection en ligne ; dépôt facultatif de l'autorisation signée, chiffrée (AES-256-GCM, clé `MODEL_RELEASE_KEY`), ouverte seulement par un modérateur avec motif, journalisée (flag `modelReleases`, coupé ; miroir Rust ; docs/MODEL_RELEASES.md, 4 décembre 2026)
   - [x] `MODEL_RELEASE_KEY` générée en production (4 décembre 2026, keyId `5e511b71cbd01516`) ; copie hors ligne remise à Hugo (gestionnaire de mots de passe + papier à faire par lui)
   - [x] Durée de conservation : tant que les photos restent accessibles sur OnlyCase, puis 6 ans (prescription des délits, art. 8 CPP ; C. pén. 226-1, 226-2-1) ; les conservations légales priment (crochet `releasesDeletable`) ; docs/MODEL_RELEASES.md
   - [x] Politique de confidentialité et conditions créateurs (FR et EN) : passages affichés seulement quand le flag `modelReleases` est actif (4 décembre 2026)
   - [ ] Vérification Didit de chaque personne représentée (option c)
-- [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait
+- [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/contrat-cession-droits.md`
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)
   - [x] Assiette de la part créateur alignée sur les conditions créateurs : hors TVA et hors frais du prestataire de paiement, arrondie vers le bas achat par achat (`src/lib/revenue-share.ts`, miroir Rust `economy::revenue_share`, 1er décembre 2026). Rien n'est stocké : tableau de bord, studio et abonnements recalculent la part à l'affichage.
   - [ ] [À DÉCIDER] TVA OSS : la part prend la TVA de la facture (ou 20 % via `VAT_RATE_BPS` sans facture) ; à revoir avec le taux du pays de l'acheteur
@@ -56,7 +62,9 @@
 - [x] Traduire toutes les pages en français (loi Toubon)
 - [ ] Nommer un médiateur de la consommation (L.612-1) et l'indiquer dans les CGV
 - [ ] Relecture avocat : CGU, CGV, confidentialité, conditions créateurs
-- [x] Clause de langue (1er décembre 2026) : « la version française fait foi, sans préjudice des dispositions impératives du droit de la consommation » ajoutée aux CGU (art. 9), CGV (art. 8) et à la politique de confidentialité (section « Langue »), en français et en anglais (`src/app/[lang]/legal/content*.tsx`). `TERMS_VERSIONS` n'a pas été relevé : personne n'est invité à réaccepter pour cet ajout. La date affichée (« Dernière mise à jour ») passe au 1er décembre 2026 (`COMPANY.updatedAt`, miroir Rust).
+  - Brouillons du 1er décembre 2026 (CGU art. 9 et 10, CGV art. 8 et 9, confidentialité « Échanges entre membres », page « Comment fonctionne OnlyCase ») : à valider par l'avocat, marqueurs [À DÉCIDER] à lever avant publication définitive. `TERMS_VERSIONS` passé à `2026-12-01` en anglais et en français (`src/lib/legal/company.ts`, miroir Rust `economy::company`) : à la publication, chaque membre doit accepter de nouveau les conditions. Avec ces brouillons, la clause de langue devient l'art. 11 des CGU et l'art. 10 des CGV. Mise à jour du 4 décembre 2026 sur `main` : chemins `src/app/[lang]/legal/`, CGV art. 8 réécrit pour la règle `shardsOnDecraftOnly`, liste des photos non échangeables alignée sur le code (CGU art. 9).
+  - Fusion du 9 décembre 2026 (PR #39, décision de Hugo) : `TERMS_VERSIONS` **non** monté (reste 2026-10-10). Numérotation finale : échanges = CGU art. 4 quater (affiché seulement avec le flag `trading`, coupé en production ; flag coupé, l'art. 4 dit que les photos ne peuvent pas être échangées), « Comment fonctionne OnlyCase » = CGU art. 9, langue = CGU art. 10 ; CGV art. 8 (éclats) et 9 (qui vend), langue = CGV art. 10. La partie « Comment gagner des éclats » ne s'affiche qu'avec `shardsOnDecraftOnly` (allumé en production).
+- [x] Clause de langue (1er décembre 2026) : « la version française fait foi, sans préjudice des dispositions impératives du droit de la consommation » ajoutée aux CGU (art. 9, art. 11 avec le brouillon #39), CGV (art. 8, art. 10 avec le brouillon #39) et à la politique de confidentialité (section « Langue »), en français et en anglais (`src/app/[lang]/legal/content*.tsx`). `TERMS_VERSIONS` n'a pas été relevé : personne n'est invité à réaccepter pour cet ajout. La date affichée (« Dernière mise à jour ») passe au 1er décembre 2026 (`COMPANY.updatedAt`, miroir Rust).
   - [ ] Faire valider par l'avocat : la formulation, son effet face à un consommateur d'un autre État membre (Rome I art. 6, la langue du contrat ne peut pas le priver de sa protection), et s'il faut relever `TERMS_VERSIONS` (re-consentement de tous) pour cet ajout
 - [x] Version des CGU par langue (1er décembre 2026) : `TERMS_VERSIONS` (`src/lib/legal/company.ts`, miroir Rust `economy::company`). Un membre accepte la version des textes qu'il lit : ceux de sa langue s'ils sont validés, sinon les textes français. Relever la date d'une langue ne redemande l'acceptation qu'aux membres de cette langue (version acceptée plus ancienne que celle en vigueur). Pas de migration : `User.termsVersion` garde la date acceptée et `User.locale` donne la langue ; les membres actuels ont accepté « 2026-10-10 », qui reste la version en vigueur en anglais et en français. Un membre qui change de langue peut se voir redemander l'acceptation si la version de sa nouvelle langue est plus récente.
   - [ ] Décider avec l'avocat si une modification des textes français (qui font foi) doit relever toutes les langues
@@ -74,9 +82,16 @@
 - [x] Email de confirmation sur support durable (L.221-13) + reçu / facture
 - [ ] TVA et guichet OSS pour les ventes UE
 - [ ] Informations marketplace (L.111-7) : qui est le vendeur, rôle de la plateforme, classement des créateurs
+  - [ ] Nouvelle page légale « Comment fonctionne OnlyCase » (`/legal/fonctionnement`, lien dans le pied de page et le menu des pages légales) + renvois CGU art. 10 et CGV art. 9 « Qui vend les caisses » (1er décembre 2026) : brouillon, à valider par l'avocat. Points [À DÉCIDER] : qualification de la vente (revente en nom propre ou intermédiation), statut des créateurs (professionnels ou particuliers). — PR #39 fusionné le 09/12, non validé par l’avocat
+    - [ ] [AVOCAT] Qualification de la vente (revente en nom propre, telle que publiée, ou intermédiation) et statut des créateurs (professionnels ou particuliers ; si particuliers, le dire sur la page et dans les CGV art. 9) (retiré des pages publiques le 9 décembre 2026)
 - [ ] Décrire shards et crafts dans les CGV
+  - [ ] CGV art. 8 « Éclats ✦ et fabrication » (1er décembre 2026) : brouillon, à valider par l'avocat. Double gain d'éclats tranché (4 décembre 2026) : l'article décrit la règle `shardsOnDecraftOnly` (un doublon paie une seule fois, à la transformation ; une foil que la transformation ne peut pas prendre paie au tirage et ce crédit la suit dans les échanges) et porte un marqueur [À SYNCHRONISER] : à publier le jour où le flag est allumé. Points [À DÉCIDER] restants : éclats d'une série retirée définitivement, éclats d'un compte banni, préavis en cas de changement des règles. — PR #39 fusionné le 09/12, non validé par l’avocat
+    - [ ] Règles publiées le 09/12 : éclats d'une collection retirée définitivement = inutilisables, sans valeur ni compensation ; compte fermé définitivement = éclats perdus, sans compensation ; changements de règles « annoncés à l'avance ». [AVOCAT] Délai de préavis ; une baisse de valeur ou une hausse du coût de fabrication exige-t-elle l'acceptation des membres ? Information du membre banni que ses éclats sont perdus (retiré des pages publiques le 9 décembre 2026)
   - Flag `shardsOnDecraftOnly` (éteint par défaut, my_world #217) : allumé, un doublon tiré ne crédite plus d'éclats au tirage, seulement quand on le décrafte (avant, il payait deux fois : au tirage puis au décraft). Le coût du craft (« dix doublons moyens ») ne change pas et correspond alors à la réalité. Le jour où il est allumé, la rédaction des CGV (brouillon #39) doit dire « un doublon se transforme en éclats quand tu le décraftes », pas « chaque doublon rapporte des éclats au tirage ». Textes à revoir à ce moment-là (l'aide « Gagner des éclats », l'écran d'ouverture et l'astuce du premier doublon suivent déjà le flag) : `src/i18n/fr/landing.ts` (l.17 « Les doublons se transforment en éclats », l.36 « Un doublon rapporte des éclats selon sa rareté »), `src/i18n/fr/app.ts` (« Every duplicate gives you shards ✦… », « Further openings would only give duplicates, so shards. »), `src/i18n/fr/studio.ts` (« shards earned when a duplicate is drawn »), `src/app/legal/content.fr-a.tsx` (l.56 « Les doublons sont convertis en éclats ✦ »), sa version anglaise `src/app/legal/content.tsx` (l.61 « Duplicates are converted into shards ✦ »), l'aide « Ouvrir une case » (`help-content.ts`, badge « [[Doublon · +n ✦]] pour un doublon transformé en éclats », FR et EN). Les thèmes du comparateur de design n'affichent plus « +0 » (helper `creditedOr`). Règle effective : crédit au décraft seulement si `shardsOnDecraftOnly` ET `decraft` sont allumés, et seulement pour un exemplaire que le décraft pourra prendre (une foil en double quand une foil est déjà possédée est créditée au tirage). Aucun éclat déjà crédité n'est repris. Échanges : une foil créditée au tirage garde ce crédit chez son nouveau propriétaire (`InventoryItem.creditedCopies`), le décraft ne la paie donc jamais une seconde fois, même après des allers-retours ; la collection affiche alors « +0 ✦ » pour cette copie.
-- [ ] Politique de remboursement détaillée
+- [ ] Photos masquées hors des tirages — flag `excludeHiddenFromDraws` (éteint par défaut, 9 décembre 2026) : allumé, une photo masquée par la modération ou retirée en urgence n'est plus jamais tirée (achat, craft, parrainage, abonnement, série) ; les chances par rareté publiées ne changent pas (la photo quitte seulement la part de sa rareté) ; chaque ouverture inscrit les photos écartées (`Opening.excludedPhotoIds`) pour que la preuve du tirage reste vérifiable. Si une rareté que le tirage peut atteindre n'a plus aucune photo, le tirage ne peut plus être ouvert (achat refusé avant tout débit ; cases offertes et crédits conservés, utilisables dès qu'un modérateur rétablit une photo). Éteint (aujourd'hui), une photo masquée reste tirable. Les textes ne disent rien de ce cas : le jour où le flag est allumé, voir avec l'avocat s'il faut écrire qu'une photo retirée par la modération sort des tirages et qu'un tirage peut être temporairement fermé (CGU « Comment fonctionne OnlyCase », CGV, cases offertes), et relire les brouillons `docs/legal/drafts` (PR #97).
+- [ ] Politique de remboursement détaillée — PR #98 fusionné le 09/12, non validé par l’avocat
+  - [ ] [À DÉCIDER] Délai au-delà duquel un retrait de la vente est « définitif » (remboursement au prorata des cases d'abonnement payées non ouvrables) (retiré des pages publiques le 9 décembre 2026)
+  - [ ] [AVOCAT] « Aucun remboursement d'une caisse ouverte » hors garantie de conformité : confirmer ; remèdes de conformité (L.224-25-20 s.) et facture d'avoir (retiré des pages publiques le 9 décembre 2026)
 - [x] Générer le tableau des taux de la page jeu-responsable depuis les données réelles (codé en dur pour une seule série)
 - [x] Pouvoir relever la limite de dépense (avec délai de réflexion)  (relèvement différé de 48 h ; reste : auto-exclusion et alertes)
 
@@ -84,7 +99,7 @@
 - [x] Suppression de compte (shards, messages, données créateur inclus)
 - [x] Résoudre le conflit avec le trigger append-only sur `Opening` (pseudonymiser l'utilisateur plutôt que supprimer)
 - [x] Compléter l'export (messages, seeds, données créateur)
-- [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements
+- [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/aipd.md`, `docs/legal/drafts/registre-des-traitements.md`
 - [ ] Désigner un DPO ou un référent
 - [x] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge (docs/RETENTION.md ; flag `retentionPurge` activé en production le 4 décembre 2026 ; durées validées par Hugo le 8 décembre, lignes ⚖️ à l'avocat)
 - [x] Conserver les logs de connexion 1 an (LCEN)  (table `ConnectionLog`, purgée à 1 an, décrite dans la politique de confidentialité ; reste à trancher : données d'identification après fermeture du compte, voir docs/RETENTION.md)
@@ -92,7 +107,7 @@
 - [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
 - [x] Enregistrer la version des CGU acceptées + re-consentement
 - [x] Métadonnées des vidéos (27 novembre 2026). Elles sont retirées à l'envoi, sans réencodage (`src/server/video-metadata.ts`, miroir Rust `video_metadata.rs`) : GPS (©xyz, clés QuickTime de localisation, XMP), marque et modèle de l'appareil, dates de création (mvhd/tkhd/mdhd, DateUTC), encodeur et muxer, titres et commentaires, pistes autres que vidéo et audio (sous-titres, métadonnées temporisées, chapitres). Une vidéo illisible est refusée et jamais stockée telle quelle. Les images étaient déjà réencodées en WebP sans EXIF.
-  - [ ] Lancer la reprise des vidéos déjà stockées en production. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »).
+  - [x] Lancer la reprise des vidéos déjà stockées en production. D'abord `--dry-run`, puis sans (commande dans le README, section « Technical guarantees »). Fait le 1er décembre 2026 en production : 2 vidéos nettoyées, 0 échec.
   - Ce qui reste, comme avec `ffmpeg -c copy` : les métadonnées écrites dans le flux vidéo lui-même, par exemple les SEI « user data » H.264/HEVC (réglages x264, GPS des drones DJI). Le contenu de l'image n'est pas analysé (visages, lieux reconnaissables). Les vidéos WebM avec couche alpha perdent leur transparence (les BlockAdditions sont retirées). Les étiquettes et pochettes FLAC sont retirées (seul STREAMINFO reste). Les vidéos chiffrées (DRM) sont refusées.
   - Revue de sécurité (27 novembre 2026) : une vidéo piégée ne peut ni bloquer ni faire tomber le serveur. Les compteurs sont bornés par les octets réels, le nombre de boîtes est plafonné, et l'analyse tourne dans un worker séparé (mémoire limitée, 10 s au plus).
 - [x] Métadonnées des images de démo (1er décembre 2026). L'art téléchargé pour les données de démo (`STORAGE_DIR/_demo-cache` : picsum, Wikimedia Commons) était mis en cache tel quel, EXIF et parfois GPS compris. Un JPEG, PNG ou WebP est maintenant réencodé avant la mise en cache, orientation appliquée, sans EXIF, GPS, XMP, IPTC ni commentaires (`src/server/demo-exif.ts`, miroir Rust `demo_exif.rs`).
@@ -119,7 +134,7 @@
   - [ ] Remplir `COMPANY.abuseEmail` (aucune adresse de rôle surveillée n'existe encore : seuls `no-reply@` (envoi) et `dmarc@` (rapports DMARC) sur onlycase.fr), puis activer le flag `dsa`.
 - [ ] Vérifier avec l'avocat si la taille de l'entreprise exempte de certaines obligations (art. 29)
 - [x] CSP et headers de sécurité (`next.config.ts`)
-- [ ] Stockage objet privé avec URLs signées (URLs signées faites le 27 novembre 2026, derrière le flag `privateMedia` ; reste le stockage, voir « Médias privés » plus bas)
+- [ ] Stockage objet privé avec URLs signées (URLs signées faites le 27 novembre 2026, PR #33, derrière le flag `privateMedia`, coupé jusqu'au déploiement progressif ; reste le stockage, voir « Médias privés » plus bas)
 - [x] Rate limiting persistant (aujourd'hui en mémoire)
 - [ ] Réévaluer la page cookies si Google OAuth, PSP ou vérif. d'âge ajoutent des traceurs
   - Inventaire refait le 7 décembre 2026 dans le code : cookies `oc_session`, `oc_oauth` (Google, 10 min, chemin /api/auth/google), `oc_2fa` (flag `twoFactor`), `oc_locale`, `oc_age` (flag `ageGate`), `oc_ref` (flag `referrals`, 30 jours, chemin /api) ; stockage local `oc-sound`, `oc-theme`, `oc-combat-deck` (flag `combat`) et les clés du comparateur d'interfaces réservé aux modérateurs (`oc-ui`, `oc-irc-theme`, `oc-chan-style`, `oc-forum-…`, `skb-…`) ; stockage de session `oc_client_errors` (flag `clientErrors`). Aucune requête tierce depuis le navigateur (CSP `'self'`, polices et images servies par le site) ; Google et Didit (KYC) sont des redirections vers leur site. Aucun outil d'audience.
@@ -130,14 +145,23 @@
 Rendre les photos tirées transférables entre joueurs les rapproche d'objets ayant une valeur : c'est le critère qui fait basculer une loot box vers le jeu d'argent (L.320-1 CSI) ou le régime JONUM (loi SREN 2024, jeux à objets numériques monétisables). Garde-fous déjà codés : doubles uniquement, photos contre photos (ni argent ni éclats, pas de don), opt-in, majeurs vérifiés, 5 photos max par côté, offres limitées et journalisées.
 - [ ] Faire valider par l'avocat **avant l'ouverture au public** (sinon couper le flag) : les échanges sans argent suffisent-ils à écarter la qualification, sachant qu'une revente hors plateforme reste possible ?
 - [ ] Ajouter une clause CGU : échanges sans contrepartie financière, interdiction de vendre ou d'acheter des photos hors plateforme, sanction (bannissement)
-- [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération)
+  - [ ] CGU art. 9 « Échanges entre membres » (1er décembre 2026) : brouillon, à valider par l'avocat. L'art. 4 ne dit plus que les photos « ne peuvent être échangées ». Points [À DÉCIDER] : accord des créateurs (ligne suivante) ; seul le bannissement existe dans l'outil de modération (avertissement et retrait des seuls échanges à outiller) ; sort des photos obtenues par une vente hors plateforme. — PR #39 fusionné le 09/12, non validé par l’avocat (devenu art. 4 quater, flag `trading`)
+    - [ ] Règle publiée le 09/12 : sanction = suspension ou fermeture du compte (seul outil existant). [À DÉCIDER] Avertissement et retrait des seuls échanges à outiller ; sort des photos obtenues par une vente hors plateforme ; accord des créateurs (ligne suivante) (retiré des pages publiques le 9 décembre 2026)
+- [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération) — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/accord-echanges-createurs.md`
 - [ ] Mentionner les échanges (pseudo et doubles visibles des autres échangeurs) dans la politique de confidentialité
+  - [ ] Politique de confidentialité : ligne « Échanges » du tableau et section « Échanges entre membres » (ce que voient les autres échangeurs, d'après `findPartners` et `listTrades`) (1er décembre 2026) : brouillon, à valider par l'avocat. Point [À DÉCIDER] : durée de conservation de l'historique des échanges (aucune purge aujourd'hui). — PR #39 fusionné le 09/12, non validé par l’avocat (affiché seulement avec le flag `trading`)
+    - [ ] [À DÉCIDER] Durée de conservation de l'historique des échanges (publié : « sans limite de durée à ce jour », aucune purge) (retiré des pages publiques le 9 décembre 2026)
 
 ## Bêta privée (flags `beta` et `feedback`, activés)
 Inscription sur demande (prénom, nom, e-mail) validée à la main, et retours des testeurs (message, onglet de l'app, navigateur). Déjà codé : demande et retours supprimés avec le compte, inclus dans l'export RGPD, mêmes réponses que la personne soit membre ou non.
-- [ ] Politique de confidentialité : mentionner les demandes d'accès et les retours bêta (finalité, durée de conservation)
+- [ ] Politique de confidentialité : mentionner les demandes d'accès et les retours bêta (finalité, durée de conservation) — PR #98 fusionné le 09/12, non validé par l’avocat
+  - [ ] [AVOCAT] Base légale des demandes d'accès : intérêt légitime (retenu sur la page) ou mesures précontractuelles (retiré des pages publiques le 9 décembre 2026)
+  - [ ] [À DÉCIDER] my_world (outil interne recevant pseudo, type et texte des retours) : hébergement et qualité de sous-traitant éventuel (retiré des pages publiques le 9 décembre 2026)
 - [x] Purger les demandes refusées ou jamais utilisées : règle `AccessRequest` de docs/RETENTION.md, suppression 1 an après la décision (acceptée ou refusée sans compte ; jamais une demande en attente, devenue compte ou dont l'invitation vaut encore), derrière le flag `retentionPurge` (coupé), durée à valider. À noter : supprimer une demande refusée libère l'adresse, qui peut alors refaire une demande (aujourd'hui, une adresse refusée ne peut pas redemander) ; à Hugo de dire si c'est voulu
-- [ ] CGU : préciser que le service est en bêta (fonctionnalités susceptibles de changer, disponibilité non garantie)
+- [ ] CGU : préciser que le service est en bêta (fonctionnalités susceptibles de changer, disponibilité non garantie) — PR #98 fusionné le 09/12, non validé par l’avocat
+  - [ ] [AVOCAT] Clause « fonctionnalités modifiables sans préavis » face à un consommateur (R.212-1 C. conso) (retiré des pages publiques le 9 décembre 2026)
+  - [ ] [À DÉCIDER] Concours bêta annoncé dans l'espace bêta (« les meilleurs testeurs seront récompensés ») : nature des récompenses et règlement ; la CGU dit seulement que les récompenses éventuelles n'ont pas de valeur monétaire (retiré des pages publiques le 9 décembre 2026)
+  - [ ] [AVOCAT] Autorisation d'usage des retours, limitée à l'amélioration du service (idées, captures, fichiers joints) : suffisante ? (retiré des pages publiques le 9 décembre 2026)
 
 ## Phase 5 – Avant ouverture
 - [ ] Test de bout en bout avec les vrais prestataires
@@ -162,7 +186,7 @@ Reste à faire :
 - [x] Emplacement des médias en production (vérifié le 27 novembre 2026) : `/srv/onlycase/.env`, chargé par le service (`EnvironmentFile`), définit `STORAGE_DIR="/srv/onlycase/storage"`, un dossier permanent hors de la release (environ 2 900 fichiers, 256 Mo) : un déploiement ne touche pas aux médias.
 - [ ] Sauvegarde quotidienne de la base et des médias vers un hôte hors serveur : en cours de mise en place côté infrastructure, hors de ce dépôt (`onlycase-deploy.sh` ne fait qu'un dump de la base avant chaque déploiement).
 - [ ] Chiffrement au repos des médias (aujourd'hui en clair sur le disque, protégés seulement par les droits 0600 et le compte `onlycase`)
-- [ ] Supprimer les métadonnées des vidéos (MP4/WebM stockées telles qu'envoyées : date, appareil, parfois position GPS), comme c'est déjà fait pour les images
+- [x] Supprimer les métadonnées des vidéos (MP4/WebM stockées telles qu'envoyées : date, appareil, parfois position GPS), comme c'est déjà fait pour les images (fait le 27 novembre 2026, reprise en production le 1er décembre 2026, voir Phase 3)
 - [ ] Plus tard, en option : un adaptateur de stockage (disque local ou S3 compatible avec URLs présignées), sans changer les routes ni le format des URLs signées
 - [ ] Activer le flag `privateMedia` en production après un essai (avec PRIVATE_MEDIA_GRACE_UNTIL)
 
@@ -172,7 +196,9 @@ Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (a
 ## Abonnements créateurs (14 octobre 2026)
 Les créateurs peuvent proposer des abonnements (prix, fréquence de 1 à 90 jours, 1 à 30 cases par période) à reconduction tacite.
 Déjà en place : récapitulatif explicite avant paiement, résiliation en un clic depuis le profil (effet en fin de période, cases déjà créditées conservées), facture par période, renouvellements comptés dans la limite hebdomadaire, arrêt automatique en cas d'auto-exclusion ou de dépassement de limite, conditions figées pour les abonnés en cours quand le créateur modifie son offre.
-- [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur)
+- [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur) — PR #98 fusionné le 09/12, non validé par l’avocat
+  - [ ] [AVOCAT] La renonciation L.221-28 13° couvre-t-elle les cases d'abonnement créditées mais pas encore ouvertes, ou le droit de rétractation subsiste-t-il pour elles ? (retiré des pages publiques le 9 décembre 2026)
+  - [ ] [AVOCAT] Information avant reconduction (L.215-1) pour des périodes de 1 à 90 jours ; aucun rappel envoyé aujourd'hui (retiré des pages publiques le 9 décembre 2026)
 - [ ] Vérifier l'obligation de bouton de résiliation « en trois clics » (L.215-1-1 C. conso) et l'information avant reconduction
   - Vérifié le 7 décembre 2026 (L.215-1-1, décret 2023-417, art. D.215-1 s.). Avant : bouton « Annuler » (libellé ambigu) et une simple confirmation du navigateur, pas de récapitulatif, pas d'accusé de réception sur support durable, abonnement « paiement en attente » non résiliable depuis l'interface, liens `/#abonnements` des e-mails sans effet.
   - Codé derrière le flag `subscriptionCancellation` (désactivé) : bouton « Résilier votre abonnement » dans le profil, lien « Résilier un abonnement » dans le pied de page, page récapitulative (abonnement, prix, référence, adresse de la confirmation, date et heure de prise d'effet, effets), bouton « Notifier la résiliation », e-mail de confirmation (date de réception, référence, date de prise d'effet, effets, possibilité de reprendre). Miroir Rust fait.
@@ -187,13 +213,15 @@ Déjà en place : récapitulatif explicite avant paiement, résiliation en un cl
 Un créateur peut proposer un abonnement à 0 € (cases offertes à intervalle régulier : ni paiement, ni facture, ni renonciation à la rétractation) et des objectifs de série : un membre qui pointe sur sa page N jours d'affilée (jours calendaires de Paris) reçoit des cases offertes, une fois par série ou à chaque multiple de N.
 Déjà en place : la série compte des visites, jamais des dépenses ; vérification d'âge exigée ; pointage, abonnement gratuit et ouverture refusés pendant une auto-exclusion ; pas de série sur sa propre page ; interrupteur « Streaks » dans les fonctionnalités.
 - [ ] Mécanique de rétention quotidienne sur des tirages aléatoires : à faire valider (incitation, public vulnérable), comme les abonnements
-- [ ] CGU : clause sur les cases offertes (pas de valeur monétaire, retrait d'un objectif par le créateur, cases gagnées conservées)
+- [ ] CGU : clause sur les cases offertes (pas de valeur monétaire, retrait d'un objectif par le créateur, cases gagnées conservées) — PR #98 fusionné le 09/12, non validé par l’avocat
+  - [ ] Règle publiée le 09/12 : cases offertes non ouvertes d'une collection retirée définitivement = perdues, sans valeur ni compensation. [AVOCAT] À valider (retiré des pages publiques le 9 décembre 2026)
 
 ## Parrainage (15 octobre 2026)
 Chaque membre a un lien de parrainage (/?ref=CODE). Un compte créé avec ce lien (ou dont la demande d'accès bêta est passée par lui) rapporte au parrain 1 crédit dès que son email est vérifié, dans la limite de 50 filleuls récompensés. Un crédit ouvre n'importe quelle case gratuitement (achat à 0 €, fournisseur « referral »), offert par la plateforme.
 Déjà en place : vérification d'âge exigée et ouverture refusée pendant une auto-exclusion ; pas de crédit sur ses propres drops ; parrain banni ou supprimé non récompensé ; un seul parrainage par filleul ; interrupteur « Referrals » dans les fonctionnalités.
 - [ ] Rémunération du créateur sur les ouvertures payées en crédits : aujourd'hui 0 € (bêta fermée en argent fictif), à décider avant les vrais paiements
-- [ ] CGU : clause parrainage (crédits sans valeur monétaire, non cessibles, plafond, retrait en cas d'abus ou de faux comptes)
+- [ ] CGU : clause parrainage (crédits sans valeur monétaire, non cessibles, plafond, retrait en cas d'abus ou de faux comptes) — PR #98 fusionné le 09/12, non validé par l’avocat
+  - [ ] Règle publiée le 09/12 : en cas d'abus, suspension ou fermeture du compte, crédits non utilisés perdus (aucun outil d'annulation des crédits seuls). [À DÉCIDER] Outil d'annulation des crédits (retiré des pages publiques le 9 décembre 2026)
 - [ ] Incitation à recruter sur une plateforme de tirages aléatoires pour adultes : à faire valider (public vulnérable, publicité)
 
 ## Achat de cases depuis la collection (13 novembre 2026)

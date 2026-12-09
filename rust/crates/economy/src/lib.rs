@@ -12,6 +12,7 @@ pub mod company;
 pub mod craft;
 pub mod decraft;
 pub mod draw;
+pub mod draw_pool;
 pub mod format;
 pub mod http;
 pub mod invoice_html;
