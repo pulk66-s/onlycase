@@ -1,0 +1,14 @@
+[Unit]
+Description=OnlyCase weekly newsletter: Claude drafts last week's items (docs/NEWSLETTER.md)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# claude lives in ~/.local/bin; its login is the user's own (~/.claude).
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/onlycase-newsletter/weekly-draft.sh
+TimeoutStartSec=45min
+# Heavy steps stay gentle on the desktop.
+Nice=10
+MemoryMax=4G

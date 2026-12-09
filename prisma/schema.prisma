@@ -198,6 +198,8 @@ model User {
   /// Emergency takedown of the account (src/server/legal.ts): banned, and its messages, profile and content hidden from
   /// everyone but the moderators until the takedown is lifted.
   takenDownAt                  DateTime?
+  /// The member asked not to receive the weekly newsletter (profile switch or the unsubscribe link of a newsletter). Null = receives it.
+  newsletterOptOutAt           DateTime?
   createdAt                    DateTime  @default(now())
 
   creator            Creator?
@@ -1117,6 +1119,36 @@ enum BroadcastAudience {
   SELECTED
 }
 
+enum NewsletterStatus {
+  DRAFT
+  SENT
+  SKIPPED
+}
+
+/// The newsletter of one week (Monday 00:00 → next Monday 00:00, Paris time): a draft gathered automatically (flags
+/// switched on, feature requests shipped, the items the weekly Claude job pushes) that the super admin reviews, edits and
+/// sends to the members, or skips (src/server/newsletter.ts, docs/NEWSLETTER.md).
+model Newsletter {
+  id          String           @id @default(cuid())
+  /// ISO week of the period, e.g. "2026-W50".
+  week        String           @unique
+  periodStart DateTime
+  periodEnd   DateTime
+  status      NewsletterStatus @default(DRAFT)
+  subject     String
+  intro       String
+  outro       String
+  /// NewsletterItem[] (see src/server/newsletter.ts): kind, title, body, include, source, ref, edited.
+  items       Json             @default("[]")
+  /// When the super admin was emailed that the draft is ready (once a week).
+  notifiedAt  DateTime?
+  /// The broadcast it was sent with.
+  broadcastId String?
+  sentAt      DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
 enum BroadcastStatus {
   SENDING
   SENT
@@ -1132,6 +1164,8 @@ model Broadcast {
   body           String
   /// The body is a complete HTML email, sent as written (the plain-text part is derived from it). Otherwise plain text, framed by us.
   html           Boolean              @default(false)
+  /// Sent from a weekly newsletter (src/server/newsletter.ts): members who opted out are left out, and each copy carries its unsubscribe link.
+  newsletter     Boolean              @default(false)
   audience       BroadcastAudience
   status         BroadcastStatus      @default(SENDING)
   recipientCount Int

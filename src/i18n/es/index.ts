@@ -29,6 +29,7 @@ import modelReleases from "./model-releases";
 import twoFactor from "./two-factor";
 import dsa from "./dsa";
 import authorities from "./authorities";
+import newsletter from "./newsletter";
 
 /** Spanish (Spain) dictionary: English source text → Spanish. Each area has its own file. */
-export const es: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace, ...landing, ...creatorPages, ...quests, ...help, ...adminScores, ...theme, ...tips, ...explore, ...topCreators, ...combat, ...modelReleases, ...twoFactor, ...dsa, ...authorities };
+export const es: Record<string, string> = { ...app, ...account, ...studio, ...server, ...legal, ...mail, ...billing, ...dashboard, ...subscriptions, ...trades, ...beta, ...broadcasts, ...fx, ...streaks, ...referrals, ...featureRequests, ...betaSpace, ...landing, ...creatorPages, ...quests, ...help, ...adminScores, ...theme, ...tips, ...explore, ...topCreators, ...combat, ...modelReleases, ...twoFactor, ...dsa, ...authorities, ...newsletter };

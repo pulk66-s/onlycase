@@ -17,8 +17,22 @@ use axum::http::StatusCode;
 use common::{app, concrete, next_routes, setup, Browser, UNROUTED};
 
 /// Next.js endpoints the Rust server doesn't serve yet, on purpose. The MCP endpoint is ported last, when Rust takes over
-/// (step 7 of docs/MCP_PLAN.md); until then the reverse proxy keeps `/api/mcp` on Node.
-const NOT_PORTED_YET: &[(&str, &str)] = &[("POST", "/api/mcp")];
+/// (step 7 of docs/MCP_PLAN.md); until then the reverse proxy keeps `/api/mcp` on Node. The weekly newsletter
+/// (docs/NEWSLETTER.md, flag `newsletter`) runs on Node only for now, its job included.
+const NOT_PORTED_YET: &[(&str, &str)] = &[
+    ("POST", "/api/mcp"),
+    ("GET", "/api/admin/newsletter"),
+    ("PUT", "/api/admin/newsletter"),
+    ("GET", "/api/admin/newsletter/claude"),
+    ("PUT", "/api/admin/newsletter/claude"),
+    ("POST", "/api/admin/newsletter/prepare"),
+    ("POST", "/api/admin/newsletter/send"),
+    ("POST", "/api/admin/newsletter/skip"),
+    ("POST", "/api/admin/newsletter/test"),
+    ("PUT", "/api/me/newsletter"),
+    ("GET", "/api/newsletter/unsubscribe"),
+    ("POST", "/api/newsletter/unsubscribe"),
+];
 
 /// All of them: the inventory finds the 140+ endpoints of the Next.js API, and each one is routed by the Rust server.
 #[tokio::test]

@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { mails, sendMail } from "./mail";
 import { log } from "./moderation";
+import { unsubscribeUrl } from "./newsletter-unsubscribe";
 
 /**
  * Emails written by the super admin to the members: everyone, the creators, or a hand-picked list. Only reachable
@@ -15,6 +16,8 @@ import { log } from "./moderation";
  */
 export const MAX_SUBJECT = 200;
 export const MAX_BODY = 20_000;
+/** A weekly newsletter is rendered by us (src/server/newsletter-email.ts) and may be longer than a hand-written email. */
+export const MAX_NEWSLETTER_BODY = 200_000;
 export const MAX_SELECTED = 1_000;
 /** A SENDING broadcast with no recipient row left (recorded before they existed) stops blocking a new one after this long. */
 const STALE_MS = 3_600_000;
@@ -38,10 +41,13 @@ const reachable: Prisma.UserWhereInput = {
   deletedAt: null, bannedAt: null, emailVerifiedAt: { not: null }, NOT: { email: { endsWith: "@onlycase.local" } },
 };
 
-const audienceWhere = (audience: BroadcastAudience, userIds: string[]): Prisma.UserWhereInput =>
-  audience === "ALL" ? reachable
-  : audience === "CREATORS" ? { ...reachable, creator: { is: { active: true } } }
-  : { ...reachable, id: { in: userIds } };
+/** A newsletter (`newsletter`) also leaves out the members who unsubscribed from it. */
+const reachableFor = (newsletter: boolean): Prisma.UserWhereInput => (newsletter ? { ...reachable, newsletterOptOutAt: null } : reachable);
+
+const audienceWhere = (audience: BroadcastAudience, userIds: string[], newsletter = false): Prisma.UserWhereInput =>
+  audience === "ALL" ? reachableFor(newsletter)
+  : audience === "CREATORS" ? { ...reachableFor(newsletter), creator: { is: { active: true } } }
+  : { ...reachableFor(newsletter), id: { in: userIds } };
 
 /** Request body of the send and test endpoints. */
 export const broadcastBody = z.object({
@@ -55,20 +61,20 @@ export const broadcastBody = z.object({
 export type BroadcastInput = { subject: string; body: string; html?: boolean; audience: BroadcastAudience; userIds?: string[] };
 export type Recipient = { id: string; email: string; username: string; locale: string };
 
-function clean(input: BroadcastInput) {
+function clean(input: BroadcastInput, maxBody = MAX_BODY) {
   const subject = input.subject.trim();
   const body = input.body.trim();
   if (!subject) throw new AppError("INVALID_INPUT", "Write a subject.");
   if (!body) throw new AppError("INVALID_INPUT", "Write a message.");
-  if (subject.length > MAX_SUBJECT || body.length > MAX_BODY) throw new AppError("INVALID_INPUT", "This message is too long.");
+  if (subject.length > MAX_SUBJECT || body.length > maxBody) throw new AppError("INVALID_INPUT", "This message is too long.");
   const userIds = [...new Set(input.userIds ?? [])];
   if (input.audience === "SELECTED" && userIds.length === 0) throw new AppError("INVALID_INPUT", "Select at least one member.");
   if (userIds.length > MAX_SELECTED) throw new AppError("INVALID_INPUT", "Too many members selected.");
   return { subject, body, html: input.html ?? false, audience: input.audience, userIds };
 }
 
-export const recipientsOf = (audience: BroadcastAudience, userIds: string[] = []): Promise<Recipient[]> =>
-  prisma.user.findMany({ where: audienceWhere(audience, userIds), select: { id: true, email: true, username: true, locale: true }, orderBy: { createdAt: "asc" } });
+export const recipientsOf = (audience: BroadcastAudience, userIds: string[] = [], newsletter = false): Promise<Recipient[]> =>
+  prisma.user.findMany({ where: audienceWhere(audience, userIds, newsletter), select: { id: true, email: true, username: true, locale: true }, orderBy: { createdAt: "asc" } });
 
 /** How many members each audience reaches right now (shown before sending). */
 export async function audienceCounts() {
@@ -96,17 +102,22 @@ export async function sendBroadcastTest(admin: { email: string; username: string
   await sendMail({ ...mails.broadcast(admin, msg, asLocale(admin.locale)), kind: "BROADCAST_TEST" });
 }
 
-/** Records the broadcast and returns who it goes to; the caller then runs `deliverBroadcast` (after the response). */
-export async function createBroadcast(adminId: string, input: BroadcastInput) {
-  const msg = clean(input);
+/**
+ * Records the broadcast and returns who it goes to; the caller then runs `deliverBroadcast` (after the response).
+ * `newsletter`: sent from a weekly newsletter (src/server/newsletter.ts): the members who unsubscribed are left out and
+ * each copy carries its unsubscribe link.
+ */
+export async function createBroadcast(adminId: string, input: BroadcastInput, opts: { newsletter?: boolean } = {}) {
+  const newsletter = opts.newsletter ?? false;
+  const msg = clean(input, newsletter ? MAX_NEWSLETTER_BODY : MAX_BODY);
   const busy = await prisma.broadcast.findFirst({ where: busyWhere(), select: { id: true } });
   if (busy) throw new AppError("BROADCAST_IN_PROGRESS", "Another email is still being sent. Wait until it's done.");
-  const recipients = await recipientsOf(msg.audience, msg.userIds);
+  const recipients = await recipientsOf(msg.audience, msg.userIds, newsletter);
   if (recipients.length === 0) throw new AppError("INVALID_INPUT", "No member can receive this email.");
   const broadcast = await prisma.$transaction(async (tx) => {
-    const b = await tx.broadcast.create({ data: { adminId, subject: msg.subject, body: msg.body, html: msg.html, audience: msg.audience, recipientCount: recipients.length } });
+    const b = await tx.broadcast.create({ data: { adminId, subject: msg.subject, body: msg.body, html: msg.html, newsletter, audience: msg.audience, recipientCount: recipients.length } });
     await tx.broadcastRecipient.createMany({ data: recipients.map((r, position) => ({ broadcastId: b.id, userId: r.id, position })) });
-    await log(tx, adminId, "SEND_BROADCAST", "broadcast", b.id, msg.subject, `${msg.audience.toLowerCase()}${msg.html ? " · html" : ""} · ${recipients.length}`);
+    await log(tx, adminId, "SEND_BROADCAST", "broadcast", b.id, msg.subject, `${msg.audience.toLowerCase()}${msg.html ? " · html" : ""}${newsletter ? " · newsletter" : ""} · ${recipients.length}`);
     return b;
   });
   return { broadcast, recipients };
@@ -122,6 +133,7 @@ async function progress(broadcastId: string) {
 /**
  * Sends the copies still pending, one at a time (gentle on the SMTP server), and keeps the counters up to date. Each
  * copy is claimed (PENDING → SENDING) before it is mailed, so two deliveries of the same broadcast never send one twice.
+ * A newsletter's copy skips a member who unsubscribed since it was recorded (counted as failed, like an account removed).
  * Stops before the next copy once the server is stopping (`isStopping`); `resumeBroadcasts` finishes it after the
  * restart. A member no longer reachable when their turn comes (banned, deleted) is counted as failed and not mailed.
  * The last delivery to finish marks the broadcast SENT and drops its recipient rows.
@@ -131,7 +143,7 @@ async function progress(broadcastId: string) {
  */
 export async function deliverBroadcast(broadcastId: string, opts: { stopping?: () => boolean; heartbeatMs?: number } = {}) {
   const stopping = opts.stopping ?? isStopping;
-  const b = await prisma.broadcast.findUnique({ where: { id: broadcastId }, select: { subject: true, body: true, html: true } });
+  const b = await prisma.broadcast.findUnique({ where: { id: broadcastId }, select: { subject: true, body: true, html: true, newsletter: true } });
   if (!b) throw new AppError("NOT_FOUND");
   const msg = { subject: b.subject, body: b.body, html: b.html };
   await prisma.broadcastRecipient.updateMany({
@@ -150,14 +162,14 @@ export async function deliverBroadcast(broadcastId: string, opts: { stopping?: (
     const key = { broadcastId, userId: next.userId };
     const claimed = await prisma.broadcastRecipient.updateMany({ where: { ...key, status: "PENDING" }, data: { status: "SENDING", claimedAt: new Date() } });
     if (claimed.count === 0) continue; // another delivery took it
-    const r = await prisma.user.findFirst({ where: { ...reachable, id: next.userId }, select: { email: true, username: true, locale: true } });
+    const r = await prisma.user.findFirst({ where: { ...reachableFor(b.newsletter), id: next.userId }, select: { email: true, username: true, locale: true } });
     let status: "SENT" | "FAILED" = "FAILED";
     if (r) {
       const heartbeat = setInterval(() => {
         prisma.broadcastRecipient.updateMany({ where: { ...key, status: "SENDING" }, data: { claimedAt: new Date() } }).catch(() => {});
       }, opts.heartbeatMs ?? HEARTBEAT_MS);
       try {
-        await sendMail(mails.broadcast(r, msg, asLocale(r.locale)));
+        await sendMail(mails.broadcast(r, msg, asLocale(r.locale), b.newsletter ? { unsubscribe: unsubscribeUrl(next.userId) } : {}));
         status = "SENT";
       } catch (e) {
         console.error(`[broadcast ${broadcastId}] ${r.email}:`, (e as Error).message);

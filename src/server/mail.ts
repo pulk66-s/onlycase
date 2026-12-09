@@ -14,7 +14,7 @@ import { AppError } from "./errors";
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
 /** `kind` names the template in the email log (admin panel, "Email log" tab). */
-type Mail = { to: string; kind: string; subject: string; text: string; html?: string };
+type Mail = { to: string; kind: string; subject: string; text: string; html?: string; headers?: Record<string, string> };
 
 let transport: Transporter | null = null;
 
@@ -53,13 +53,20 @@ export async function sendMail(mail: Mail) {
 }
 
 export const mails = {
-  /** A message written by the super admin; `{username}` in the subject or body is replaced for each recipient. */
-  broadcast: (to: { email: string; username: string }, msg: { subject: string; body: string; html?: boolean }, locale: Locale = "en"): Mail => {
+  /**
+   * A message written by the super admin; `{username}` in the subject or body is replaced for each recipient. `unsubscribe`
+   * (a weekly newsletter): the member's unsubscribe link, put in place of `{unsubscribe}` and in the List-Unsubscribe headers
+   * (one-click unsubscribe from the mail app, RFC 8058).
+   */
+  broadcast: (to: { email: string; username: string }, msg: { subject: string; body: string; html?: boolean }, locale: Locale = "en", extra: { unsubscribe?: string } = {}): Mail => {
     const subject = personalize(msg.subject, to);
+    const headers = extra.unsubscribe ? { "List-Unsubscribe": `<${extra.unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined;
     if (msg.html) {
       // A complete email written by the super admin: sent as is, the username escaped since it lands in HTML.
-      const html = personalize(msg.body, { username: esc(to.username) });
-      return { to: to.email, kind: "BROADCAST", subject, html, text: `${htmlToText(html)}\n\n--\n${broadcastFooter(locale, appUrl())}` };
+      const html = personalize(msg.body, { username: esc(to.username) }).replaceAll("{unsubscribe}", esc(extra.unsubscribe ?? appUrl()));
+      // A newsletter's own footer already says why the member receives it, with the unsubscribe link: no second one.
+      const text = extra.unsubscribe ? htmlToText(html) : `${htmlToText(html)}\n\n--\n${broadcastFooter(locale, appUrl())}`;
+      return { to: to.email, kind: "BROADCAST", subject, html, text, ...(headers ? { headers } : {}) };
     }
     const body = personalize(msg.body, to);
     return { to: to.email, kind: "BROADCAST", subject, text: `${body}\n\n--\n${broadcastFooter(locale, appUrl())}`, html: broadcastHtml(subject, body, locale, appUrl()) };
@@ -98,6 +105,20 @@ export const mails = {
         t("Approve or decline it in the moderation panel, \"Beta access\" tab:\n{link}", { link: links.panel }),
       ].filter(Boolean).join("\n"),
       html: accessRequestedHtml(req, links, locale),
+    };
+  },
+  /** To the super admin, on Monday: the draft of last week's newsletter is ready to review (src/server/newsletter.ts). */
+  newsletterReady: (to: string, n: { week: string; from: string; to: string; items: number; included: number }, link: string, locale: Locale = "en"): Mail => {
+    const t = translator(locale);
+    return {
+      to,
+      kind: "NEWSLETTER_READY",
+      subject: t("Newsletter {week} ready to review", { week: n.week }),
+      text: [
+        t("The draft of the newsletter for the week of {from} to {to} is ready: {included} of {items} items ticked.", { from: n.from, to: n.to, included: n.included, items: n.items }),
+        t("Nothing is sent to the members until you send it. Review it, edit it, send yourself a test, then send it or skip the week:"),
+        link,
+      ].join("\n\n"),
     };
   },
   /** A member suggested a feature (beta board). Attachments are listed, not attached: they stay behind the access checks. */

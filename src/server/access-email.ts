@@ -12,7 +12,8 @@ export type AccessAction = "approve" | "reject";
 const LINK_TTL_MS = 14 * 86_400_000;
 const DEV_FALLBACK_SECRET = "dev-only-email-action-secret";
 
-function secret(): string | null {
+/** EMAIL_ACTION_SECRET, with a fixed fallback outside production; null when production has none. Also signs the newsletter unsubscribe links. */
+export function emailActionSecret(): string | null {
   const s = process.env.EMAIL_ACTION_SECRET;
   if (s) return s;
   return process.env.NODE_ENV === "production" ? null : DEV_FALLBACK_SECRET;
@@ -22,7 +23,7 @@ const mac = (key: string, payload: string) => createHmac("sha256", key).update(p
 
 /** Signed token for this decision, or null when EMAIL_ACTION_SECRET isn't configured (the email then only links to the panel). */
 export function signAccessAction(requestId: string, action: AccessAction, now = Date.now()): string | null {
-  const key = secret();
+  const key = emailActionSecret();
   if (!key) return null;
   const payload = Buffer.from(JSON.stringify({ id: requestId, a: action, exp: now + LINK_TTL_MS })).toString("base64url");
   return `${payload}.${mac(key, payload)}`;
@@ -30,7 +31,7 @@ export function signAccessAction(requestId: string, action: AccessAction, now = 
 
 export function verifyAccessAction(token: string, now = Date.now()): { id: string; action: AccessAction } {
   const invalid = new AppError("INVALID_TOKEN", "This link is invalid or has expired.");
-  const key = secret();
+  const key = emailActionSecret();
   const [payload, sig] = token.split(".");
   if (!key || !payload || !sig) throw invalid;
   const expected = Buffer.from(mac(key, payload));

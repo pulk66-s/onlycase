@@ -1,0 +1,11 @@
+[Unit]
+Description=OnlyCase weekly newsletter, Monday 08:00 (Paris)
+
+[Timer]
+OnCalendar=Mon *-*-* 08:00:00 Europe/Paris
+# Computer off on Monday morning: runs at the next start-up (the draft is still open until it is sent).
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
