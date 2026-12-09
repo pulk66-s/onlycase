@@ -40,3 +40,17 @@ export async function KycProviderGate({ provider, children }: { provider: string
   await connection();
   return kycProviderName() === provider && (await isEnabled("kycVerification")) ? <>{children}</> : null;
 }
+
+/** The opposite of `WithFlag`: a passage published only while the flag is off (e.g. « photos cannot be traded » while trading is off). */
+export function WithoutFlag({ flag, children }: { flag: FlagKey; children: ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <FlagOffGate flag={flag}>{children}</FlagOffGate>
+    </Suspense>
+  );
+}
+
+export async function FlagOffGate({ flag, children }: { flag: FlagKey; children: ReactNode }) {
+  await connection();
+  return (await isEnabled(flag)) ? null : <>{children}</>;
+}

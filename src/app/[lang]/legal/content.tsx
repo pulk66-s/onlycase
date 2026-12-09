@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { FoilOdds, Odds } from "./odds";
-import { WithFlag, WithKycProvider } from "./with-flag";
+import { WithFlag, WithKycProvider, WithoutFlag } from "./with-flag";
 
 /** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
@@ -68,8 +68,8 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>4. How cases work</h2>
       <ul>
         <li>Each opening draws a photo according to published probabilities for each rarity (see “Responsible play and odds”).</li>
-        <li>Duplicates are converted into shards ✦, which you can spend to craft a case from the same collection: a free opening, drawn at random like any other.</li>
-        <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be traded, resold or refunded in cash.</li>
+        <li>Duplicates can be turned into shards ✦, which you can spend to craft a case from the same collection: a free opening, drawn at random like any other.</li>
+        <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be sold, resold or refunded in cash. <WithFlag flag="trading"> Only spare copies of photos can be swapped between members, as set out in section 4c.</WithFlag><WithoutFlag flag="trading"> They cannot be traded between members.</WithoutFlag> Shards never move from one account to another (see the Terms of Sale, section 8).</li>
         <li>Every draw is verifiable thanks to a cryptographic seed system; you can check it at any time.</li>
       </ul>
       {/* DRAFT for the lawyer (LEGAL_TODO, free cases): src/server/subscriptions.ts, src/server/streaks.ts, src/lib/streak.ts, src/lib/creator-rules.ts. */}
@@ -110,6 +110,44 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <li>We may change or end the referral programme at any time; credits already received remain usable.</li>
         </ul>
       </WithFlag>
+      <WithFlag flag="trading">
+  <h2>4c. Trades between members</h2>
+        <ul>
+          <li>
+            <b>Optional.</b> Trading is off until you turn it on in the “Trades” area, and you can turn it off at any time: your open
+            offers, sent and received, are then withdrawn. You can trade only with members who have turned trading on too, whose age
+            is verified, whose account is not suspended, and with whom there is no block in either direction.
+          </li>
+          <li>
+            <b>What can be traded.</b> Only spare copies: you always keep at least one copy of every photo. A foil copy can be
+            offered as such and stays foil for its new holder. Bonus photos, photos removed by moderation or still awaiting review,
+            and photos of a collection that is neither live nor archived (draft, in review, suspended) can never be traded.
+          </li>
+          <li>
+            <b>Photos for photos.</b> Each side gives at least one photo and at most 5. A trade involves no money, no shards and no
+            other consideration; one-way gifts are not possible.
+          </li>
+          <li>
+            <b>Offers.</b> An offer is valid for 7 days. You can have at most 10 offers awaiting an answer, and the number of offers
+            and acceptances is limited over time. The recipient accepts or declines; the sender can withdraw it until then.
+            Everything is checked again at acceptance: either every copy changes hands, or none does.
+          </li>
+          <li>
+            <b>What a trade transfers.</b> The copy received gives the same private right of access and viewing as a copy
+            obtained by opening a case (see the legal notice), and nothing more: no right to copy, distribute or resell the photo.{" "}
+          </li>
+          <li>
+            <b>No sale, inside or outside {C.brand}.</b> It is forbidden to sell or buy photos, copies, trades or accounts, or to
+            ask for or offer any payment or advantage of monetary value (money, gift cards, crypto-assets, services, etc.) in
+            exchange for a trade, whether on {C.brand} or elsewhere (other sites, social networks, messaging apps).
+          </li>
+          <li>
+            <b>Sanctions.</b> In case of breach, we may suspend your account temporarily or close it; any suspension or
+            closure withdraws your open offers.
+          </li>
+          <li>We may suspend trading for all members at any time (maintenance, abuse, legal requirement); copies already received are kept.</li>
+        </ul>
+      </WithFlag>
       <h2>5. Content and creators</h2>
       <p>
         Creators warrant that they are adults, hold all rights to their content and have obtained the written consent of
@@ -146,7 +184,12 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </WithFlag>
       <h2>8. Changes to these terms</h2>
       <p>We may update these terms; significant changes will be notified to you in advance. French law applies, without prejudice to the consumer protection rules of your country of residence.</p>
-      <h2>9. Language</h2>
+            <h2>9. How {C.brand} works</h2>
+      <p>
+        Who sells the cases, the role of {C.brand}, and how creators and cases are listed and ranked are explained on the
+        page “How {C.brand} works” (Article L.111-7 of the French Consumer Code).
+      </p>
+      <h2>10. Language</h2>
       <p>These terms are written in French; translations are provided for your convenience. If the versions differ, the French version prevails, without prejudice to the mandatory consumer protection rules that apply to you, in particular those of your country of residence.</p>
     </>
   ),
@@ -230,7 +273,77 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>7. Customer service and disputes</h2>
       <p>Complaints: <V>{C.email}</V>. Mediation: see the legal notice.</p>
-      <h2>8. Language</h2>
+      <h2>8. Shards ✦ and crafting</h2>
+      <WithFlag flag="shardsOnDecraftOnly">
+        <p><b>How shards are earned.</b></p>
+        <ul>
+          <li>
+            Each time an opening gives you a photo you already own (a duplicate), the extra copy joins your collection. A duplicate
+            yields shards of that photo’s collection <b>only once</b>: when you decraft it (see below), not when it is drawn. The
+            number depends on the rarity: the creator sets it before the collection is published, it is shown in the odds table of the “Responsible play and odds”
+            page (“Shards per duplicate”) and on the collection page, and it can no longer change once the collection is published.
+          </li>
+          <li>
+            The duplicate itself stays in your collection. You can keep it<WithFlag flag="trading">, trade it (Terms of Use, section 4c)</WithFlag> or turn it into
+            shards (“decrafting”): each spare copy then gives the shards of a duplicate of its rarity. You always keep one copy of
+            every photo, and foil copies are never turned into shards.
+          </li>
+          <li>
+            Exception: a duplicate that can never be decrafted (a foil copy of a photo of which you already hold a foil copy) gives
+            you its shards as soon as it is opened. A copy paid this way yields nothing more afterwards, even if it later becomes
+            decraftable, including for another member after a trade: no copy is ever paid twice.{" "}
+          </li>
+        </ul>
+      </WithFlag>
+      <p><b>What shards are worth.</b></p>
+      <ul>
+        <li>
+          Shards are a game unit tied to one collection: those of a collection can only be spent in that collection. They have{" "}
+          <b>no monetary value</b>: they cannot be bought, sold, converted into money, refunded or used as a means of payment.
+        </li>
+        <li>They are strictly personal: they cannot be transferred to another account and are never part of a trade.</li>
+      </ul>
+      <p><b>Crafting a case.</b></p>
+      <ul>
+        <li>
+          You can spend a collection’s shards to open one of its cases for free (“crafting”), as long as the case is on sale and
+          is not one of your own. The cost is shown before you confirm: ten times the average number of shards a duplicate of
+          that case yields, rounded up. It no longer changes once the case has been opened at least once, since its odds are then frozen.
+        </li>
+        <li>
+          A crafted opening follows the same odds, the same pity and the same verifiable draw as a purchased opening, and can
+          itself give duplicates and shards. It involves no payment and no invoice, and does not count towards your spending
+          limit. Like a purchase, it requires a verified age and is impossible during a self-exclusion.
+        </li>
+      </ul>
+      <p><b>When a collection is no longer on sale.</b></p>
+      <p>
+        If a collection or its cases are taken off sale (by the creator, by moderation, or because the creator closed their
+        account), its shards stay on your account but cannot be spent on a craft until a case of that collection is on sale
+        again. Spare copies of such a collection can still be turned into shards. If the collection is withdrawn for good, its shards can no longer be used: they have
+        no value and give rise to no compensation.
+      </p>
+      <p><b>Account closure and suspension.</b></p>
+      <p>
+        Shards are neither refunded nor transferred when your account is closed: the account is anonymised and the shard log is
+        kept as proof of the draws, but no one can use it anymore. While your account is suspended you cannot access it, shards
+        included; if the suspension is lifted, your balance is unchanged. An account closed for good loses its shards, with no compensation.
+      </p>
+      <p><b>Changes.</b></p>
+      <p>
+        Crafting and decrafting may be suspended temporarily (maintenance, abuse); your balance is kept. We may change the
+        rules for earning and spending shards for the future (for instance the craft cost); such changes are announced in
+        advance and do not alter shards already earned.{" "}
+      </p>
+      <h2>9. Who sells the cases</h2>
+      <p>
+        Cases, ×10 bundles and subscriptions are sold by <V>{C.legalName}</V>, which collects the payment (through{" "}
+        <V>{C.paymentProvider}</V>), issues the invoice in its own name and is responsible to you for supplying the content, the
+        legal guarantee of conformity and refunds. The creator of the collection supplies the photos and receives a share of
+        the price paid, set out in the creator terms.{" "}
+        How creators and cases are listed and ranked is explained on the page “How {C.brand} works”.
+      </p>
+      <h2>10. Language</h2>
       <p>These terms of sale are written in French; translations are provided for your convenience. If the versions differ, the French version prevails, without prejudice to the mandatory consumer protection rules that apply to you, in particular those of your country of residence.</p>
     </>
   ),
@@ -253,6 +366,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <tr><td>Creators’ identity verification (result only, the documents stay with the provider)</td><td>Check who publishes photos</td><td>Legal obligation, legitimate interest</td><td>Successful check: lifetime of the account; unsuccessful: 90 days after its last update</td></tr>
           <tr><td>Purchases and amounts, invoices</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>At least 10 years (accounting)</td></tr>
           <tr><td>Draws, collection, shards and the seeds your draws used</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Kept with no time limit (append-only draw log), attached to an anonymised account once yours is deleted; a revealed seed no draw used: 30 days</td></tr>
+          <WithFlag flag="trading"><tr><td>Trades: when you turned trading on, offers sent and received (the other member, the photos, dates and outcome)</td><td>Run trades between members, keep the trade history</td><td>Contract</td><td>Offers and history kept with no time limit today; open offers withdrawn when you stop trading or delete your account</td></tr></WithFlag>
           <tr><td>Private messages</td><td>Talk with creators</td><td>Contract</td><td>Deleted with your account; otherwise 3 years after the conversation’s last message, unless it is the subject of a report</td></tr>
           <tr><td>Reports (sent by you or about you), with a copy of the reported message</td><td>Moderate the platform, handle illegal content</td><td>Legal obligation, legitimate interest</td><td>Until the decision, then 1 year; 5 years for a message reported as a threat or as endangering a minor</td></tr>
           <WithFlag flag="modelReleases">
@@ -282,6 +396,28 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
         requisition or to handle a security incident.
       </p>
+      <WithFlag flag="trading">
+        <h2>Trades between members</h2>
+        <p>
+          Nothing is shown to other members until you turn trading on. Once it is on, only members who have turned it on too
+          (verified adults, accounts not suspended, no block between you) can see:
+        </p>
+        <ul>
+          <li>
+            when they look for a partner in a collection: your username, your spare copies in that collection (number, title,
+            rarity and collection of the photo, and whether the copy is foil) and, for each of their own spare copies, whether you
+            already own that photo;
+          </li>
+          <li>in an offer between you: your username, the photos of the offer, its dates and its outcome.</li>
+        </ul>
+        <p>
+          They never see your email address, how many copies you hold, your shards, your purchases or your spending. They only see
+          the image of a photo they own themselves; otherwise only its number, title and rarity. A member who types your username
+          in an offer gets the same answer whether you do not exist, do not trade or have blocked them. When you stop trading,
+          you disappear from these lists and your open offers are withdrawn; after your account is deleted, the other members see
+          an anonymised name in their trade history.
+        </p>
+      </WithFlag>
       <WithFlag flag="dsa">
         <h2>Retention for legal proceedings (legal hold)</h2>
         <p>
@@ -505,6 +641,100 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <p>
         We may remove content, suspend a collection or close an account in case of breach, a well-founded report or a request from an authority.
         See “Report content”.
+      </p>
+    </>
+  ),
+
+  fonctionnement: (
+    <>
+      <p>
+        This page explains who does what on {C.brand}, who sells you the cases and how creators and cases are listed and
+        ranked (Article L.111-7 of the French Consumer Code). It completes the Terms of Use and the Terms of Sale.
+      </p>
+      <h2>1. Who does what</h2>
+      <ul>
+        <li>
+          <b>{C.brand}</b> (<V>{C.legalName}</V>) runs the platform: hosting, payment, draws, moderation and customer service.
+        </li>
+        <li>
+          <b>Creators</b> are adult members who publish collections of photos. They choose the rarities, the shards per duplicate,
+          the odds (within the platform’s rules) and the prices. A collection only goes on sale after a moderator has approved it.
+        </li>
+        <li><b>Members</b> open cases and collect photos<WithFlag flag="trading">, and can swap their spare copies with each other</WithFlag>.</li>
+      </ul>
+      <h2>2. Who sells you the cases</h2>
+      <p>
+        Every case, ×10 bundle and subscription is sold by <V>{C.legalName}</V>: it collects your payment, issues the invoice in
+        its own name and is responsible to you for supplying the content, the legal guarantee of conformity and refunds (Terms of
+        Sale). The creator supplies the photos and receives a share of the price paid, set out in the creator terms.{" "}
+      </p>
+      <WithFlag flag="trading">
+        <p>
+          A trade between members is a swap of photos with no payment: {C.brand} provides the tool and its safeguards (Terms of
+          Use, section 4c).
+        </p>
+      </WithFlag>
+      <h2>3. How a creator and their cases are listed</h2>
+      <ul>
+        <li>
+          A creator appears once they are an adult, their identity has been verified, they have accepted the creator terms and
+          a moderator has approved one of their collections. Listing is free: {C.brand} is only paid through its share of the
+          price of each sale.
+        </li>
+        <li>
+          A case is listed while it is on sale, its collection is published and its creator is active. It disappears when the
+          creator takes it off sale or turns creator mode off, when moderation suspends the collection or the account (illegal
+          content, breach of the terms, well-founded report) or when the creator closes their account. Members keep the photos
+          they already own.
+        </li>
+      </ul>
+      <h2>4. How they are ranked</h2>
+      <ul>
+        <li>
+          <b>Explore, default order:</b> every case on sale, most recently created first. You can sort by relevance, newest,
+          price (ascending or descending) or name. Filters (type, price, new in the last 30 days, your collection, your
+          subscriptions, cases you can craft with your shards) only narrow the list; they never change the order.
+        </li>
+        <li>
+          <b>Search:</b> “relevance” only measures how the text you type matches, ignoring case and accents. A name that starts
+          with your search comes before a name that merely contains it; a case found through its own name comes before one found
+          through its collection’s title, then through its creator’s name. Equal matches: most recent first (cases and
+          collections) or alphabetical order (creators).
+        </li>
+        <li>
+          <b>Favourites:</b> the cases you starred, most recently starred first.
+        </li>
+        <li>
+          <b>“Recommended for you”:</b> a short selection computed for you from collections you started and have not finished
+          (the further along, the higher), creators whose cases you have opened, cases that many different members opened with a
+          paid purchase or subscription over the last 30 days (each member counted once, whatever they spent), and cases created
+          in the last 14 days. Finished collections and your own cases are left out, and no creator has more than two cases in
+          the selection.
+        </li>
+        <li>
+          <b>Top creators:</b> three rankings, over 7 days, 30 days or all time: “Most collected” (collections completed by the
+          creator’s fans), “Crushes” (members who starred at least one of their cases) and “New talents” (creators who joined
+          less than 90 days ago, by number of distinct collectors). A creator needs at least 3 distinct fans to appear; the creator’s
+          own account, the {C.brand} team’s accounts and suspended or deleted accounts never count as fans; ties are broken in alphabetical
+          order; the ranking is computed again every day at 6 am (Paris time). Amounts spent, number of cases bought, shards and
+          paid subscriptions never count. The details are under “How is it calculated?” in the Top.
+        </li>
+        <li>
+          <b>Creators directory</b> (public page): creators whose identity is verified first (earliest verified first), then
+          the others; ties in alphabetical order. On a creator’s page, collections are shown newest first.
+        </li>
+      </ul>
+      <h2>5. No paid placement</h2>
+      <p>
+        No creator can pay, or give {C.brand} any advantage, to be listed, ranked higher or featured: no position is sponsored
+        and there is no advertising. The share of the price {C.brand} receives plays no part in any ranking. During the closed
+        beta, the demo creators whose name starts with “[Bot]” are run by {C.brand} itself; they are listed and ranked under the
+        same rules as the others.
+      </p>
+      <h2>6. Reviews</h2>
+      <p>
+        {C.brand} publishes no customer reviews or ratings of creators or cases. A favourite (★) is a personal bookmark; the Top
+        only counts how many members starred a creator’s cases.
       </p>
     </>
   ),
