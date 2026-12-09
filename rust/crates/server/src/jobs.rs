@@ -5,6 +5,8 @@
 //!   Several instances can run it.
 //! - Every minute (and once at start): the broadcasts a restart cut short are finished, without mailing anyone twice.
 //! - Every hour (and once at start): the demo fans check in on the demo creators' pages so their streaks stay live.
+//! - Every hour (and once at start): with the flag `retainDeletedIdentity` on and no usable `IDENTITY_RETENTION_KEY`, an
+//!   `[identity-retention]` error line (the journal_errors monitor check counts it).
 //! - Every 10 minutes: « Top créateurs » computed again (in memory) once 6 h (Paris) has passed; nothing right after
 //!   start-up, the first request computes it.
 //!   Does nothing in a database without demo fans; idempotent within a day.
@@ -25,6 +27,8 @@ pub const BROADCAST_RESUME_EVERY: Duration = Duration::from_secs(60);
 /// Retention purge (docs/RETENTION.md): once a day; a dry run while the `retentionPurge` flag is off.
 pub const RETENTION_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const TOP_CREATORS_EVERY: Duration = Duration::from_secs(10 * 60);
+/// Identity of closed accounts: the key check (`reportIdentityRetentionKey`), every hour.
+pub const IDENTITY_RETENTION_CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// Start-up: demotes the other moderators when a super admin is configured; logs how many, like the Node server.
 /// Also checks the model release keyring (`reportKeyring`): ids and positions only, never key material.
@@ -85,6 +89,17 @@ pub async fn retention_once(p: &AppState) -> bool {
     }
 }
 
+/// One identity retention key check; an error is logged ("identity retention key check failed").
+pub async fn identity_retention_check_once(p: &AppState) -> bool {
+    match identity::identity_retention::report_identity_retention_key(p).await {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("identity retention key check failed {e:?}");
+            false
+        }
+    }
+}
+
 /// One demo fans check-in; an error is logged ("demo fans check-in failed").
 pub async fn demo_fans_once(p: &AppState) -> bool {
     match demo::demo_fans::run_demo_fans(p, false, None).await {
@@ -134,12 +149,13 @@ where
     })
 }
 
-/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour, retention purge every day, « Top créateurs » every 10 minutes).
+/// The periodic jobs, started (renewals every 5 minutes, broadcast resume every minute, demo fans every hour, retention purge every day, identity retention key check every hour, « Top créateurs » every 10 minutes).
 pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
     let renewals = p.clone();
     let resume = p.clone();
     let fans = p.clone();
     let retention = p.clone();
+    let identity_check = p.clone();
     let top = p;
     vec![
         every("subscription renewals", RENEWALS_EVERY, move || {
@@ -157,6 +173,10 @@ pub fn start(p: AppState) -> Vec<JoinHandle<()>> {
         every("retention purge", RETENTION_EVERY, move || {
             let p = retention.clone();
             async move { retention_once(&p).await }
+        }),
+        every("identity retention key check", IDENTITY_RETENTION_CHECK_EVERY, move || {
+            let p = identity_check.clone();
+            async move { identity_retention_check_once(&p).await }
         }),
         every("top creators refresh", TOP_CREATORS_EVERY, move || {
             let p = top.clone();

@@ -39,5 +39,6 @@ periods! {
     (FinishedCombatGame, "finishedCombatGame", 365, "Finished card-combat games (move logs), counted from their end. The game in progress and the badges stay."),
     (IdleCombatGame, "idleCombatGame", 30, "Card-combat games left in progress with no move for this long (deleted: nothing is lost, no progress counted)."),
     (ClientError, "clientError", 30, "Browser error reports (flag `clientErrors`), counted from the last report of the error that day."),
+    (RetainedIdentity, "retainedIdentity", 365, "Identity of a closed account, kept encrypted (flag `retainDeletedIdentity`, LCEN art. 6-II, decree no. 2021-1362), counted from the deletion. 1 year proposed; 5 years if the e-mail address is civil identity (decree art. 1)."),
     (ModerationLog, "moderationLog", 5 * 365, "Moderation journal (5-year civil limitation period)."),
 }

@@ -2,7 +2,7 @@
 
 Ces tests vérifient les comptes : inscription par mot de passe ou Google, vérification de l'adresse, connexion, mot de
 passe oublié, bêta fermée (demandes d'accès, décisions, invitations), profil et réglages, export des données et
-suppression du compte, double authentification (flag `twoFactor`), alertes de nouvelle connexion (flag `loginAlerts`), avec les 37 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
+suppression du compte, double authentification (flag `twoFactor`), alertes de nouvelle connexion (flag `loginAlerts`), identité des comptes fermés (flag `retainDeletedIdentity`), avec les 37 routes correspondantes. Ils reprennent tous les tests de `accounts.test.ts`,
 `access-requests.test.ts`, `account-deletion.test.ts` et `profile.test.ts`, plus ce qui concerne l'identité dans
 `flags.test.ts` (Google et `signups`), `moderation.test.ts` (connexion refusée après bannissement), `referrals.test.ts`
 (parrainage à l'inscription) et `beta.test.ts` (invitations, export et effacement des données bêta).
@@ -353,6 +353,25 @@ partie de l'adresse IP dans l'e-mail. Flag coupé (défaut) : rien n'est écrit 
 | `two_factor_completion` | L'alerte part à l'étape du code, avec « then a two-factor code » |
 | `google_sign_in` | Première connexion Google (création du compte) ignorée ; nouvel appareil : méthode « Google account » |
 | `account_deletion` | La suppression du compte efface le compteur horaire et le journal des e-mails ; plus aucune alerte (`Gone`) |
+
+## `identity_retention.rs`, identité des comptes fermés (flag `retainDeletedIdentity`)
+
+**Fonctionnalité.** Flag activé, la suppression du compte garde d'abord, dans sa transaction, ce que le membre a donné à
+l'inscription (e-mail, nom d'utilisateur, identifiant Google, date de création ; pour un créateur, identifiant et nom de
+créateur ; jamais le mot de passe), en JSON chiffré AES-256-GCM par `IDENTITY_RETENTION_KEY`, lié à l'id de clé et à l'id
+du compte (table `RetainedIdentity`) ; le compte est pseudonymisé comme avant. Flag activé sans clé valable : le compte est
+quand même effacé, rien n'est gardé, une ligne `[identity-retention]` est écrite. Flag coupé (défaut) : rien ne change.
+Port de `identity-retention.test.ts` (la commande `npm run identity:reveal` n'existe qu'en Node).
+
+| Test | Comportement attendu |
+|---|---|
+| `reads_what_node_wrote` | Une ligne chiffrée par le TS (clé de test) se déchiffre à l'identique en Rust ; avec un autre id de compte : rien |
+| `round_trip_bound_to_the_user_and_the_key` | Chiffré puis déchiffré à l'identique ; autre compte ou autre id de clé : rien ; sans clé : rien n'est chiffré (« IDENTITY_RETENTION_KEY is not set ») |
+| `flag_off_keeps_nothing` | Flag coupé, même avec une clé : compte pseudonymisé, aucune ligne `RetainedIdentity`, aucune alerte |
+| `flag_on_keeps_the_sign_up_identity_encrypted` | Une ligne, datée de la suppression, illisible en clair, qui se déchiffre en e-mail, nom, identifiant Google et date de création d'avant la pseudonymisation |
+| `flag_on_keeps_a_creators_names` | Identifiant et nom de créateur d'avant la suppression |
+| `flag_on_without_a_key_still_erases_and_keeps_nothing` | Clé absente ou mal formée : compte pseudonymisé, aucune ligne, le contrôle de la clé l'annonce |
+| `flag_on_under_a_legal_hold_the_erasure_is_still_deferred` | Gel judiciaire sur le compte : l'effacement reste reporté (e-mail et pseudo gardés sur le compte), la ligne chiffrée est écrite à la fermeture, avec l'identifiant Google lu avant d'être effacé |
 
 ## Écarts connus
 

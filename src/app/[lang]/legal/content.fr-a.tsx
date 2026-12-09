@@ -371,6 +371,9 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
           <tr><td>E-mail, nom d’utilisateur, mot de passe (haché), identifiant Google si vous l’utilisez</td><td>Créer et sécuriser votre compte, vérifier votre adresse</td><td>Contrat</td><td>Durée de vie du compte</td></tr>
           <tr><td>Sessions de connexion et liens envoyés par e-mail (vérification, mot de passe oublié)</td><td>Vous garder connecté, vérifier votre adresse, réinitialiser votre mot de passe</td><td>Contrat</td><td>Jusqu’à leur expiration, puis 7 jours</td></tr>
           <tr><td>Journal de connexion : date et heure, adresse IP, navigateur, moyen de connexion (mot de passe, Google, invitation, jeton d’accès), réussite ou échec et son motif</td><td>Conserver les données de connexion comme la loi l’exige, sécuriser votre compte (repérer les tentatives d’intrusion)</td><td>Obligation légale (LCEN, art. 6-II ; décret n° 2021-1362), intérêt légitime</td><td>1 an, puis suppression automatique, y compris après la suppression du compte</td></tr>
+          <WithFlag flag="retainDeletedIdentity">
+            <tr><td>Après la fermeture du compte : e-mail, nom d’utilisateur, identifiant Google, date de création du compte (et, pour un créateur, son identifiant et son nom de créateur), chiffrés</td><td>Répondre à une demande d’une autorité judiciaire</td><td>Obligation légale (LCEN, art. 6-II ; décret n° 2021-1362)</td><td>1 an après la fermeture du compte, puis suppression automatique</td></tr>
+          </WithFlag>
           <tr><td>Vérification d’âge (résultat uniquement)</td><td>Bloquer l’accès aux mineurs</td><td>Obligation légale</td><td>Durée de vie du compte</td></tr>
           <tr><td>Vérification d’identité des créateurs (résultat uniquement, les documents restent chez le prestataire)</td><td>Vérifier qui publie des photos</td><td>Obligation légale, intérêt légitime</td><td>Vérification réussie : durée de vie du compte ; non aboutie : 90 jours après sa dernière mise à jour</td></tr>
           <tr><td>Achats et montants, factures</td><td>Facturation, plafonds de dépenses, litiges</td><td>Contrat, obligation légale</td><td>10 ans au moins (comptabilité)</td></tr>
@@ -406,6 +409,18 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         administrateurs y ont accès, pour répondre à une réquisition judiciaire ou administrative ou pour traiter un incident
         de sécurité.
       </p>
+      <WithFlag flag="retainDeletedIdentity">
+        <h2>Après la fermeture de votre compte</h2>
+        <p>
+          Quand vous supprimez votre compte, il est anonymisé aussitôt. La loi (LCEN, art. 6-II, et décret n° 2021-1362) nous
+          oblige toutefois à conserver les informations que vous avez fournies à l’inscription : votre adresse e-mail, votre nom
+          d’utilisateur, votre identifiant Google si vous l’utilisiez, la date de création du compte et, si vous étiez créateur,
+          votre identifiant et votre nom de créateur. Elles sont conservées chiffrées, à part, pendant 1 an après la fermeture du
+          compte, uniquement pour répondre à une demande d’une autorité judiciaire, puis supprimées automatiquement. Elles ne
+          servent à rien d’autre ; seuls nos administrateurs peuvent les déchiffrer, en indiquant un motif, et chaque consultation
+          est journalisée. Votre mot de passe n’est jamais conservé.
+        </p>
+      </WithFlag>
       <WithFlag flag="trading">
         <h2>Échanges entre membres</h2>
         <p>

@@ -27,6 +27,7 @@
     "media:strip-demo-exif": "tsx prisma/strip-demo-exif.ts",
     "retention:purge": "tsx prisma/retention-purge.ts",
     "releases:rotate-key": "tsx prisma/releases-rotate-key.ts",
+    "identity:reveal": "tsx prisma/identity-reveal.ts",
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate"
   },

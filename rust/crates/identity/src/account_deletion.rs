@@ -11,6 +11,9 @@
 //! with its sender's identity; the identity and identity checks when its content or connection logs are held. The erasure
 //! completes once no hold remains ([`complete_deferred_erasures`], run when a hold is lifted and every day). A hold from a
 //! confidential requisition or takedown: the member only sees the plain closure (`erasureDeferred` false), the journal says why.
+//!
+//! With the flag `retainDeletedIdentity` on, the sign-up identity is kept encrypted (`crate::identity_retention`), written at
+//! closure from the row read before anything is cleared, whether or not a hold defers the erasure.
 
 use chrono::NaiveDateTime;
 use platform::audit::log;
@@ -34,14 +37,16 @@ pub async fn delete_account(p: &Platform, user_id: &str, password: Option<&str>)
             return Err(Error::msg(ErrorCode::INVALID_CREDENTIALS, "Wrong password."));
         }
     }
-    close_account(p, user_id).await?;
+    // Flag retainDeletedIdentity: the sign-up identity, read before the closure clears the Google link, encrypted. Never blocks.
+    let retained = crate::identity_retention::prepare(p, user_id).await?;
+    close_account(p, user_id, retained.as_ref()).await?;
     let (deferred, confidential) = erase_account_data(p, user_id).await?;
     // A confidential hold: the member must not learn about it.
     Ok(deferred && !confidential)
 }
 
 /// `closeAccount`, never deferred: the account can no longer be used, and nothing new happens in its name.
-async fn close_account(p: &Platform, user_id: &str) -> Result<()> {
+async fn close_account(p: &Platform, user_id: &str, retained: Option<&crate::identity_retention::Sealed>) -> Result<()> {
     let mut tx = p.pool.begin().await?;
     let now = p.now();
     let creator_id: Option<String> = sqlx::query_scalar(r#"SELECT "id" FROM "Creator" WHERE "userId" = $1"#).bind(user_id).fetch_optional(&mut *tx).await?;
@@ -75,6 +80,9 @@ async fn close_account(p: &Platform, user_id: &str) -> Result<()> {
         .bind(now)
         .execute(&mut *tx)
         .await?;
+    if let Some(sealed) = retained {
+        crate::identity_retention::insert(&mut tx, user_id, sealed, now).await?;
+    }
     tx.commit().await?;
     Ok(())
 }

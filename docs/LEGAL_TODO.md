@@ -102,7 +102,7 @@
 - [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/aipd.md`, `docs/legal/drafts/registre-des-traitements.md`
 - [ ] Désigner un DPO ou un référent
 - [x] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge (docs/RETENTION.md ; flag `retentionPurge` activé en production le 4 décembre 2026 ; durées validées par Hugo le 8 décembre, lignes ⚖️ à l'avocat)
-- [x] Conserver les logs de connexion 1 an (LCEN)  (table `ConnectionLog`, purgée à 1 an, décrite dans la politique de confidentialité ; reste à trancher : données d'identification après fermeture du compte, voir docs/RETENTION.md)
+- [x] Conserver les logs de connexion 1 an (LCEN)  (table `ConnectionLog`, purgée à 1 an, décrite dans la politique de confidentialité ; données d'identification après fermeture du compte : codé derrière le flag `retainDeletedIdentity` (coupé), chiffré par `IDENTITY_RETENTION_KEY`, en attente de l'avocat pour l'obligation et la durée, 1 an ou 5 ans ; mise en route dans docs/RETENTION.md, « À décider plus tard »)
 - [ ] Documenter l'hébergeur
 - [ ] DPA avec les sous-traitants (hébergeur, SMTP, PSP, vérif. d'âge, KYC) ; encadrer les transferts hors UE
 - [x] Enregistrer la version des CGU acceptées + re-consentement

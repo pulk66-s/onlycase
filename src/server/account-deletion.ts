@@ -2,6 +2,7 @@ import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
 import { featureRequestFilesOf } from "./feature-requests";
 import { hold, isHeldSql } from "./hold-sql";
+import { payloadOf, retainedIdentityRow } from "./identity-retention";
 import { eraseKycSessions } from "./kyc";
 import { verifyPassword } from "./password";
 import { deleteAttachment } from "./storage";
@@ -24,24 +25,30 @@ import { closeOpenTrades } from "./trades";
  * The erasure completes once no hold remains (`completeDeferredErasures`, run when a hold is lifted and every day). The member
  * is told the erasure is deferred, unless a hold comes from a confidential requisition or takedown: then they get the plain
  * account-closure message (the reason is journaled).
+ *
+ * With the flag `retainDeletedIdentity` on, the sign-up identity is kept encrypted (src/server/identity-retention.ts), written
+ * at closure (step 1) from the row read before anything is cleared, whether or not a hold defers the erasure.
  */
 export async function deleteAccount(userId: string, password: string | undefined): Promise<{ erasureDeferred: boolean }> {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { creator: { select: { handle: true, displayName: true } } } });
   if (user.deletedAt) throw new AppError("NOT_FOUND");
   if (user.bannedAt) throw new AppError("FORBIDDEN", "This account is suspended; contact support to delete it.");
   if (user.passwordHash && !(await verifyPassword(password ?? "", user.passwordHash))) {
     throw new AppError("INVALID_CREDENTIALS", "Wrong password.");
   }
-  await closeAccount(userId);
+  await closeAccount(userId, payloadOf(user, user.creator));
   const r = await eraseAccountData(userId);
   // A confidential hold: the member must not learn about it.
   return { erasureDeferred: r.erasureDeferred && !r.confidential };
 }
 
 /** Step 1, never deferred: the account can no longer be used, and nothing new happens in its name. */
-async function closeAccount(userId: string) {
+async function closeAccount(userId: string, identity: Parameters<typeof retainedIdentityRow>[1]) {
+  const now = new Date();
+  // Flag retainDeletedIdentity: what the member gave at sign-up, encrypted, before the Google link is cleared below. Never
+  // blocks the closure (no usable key: nothing kept, the error is logged).
+  const retained = await retainedIdentityRow(userId, identity, now);
   await prisma.$transaction(async (tx) => {
-    const now = new Date();
     const creator = await tx.creator.findUnique({ where: { userId }, select: { id: true } });
     await closeOpenTrades(tx, userId);
     await tx.session.deleteMany({ where: { userId } });
@@ -61,6 +68,7 @@ async function closeAccount(userId: string) {
     }
     // No credential is left: no password, no Google link, no verified address (no reset link either).
     await tx.user.update({ where: { id: userId }, data: { passwordHash: null, googleId: null, emailVerifiedAt: null, deletedAt: now } });
+    if (retained) await tx.retainedIdentity.create({ data: retained });
   });
 }
 

@@ -114,6 +114,9 @@ export const RULES: Rule[] = [
   { table: "CombatGame", period: "idleCombatGame", where: `t."status" = 'ACTIVE' AND t."updatedAt" < $1`, heldBy: hold.account('t."userId"') },
   // Browser errors carry no personal data (no account, no address): no hold can name them.
   { table: "ClientError", period: "clientError", where: `t."lastSeen" < $1`, heldBy: "FALSE" },
+  // Identity of closed accounts (flag retainDeletedIdentity): purged at the end of its period whatever the flag says, unless
+  // a legal hold covers the account.
+  { table: "RetainedIdentity", period: "retainedIdentity", where: `t."deletedAt" < $1`, heldBy: hold.account('t."userId"') },
   {
     // The journal of the requisitions, takedowns and holds is never purged: it proves what was asked, handed over, kept.
     table: "ModerationLog", period: "moderationLog", where: `t."createdAt" < $1 AND t."targetType" NOT IN ('requisition', 'takedown', 'hold')`,

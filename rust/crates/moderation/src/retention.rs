@@ -109,6 +109,9 @@ pub const RULES: &[Rule] = &[
     rule("CombatGame", Period::IdleCombatGame, r#"t."status" = 'ACTIVE' AND t."updatedAt" < $1"#, held_account),
     // Browser errors carry no personal data (no account, no address): no hold can name them.
     rule("ClientError", Period::ClientError, r#"t."lastSeen" < $1"#, held_nothing),
+    // Identity of closed accounts (flag retainDeletedIdentity): purged at the end of its period whatever the flag says, unless
+    // a legal hold covers the account.
+    rule("RetainedIdentity", Period::RetainedIdentity, r#"t."deletedAt" < $1"#, held_account),
     // The journal of the requisitions, takedowns and holds is never purged: it proves what was asked, handed over, kept.
     rule("ModerationLog", Period::ModerationLog, r#"t."createdAt" < $1 AND t."targetType" NOT IN ('requisition', 'takedown', 'hold')"#, held_moderation_log),
 ];

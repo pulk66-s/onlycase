@@ -49,6 +49,7 @@ const EXPECTED: &[(&str, i64)] = &[
     ("BudgetRequest", 1),
     ("CombatGame", 2),
     ("ClientError", 1),
+    ("RetainedIdentity", 1),
     ("ModerationLog", 1),
 ];
 
@@ -265,6 +266,12 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
     for (fp, at) in [("old", old(Period::ClientError)), ("fresh", fresh(Period::ClientError))] {
         set(pool, &format!(r#"INSERT INTO "ClientError" ("fingerprint", "day", "kind", "message", "frames", "path", "browser", "firstSeen", "lastSeen") VALUES ('{fp}', ({at})::date, 'error', 'TypeError: x', '{{}}', '/', 'Chrome 131', {at}, {at})"#)).await;
     }
+    // Identity of closed accounts (flag retainDeletedIdentity): deleted past its period (purged), and a day short of it (kept).
+    // Their (pseudonymised) accounts exist, so a hold on the account covers the row.
+    for (id, at) in [("old", old(Period::RetainedIdentity)), ("fresh", fresh(Period::RetainedIdentity))] {
+        set(pool, &format!(r#"INSERT INTO "User" ("id", "email", "username", "deletedAt") VALUES ('u-{id}', 'deleted-u-{id}@deleted.invalid', 'deleted-u-{id}', {at})"#)).await;
+        set(pool, &format!(r#"INSERT INTO "RetainedIdentity" ("id", "userId", "deletedAt", "keyId", "ciphertext") VALUES ('ri-{id}', 'u-{id}', {at}, 'k', '\x00')"#)).await;
+    }
     keys
 }
 
@@ -290,7 +297,8 @@ fn never_has_a_rule_on_protected_tables() {
     for t in PROTECTED_TABLES {
         assert!(RULES.iter().all(|r| r.table != *t), "{t}");
     }
-    assert_eq!(Period::ALL.len(), 22);
+    assert_eq!(Period::ALL.len(), 23);
+    assert_eq!(Period::RetainedIdentity.days(), 365);
     assert_eq!(Period::SeriousMessageReport.days(), Period::ModerationLog.days());
     assert_eq!(Period::ConnectionLog.days(), 365);
     assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");
