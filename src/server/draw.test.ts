@@ -9,6 +9,7 @@ import { decraft } from "./decraft";
 import { createDemoSeries } from "./demo";
 import { addsSpareCopy, fulfillPurchase } from "./draw";
 import { resetFlagCache } from "./flags";
+import { nextPity } from "@/lib/draw/engine";
 import { drawFloats } from "@/lib/draw/fairness";
 import { FOIL_CHANCE, isFoil } from "@/lib/draw/foil";
 import { getProfile } from "./profile";
@@ -227,9 +228,14 @@ describe("crafting cases with shards", () => {
 
   it("advances the pity counters like any other opening", async () => {
     await giveShards(500);
-    await craft();
+    // Counters away from zero, so the update shows whatever the draw lands on (a legendary resets both to 0).
+    const before = { sinceLegendary: 5, sinceRare: 3 };
+    await setPity(before.sinceLegendary, before.sinceRare);
+    const res = await craft();
     const pity = await prisma.pityState.findUniqueOrThrow({ where: { userId_caseId: { userId, caseId } } });
-    expect(pity.sinceLegendary + pity.sinceRare).toBeGreaterThan(0);
+    expect({ sinceLegendary: pity.sinceLegendary, sinceRare: pity.sinceRare }).toEqual(nextPity(before, res.openings[0].tier.index, DEFAULT_DRAW_CONFIG));
+    expect(pity).not.toMatchObject(before);
+    expect(res.pity).toEqual(nextPity(before, res.openings[0].tier.index, DEFAULT_DRAW_CONFIG));
   });
 
   it("refuses an unavailable case, and the creator's own case", async () => {

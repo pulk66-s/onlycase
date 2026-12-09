@@ -1,9 +1,10 @@
 import { mediaKindOf } from "@/lib/media";
 import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
-import { craftCostOf, parseShardConfig } from "@/lib/draw/config";
+import { craftCostOf, parseDrawConfig, parseShardConfig } from "@/lib/draw/config";
 import { paidSpares } from "@/lib/draw/foil";
 import { prisma, type Tx } from "./db";
+import { drawExclusions, emptyRarities } from "./draw-pool";
 import { AppError } from "./errors";
 import { isEnabled } from "./flags";
 import { mediaUrls } from "./media-url";
@@ -16,10 +17,14 @@ export const releasedPhoto = { pendingAt: null } as const;
 /**
  * Records series completion if the user owns every drawable photo,
  * and grants them the bonus photos. Returns true only the first time.
+ * While `excludeHiddenFromDraws` is on, a photo the draws leave out (hidden by moderation) is no longer needed, and a hidden
+ * bonus photo is not granted (src/server/draw-pool.ts); while it is off, every released photo counts, as before.
  */
 export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: string, now: Date): Promise<boolean> {
-  const total = await tx.photo.count({ where: { seriesId, isBonus: false, ...releasedPhoto } });
-  const owned = await tx.inventoryItem.count({ where: { userId, photo: { seriesId, isBonus: false } } });
+  const excluded = await drawExclusions(tx, seriesId);
+  const notExcluded = excluded ? { id: { notIn: [...excluded] } } : {};
+  const total = await tx.photo.count({ where: { seriesId, isBonus: false, ...releasedPhoto, ...notExcluded } });
+  const owned = await tx.inventoryItem.count({ where: { userId, photo: { seriesId, isBonus: false, ...notExcluded } } });
   if (owned < total) return false;
 
   const created = await tx.seriesCompletion.createMany({
@@ -28,7 +33,7 @@ export async function completeSeriesIfDone(tx: Tx, userId: string, seriesId: str
   });
   if (created.count === 0) return false;
 
-  const bonuses = await tx.photo.findMany({ where: { seriesId, isBonus: true }, select: { id: true } });
+  const bonuses = await tx.photo.findMany({ where: { seriesId, isBonus: true, ...notExcluded }, select: { id: true } });
   for (const b of bonuses) {
     await tx.inventoryItem.upsert({
       where: { userId_photoId: { userId, photoId: b.id } },
@@ -87,13 +92,18 @@ export async function getCollection(userId: string, seriesSlug: string) {
       thumbUrl: quantity > 0 && !p.hiddenAt && mediaKindOf(p.storageKey) === "image" ? urls.photo(p.id, "thumb") : null,
     };
   });
-  const drawable = photos.filter((p) => !p.isBonus);
+  // While `excludeHiddenFromDraws` is on, the photos the draws leave out are not counted (completion no longer needs them),
+  // and a case with a rarity left without photos can't be opened (src/server/draw-pool.ts); while it is off (null),
+  // everything is as before.
+  const excluded = await drawExclusions(prisma, series.id);
+  const drawable = photos.filter((p) => !p.isBonus && !excluded?.has(p.id));
   // Cases the user can craft with this collection's shards (a creator can't open their own).
   const craftable = series.status === "LIVE" && series.creator.active && series.creator.userId !== userId;
-  const craftCases = craftable ? series.cases.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }), openingFx: readOpeningFx(c.openingFx) })) : [];
+  const openable = !excluded ? series.cases : series.cases.filter((c) => emptyRarities(parseDrawConfig(c.drawConfig), tiers, series.photos.filter((p) => !p.isBonus), excluded).length === 0);
+  const craftCases = craftable ? openable.map((c) => ({ slug: c.slug, name: c.name, cost: craftCostOf({ drawConfig: c.drawConfig, series }), openingFx: readOpeningFx(c.openingFx) })) : [];
   // The same cases, bought straight from the collection: only what the case page already shows publicly (name, prices,
   // and the odds per rarity, computed exactly as on the case page, so they sit next to the buy buttons).
-  const buyCases = craftable ? series.cases.map((c) => ({
+  const buyCases = craftable ? openable.map((c) => ({
     slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
     rates: rarityRates(c.drawConfig, series.rarities),
   })) : [];
