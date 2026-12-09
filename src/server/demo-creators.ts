@@ -4,7 +4,7 @@ import { drawConfigSchema, PITY_DISABLED, type DrawConfig } from "@/lib/draw/con
 import { planIssue, priceError } from "@/lib/creator-rules";
 import { goalIssue } from "@/lib/streak";
 import { termsVersionFor } from "@/lib/legal/company";
-import { SHARD_LADDER, TIER_PALETTE, shardConfigFromTiers, tierKey, type Tier } from "@/lib/rarity";
+import { SHARD_LADDER, TIER_PALETTE, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
 import { caseIssues } from "./creator";
 import { prisma } from "./db";
 import { download } from "./demo-media";
@@ -1215,7 +1215,7 @@ const NEW_CREATORS: CreatorSpec[] = [
         title: "Pistes cyclables absurdes",
         description: "Elles commencent bien, puis un poteau, un arbre, un escalier. Le chef-d'œuvre mène droit dans un mur.",
         query: "bike lane",
-        tiers: ["Peinture", "Trottoir", "Piège", "Chef-d'œuvre", "Piste qui mène dans un mur"],
+        tiers: ["Peinture", "Trottoir", "Piège", "Chef-d'œuvre", "Dans le mur"],
         photos: [
           [["Piste cyclable effacée", "faded bike lane"], ["Piste sur le trottoir", "sidewalk bike path"], ["Piste de 4 mètres", "short bike lane"], ["Logo vélo délavé", "bicycle road marking"], ["Piste pleine de feuilles", "leaves on bike path"]],
           [["Voiture garée sur la piste", "car parked bike lane"], ["Poubelles sur la piste", "bins on bike lane"], ["Piste qui traverse un arrêt de bus", "bus stop bike lane"], ["Piste en pavés", "cobblestone road"]],
@@ -1628,6 +1628,9 @@ export function tiersOf(spec: SeriesSpec): Tier[] {
   if ((spec.extra?.length ?? 0) > spec.tiers.length) throw new Error(`${spec.slug}: more extra photo lists than rarities.`);
   const tiers: Tier[] = [];
   spec.tiers.forEach((label, i) => tiers.push({ key: tierKey(label, tiers.map((t) => t.key)), label, color: TIER_PALETTE[i], shards: SHARD_LADDER[i] }));
+  // Same rules as a creator's rarities (setRarities): every reader of Series.rarities parses them with this schema.
+  const checked = tiersSchema.safeParse(tiers);
+  if (!checked.success) throw new Error(`${spec.slug}: invalid rarities: ${checked.error.message}`);
   return tiers;
 }
 
@@ -1757,10 +1760,12 @@ async function createSeries(creatorId: string, handle: string, spec: SeriesSpec)
 export async function syncSeries(creatorId: string, handle: string, spec: SeriesSpec): Promise<number> {
   const series = await prisma.series.findUnique({
     where: { slug: spec.slug },
-    select: { id: true, creatorId: true, photos: { select: { number: true } }, cases: { select: { slug: true } } },
+    select: { id: true, creatorId: true, rarities: true, photos: { select: { number: true } }, cases: { select: { slug: true } } },
   });
   if (!series || series.creatorId !== creatorId) return 0;
-  const tiers = tiersOf(spec);
+  // Photos store the rarity key: keep the keys already in the database, even if a rarity was renamed in the spec since.
+  const stored = parseTiers(series.rarities);
+  const tiers = tiersOf(spec).map((t, i) => ({ ...t, key: stored[i]?.key ?? t.key }));
   const cases = demoCases(spec, tiers).filter((c) => !series.cases.some((x) => x.slug === c.slug));
   const taken = new Set(series.photos.map((p) => p.number));
   const missing = numberedPhotos(spec).filter((p) => !taken.has(p.number));

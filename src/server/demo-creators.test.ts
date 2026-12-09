@@ -4,7 +4,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isFreePlan, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, planIssue, priceError } from "@/lib/creator-rules";
 import { DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
-import { DEFAULT_TIERS } from "@/lib/rarity";
+import { DEFAULT_TIERS, tiersSchema } from "@/lib/rarity";
 import { goalIssue } from "@/lib/streak";
 import { resetDb } from "../../test/db";
 import { prisma } from "./db";
@@ -120,6 +120,10 @@ describe("demo collections", () => {
     }
   });
 
+  it("have rarities that pass the same checks as a creator's", () => {
+    for (const s of all) expect([s.slug, tiersSchema.safeParse(tiersOf(s)).success]).toEqual([s.slug, true]);
+  });
+
   it("make the top rarity of the steep collections a 0.2% draw or less", () => {
     for (const s of all.filter((x) => x.steep && x.tiers.length >= 6)) {
       expect(drawConfigFor(s.tiers.length, { name: "x", price: 199 }, s.steep).rates.at(-1), s.slug).toBeLessThanOrEqual(0.002);
@@ -162,6 +166,26 @@ describe("syncSeries", () => {
     expect((await prisma.case.findMany({ where: { seriesId: seeded.id } })).map((c) => c.slug).sort()).toEqual(s.cases.map((c) => caseSlug(s.slug, c.name)).sort());
 
     expect(await syncSeries(creator.id, spec.handle, s)).toBe(0);
+  });
+
+  it("gives the added photos the rarity keys stored in the database, even after a rarity was renamed in the spec", async () => {
+    const spec = DEMO_CREATORS.find((c) => c.handle === "gerard_mobilier")!;
+    const s = spec.series.find((x) => x.slug === "chaises-de-caractere")!;
+    const first = s.photos.flat().length;
+    const stored = tiersOf(s).map((t, i) => ({ ...t, key: `OLD_${i}` }));
+    const user = await createUser({ email: "gerard@test.local", username: "gerard_mobilier", ageVerifiedAt: new Date() });
+    const creator = await prisma.creator.create({ data: { userId: user.id, handle: spec.handle, displayName: "[Bot] Gérard" } });
+    const seeded = await prisma.series.create({
+      data: {
+        creatorId: creator.id, slug: s.slug, title: s.title, status: "LIVE", rarities: stored, shardConfig: DEFAULT_SHARD_CONFIG,
+        photos: { create: numberedPhotos(s).slice(0, first).map((p) => ({ number: p.number, title: p.title, rarity: stored[p.tier].key, storageKey: `old-${p.number}` })) },
+      },
+    });
+
+    await syncSeries(creator.id, spec.handle, s);
+
+    const added = await prisma.photo.findMany({ where: { seriesId: seeded.id, number: { gt: first } }, orderBy: { number: "asc" } });
+    expect(added.map((p) => p.rarity)).toEqual(numberedPhotos(s).slice(first).map((p) => stored[p.tier].key));
   });
 
   it("leaves alone a collection with the same slug that belongs to someone else", async () => {
