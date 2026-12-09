@@ -135,7 +135,8 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         <ul>
           <li>The service is under development: features may be added, changed, suspended or removed at any time, without notice.</li>
           <li>Its availability is not guaranteed: interruptions, errors and frequent updates are possible during the beta.</li>
-          <li>As long as payment is shown as simulated (the “Payment simulated” notice under the purchase buttons), no real payment is requested or charged: purchases are made with play money, which has no value, and give rise to no invoice and no refund. Cases, photos, shards ✦ and credits obtained this way have no monetary value. <V>[À DÉCIDER: what happens, at the end of the beta, to the collections, shards and credits obtained with play money (kept or reset)]</V></li>
+          <li>As long as payment is shown as simulated (the “Payment simulated” notice under the purchase buttons), no real payment is requested or charged: purchases are made with play money, which has no value, and give rise to no invoice and no refund. </li>
+          <li>Everything obtained during the beta (cases, photos, shards ✦, credits, offered cases, beta points) has no monetary value and will be deleted at the end of the beta, with no conversion or compensation of any kind: the public service will start with clean data.</li>
           <WithFlag flag="betaScore">
             <li>Beta points (rated feedback, accepted feature requests<WithFlag flag="quests">, quests</WithFlag>) reward your participation; they have no monetary value and cannot be assigned or converted. <V>[À DÉCIDER: the beta space says “the best testers will be rewarded in a contest at the end of the beta”: nature of the rewards and contest rules to be written]</V></li>
           </WithFlag>
@@ -198,31 +199,24 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       {/* DRAFT for the lawyer (LEGAL_TODO, refund policy): src/server/purchases.ts (confirmPayment: payment and draws in one transaction, idempotency key), src/server/subscriptions.ts, prisma/schema.prisma (PurchaseStatus). */}
       <h2>4. Refunds</h2>
       <p>
-        A case is digital content supplied immediately: as soon as the payment is confirmed, the draws are performed, in the same
-        operation. The result of a draw, made at random according to the published probabilities, does not justify a refund: a
-        duplicate, a low rarity or an incomplete collection are not defects.
+        A case is digital content not supplied on a tangible medium and delivered immediately: as soon as the payment is confirmed,
+        the draws are performed, in the same operation. You asked for this immediate performance and expressly waived your right of
+        withdrawal (section 3; Article L.221-28, 13° of the French Consumer Code). Consequently, <b>an opened case is never
+        refunded</b>, whatever the result of the draw (duplicate, rarity, incomplete collection).
       </p>
-      <p>We refund in full:</p>
+      <p>The following remain due, because the law requires them:</p>
       <ul>
-        <li>a payment charged without the corresponding draws being performed;</li>
-        <li>the same purchase charged twice;</li>
-        <li>a purchase affected by a confirmed technical error on our side, in particular a draw that does not match the published probabilities or that the seed verification does not confirm;</li>
-        <li>a subscription period charged after your cancellation or after the subscription ended;</li>
-        <li>the credited and unopened cases of a paid subscription that can no longer be opened because the collection was permanently taken off sale or the creator’s account was closed, pro rata to the price of the periods concerned. <V>[À DÉCIDER: refund or other compensation, and after how long a removal from sale counts as permanent]</V></li>
+        <li><b>Legal guarantee of conformity</b> (Articles L.224-25-1 et seq. of the French Consumer Code, section 6): if content is not supplied or does not work because of a technical fault on our side (for example a drawn photo that does not display), we supply it again or bring it into conformity; if that is impossible, you can obtain a price reduction or the termination of the contract and a refund, under the conditions set by law.</li>
+        <li><b>Payment errors with no case delivered</b>: the same purchase charged twice, or a payment charged without the corresponding draws being performed, is refunded in full.</li>
+        <li><b>Subscriptions</b>: a period charged after your cancellation took effect or after the subscription ended is refunded; the credited and unopened cases of a paid subscription that can no longer be opened because the collection was permanently taken off sale or the creator’s account was closed are refunded pro rata to the price of the periods concerned. <V>[À DÉCIDER: after how long a removal from sale counts as permanent]</V></li>
       </ul>
       <p>
-        If content does not conform (for example a photo that does not display), the legal guarantee of conformity applies
-        (section 6): we bring it into conformity and, failing that, you can obtain a price reduction or the termination of the
-        contract and a refund, under the conditions set by law.
-      </p>
-      <p>
-        To ask for a refund, write to us at <V>{C.email}</V> with the purchase ID or the invoice number. The refund is made to the
-        payment method used, within <V>[À DÉCIDER: time limit; at most 14 days for a lack of conformity]</V>, and gives rise to a
-        credit note. <V>[À DÉCIDER: what happens to the photos obtained through a refunded purchase (removed from the collection or kept); consequences of a chargeback with the bank]</V>
+        For any request, write to us at <V>{C.email}</V> with the purchase ID or the invoice number. The refund is made to the
+        payment method used, within the time limits set by law, and gives rise to a credit note.
       </p>
       <p>
         Free openings (cases crafted with shards ✦, offered cases, referral credits) and play-money purchases during the beta give
-        rise to no cash refund. <V>[À DÉCIDER: after a technical error on a free opening, restore the shards or credit used (no tool today)]</V>
+        rise to no refund.
       </p>
       <h2>5. Spending limit</h2>
       <p>

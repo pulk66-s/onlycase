@@ -132,7 +132,8 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         <ul>
           <li>Le service est en cours de développement : des fonctionnalités peuvent être ajoutées, modifiées, suspendues ou retirées à tout moment, sans préavis.</li>
           <li>Sa disponibilité n’est pas garantie : interruptions, erreurs et mises à jour fréquentes sont possibles pendant la bêta.</li>
-          <li>Tant que le paiement est indiqué comme simulé (mention « Paiement simulé » sous les boutons d’achat), aucun paiement réel n’est demandé ni débité : les achats se font en argent fictif, sans valeur, et ne donnent lieu ni à une facture ni à un remboursement. Les caisses, photos, éclats ✦ et crédits obtenus ainsi n’ont aucune valeur monétaire. <V>[À DÉCIDER : sort, à la fin de la bêta, des collections, éclats et crédits obtenus en argent fictif (conservés ou remis à zéro)]</V></li>
+          <li>Tant que le paiement est indiqué comme simulé (mention « Paiement simulé » sous les boutons d’achat), aucun paiement réel n’est demandé ni débité : les achats se font en argent fictif, sans valeur, et ne donnent lieu ni à une facture ni à un remboursement. </li>
+          <li>Tout ce qui est obtenu pendant la bêta (caisses, photos, éclats ✦, crédits, cases offertes, points bêta) n’a aucune valeur monétaire et sera supprimé à la fin de la bêta, sans conversion ni compensation d’aucune sorte : le service public démarrera avec des données vierges.</li>
           <WithFlag flag="betaScore">
             <li>Les points bêta (retours notés, demandes de fonctionnalités acceptées<WithFlag flag="quests">, quêtes</WithFlag>) récompensent votre participation ; ils n’ont aucune valeur monétaire et ne peuvent être ni cédés ni convertis. <V>[À DÉCIDER : l’espace bêta annonce que « les meilleurs testeurs seront récompensés lors d’un concours à la fin de la bêta » : nature des récompenses et règlement du concours à rédiger]</V></li>
           </WithFlag>
@@ -196,31 +197,25 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       {/* BROUILLON pour l’avocat (LEGAL_TODO, politique de remboursement) : src/server/purchases.ts (confirmPayment : paiement et tirages dans la même transaction, clé d’idempotence), src/server/subscriptions.ts, prisma/schema.prisma (PurchaseStatus). */}
       <h2>4. Remboursements</h2>
       <p>
-        Une caisse est un contenu numérique fourni immédiatement : dès que le paiement est confirmé, les tirages sont effectués, dans
-        la même opération. Le résultat d’un tirage, tiré au hasard selon les probabilités publiées, ne justifie pas de remboursement :
-        un doublon, une rareté basse ou une collection incomplète ne sont pas des défauts.
+        Une caisse est un contenu numérique fourni sans support matériel et livré immédiatement : dès que le paiement est confirmé,
+        les tirages sont effectués, dans la même opération. Vous avez demandé cette exécution immédiate et renoncé expressément à
+        votre droit de rétractation (article 3 ; article L.221-28, 13° du Code de la consommation). En conséquence, <b>une caisse
+        ouverte n’est jamais remboursée</b>, quel que soit le résultat du tirage (doublon, rareté, collection incomplète).
       </p>
-      <p>Nous vous remboursons intégralement :</p>
+      <p>Restent dus, parce que la loi l’impose :</p>
       <ul>
-        <li>un paiement débité sans que les tirages correspondants aient été effectués ;</li>
-        <li>un même achat débité deux fois ;</li>
-        <li>un achat affecté par une erreur technique avérée de notre part, notamment un tirage qui ne correspond pas aux probabilités publiées ou que la vérification par graines ne confirme pas ;</li>
-        <li>une période d’abonnement facturée après votre résiliation ou après la fin de l’abonnement ;</li>
-        <li>les cases d’un abonnement payant, créditées et non ouvertes, qui ne peuvent plus être ouvertes parce que la collection a été retirée définitivement de la vente ou que le compte du créateur a été fermé, au prorata du prix des périodes concernées. <V>[À DÉCIDER : remboursement ou autre compensation, et délai au-delà duquel un retrait de la vente est considéré comme définitif]</V></li>
+        <li><b>Garantie légale de conformité</b> (articles L.224-25-1 et suivants du Code de la consommation, article 6) : si un contenu n’est pas fourni ou ne fonctionne pas à cause d’un défaut technique de notre part (par exemple une photo tirée qui ne s’affiche pas), nous le fournissons de nouveau ou le rendons conforme ; si c’est impossible, vous pouvez obtenir une réduction du prix ou la résolution du contrat et son remboursement, dans les conditions prévues par la loi.</li>
+        <li><b>Erreurs de paiement sans caisse livrée</b> : un même achat débité deux fois, ou un paiement débité sans que les tirages correspondants aient été effectués, est remboursé intégralement.</li>
+        <li><b>Abonnements</b> : une période facturée après que votre résiliation a pris effet ou après la fin de l’abonnement est remboursée ; les cases d’un abonnement payant, créditées et non ouvertes, qui ne peuvent plus être ouvertes parce que la collection a été retirée définitivement de la vente ou que le compte du créateur a été fermé, sont remboursées au prorata du prix des périodes concernées. <V>[À DÉCIDER : délai au-delà duquel un retrait de la vente est considéré comme définitif]</V></li>
       </ul>
       <p>
-        Si un contenu n’est pas conforme (par exemple une photo qui ne s’affiche pas), la garantie légale de conformité s’applique
-        (article 6) : nous le rendons conforme et, à défaut, vous pouvez obtenir une réduction du prix ou la résolution du contrat et
-        son remboursement, dans les conditions prévues par la loi.
-      </p>
-      <p>
-        Pour demander un remboursement, écrivez-nous à <V>{C.email}</V> en indiquant l’identifiant de l’achat ou le numéro de la
-        facture. Le remboursement est fait sur le moyen de paiement utilisé, dans un délai de <V>[À DÉCIDER : délai ; 14 jours au plus en cas de défaut de conformité]</V>,
-        et donne lieu à une facture d’avoir. <V>[À DÉCIDER : sort des photos obtenues par un achat remboursé (retirées de la collection ou conservées) ; conséquences d’une contestation de paiement auprès de la banque]</V>
+        Pour toute demande, écrivez-nous à <V>{C.email}</V> en indiquant l’identifiant de l’achat ou le numéro de la facture. Le
+        remboursement est fait sur le moyen de paiement utilisé, dans les délais prévus par la loi, et donne lieu à une facture
+        d’avoir.
       </p>
       <p>
         Les ouvertures gratuites (caisses fabriquées avec des éclats ✦, cases offertes, crédits de parrainage) et les achats en argent
-        fictif pendant la bêta ne donnent lieu à aucun remboursement en argent. <V>[À DÉCIDER : en cas d’erreur technique sur une ouverture gratuite, rétablir les éclats ou le crédit utilisé (aucun outil aujourd’hui)]</V>
+        fictif pendant la bêta ne donnent lieu à aucun remboursement.
       </p>
       <h2>5. Plafond de dépenses</h2>
       <p>
