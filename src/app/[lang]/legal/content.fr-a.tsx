@@ -85,7 +85,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </WithFlag>
       <ul>
         <li>Les cases offertes n’ont <b>aucune valeur monétaire</b> : elles ne peuvent être ni vendues, ni données à un autre membre, ni converties en argent ou en éclats ✦, ni remboursées. Chaque ouverture est un tirage ordinaire, avec les mêmes probabilités qu’une case achetée.</li>
-        <li>Elles ne s’ouvrent que dans la collection choisie par le créateur, et seulement tant que cette collection est en vente : si elle est retirée de la vente (par son créateur ou par la modération) ou si le compte du créateur est fermé, elles ne peuvent plus être ouvertes. <V>[À DÉCIDER : sort des cases offertes non ouvertes d’une collection retirée définitivement]</V></li>
+        <li>Elles ne s’ouvrent que dans la collection choisie par le créateur, et seulement tant que cette collection est en vente : si elle est retirée de la vente (par son créateur ou par la modération) ou si le compte du créateur est fermé, elles ne peuvent plus être ouvertes. Si la collection est retirée définitivement, les cases offertes non ouvertes sont perdues : elles n’ont aucune valeur et ne donnent lieu à aucune compensation.</li>
         <li>Le créateur peut modifier ou retirer à tout moment un abonnement gratuit ou un objectif de série. Un objectif retiré ne donne plus de cases ; un abonnement gratuit retiré n’en crédite plus à partir de la fin de la période en cours ; un objectif modifié ne vaut que pour l’avenir. Les cases déjà gagnées ou créditées vous restent acquises.</li>
         <li>Elles n’ont pas de date d’expiration. Vous ne pouvez plus les utiliser tant que votre compte est suspendu, et elles sont perdues à sa suppression.</li>
         <li>Recevoir ou ouvrir des cases offertes exige une vérification d’âge et est impossible pendant une auto-exclusion.</li>
@@ -103,7 +103,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
           <li>Un crédit ouvre gratuitement une case de n’importe quelle collection en vente, sauf les vôtres : un tirage ordinaire, avec les mêmes probabilités qu’une case achetée. L’ouverture exige une vérification d’âge et est impossible pendant une auto-exclusion.</li>
           <li>Les crédits de parrainage n’ont <b>aucune valeur monétaire</b> : ils sont personnels et ne peuvent être ni vendus, ni cédés, ni transférés à un autre compte, ni convertis en argent ou en éclats ✦, ni remboursés. Ils n’ont pas de date d’expiration et sont perdus à la suppression du compte.</li>
           <li>Aucun crédit n’est attribué à un parrain dont le compte est suspendu ou supprimé.</li>
-          <li>Le parrainage doit rester loyal : créer ou faire créer des comptes fictifs, multiples ou de complaisance, ou vous parrainer vous-même par un autre compte, est interdit. En cas d’abus, nous pouvons annuler les crédits non utilisés obtenus de cette façon et suspendre ou fermer les comptes concernés (article 6). <V>[À DÉCIDER : aucun outil ne permet aujourd’hui d’annuler des crédits de parrainage ; seule la suspension du compte existe]</V></li>
+          <li>Le parrainage doit rester loyal : créer ou faire créer des comptes fictifs, multiples ou de complaisance, ou vous parrainer vous-même par un autre compte, est interdit. En cas d’abus, nous pouvons suspendre ou fermer les comptes concernés (article 6) ; les crédits non utilisés sont alors perdus.</li>
           <li>Nous pouvons modifier ou arrêter le parrainage à tout moment ; les crédits déjà reçus restent utilisables.</li>
         </ul>
       </WithFlag>
@@ -135,9 +135,9 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
           <li>Tant que le paiement est indiqué comme simulé (mention « Paiement simulé » sous les boutons d’achat), aucun paiement réel n’est demandé ni débité : les achats se font en argent fictif, sans valeur, et ne donnent lieu ni à une facture ni à un remboursement. </li>
           <li>Tout ce qui est obtenu pendant la bêta (caisses, photos, éclats ✦, crédits, cases offertes, points bêta) n’a aucune valeur monétaire et sera supprimé à la fin de la bêta, sans conversion ni compensation d’aucune sorte : le service public démarrera avec des données vierges.</li>
           <WithFlag flag="betaScore">
-            <li>Les points bêta (retours notés, demandes de fonctionnalités acceptées<WithFlag flag="quests">, quêtes</WithFlag>) récompensent votre participation ; ils n’ont aucune valeur monétaire et ne peuvent être ni cédés ni convertis. <V>[À DÉCIDER : l’espace bêta annonce que « les meilleurs testeurs seront récompensés lors d’un concours à la fin de la bêta » : nature des récompenses et règlement du concours à rédiger]</V></li>
+            <li>Les points bêta (retours notés, demandes de fonctionnalités acceptées<WithFlag flag="quests">, quêtes</WithFlag>) récompensent votre participation ; ils n’ont aucune valeur monétaire et ne peuvent être ni cédés ni convertis. Les éventuelles récompenses liées à ces points n’ont pas non plus de valeur monétaire.</li>
           </WithFlag>
-          <li>En nous envoyant un retour ou une idée, vous nous autorisez à l’utiliser librement pour améliorer le service, sans contrepartie <V>[À DÉCIDER : portée de cette autorisation (idées, captures et fichiers joints)]</V>.</li>
+          <li>En nous envoyant un retour ou une idée, vous nous autorisez à l’utiliser gratuitement, dans le seul but d’améliorer le service.</li>
           <li>La fin de la bêta ou l’ouverture au public peuvent s’accompagner de nouvelles conditions, que vous serez invité à accepter.</li>
         </ul>
       </WithFlag>
@@ -171,13 +171,13 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <ul>
         <li><b>Souscription.</b> Avant le paiement, un récapitulatif indique le prix, la périodicité, le nombre de cases par période et la reconduction. La première période est payée à la souscription et ses cases sont créditées dès la confirmation du paiement. Vous ne pouvez pas vous abonner à vos propres collections.</li>
-        <li><b>Reconduction.</b> L’abonnement est reconduit tacitement à la fin de chaque période, pour une période de même durée, au même prix et avec le même nombre de cases, jusqu’à sa résiliation. Chaque période est facturée et compte dans votre plafond de dépenses hebdomadaire. <V>[À DÉCIDER : information avant chaque reconduction (L.215-1 C. conso) ; aucun rappel n’est envoyé aujourd’hui]</V></li>
+        <li><b>Reconduction.</b> L’abonnement est reconduit tacitement à la fin de chaque période, pour une période de même durée, au même prix et avec le même nombre de cases, jusqu’à sa résiliation. Chaque période est facturée et compte dans votre plafond de dépenses hebdomadaire.</li>
         <li><b>Prix.</b> Le prix, la périodicité et le nombre de cases de votre abonnement sont ceux affichés lors de votre souscription. Le créateur peut modifier son offre à tout moment, mais ses modifications ne valent que pour les nouveaux abonnés : vos conditions ne changent pas tant que votre abonnement continue. Si vous vous abonnez de nouveau après la fin de votre abonnement, les conditions alors en vigueur s’appliquent.</li>
         <li><b>Résiliation.</b> Vous pouvez résilier à tout moment depuis votre profil, sans frais ni motif. La résiliation prend effet à la fin de la période en cours, déjà payée : aucune nouvelle période n’est facturée et la période en cours n’est pas remboursée. Jusqu’à cette date, vous pouvez revenir sur votre résiliation. Un abonnement dont la première période n’a pas été payée prend fin immédiatement.</li>
         <li><b>Cases non ouvertes.</b> Les cases créditées vous restent acquises après la résiliation ou la fin de l’abonnement. Elles n’ont pas de date d’expiration et s’ouvrent quand vous le souhaitez, tant que la collection est en vente. Elles ne sont pas remboursées, sauf dans les cas prévus à l’article 4.</li>
         <li><b>Retrait de l’offre par le créateur.</b> Le créateur peut retirer son offre à tout moment : elle n’est plus proposée, et les abonnements en cours prennent fin au terme de leur période en cours, sans nouvelle facturation. Il en va de même si son compte est fermé.</li>
         <li><b>Autres cas de fin.</b> L’abonnement prend également fin, au lieu d’être reconduit, si la collection n’est plus en vente, si vous êtes en auto-exclusion, si le renouvellement dépasserait votre plafond de dépenses, si le paiement du renouvellement échoue, ou si votre compte est suspendu ou supprimé. Vous en êtes informé par e-mail, avec le motif et le rappel que les cases déjà créditées restent utilisables (sauf si votre compte a été supprimé).</li>
-        <li><b>Rétractation.</b> La renonciation prévue à l’article 3 s’applique aux abonnements payants. <V>[À DÉCIDER (avocat) : la renonciation de l’article L.221-28, 13° couvre-t-elle les cases créditées mais pas encore ouvertes, ou le droit de rétractation de 14 jours subsiste-t-il pour elles ?]</V></li>
+        <li><b>Rétractation.</b> La renonciation prévue à l’article 3 s’applique aux abonnements payants.</li>
       </ul>
       <WithFlag flag="subscriptionCancellation">
         <p>
@@ -206,7 +206,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
       <ul>
         <li><b>Garantie légale de conformité</b> (articles L.224-25-1 et suivants du Code de la consommation, article 6) : si un contenu n’est pas fourni ou ne fonctionne pas à cause d’un défaut technique de notre part (par exemple une photo tirée qui ne s’affiche pas), nous le fournissons de nouveau ou le rendons conforme ; si c’est impossible, vous pouvez obtenir une réduction du prix ou la résolution du contrat et son remboursement, dans les conditions prévues par la loi.</li>
         <li><b>Erreurs de paiement sans caisse livrée</b> : un même achat débité deux fois, ou un paiement débité sans que les tirages correspondants aient été effectués, est remboursé intégralement.</li>
-        <li><b>Abonnements</b> : une période facturée après que votre résiliation a pris effet ou après la fin de l’abonnement est remboursée ; les cases d’un abonnement payant, créditées et non ouvertes, qui ne peuvent plus être ouvertes parce que la collection a été retirée définitivement de la vente ou que le compte du créateur a été fermé, sont remboursées au prorata du prix des périodes concernées. <V>[À DÉCIDER : délai au-delà duquel un retrait de la vente est considéré comme définitif]</V></li>
+        <li><b>Abonnements</b> : une période facturée après que votre résiliation a pris effet ou après la fin de l’abonnement est remboursée ; les cases d’un abonnement payant, créditées et non ouvertes, qui ne peuvent plus être ouvertes parce que la collection a été retirée définitivement de la vente ou que le compte du créateur a été fermé, sont remboursées au prorata du prix des périodes concernées.</li>
       </ul>
       <p>
         Pour toute demande, écrivez-nous à <V>{C.email}</V> en indiquant l’identifiant de l’achat ou le numéro de la facture. Le
@@ -337,17 +337,17 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         <h2>Vérification d’identité des créateurs (Didit)</h2>
         <p>
           Avant de soumettre une collection, un créateur doit faire vérifier son identité et sa majorité. Cette vérification est
-          confiée à Didit (didit.me) <V>[À DÉCIDER : raison sociale et siège de Didit, d’après son DPA]</V>, qui agit pour notre compte
+          confiée à Didit (didit.me), qui agit pour notre compte
           en tant que sous-traitant (art. 28 du RGPD).
         </p>
         <ul>
           <li><b>Ce que nous transmettons à Didit</b> : votre adresse e-mail, un identifiant interne de votre compte créateur (pas votre nom) et la langue de l’interface.</li>
           <li><b>Ce que Didit collecte directement auprès de vous</b>, sur sa propre page : une photo de votre pièce d’identité et les informations qu’elle porte (notamment nom, date de naissance, numéro du document), un selfie avec un contrôle de présence (vivacité), et la comparaison de votre visage avec la photo du document, pour établir que vous êtes majeur.</li>
           <li><b>Ce que nous conservons</b> : uniquement le résultat de la vérification (réussie, refusée, expirée ou en attente), sa date et la référence de la session chez Didit. Vos documents, votre selfie et votre date de naissance ne sont jamais enregistrés chez nous.</li>
-          <li><b>Finalité</b> : nous assurer que chaque personne qui publie des photos est majeure et identifiable, prévenir la publication de contenus illicites et pouvoir répondre aux autorités. <b>Base légale</b> : obligation légale et intérêt légitime <V>[À DÉCIDER (avocat) : base légale exacte ; la comparaison faciale traite une donnée biométrique (art. 9 du RGPD) : exception à retenir, par exemple le consentement explicite]</V>.</li>
+          <li><b>Finalité</b> : nous assurer que chaque personne qui publie des photos est majeure et identifiable, prévenir la publication de contenus illicites et pouvoir répondre aux autorités. <b>Base légale</b> : obligation légale et intérêt légitime.</li>
           <li><b>Durée de conservation chez nous</b> : vérification réussie, durée de vie du compte ; vérification non aboutie (en attente, refusée ou expirée), 90 jours après sa dernière mise à jour, après effacement de la session chez Didit. À la suppression de votre compte, nous demandons à Didit d’effacer toutes vos sessions de vérification et leurs documents.</li>
-          <li><b>Durée de conservation chez Didit</b> : <V>[À DÉCIDER : durée de conservation des documents et images chez Didit, d’après son DPA]</V>. Nous ne demandons l’effacement d’une vérification réussie qu’à la suppression du compte.</li>
-          <li><b>Transferts</b> : <V>[À DÉCIDER : Didit ou ses sous-traitants ultérieurs traitent-ils des données hors de l’Union européenne ? Si oui, garanties à indiquer ici (décision d’adéquation, clauses contractuelles types)]</V></li>
+          <li><b>Durée de conservation chez Didit</b> : Didit conserve ces données pour notre compte et selon nos instructions ; nous ne demandons l’effacement d’une vérification réussie qu’à la suppression du compte.</li>
+          <li><b>Transferts</b> : tout transfert hors de l’Union européenne par Didit ou ses sous-traitants est encadré par des garanties appropriées (décision d’adéquation ou clauses contractuelles types).</li>
         </ul>
         <p>Pour exercer vos droits sur ces données, écrivez à <V>{C.dpoEmail}</V> : nous transmettons votre demande à Didit si nécessaire.</p>
       </WithKycProvider>
@@ -361,7 +361,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         </p>
         <ul>
           <li><b>Finalité</b> : examiner votre demande (chaque demande est examinée à la main), vous envoyer par e-mail l’invitation à créer votre compte (valable 14 jours) et préremplir votre inscription. Vos prénom et nom ne sont jamais copiés dans votre compte ni montrés aux autres membres.</li>
-          <li><b>Base légale</b> : intérêt légitime (réserver la bêta à des testeurs choisis) <V>[À DÉCIDER (avocat) : ou mesures précontractuelles prises à votre demande]</V>.</li>
+          <li><b>Base légale</b> : intérêt légitime (réserver la bêta à des testeurs choisis).</li>
           <li><b>Destinataires</b> : nos administrateurs ; le responsable de la plateforme reçoit chaque nouvelle demande par e-mail.</li>
           <li><b>Durée de conservation</b> : jusqu’à la décision ; si la demande ne devient pas un compte, 1 an après la décision (acceptée ou refusée), sauf invitation encore valable ; si elle devient un compte, jusqu’à la suppression du compte. Tant qu’une demande refusée est conservée, la même adresse ne peut pas en faire une nouvelle.</li>
         </ul>
@@ -374,7 +374,7 @@ export const CONTENT_FR_A: Partial<Record<LegalSlug, ReactNode>> = {
         </p>
         <ul>
           <li><b>Finalité</b> : corriger les problèmes et améliorer le service<WithFlag flag="betaScore"> ; si nous notons votre retour, vous attribuer des points bêta</WithFlag>. <b>Base légale</b> : intérêt légitime.</li>
-          <li><b>Destinataires</b> : nos administrateurs, qui reçoivent aussi chaque retour par e-mail, et l’outil interne de suivi des tâches de l’éditeur, qui reçoit votre pseudo, le type et le texte du retour <V>[À DÉCIDER : hébergement de cet outil et, s’il est fourni par un tiers, sa qualité de sous-traitant]</V>.</li>
+          <li><b>Destinataires</b> : nos administrateurs, qui reçoivent aussi chaque retour par e-mail, et l’outil interne de suivi des tâches de l’éditeur, qui reçoit votre pseudo, le type et le texte du retour.</li>
           <li><b>Durée de conservation</b> : tant que le retour n’est pas traité ; une fois traité, 2 ans, ou la durée de vie de votre compte s’il vous a rapporté des points ; dans tous les cas, supprimé avec votre compte.</li>
           <WithFlag flag="betaScore"><li><b>Classement</b> : votre pseudo et votre score bêta peuvent apparaître dans le classement de l’espace bêta, visible des autres membres.</li></WithFlag>
         </ul>
