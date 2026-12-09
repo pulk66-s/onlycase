@@ -40,6 +40,8 @@ export type NewsletterItem = {
   note: string;
   /** Changed by the super admin: automatic passes leave it alone. */
   edited: boolean;
+  /** Deleted by the super admin: kept (never sent, not shown) so no automatic pass brings it back. */
+  removed?: boolean;
 };
 
 export const MAX_ITEMS = 60;
@@ -66,9 +68,13 @@ const itemInput = z.object({
 });
 export type NewsletterItemInput = z.input<typeof itemInput>;
 
+/** The version the super admin was looking at (`updatedAt` of the panel's copy): a draft changed since is refused. */
+const seenVersion = z.coerce.date();
+
 /** Body of the super admin's save. */
 export const newsletterEdit = z.object({
   week: z.string().max(10),
+  updatedAt: seenVersion,
   subject: z.string().max(200),
   intro: z.string().max(MAX_TEXT),
   outro: z.string().max(MAX_TEXT),
@@ -161,10 +167,14 @@ function periodOf(week: string) {
   return period;
 }
 
-async function draftOf(week: string) {
+const CHANGED = () => new AppError("INVALID_INPUT", "The newsletter changed meanwhile: reload it.");
+
+/** The draft of `week`; with `seen`, only if it is still the version the super admin looked at (the Claude job may have pushed since). */
+async function draftOf(week: string, seen?: Date) {
   const n = await prisma.newsletter.findUnique({ where: { week } });
   if (!n) throw new AppError("NOT_FOUND");
   if (n.status !== "DRAFT") throw new AppError("INVALID_INPUT", "This newsletter was already sent or skipped.");
+  if (seen && +seen !== +n.updatedAt) throw CHANGED();
   return n;
 }
 
@@ -174,7 +184,7 @@ async function saveItems(n: Newsletter, items: NewsletterItem[], data: Prisma.Ne
     where: { id: n.id, status: "DRAFT", updatedAt: n.updatedAt },
     data: { ...data, items: items as unknown as Prisma.InputJsonValue },
   });
-  if (count === 0) throw new AppError("INVALID_INPUT", "The newsletter changed meanwhile: reload it.");
+  if (count === 0) throw CHANGED();
 }
 
 /** The weekly Claude job's items for a week (default: the last full one); drafted first when needed. */
@@ -195,9 +205,12 @@ export async function pushNewsletterItems(input: z.input<typeof newsletterPush>,
  */
 export async function saveNewsletter(input: z.input<typeof newsletterEdit>) {
   const edit = newsletterEdit.parse(input);
-  const n = await draftOf(edit.week);
+  const n = await draftOf(edit.week, edit.updatedAt);
   const before = new Map(itemsOf(n).map((i) => [i.id, i]));
-  const items = edit.items.map((i) => {
+  const kept = new Set(edit.items.map((i) => i.id).filter(Boolean));
+  // Deleted items that came from a pass (a ref) stay as hidden tombstones, so that pass never adds them again.
+  const tombstones = [...before.values()].filter((i) => i.ref && !kept.has(i.id)).map((i) => ({ ...i, include: false, edited: true, removed: true }));
+  const items = edit.items.filter((i) => !(i.id && before.get(i.id)?.removed)).map((i) => {
     const old = i.id ? before.get(i.id) : undefined;
     if (!old) return toItem(i, "manual", true);
     const next = toItem(i, old.source, old.edited, old.id);
@@ -206,7 +219,7 @@ export async function saveNewsletter(input: z.input<typeof newsletterEdit>) {
   });
   const subject = edit.subject.trim();
   if (!subject) throw new AppError("INVALID_INPUT", "Write a subject.");
-  await saveItems(n, items, { subject, intro: edit.intro, outro: edit.outro });
+  await saveItems(n, [...items, ...tombstones].slice(0, MAX_ITEMS * 2), { subject, intro: edit.intro, outro: edit.outro });
   return prisma.newsletter.findUniqueOrThrow({ where: { id: n.id } });
 }
 
@@ -240,25 +253,28 @@ export async function sendNewsletterTest(admin: { id: string; email: string; use
  * Sends the newsletter to every reachable member who didn't unsubscribe. The row is claimed first (DRAFT → SENT), so it is
  * never sent twice; if recording the broadcast fails it goes back to DRAFT. The caller runs `deliverBroadcast` after the response.
  */
-export async function sendNewsletter(adminId: string, week: string) {
+export async function sendNewsletter(adminId: string, week: string, seen?: Date) {
   await requireFlag("newsletter");
-  const n = await draftOf(week);
+  const n = await draftOf(week, seen);
   const msg = sendable(n);
   const claimed = await prisma.newsletter.updateMany({ where: { id: n.id, status: "DRAFT", updatedAt: n.updatedAt }, data: { status: "SENT", sentAt: new Date() } });
-  if (claimed.count === 0) throw new AppError("INVALID_INPUT", "The newsletter changed meanwhile: reload it.");
+  if (claimed.count === 0) throw CHANGED();
+  let created: Awaited<ReturnType<typeof createBroadcast>>;
   try {
-    const { broadcast, recipients } = await createBroadcast(adminId, { ...msg, audience: "ALL" }, { newsletter: true });
-    await prisma.newsletter.update({ where: { id: n.id }, data: { broadcastId: broadcast.id } });
-    return { broadcastId: broadcast.id, recipients: recipients.length };
+    created = await createBroadcast(adminId, { ...msg, audience: "ALL" }, { newsletter: true });
   } catch (e) {
+    // Nothing was recorded: the draft can be sent again.
     await prisma.newsletter.update({ where: { id: n.id }, data: { status: "DRAFT", sentAt: null } });
     throw e;
   }
+  // The broadcast exists (and resumeBroadcasts would deliver it): the newsletter stays SENT even if this link fails.
+  await prisma.newsletter.update({ where: { id: n.id }, data: { broadcastId: created.broadcast.id } }).catch((e) => console.error("[newsletter] broadcast link", e));
+  return { broadcastId: created.broadcast.id, recipients: created.recipients.length };
 }
 
 /** Nothing worth sending this week (or sent by hand): the draft is set aside. `undo` brings a skipped one back. */
-export async function skipNewsletter(week: string, undo = false) {
-  const { count } = await prisma.newsletter.updateMany({ where: { week, status: undo ? "SKIPPED" : "DRAFT" }, data: { status: undo ? "DRAFT" : "SKIPPED" } });
+export async function skipNewsletter(week: string, undo = false, seen?: Date) {
+  const { count } = await prisma.newsletter.updateMany({ where: { week, status: undo ? "SKIPPED" : "DRAFT", ...(seen && !undo ? { updatedAt: seen } : {}) }, data: { status: undo ? "DRAFT" : "SKIPPED" } });
   if (count === 0) throw new AppError("NOT_FOUND");
 }
 
@@ -268,7 +284,7 @@ export const newsletterAudience = () =>
 
 const view = (n: Newsletter) => ({
   id: n.id, week: n.week, periodStart: n.periodStart, periodEnd: n.periodEnd, status: n.status, subject: n.subject, intro: n.intro, outro: n.outro,
-  items: itemsOf(n), notifiedAt: n.notifiedAt, broadcastId: n.broadcastId, sentAt: n.sentAt, updatedAt: n.updatedAt,
+  items: itemsOf(n).filter((i) => !i.removed), notifiedAt: n.notifiedAt, broadcastId: n.broadcastId, sentAt: n.sentAt, updatedAt: n.updatedAt,
 });
 
 /** The panel: the latest newsletters, newest week first, with how many members one would reach and whether sending is on. */
@@ -298,7 +314,7 @@ export async function newsletterContext(week: string | undefined, now = new Date
       key, label: FLAGS[key].label, description: FLAGS[key].description, enabled: state[key], internal: INTERNAL_FLAGS.has(key),
       switched: toggles.filter((t) => t.targetId === key).map((t) => ({ to: t.note, at: t.createdAt })),
     })),
-    items: n ? itemsOf(n) : [],
+    items: n ? itemsOf(n).filter((i) => !i.removed) : [],
   };
 }
 
@@ -321,7 +337,7 @@ export async function runWeeklyNewsletter(now = new Date()) {
     where: sa ? { email: { equals: sa, mode: "insensitive" }, deletedAt: null } : { role: "ADMIN", deletedAt: null, bannedAt: null },
     select: { email: true, locale: true },
   });
-  const items = itemsOf(fresh);
+  const items = itemsOf(fresh).filter((i) => !i.removed);
   const link = `${appUrl()}/#admin=mail`;
   for (const a of admins) {
     await sendMail(mails.newsletterReady(a.email, { week: fresh.week, from: fmtDay(fresh.periodStart), to: fmtDay(new Date(+fresh.periodEnd - 1)), items: items.length, included: items.filter((i) => i.include).length }, link, asLocale(a.locale)))

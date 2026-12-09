@@ -86,7 +86,7 @@ describe("the draft", () => {
     const [combat, bug] = n.items;
     expect(combat).toMatchObject({ source: "claude", edited: false, include: true });
     // The super admin rewrites the fix and adds one by hand; the untouched item stays unedited.
-    await saveNewsletter({ week: n.week, subject: "Cette semaine", intro: "Salut {username}", outro: "", items: [combat, { ...bug, title: "Bug corrigé" }, { kind: "improvement", title: "À la main", include: true }] });
+    await saveNewsletter({ week: n.week, updatedAt: n.updatedAt, subject: "Cette semaine", intro: "Salut {username}", outro: "", items: [combat, { ...bug, title: "Bug corrigé" }, { kind: "improvement", title: "À la main", include: true }] });
     const saved = (await listNewsletters()).newsletters[0];
     expect(saved.items.map((i) => [i.title, i.source, i.edited])).toEqual([["Combat", "claude", false], ["Bug corrigé", "claude", true], ["À la main", "manual", true]]);
 
@@ -124,7 +124,7 @@ describe("sending", () => {
     const bob = await member("bob");
     const carol = await member("carol", { newsletterOptOutAt: new Date() });
     await member("demo", { email: "demo@onlycase.local" });
-    const { week } = await pushNewsletterItems({ items: [{ kind: "feature", title: "Combat de cartes", body: "Affrontez trois dresseurs : https://onlycase.fr/#combat" }, { kind: "fix", title: "Brouillon", include: false }] });
+    const { week } = await pushNewsletterItems({ items: [{ kind: "feature", title: "Combat de cartes", body: "Affrontez trois dresseurs : https://onlycase.fr/#combat", ref: "pr:1" }, { kind: "fix", title: "Brouillon", include: false, ref: "pr:2" }] });
     return { boss, alice, bob, carol, week };
   }
 
@@ -163,15 +163,39 @@ describe("sending", () => {
   it("needs a ticked item, and a test goes to the super admin only", async () => {
     const { boss, week } = await ready();
     const n = (await listNewsletters()).newsletters[0];
-    await saveNewsletter({ week, subject: n.subject, intro: n.intro, outro: n.outro, items: n.items.map((i) => ({ ...i, include: false })) });
+    await saveNewsletter({ week, updatedAt: n.updatedAt, subject: n.subject, intro: n.intro, outro: n.outro, items: n.items.map((i) => ({ ...i, include: false })) });
     await setFlag(boss.id, "newsletter", true);
     await expect(sendNewsletter(boss.id, week)).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await expect(sendNewsletterTest(boss, week)).rejects.toMatchObject({ code: "INVALID_INPUT" });
 
-    await saveNewsletter({ week, subject: n.subject, intro: n.intro, outro: n.outro, items: n.items });
+    const n2 = (await listNewsletters()).newsletters[0];
+    await saveNewsletter({ week, updatedAt: n2.updatedAt, subject: n.subject, intro: n.intro, outro: n.outro, items: n.items });
     await sendNewsletterTest(boss, week);
     expect(sent.map((m) => [m.to, m.kind, m.subject])).toEqual([["boss@x.fr", "BROADCAST_TEST", "[Test] Les nouveautés OnlyCase de la semaine"]]);
     expect(await prisma.broadcast.count()).toBe(0);
+  });
+
+  it("refuses a save or a send made on a version the Claude job changed since", async () => {
+    const { boss, week } = await ready();
+    await setFlag(boss.id, "newsletter", true);
+    const seen = (await listNewsletters()).newsletters[0];
+    await pushNewsletterItems({ week, items: [{ kind: "feature", title: "Pas relu", ref: "pr:99" }] });
+    await expect(saveNewsletter({ week, updatedAt: seen.updatedAt, subject: seen.subject, intro: seen.intro, outro: seen.outro, items: seen.items }))
+      .rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(sendNewsletter(boss.id, week, seen.updatedAt)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect((await prisma.newsletter.findUniqueOrThrow({ where: { week } })).status).toBe("DRAFT");
+    const fresh = (await listNewsletters()).newsletters[0];
+    expect((await sendNewsletter(boss.id, week, fresh.updatedAt)).recipients).toBe(3);
+  });
+
+  it("never brings back an item the super admin deleted", async () => {
+    const { week } = await ready();
+    const n = (await listNewsletters()).newsletters[0];
+    const [kept, deleted] = n.items;
+    await saveNewsletter({ week, updatedAt: n.updatedAt, subject: n.subject, intro: n.intro, outro: n.outro, items: [kept] });
+    await pushNewsletterItems({ week, items: [{ kind: kept.kind, title: kept.title, ref: kept.ref }, { kind: deleted.kind, title: deleted.title, ref: deleted.ref }, { kind: "fix", title: "Nouveau", ref: "pr:7" }] });
+    const after = (await listNewsletters()).newsletters[0];
+    expect(after.items.map((i) => i.title)).toEqual([kept.title, "Nouveau"]);
   });
 
   it("can skip a week, and bring it back", async () => {

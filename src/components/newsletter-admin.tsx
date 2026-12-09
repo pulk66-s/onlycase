@@ -10,14 +10,14 @@ type Source = "flag" | "feature-request" | "claude" | "manual";
 type Item = { id?: string; kind: Kind; title: string; body: string; include: boolean; source: Source; ref: string | null; note: string; edited: boolean };
 type Newsletter = {
   id: string; week: string; periodStart: string; periodEnd: string; status: "DRAFT" | "SENT" | "SKIPPED"; subject: string; intro: string; outro: string;
-  items: Item[]; notifiedAt: string | null; broadcastId: string | null; sentAt: string | null; html: string;
+  items: Item[]; notifiedAt: string | null; broadcastId: string | null; sentAt: string | null; updatedAt: string; html: string;
 };
 type Data = { newsletters: Newsletter[]; audience: number; enabled: boolean };
 
 const KINDS: [Kind, string][] = [["feature", "New feature"], ["improvement", "Improvement"], ["fix", "Fix"], ["idea", "Your idea, shipped"]];
 const SOURCE_LABEL: Record<Source, string> = { flag: "Feature switched on", "feature-request": "Feature request", claude: "Claude", manual: "Added by hand" };
 const STATUS_LABEL = { DRAFT: "Draft", SENT: "Sent", SKIPPED: "Skipped" } as const;
-const send = (url: string, method: string, body: unknown) => api<{ week?: string; to?: string; recipients?: number }>(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const send = (url: string, method: string, body: unknown) => api<{ week?: string; updatedAt?: string; to?: string; recipients?: number }>(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** Super admin only: review, edit and send the weekly newsletter drafted automatically (docs/NEWSLETTER.md). */
 export function NewsletterAdmin({ toast }: { toast: (m: string) => void }) {
@@ -54,14 +54,15 @@ export function NewsletterAdmin({ toast }: { toast: (m: string) => void }) {
     return { ...d, items };
   });
 
-  const save = async (quiet = false) => {
-    if (!draft) return false;
+  /** Saves the draft as edited; the server refuses it if it changed since it was loaded. Returns the new version, or null. */
+  const save = async (quiet = false): Promise<string | null> => {
+    if (!draft) return null;
     try {
-      await send("/api/admin/newsletter", "PUT", { week: draft.week, subject: draft.subject, intro: draft.intro, outro: draft.outro, items: draft.items });
+      const r = await send("/api/admin/newsletter", "PUT", { week: draft.week, updatedAt: draft.updatedAt, subject: draft.subject, intro: draft.intro, outro: draft.outro, items: draft.items });
       if (!quiet) toast(t("Saved"));
       load(draft.week);
-      return true;
-    } catch (e) { toast((e as Error).message); return false; }
+      return r.updatedAt ?? null;
+    } catch (e) { toast((e as Error).message); return null; }
   };
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -79,15 +80,17 @@ export function NewsletterAdmin({ toast }: { toast: (m: string) => void }) {
   const sendAll = () => act(async () => {
     if (!draft || !data) return;
     if (!window.confirm(t("Send “{subject}” to {n} members? This can't be undone.", { subject: draft.subject.trim(), n: data.audience }))) return;
-    if (dirty && !(await save(true))) return;
-    const r = await send("/api/admin/newsletter/send", "POST", { week: draft.week });
+    // What goes out is exactly what is on screen: saved now, or the version loaded (refused if the draft changed since).
+    const version = dirty ? await save(true) : draft.updatedAt;
+    if (!version) return;
+    const r = await send("/api/admin/newsletter/send", "POST", { week: draft.week, updatedAt: version });
     toast(t("Sending to {n} members…", { n: r.recipients ?? 0 }));
     load(draft.week);
   });
   const skip = (undo: boolean) => act(async () => {
     if (!draft) return;
     if (!undo && !window.confirm(t("Skip the newsletter of {week}? Nothing will be sent for this week.", { week: draft.week }))) return;
-    await send("/api/admin/newsletter/skip", "POST", { week: draft.week, undo });
+    await send("/api/admin/newsletter/skip", "POST", { week: draft.week, undo, ...(undo ? {} : { updatedAt: draft.updatedAt }) });
     load(draft.week);
   });
 

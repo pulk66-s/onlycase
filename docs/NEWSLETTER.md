@@ -22,12 +22,17 @@ L'envoi réutilise les broadcasts (`src/server/broadcasts.ts`) : un exemplaire �
 jamais deux fois au même membre. Destinataires : comptes vérifiés, non bannis, non supprimés, hors démo, et **pas
 désinscrits** (vérifié encore au moment de chaque exemplaire).
 
+**Ne pas revenir à une release antérieure à la newsletter pendant un envoi** (`onlycase-deploy rollback`) : l'ancien
+code reprendrait la livraison sans exclure les désinscrits ni mettre le lien de désinscription.
+
 ### Ce qui n'est jamais écrasé
 
 Un élément modifié à la main (texte, rubrique, case cochée) est marqué `edited` : ni le job Claude ni les passes
 automatiques n'y touchent plus. Le job Claude remplace à chaque passage **ses** éléments non modifiés (il renvoie sa
 liste complète) ; un élément qu'il envoie avec la même `ref` qu'un élément automatique (`flag:<clé>`, `fr:<id>`) le
-remplace s'il n'a pas été modifié. Une fois envoyée ou ignorée, la newsletter n'accepte plus de modification
+remplace s'il n'a pas été modifié. Un élément supprimé à la main reste gardé en coulisse (jamais affiché ni envoyé)
+pour qu'aucune passe ne le rajoute. Enregistrer, envoyer ou ignorer est refusé si le brouillon a changé depuis son
+ouverture dans le panneau (le job Claude a poussé entre-temps) : on recharge, on relit. Une fois envoyée ou ignorée, la newsletter n'accepte plus de modification
 (« Reprendre ce brouillon » ramène une semaine ignorée).
 
 ## Désinscription

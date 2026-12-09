@@ -14,5 +14,5 @@ export const GET = handle(async () => {
 export const PUT = handle(async (req) => {
   await requireSuperAdmin();
   const n = await saveNewsletter(newsletterEdit.parse(await readJson(req, BROADCAST_BODY_MAX_BYTES)));
-  return Response.json({ week: n.week });
+  return Response.json({ week: n.week, updatedAt: n.updatedAt });
 });

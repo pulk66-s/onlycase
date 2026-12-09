@@ -29,7 +29,8 @@ CLAUDE="${CLAUDE_BIN:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/onlycase-newsletter.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
-api() { curl -fsS --max-time 60 -H "Authorization: Bearer $ONLYCASE_TOKEN" "$@"; }
+# The token reaches curl through a config on a pipe (printf is a builtin): never on a command line (ps, /proc).
+api() { curl -fsS --max-time 60 -K <(printf 'header = "Authorization: Bearer %s"\n' "$ONLYCASE_TOKEN") "$@"; }
 
 echo "[newsletter] context${WEEK:+ for $WEEK}…"
 api "$ONLYCASE_URL/api/admin/newsletter/claude${WEEK:+?week=$WEEK}" > "$WORK/context.json"
@@ -43,10 +44,17 @@ if [[ "$status" == "SENT" || "$status" == "SKIPPED" ]]; then
 fi
 
 git -C "$REPO" fetch -q origin main
-git -C "$REPO" log origin/main --first-parent --since="$start" --until="$end" --date=iso-strict \
-  --format='%h %cd %s' > "$WORK/merges.txt"
-git -C "$REPO" log origin/main --no-merges --since="$start" --until="$end" --date=iso-strict \
-  --format='=== %h %cd%n%B' > "$WORK/changes.txt"
+# What reached main during the week: main as it was at the end, minus main as it was at the start (dates of the
+# first-parent commits, i.e. of the merges and pushes), so a commit written earlier but merged during the week counts.
+before="$(git -C "$REPO" rev-list -1 --first-parent --before="$start" origin/main || true)"
+after="$(git -C "$REPO" rev-list -1 --first-parent --before="$end" origin/main || true)"
+: > "$WORK/merges.txt"
+: > "$WORK/changes.txt"
+if [[ -n "$after" && "$after" != "$before" ]]; then
+  range="${before:+$before..}$after"
+  git -C "$REPO" log "$range" --first-parent --date=iso-strict --format='%h %cd %s' > "$WORK/merges.txt"
+  git -C "$REPO" log "$range" --no-merges --date=iso-strict --format='=== %h %cd%n%B' > "$WORK/changes.txt"
+fi
 echo "[newsletter] $week ($start → $end): $(wc -l < "$WORK/merges.txt") commit(s) on main"
 
 prompt="$(cat "$HERE/prompt.md")
