@@ -203,7 +203,10 @@ calculée achat par achat (*`creatorShareCents`, `src/lib/revenue-share.ts`, mir
 - les **frais du prestataire de paiement** sont une part fixe et une part proportionnelle du prix TTC (`PSP_FEE_FIXED_CENTS`,
   `PSP_FEE_BPS`, 0 tant que le paiement est simulé) ; [À DÉCIDER] frais réels du PSP, idéalement enregistrés par paiement ;
 - seuls comptent les achats au statut « exécuté » ; un achat remboursé ou contesté (rétrofacturation) n'ouvre pas droit
-  à rémunération ou la fait reprendre. [À DÉCIDER] Reprise d'une part déjà versée.
+  à rémunération ou la fait reprendre. Une Case ouverte n'est jamais remboursée (CGV art. 4, décision du 9 décembre 2026) :
+  un remboursement ne vient que de la garantie légale de conformité, d'une erreur de paiement sans Tirage, d'une période
+  d'abonnement facturée après sa résiliation ou de cases d'abonnement payées devenues impossibles à ouvrir. [À DÉCIDER]
+  Reprise d'une part déjà versée.
 
 *Exemple : une ouverture à 2,99 € TTC, TVA 20 %, sans frais : base 2,49 €, part 80 % = 1,99 €.*
 
@@ -221,7 +224,7 @@ calculée achat par achat (*`creatorShareCents`, `src/lib/revenue-share.ts`, mir
 | Conversion de doublons en éclats (décraft) | l'Exemplaire disparaît | Néant |
 | Combat | aucune valeur en jeu | Néant |
 | Couverture, aperçus, page créateur, classement « Top créateurs », recommandations | promotion de la Collection | Néant : usage promotionnel |
-| Ouvertures pendant la bêta fermée (argent fictif, `PAYMENT_PROVIDER=mock`) | montants fictifs | Néant : aucun encaissement réel |
+| Ouvertures pendant la bêta fermée (argent fictif, `PAYMENT_PROVIDER=mock`) | montants fictifs ; tout ce qui est obtenu pendant la bêta sera supprimé à la fin de la bêta, sans conversion ni compensation (CGU art. 7 bis, décision du 9 décembre 2026) | Néant : aucun encaissement réel |
 
 [AVOCAT] Validité des lignes « Néant » au regard de L.131-4 et L.122-7 (note 3).
 
@@ -256,11 +259,13 @@ Hors ces cas, le Contenu reste consultable par les Membres Détenteurs (article 
 - [À DÉCIDER] il **reste aujourd'hui dans le tirage** si la Case est encore en vente (`src/server/draw.ts` ne filtre pas
   les photos retirées ; docs/AUTHORITIES.md « À décider ») : un membre peut tirer un Contenu retiré. Options : sortir les
   Contenus retirés du tirage, ou suspendre la Collection à chaque retrait ;
-- [À DÉCIDER] **sort des membres qui ont payé** un Tirage du Contenu retiré : rien (le tirage portait sur la Collection,
-  non sur une photo précise), crédit d'éclats, case offerte, ou remboursement partiel ; et qui le supporte (OnlyCase ou le
-  Créateur, par compensation sur sa part). Proposition la plus sûre pour le membre : une case offerte de la même Collection
-  ou, si elle n'est plus en vente, un avoir ; à la charge du Créateur quand le retrait vient de son fait (9.2) ou d'un
-  manquement à l'article 3 ;
+- [À DÉCIDER] **sort des membres qui ont payé** un Tirage du Contenu retiré : la Case a été ouverte, elle n'est donc pas
+  remboursée en argent (CGV art. 4, décision du 9 décembre 2026 : une Case ouverte n'est jamais remboursée, hors garantie
+  légale de conformité). Restent possibles : rien (le tirage portait sur la Collection, non sur une photo précise), un crédit
+  d'éclats ou une case offerte de la même Collection ; et qui le supporte (OnlyCase ou le Créateur, par compensation sur sa
+  part, quand le retrait vient de son fait (9.2) ou d'un manquement à l'article 3). [AVOCAT] Un Contenu retiré après le
+  Tirage relève-t-il de la garantie légale de conformité (contenu qui ne « fonctionne » plus), ce qui imposerait une
+  remise en conformité ou, à défaut, une réduction du prix ?
 - la preuve (attestations, autorisations, journal) est conservée 6 ans après la fin de la diffusion
   (docs/MODEL_RELEASES.md).
 

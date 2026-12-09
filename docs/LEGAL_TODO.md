@@ -11,7 +11,7 @@
   - [ ] Risque de qualification en jeu de hasard (L.320-1 CSI)
   - [ ] Statut des créateurs (professionnels ou particuliers)
 - [ ] Créer la structure juridique (SAS ou autre) : SIREN, RCS, TVA
-- [ ] Rédiger la politique de contenu (autorisé / interdit) — brouillon PR #97 (9 décembre 2026) : `docs/legal/drafts/politique-de-contenu.md`
+- [ ] Rédiger la politique de contenu (autorisé / interdit) — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/politique-de-contenu.md`
 - [ ] Trouver un PSP adulte et un prestataire de vérification d'âge qui acceptent le projet (ils conditionnent l'architecture)
 
 ## Phase 1 – Bloquants lancement
@@ -43,7 +43,7 @@
   - [x] Durée de conservation : tant que les photos restent accessibles sur OnlyCase, puis 6 ans (prescription des délits, art. 8 CPP ; C. pén. 226-1, 226-2-1) ; les conservations légales priment (crochet `releasesDeletable`) ; docs/MODEL_RELEASES.md
   - [x] Politique de confidentialité et conditions créateurs (FR et EN) : passages affichés seulement quand le flag `modelReleases` est actif (4 décembre 2026)
   - [ ] Vérification Didit de chaque personne représentée (option c)
-- [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait — brouillon PR #97 (9 décembre 2026) : `docs/legal/drafts/contrat-cession-droits.md`
+- [ ] Contrat de cession de droits et d'image (L.131-3 CPI) avec procédure de retrait — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/contrat-cession-droits.md`
 - [ ] Conditions de paiement des créateurs (aujourd'hui « to be defined »)
   - [x] Assiette de la part créateur alignée sur les conditions créateurs : hors TVA et hors frais du prestataire de paiement, arrondie vers le bas achat par achat (`src/lib/revenue-share.ts`, miroir Rust `economy::revenue_share`, 1er décembre 2026). Rien n'est stocké : tableau de bord, studio et abonnements recalculent la part à l'affichage.
   - [ ] [À DÉCIDER] TVA OSS : la part prend la TVA de la facture (ou 20 % via `VAT_RATE_BPS` sans facture) ; à revoir avec le taux du pays de l'acheteur
@@ -88,7 +88,7 @@
 - [x] Suppression de compte (shards, messages, données créateur inclus)
 - [x] Résoudre le conflit avec le trigger append-only sur `Opening` (pseudonymiser l'utilisateur plutôt que supprimer)
 - [x] Compléter l'export (messages, seeds, données créateur)
-- [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements — brouillon PR #97 (9 décembre 2026) : `docs/legal/drafts/aipd.md`, `docs/legal/drafts/registre-des-traitements.md`
+- [ ] AIPD (la vie sexuelle est une donnée sensible, art. 9) + registre des traitements — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/aipd.md`, `docs/legal/drafts/registre-des-traitements.md`
 - [ ] Désigner un DPO ou un référent
 - [x] Définir et implémenter les durées de rétention (messages, sessions, tokens, seeds révélées) avec job de purge (docs/RETENTION.md, flag `retentionPurge` coupé par défaut ; reste : faire valider les durées)
 - [x] Conserver les logs de connexion 1 an (LCEN)  (table `ConnectionLog`, purgée à 1 an, décrite dans la politique de confidentialité ; reste à trancher : données d'identification après fermeture du compte, voir docs/RETENTION.md)
@@ -134,7 +134,7 @@
 Rendre les photos tirées transférables entre joueurs les rapproche d'objets ayant une valeur : c'est le critère qui fait basculer une loot box vers le jeu d'argent (L.320-1 CSI) ou le régime JONUM (loi SREN 2024, jeux à objets numériques monétisables). Garde-fous déjà codés : doubles uniquement, photos contre photos (ni argent ni éclats, pas de don), opt-in, majeurs vérifiés, 5 photos max par côté, offres limitées et journalisées.
 - [ ] Faire valider par l'avocat **avant l'ouverture au public** (sinon couper le flag) : les échanges sans argent suffisent-ils à écarter la qualification, sachant qu'une revente hors plateforme reste possible ?
 - [ ] Ajouter une clause CGU : échanges sans contrepartie financière, interdiction de vendre ou d'acheter des photos hors plateforme, sanction (bannissement)
-- [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération) — brouillon PR #97 (9 décembre 2026) : `docs/legal/drafts/accord-echanges-createurs.md`
+- [ ] Accord des créateurs : la photo change de détenteur sans nouvelle vente (droits d'image, rémunération) — brouillon PR #97, fusionné le 09/12, non validé par l’avocat : `docs/legal/drafts/accord-echanges-createurs.md`
 - [ ] Mentionner les échanges (pseudo et doubles visibles des autres échangeurs) dans la politique de confidentialité
 
 ## Bêta privée (flags `beta` et `feedback`, activés)

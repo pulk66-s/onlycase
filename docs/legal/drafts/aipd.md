@@ -22,7 +22,9 @@ Au moins trois critères des lignes directrices du CEPD (WP248) et de la liste C
 4. **Usage innovant** : tirages vérifiables par graines cryptographiques, échanges d'objets numériques.
 
 **Calendrier.** L'AIPD doit précéder le traitement. La bêta fermée tourne déjà depuis octobre 2026 avec de vrais comptes
-(argent fictif, créateurs de démo « [Bot] » à côté de comptes réels). [AVOCAT] Faut-il finaliser l'AIPD avant de
+(argent fictif, créateurs de démo « [Bot] » à côté de comptes réels). Décision du 9 décembre 2026 : tout ce qui est obtenu
+pendant la bêta (argent fictif, caisses, photos, éclats, crédits, points) sera supprimé à la fin de la bêta, sans
+conversion ni compensation, et la production démarrera avec des données vierges (CGU art. 7 bis). [AVOCAT] Faut-il finaliser l'AIPD avant de
 poursuivre la bêta, et consulter la CNIL (art. 36) si un risque résiduel élevé demeure ?
 
 ## 2. Contexte
