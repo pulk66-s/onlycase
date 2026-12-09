@@ -1,7 +1,7 @@
 # Tests de la modération et des outils d'administration (`moderation`)
 
 Ces tests couvrent le portage de `src/server/moderation.ts`, `src/server/admin-dashboard.ts`, `src/server/broadcasts.ts`,
-`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`), `src/server/legal.ts` (autorités), `src/server/client-errors.ts`,
+`src/server/retention.ts`, `src/server/dsa.ts` (avec `/api/dsa/*`), `src/server/dsa-transparency.ts`, `src/server/legal.ts` (autorités), `src/server/client-errors.ts`,
 de la partie administration des flags, et de toutes les routes `/api/admin/*` (sauf celles des autres domaines),
 `/api/flags`, `/api/client-errors`, `/api/photos/{id}/report`, `/api/series/{slug}/report` et `/api/csp-report`. Ils reprennent les tests de `moderation.test.ts`, `broadcasts.test.ts` (la
 partie orchestration ; les gabarits sont testés dans la crate `mail`) et `flags.test.ts`, puis ajoutent un test pour
@@ -333,6 +333,22 @@ Réclamation interne dans les 6 mois avec le lien signé de l'e-mail, sans compt
 | `two_complaints_at_once_file_only_one` | Deux réclamations simultanées sur la même décision : une enregistrée, l'autre `ALREADY_REPORTED` (index unique) |
 | `the_public_routes_need_a_same_origin_request_not_a_session` | `POST /api/dsa/notices` et `/api/dsa/complaints` : 403 sans Origin, d'un autre site, ou d'un site qui n'est pas APP_URL même avec un Host assorti, 200 sans session, membre connecté gardé comme auteur, 400 sans bonne foi, `INVALID_TOKEN` pour un lien faux |
 | `the_moderation_routes_are_for_moderators_only` | Routes `/api/admin/notices` et `/api/admin/complaints` : 401 sans session, 404 pour un membre ; décision invalide 400 (le signalement reste ouvert) ; `?view=done` ; compteurs `openNotices`/`openComplaints` de `/api/admin/overview` |
+
+## `dsa_transparency.rs`, le rapport de transparence DSA (art. 15 et 24)
+
+**Fonctionnalité.** Sur une période (jours UTC, bornes incluses ; par défaut l'année civile précédente), ce qu'a fait la
+modération : signalements par catégorie et par origine, décisions sur signalement par type et par motif, délais médian
+et P90, actions de notre propre initiative tirées du journal (sans ce qu'ont fait les décisions sur signalement),
+exposés des motifs, réclamations et leur issue, suspensions de compte, moyens automatisés. Des nombres et des durées
+seulement : de 1 à 4, la case affiche « <5 », et une case de plus est masquée quand une seule pourrait se déduire du
+total ; les durées ne sont données qu'à partir de 5 valeurs.
+
+| Test | Comportement attendu |
+|---|---|
+| `counts_notices_decisions_own_initiatives_complaints_and_suspensions` | Le scénario du test TS (8 signalements, 7 décisions, un masquage automatique puis un retrait sur signalements de membres, un bannissement, 3 réclamations dont une annulée en partie) : chiffres exacts, puis rapport publié (« <5 », médiane 4 h, P90 10 h) sans aucun identifiant, e-mail, pseudo, libellé ni texte libre |
+| `small_counts_and_durations` | Plancher « <5 », suppression secondaire, zéros affichés ; médiane et P90 en heures, `None` sous 5 valeurs |
+| `the_period_bounds` | Bornes au jour près en UTC (31 décembre 23:59:59.999 inclus, 1er janvier suivant exclu) ; période par défaut ; date invalide, période inversée ou de plus de trois ans : `INVALID_INPUT` |
+| `the_route_is_for_moderators_only` | `GET /api/admin/transparency` : 401 sans session, 404 pour un membre, 200 et `Cache-Control: no-store` pour un modérateur, `?from=&to=` respectés, 400 pour une date invalide |
 
 ## `client_errors.rs`, les erreurs du navigateur
 

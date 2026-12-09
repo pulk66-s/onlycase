@@ -137,10 +137,11 @@ Le tableau complet est dans [`RETENTION.md`](RETENTION.md) ; la purge automatiqu
 
 1. **Textes publics du DSA** (en production, coupés) : page `/dsa`, e-mails d'accusé de réception, de décision et
    d'exposé des motifs, clauses proposées par défaut aux modérateurs (Code pénal, CPI…). À relire.
-2. **« Moyens automatisés : aucun »** dans les exposés des motifs et le rapport de transparence : en réalité, une photo est
-   **masquée automatiquement** dès un signalement grave (mineur, absence de consentement, illicite) ou trois signalements,
-   jusqu'à la revue d'un modérateur. Quelle formulation ? Faut-il un exposé des motifs pour ce masquage provisoire ?
-   (PR #44.)
+2. **« Moyens automatisés : aucun »** dans les exposés des motifs : en réalité, une photo est **masquée
+   automatiquement** dès un signalement grave (mineur, absence de consentement, illicite) ou trois signalements, jusqu'à
+   la revue d'un modérateur. Quelle formulation ? Faut-il un exposé des motifs pour ce masquage provisoire ? Le rapport de
+   transparence (PR #44, réservé aux modérateurs, non publié) s'en tient désormais aux faits : aucune analyse automatisée
+   des contenus, masquage automatisé en attente d'examen humain compté à part, décision ensuite prise par un modérateur.
 3. **Photo retirée seule** d'une collection en vente : aujourd'hui elle reste dans le tirage de sa case (preuve de
    l'équité des tirages déjà faits). Acceptable ? (PR #49.) Une option est codée, coupée (PR #102, réglage
    `excludeHiddenFromDraws`) : une photo masquée par la modération ou retirée en urgence n'est plus jamais tirée ; les
