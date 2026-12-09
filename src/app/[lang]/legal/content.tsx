@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { FoilOdds, Odds } from "./odds";
-import { WithFlag } from "./with-flag";
+import { WithFlag, WithKycProvider } from "./with-flag";
 
 /** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
@@ -72,6 +72,44 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be traded, resold or refunded in cash.</li>
         <li>Every draw is verifiable thanks to a cryptographic seed system; you can check it at any time.</li>
       </ul>
+      {/* DRAFT for the lawyer (LEGAL_TODO, free cases): src/server/subscriptions.ts, src/server/streaks.ts, src/lib/streak.ts, src/lib/creator-rules.ts. */}
+      <h2>4a. Cases offered by creators</h2>
+      <p>
+        A creator can give you cases from one of their collections through a free subscription: at 0 €, it credits you a fixed number
+        of cases each period (1 to 90 days), with no payment and no invoice, until you cancel it or the creator withdraws it.
+      </p>
+      <WithFlag flag="streaks">
+        <p>
+          They can also set streak goals. A streak counts the consecutive calendar days (Paris time) on which you check in on their
+          page, once a day at most: it counts visits, never spending, and starts again from zero if you miss a day. When your streak
+          reaches a goal (2 to 365 days), you receive the number of cases set (1 to 10), once per streak or, if the creator chose
+          so, at every new multiple of that length. You cannot keep a streak on your own page.
+        </p>
+      </WithFlag>
+      <ul>
+        <li>Cases offered have <b>no monetary value</b>: they cannot be sold, given to another member, converted into money or shards ✦, or refunded. Each opening is an ordinary draw, with the same probabilities as a purchased case.</li>
+        <li>They only open in the collection chosen by the creator, and only while that collection is on sale: if it is taken off sale (by its creator or by moderation) or the creator’s account is closed, they can no longer be opened. <V>[À DÉCIDER: what happens to unopened offered cases of a collection withdrawn for good]</V></li>
+        <li>The creator can change or withdraw a free subscription or a streak goal at any time. A withdrawn goal no longer gives cases; a withdrawn free subscription no longer credits any from the end of the current period; a changed goal only applies going forward. Cases already earned or credited remain yours.</li>
+        <li>They have no expiry date. You cannot use them while your account is suspended, and they are lost when it is deleted.</li>
+        <li>Receiving or opening offered cases requires an age check and is impossible during a self-exclusion.</li>
+      </ul>
+      <WithFlag flag="referrals">
+        {/* DRAFT for the lawyer (LEGAL_TODO, referrals): src/server/referrals.ts, src/lib/referral.ts (REFERRAL_CREDITS, MAX_REWARDED_REFERRALS). */}
+        <h2>4b. Referrals</h2>
+        <p>
+          Every member has a personal referral link. When someone creates an account through that link (or after a beta access
+          request made through it) and then verifies their email address, the referrer receives 1 referral credit, offered by{" "}
+          {C.brand}. A person can only be referred once, and a member receives credits for 50 referred accounts at most. The
+          referred person does not receive a credit.
+        </p>
+        <ul>
+          <li>A credit opens one case of any collection on sale for free, except your own: an ordinary draw, with the same probabilities as a purchased case. Opening requires an age check and is impossible during a self-exclusion.</li>
+          <li>Referral credits have <b>no monetary value</b>: they are personal and cannot be sold, assigned, transferred to another account, converted into money or shards ✦, or refunded. They have no expiry date and are lost when the account is deleted.</li>
+          <li>No credit is given to a referrer whose account is suspended or deleted.</li>
+          <li>Referrals must be fair: creating or having others create fake, multiple or sham accounts, or referring yourself through another account, is forbidden. In case of abuse, we may cancel the unused credits obtained that way and suspend or close the accounts involved (section 6). <V>[À DÉCIDER: no tool can cancel referral credits today; only account suspension exists]</V></li>
+          <li>We may change or end the referral programme at any time; credits already received remain usable.</li>
+        </ul>
+      </WithFlag>
       <h2>5. Content and creators</h2>
       <p>
         Creators warrant that they are adults, hold all rights to their content and have obtained the written consent of
@@ -88,6 +126,24 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         We do our best to provide a continuous service, without guaranteeing there will be no interruptions. Our liability
         cannot be incurred for indirect damages, unless the law provides otherwise.
       </p>
+      <WithFlag flag="beta">
+        {/* DRAFT for the lawyer (LEGAL_TODO, beta): src/lib/flags.ts, src/server/access-requests.ts, src/server/payments.ts and test-budget.ts (play money), src/server/beta-score.ts. */}
+        <h2>7a. Beta service</h2>
+        <p>
+          {C.brand} is currently a private beta: access is granted on request, after each request is reviewed by hand.
+        </p>
+        <ul>
+          <li>The service is under development: features may be added, changed, suspended or removed at any time, without notice.</li>
+          <li>Its availability is not guaranteed: interruptions, errors and frequent updates are possible during the beta.</li>
+          <li>As long as payment is shown as simulated (the “Payment simulated” notice under the purchase buttons), no real payment is requested or charged: purchases are made with play money, which has no value, and give rise to no invoice and no refund. </li>
+          <li>Everything obtained during the beta (cases, photos, shards ✦, credits, offered cases, beta points) has no monetary value and will be deleted at the end of the beta, with no conversion or compensation of any kind: the public service will start with clean data.</li>
+          <WithFlag flag="betaScore">
+            <li>Beta points (rated feedback, accepted feature requests<WithFlag flag="quests">, quests</WithFlag>) reward your participation; they have no monetary value and cannot be assigned or converted. <V>[À DÉCIDER: the beta space says “the best testers will be rewarded in a contest at the end of the beta”: nature of the rewards and contest rules to be written]</V></li>
+          </WithFlag>
+          <li>By sending us feedback or an idea, you allow us to use it freely to improve the service, without compensation <V>[À DÉCIDER: scope of this permission (ideas, screenshots and attached files)]</V>.</li>
+          <li>The end of the beta or the opening to the public may come with new terms, which you will be asked to accept.</li>
+        </ul>
+      </WithFlag>
       <h2>8. Changes to these terms</h2>
       <p>We may update these terms; significant changes will be notified to you in advance. French law applies, without prejudice to the consumer protection rules of your country of residence.</p>
       <h2>9. Language</h2>
@@ -108,16 +164,59 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         A case is digital content supplied immediately, with no physical medium: when opened, a photo is drawn and added
         to your collection.
       </p>
+      {/* DRAFT for the lawyer (LEGAL_TODO, subscription clause): src/server/subscriptions.ts, src/server/purchases.ts (confirmSubscriptionPayment), src/lib/creator-rules.ts, src/server/account-deletion.ts. */}
+      <h2>2a. Subscriptions</h2>
+      <p>
+        A creator can offer subscriptions to one of their collections: each period (1 to 90 days), the subscription credits you a
+        fixed number of cases from that collection (1 to 30), to open whenever you like; each opening is an ordinary draw. A
+        period costs between €0.99 and €199.99 including taxes. Free subscriptions (0 €) are covered by the terms of use (section 4a).
+      </p>
+      <ul>
+        <li><b>Subscribing.</b> Before payment, a summary shows the price, the period, the number of cases per period and the renewal. The first period is paid when you subscribe and its cases are credited once the payment is confirmed. You cannot subscribe to your own collections.</li>
+        <li><b>Renewal.</b> The subscription renews automatically at the end of each period, for a period of the same length, at the same price and with the same number of cases, until it is cancelled. Each period is invoiced and counts towards your weekly spending limit. <V>[À DÉCIDER: information before each renewal (L.215-1 French Consumer Code); no reminder is sent today]</V></li>
+        <li><b>Price.</b> The price, period and number of cases of your subscription are those shown when you subscribed. The creator may change their offer at any time, but the changes only apply to new subscribers: your terms do not change as long as your subscription continues. If you subscribe again after your subscription ended, the terms then in force apply.</li>
+        <li><b>Cancellation.</b> You can cancel at any time from your profile, free of charge and without giving a reason. Cancellation takes effect at the end of the current period, already paid: no new period is charged and the current period is not refunded. Until that date, you can undo your cancellation. A subscription whose first period was never paid ends at once.</li>
+        <li><b>Unopened cases.</b> Credited cases remain yours after the cancellation or end of the subscription. They have no expiry date and open whenever you like, as long as the collection is on sale. They are not refunded, except in the cases set out in section 4.</li>
+        <li><b>Offer withdrawn by the creator.</b> The creator can withdraw their offer at any time: it is no longer offered, and current subscriptions end at the end of their current period, with no new charge. The same applies if their account is closed.</li>
+        <li><b>Other endings.</b> The subscription also ends instead of renewing if the collection is no longer on sale, if you are self-excluded, if the renewal would exceed your spending limit, if the renewal payment fails, or if your account is suspended or deleted. You are told by email, with the reason and a reminder that the cases already credited remain usable (unless your account was deleted).</li>
+        <li><b>Withdrawal.</b> The waiver in section 3 applies to paid subscriptions. <V>[À DÉCIDER (lawyer): does the L.221-28, 13° waiver cover cases credited but not opened yet, or does the 14-day right of withdrawal remain for them?]</V></li>
+      </ul>
+      <WithFlag flag="subscriptionCancellation">
+        <p>
+          <b>Online cancellation.</b> In accordance with Article L.215-1-1 of the French Consumer Code, the “Cancel your subscription”
+          function is available from your profile and through the “Cancel a subscription” link at the bottom of every page. It shows a
+          summary (subscription, price, reference, email address the confirmation will be sent to, date and time the cancellation
+          takes effect, its effects), then the “Confirm the cancellation” button. You immediately receive an email confirming the date
+          your cancellation was received, its reference, the date it takes effect and its effects.
+        </p>
+      </WithFlag>
       <h2>3. Right of withdrawal</h2>
       <p>
         In accordance with Article L.221-28, 13° of the French Consumer Code (Code de la consommation), you request immediate performance of the service and
         waive your 14-day right of withdrawal <b>once the content is delivered</b>, since it is supplied right away.
         Before your first purchase you must tick an express box to that effect; we keep the date of that confirmation as proof, and the reminder stays displayed next to every purchase button.
       </p>
+      {/* DRAFT for the lawyer (LEGAL_TODO, refund policy): src/server/purchases.ts (confirmPayment: payment and draws in one transaction, idempotency key), src/server/subscriptions.ts, prisma/schema.prisma (PurchaseStatus). */}
       <h2>4. Refunds</h2>
       <p>
-        Apart from the right of withdrawal, we refund any case that was not opened or was improperly fulfilled (payment charged without a draw, double
-        charge, confirmed technical error). Write to us at <V>{C.email}</V> with the purchase ID.
+        A case is digital content not supplied on a tangible medium and delivered immediately: as soon as the payment is confirmed,
+        the draws are performed, in the same operation. You asked for this immediate performance and expressly waived your right of
+        withdrawal (section 3; Article L.221-28, 13° of the French Consumer Code). Consequently, <b>an opened case is never
+        refunded</b>, whatever the result of the draw (duplicate, rarity, incomplete collection).
+      </p>
+      <p>The following remain due, because the law requires them:</p>
+      <ul>
+        <li><b>Legal guarantee of conformity</b> (Articles L.224-25-1 et seq. of the French Consumer Code, section 6): if content is not supplied or does not work because of a technical fault on our side (for example a drawn photo that does not display), we supply it again or bring it into conformity; if that is impossible, you can obtain a price reduction or the termination of the contract and a refund, under the conditions set by law.</li>
+        <li><b>Payment errors with no case delivered</b>: the same purchase charged twice, or a payment charged without the corresponding draws being performed, is refunded in full.</li>
+        <li><b>Subscriptions</b>: a period charged after your cancellation took effect or after the subscription ended is refunded; the credited and unopened cases of a paid subscription that can no longer be opened because the collection was permanently taken off sale or the creator’s account was closed are refunded pro rata to the price of the periods concerned. <V>[À DÉCIDER: after how long a removal from sale counts as permanent]</V></li>
+      </ul>
+      <p>
+        For any request, write to us at <V>{C.email}</V> with the purchase ID or the invoice number. The refund is made to the
+        payment method used, within the time limits set by law, and gives rise to a credit note.
+      </p>
+      <p>
+        Free openings (cases crafted with shards ✦, offered cases, referral credits) and play-money purchases during the beta give
+        rise to no refund.
       </p>
       <h2>5. Spending limit</h2>
       <p>
@@ -161,7 +260,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           </WithFlag>
           <tr><td>Log of moderation actions</td><td>Prove moderation decisions if they are disputed</td><td>Legitimate interest</td><td>5 years</td></tr>
           <tr><td>Log of the emails sent (address, type, subject, outcome; never the content)</td><td>Check that an email went out</td><td>Legitimate interest</td><td>180 days</td></tr>
-          <tr><td>Beta: access request (first name, last name, email, message), feedback, files attached to feature requests</td><td>Run access to the beta and improve the service</td><td>Legitimate interest</td><td>Request that did not become an account: 1 year after the decision; handled feedback: 2 years (lifetime of the account if it earned you points); files: 1 year after the request is shipped or turned down; all deleted with the account</td></tr>
+          <tr><td>Beta: access request (first name, last name, email, desired username, wish to publish collections, message, language, referrer if any), feedback (message, type, tab, browser), files attached to feature requests</td><td>Run access to the beta and improve the service</td><td>Legitimate interest</td><td>Request that did not become an account: 1 year after the decision; handled feedback: 2 years (lifetime of the account if it earned you points); files: 1 year after the request is shipped or turned down; all deleted with the account</td></tr>
           <tr><td>Spending alerts sent</td><td>Responsible gaming: not nagging you</td><td>Legitimate interest</td><td>1 year</td></tr>
           <tr><td>Preferences (sound)</td><td>Comfort of use, stored on your device</td><td>Necessary for the service</td><td>On your device</td></tr>
         </tbody>
@@ -170,8 +269,9 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>Who has access</h2>
       <p>
         Our hosting provider (<V>{C.host.name}</V>), our payment provider (<V>{C.paymentProvider}</V>), and our age
-        verification provider (<V>{C.ageProvider}</V>), solely to provide their service. Any transfer outside the European Union is
-        covered by appropriate safeguards.
+        verification provider (<V>{C.ageProvider}</V>)<WithKycProvider provider="didit">, as well as our creators’ identity
+        verification provider (Didit, see below)</WithKycProvider>, solely to provide their service. Any transfer outside the
+        European Union is covered by appropriate safeguards.
       </p>
       <h2>Connection log</h2>
       <p>
@@ -228,6 +328,53 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           as a priority and remove the photos whose distribution their consent does not, or no longer, covers. The attestation
           and the release are then kept for the period above, as evidence.
         </p>
+      </WithFlag>
+      <WithKycProvider provider="didit">
+        {/* DRAFT for the lawyer (LEGAL_TODO, Didit): src/server/kyc.ts, src/server/kyc-didit.ts, src/server/account-deletion.ts, docs/RETENTION.md (KycSession). */}
+        <h2>Creators’ identity verification (Didit)</h2>
+        <p>
+          Before submitting a collection, a creator must have their identity and adulthood verified. This verification is entrusted
+          to Didit (didit.me) <V>[À DÉCIDER: Didit’s legal name and registered office, from its DPA]</V>, which acts on our behalf as a
+          processor (art. 28 GDPR).
+        </p>
+        <ul>
+          <li><b>What we send to Didit</b>: your email address, an internal identifier of your creator account (not your name) and the interface language.</li>
+          <li><b>What Didit collects directly from you</b>, on its own page: a photo of your identity document and the information on it (including name, date of birth, document number), a selfie with a liveness check, and the comparison of your face with the photo on the document, to establish that you are an adult.</li>
+          <li><b>What we keep</b>: only the result of the verification (successful, declined, expired or pending), its date and the session reference at Didit. Your documents, your selfie and your date of birth are never stored on our side.</li>
+          <li><b>Purpose</b>: make sure every person who publishes photos is an adult and identifiable, prevent the publication of illegal content and be able to answer the authorities. <b>Legal basis</b>: legal obligation and legitimate interest <V>[À DÉCIDER (lawyer): exact legal basis; face matching processes biometric data (art. 9 GDPR): exception to rely on, e.g. explicit consent]</V>.</li>
+          <li><b>Retention on our side</b>: successful verification, lifetime of the account; unsuccessful verification (pending, declined or expired), 90 days after its last update, once the session has been erased at Didit. When you delete your account, we ask Didit to erase all your verification sessions and their documents.</li>
+          <li><b>Retention at Didit</b>: <V>[À DÉCIDER: how long Didit keeps the documents and images, from its DPA]</V>. We only ask for a successful verification to be erased when the account is deleted.</li>
+          <li><b>Transfers</b>: <V>[À DÉCIDER: do Didit or its sub-processors process data outside the European Union? If so, state the safeguards here (adequacy decision, standard contractual clauses)]</V></li>
+        </ul>
+        <p>To exercise your rights over this data, write to <V>{C.dpoEmail}</V>: we pass your request on to Didit where needed.</p>
+      </WithKycProvider>
+      <WithFlag flag="beta">
+        {/* DRAFT for the lawyer (LEGAL_TODO, beta access requests and feedback): src/server/access-requests.ts, src/server/beta.ts, src/server/my-world.ts, src/server/beta-score.ts, docs/RETENTION.md. */}
+        <h2>Private beta: access requests</h2>
+        <p>
+          During the private beta, signing up goes through an access request. We process your email address, your first and last
+          name, the username you would like, whether you want to publish collections, your message if any, the language of the form
+          and, if you came through a referral link, the member who invited you.
+        </p>
+        <ul>
+          <li><b>Purpose</b>: review your request (each one is reviewed by hand), email you the invitation to create your account (valid 14 days) and pre-fill your sign-up. Your first and last name are never copied to your account or shown to other members.</li>
+          <li><b>Legal basis</b>: legitimate interest (keeping the beta to selected testers) <V>[À DÉCIDER (lawyer): or steps taken at your request before a contract]</V>.</li>
+          <li><b>Recipients</b>: our administrators; the platform’s manager receives each new request by email.</li>
+          <li><b>Retention</b>: until the decision; if the request does not become an account, 1 year after the decision (approved or turned down), unless an invitation is still valid; if it becomes an account, until the account is deleted. As long as a turned-down request is kept, the same address cannot make a new one.</li>
+        </ul>
+      </WithFlag>
+      <WithFlag flag="feedback">
+        <h2>Beta feedback</h2>
+        <p>
+          When you send feedback (bug, idea or other), we record your message, its type, the tab of the app you were on and your
+          browser, linked to your account.
+        </p>
+        <ul>
+          <li><b>Purpose</b>: fix problems and improve the service<WithFlag flag="betaScore">; if we rate your feedback, award you beta points</WithFlag>. <b>Legal basis</b>: legitimate interest.</li>
+          <li><b>Recipients</b>: our administrators, who also receive each piece of feedback by email, and the publisher’s internal task tracking tool, which receives your username and the type and text of the feedback <V>[À DÉCIDER: hosting of this tool and, if a third party provides it, its status as a processor]</V>.</li>
+          <li><b>Retention</b>: until the feedback is handled; once handled, 2 years, or the lifetime of your account if it earned you points; in every case, deleted with your account.</li>
+          <WithFlag flag="betaScore"><li><b>Leaderboard</b>: your username and beta score may appear in the beta space leaderboard, visible to other members.</li></WithFlag>
+        </ul>
       </WithFlag>
       <h2>Your rights</h2>
       <p>

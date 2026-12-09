@@ -36,7 +36,7 @@
 - [x] Vrai KYC (identité et majorité du créateur) : Didit branché (`KYC_VERIFICATION=didit`, 22 octobre 2026)
   - [ ] Créer le workflow et le webhook dans la console Didit, renseigner les clés en production
   - [ ] Confirmer par écrit que Didit accepte une plateforme de contenus adultes ; signer son DPA (sous-traitant, art. 28)
-  - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation)
+  - [ ] Politique de confidentialité : mentionner Didit (finalité, données traitées par lui, durée de conservation) — PR #98 fusionné le 09/12, non validé par l’avocat
 - [ ] Vérification de l'identité et de l'âge des personnes représentées + conservation chiffrée des consentements écrits
   - [x] Liste attestée des personnes représentées (pseudo/nom, majeur·e, accord écrit, texte versionné) à chaque nouvelle soumission et à chaque photo ajoutée à une collection en ligne ; dépôt facultatif de l'autorisation signée, chiffrée (AES-256-GCM, clé `MODEL_RELEASE_KEY`), ouverte seulement par un modérateur avec motif, journalisée (flag `modelReleases`, coupé ; miroir Rust ; docs/MODEL_RELEASES.md, 4 décembre 2026)
   - [x] `MODEL_RELEASE_KEY` générée en production (4 décembre 2026, keyId `5e511b71cbd01516`) ; copie hors ligne remise à Hugo (gestionnaire de mots de passe + papier à faire par lui)
@@ -80,7 +80,7 @@
 - [ ] Informations marketplace (L.111-7) : qui est le vendeur, rôle de la plateforme, classement des créateurs
 - [ ] Décrire shards et crafts dans les CGV
   - Flag `shardsOnDecraftOnly` (éteint par défaut, my_world #217) : allumé, un doublon tiré ne crédite plus d'éclats au tirage, seulement quand on le décrafte (avant, il payait deux fois : au tirage puis au décraft). Le coût du craft (« dix doublons moyens ») ne change pas et correspond alors à la réalité. Le jour où il est allumé, la rédaction des CGV (brouillon #39) doit dire « un doublon se transforme en éclats quand tu le décraftes », pas « chaque doublon rapporte des éclats au tirage ». Textes à revoir à ce moment-là (l'aide « Gagner des éclats », l'écran d'ouverture et l'astuce du premier doublon suivent déjà le flag) : `src/i18n/fr/landing.ts` (l.17 « Les doublons se transforment en éclats », l.36 « Un doublon rapporte des éclats selon sa rareté »), `src/i18n/fr/app.ts` (« Every duplicate gives you shards ✦… », « Further openings would only give duplicates, so shards. »), `src/i18n/fr/studio.ts` (« shards earned when a duplicate is drawn »), `src/app/legal/content.fr-a.tsx` (l.56 « Les doublons sont convertis en éclats ✦ »), sa version anglaise `src/app/legal/content.tsx` (l.61 « Duplicates are converted into shards ✦ »), l'aide « Ouvrir une case » (`help-content.ts`, badge « [[Doublon · +n ✦]] pour un doublon transformé en éclats », FR et EN). Les thèmes du comparateur de design n'affichent plus « +0 » (helper `creditedOr`). Règle effective : crédit au décraft seulement si `shardsOnDecraftOnly` ET `decraft` sont allumés, et seulement pour un exemplaire que le décraft pourra prendre (une foil en double quand une foil est déjà possédée est créditée au tirage). Aucun éclat déjà crédité n'est repris. Échanges : une foil créditée au tirage garde ce crédit chez son nouveau propriétaire (`InventoryItem.creditedCopies`), le décraft ne la paie donc jamais une seconde fois, même après des allers-retours ; la collection affiche alors « +0 ✦ » pour cette copie.
-- [ ] Politique de remboursement détaillée
+- [ ] Politique de remboursement détaillée — PR #98 fusionné le 09/12, non validé par l’avocat
 - [x] Générer le tableau des taux de la page jeu-responsable depuis les données réelles (codé en dur pour une seule série)
 - [x] Pouvoir relever la limite de dépense (avec délai de réflexion)  (relèvement différé de 48 h ; reste : auto-exclusion et alertes)
 
@@ -139,9 +139,9 @@ Rendre les photos tirées transférables entre joueurs les rapproche d'objets ay
 
 ## Bêta privée (flags `beta` et `feedback`, activés)
 Inscription sur demande (prénom, nom, e-mail) validée à la main, et retours des testeurs (message, onglet de l'app, navigateur). Déjà codé : demande et retours supprimés avec le compte, inclus dans l'export RGPD, mêmes réponses que la personne soit membre ou non.
-- [ ] Politique de confidentialité : mentionner les demandes d'accès et les retours bêta (finalité, durée de conservation)
+- [ ] Politique de confidentialité : mentionner les demandes d'accès et les retours bêta (finalité, durée de conservation) — PR #98 fusionné le 09/12, non validé par l’avocat
 - [x] Purger les demandes refusées ou jamais utilisées : règle `AccessRequest` de docs/RETENTION.md, suppression 1 an après la décision (acceptée ou refusée sans compte ; jamais une demande en attente, devenue compte ou dont l'invitation vaut encore), derrière le flag `retentionPurge` (coupé), durée à valider. À noter : supprimer une demande refusée libère l'adresse, qui peut alors refaire une demande (aujourd'hui, une adresse refusée ne peut pas redemander) ; à Hugo de dire si c'est voulu
-- [ ] CGU : préciser que le service est en bêta (fonctionnalités susceptibles de changer, disponibilité non garantie)
+- [ ] CGU : préciser que le service est en bêta (fonctionnalités susceptibles de changer, disponibilité non garantie) — PR #98 fusionné le 09/12, non validé par l’avocat
 
 ## Phase 5 – Avant ouverture
 - [ ] Test de bout en bout avec les vrais prestataires
@@ -176,7 +176,7 @@ Voir les cases cochées. Auto-exclusion (7/30/90/180 jours), reçu par e-mail (a
 ## Abonnements créateurs (14 octobre 2026)
 Les créateurs peuvent proposer des abonnements (prix, fréquence de 1 à 90 jours, 1 à 30 cases par période) à reconduction tacite.
 Déjà en place : récapitulatif explicite avant paiement, résiliation en un clic depuis le profil (effet en fin de période, cases déjà créditées conservées), facture par période, renouvellements comptés dans la limite hebdomadaire, arrêt automatique en cas d'auto-exclusion ou de dépassement de limite, conditions figées pour les abonnés en cours quand le créateur modifie son offre.
-- [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur)
+- [ ] CGV : clause abonnement (reconduction, prix, résiliation, sort des cases non ouvertes, retrait de l'offre par le créateur) — PR #98 fusionné le 09/12, non validé par l’avocat
 - [ ] Vérifier l'obligation de bouton de résiliation « en trois clics » (L.215-1-1 C. conso) et l'information avant reconduction
   - Vérifié le 7 décembre 2026 (L.215-1-1, décret 2023-417, art. D.215-1 s.). Avant : bouton « Annuler » (libellé ambigu) et une simple confirmation du navigateur, pas de récapitulatif, pas d'accusé de réception sur support durable, abonnement « paiement en attente » non résiliable depuis l'interface, liens `/#abonnements` des e-mails sans effet.
   - Codé derrière le flag `subscriptionCancellation` (désactivé) : bouton « Résilier votre abonnement » dans le profil, lien « Résilier un abonnement » dans le pied de page, page récapitulative (abonnement, prix, référence, adresse de la confirmation, date et heure de prise d'effet, effets), bouton « Notifier la résiliation », e-mail de confirmation (date de réception, référence, date de prise d'effet, effets, possibilité de reprendre). Miroir Rust fait.
@@ -191,13 +191,13 @@ Déjà en place : récapitulatif explicite avant paiement, résiliation en un cl
 Un créateur peut proposer un abonnement à 0 € (cases offertes à intervalle régulier : ni paiement, ni facture, ni renonciation à la rétractation) et des objectifs de série : un membre qui pointe sur sa page N jours d'affilée (jours calendaires de Paris) reçoit des cases offertes, une fois par série ou à chaque multiple de N.
 Déjà en place : la série compte des visites, jamais des dépenses ; vérification d'âge exigée ; pointage, abonnement gratuit et ouverture refusés pendant une auto-exclusion ; pas de série sur sa propre page ; interrupteur « Streaks » dans les fonctionnalités.
 - [ ] Mécanique de rétention quotidienne sur des tirages aléatoires : à faire valider (incitation, public vulnérable), comme les abonnements
-- [ ] CGU : clause sur les cases offertes (pas de valeur monétaire, retrait d'un objectif par le créateur, cases gagnées conservées)
+- [ ] CGU : clause sur les cases offertes (pas de valeur monétaire, retrait d'un objectif par le créateur, cases gagnées conservées) — PR #98 fusionné le 09/12, non validé par l’avocat
 
 ## Parrainage (15 octobre 2026)
 Chaque membre a un lien de parrainage (/?ref=CODE). Un compte créé avec ce lien (ou dont la demande d'accès bêta est passée par lui) rapporte au parrain 1 crédit dès que son email est vérifié, dans la limite de 50 filleuls récompensés. Un crédit ouvre n'importe quelle case gratuitement (achat à 0 €, fournisseur « referral »), offert par la plateforme.
 Déjà en place : vérification d'âge exigée et ouverture refusée pendant une auto-exclusion ; pas de crédit sur ses propres drops ; parrain banni ou supprimé non récompensé ; un seul parrainage par filleul ; interrupteur « Referrals » dans les fonctionnalités.
 - [ ] Rémunération du créateur sur les ouvertures payées en crédits : aujourd'hui 0 € (bêta fermée en argent fictif), à décider avant les vrais paiements
-- [ ] CGU : clause parrainage (crédits sans valeur monétaire, non cessibles, plafond, retrait en cas d'abus ou de faux comptes)
+- [ ] CGU : clause parrainage (crédits sans valeur monétaire, non cessibles, plafond, retrait en cas d'abus ou de faux comptes) — PR #98 fusionné le 09/12, non validé par l’avocat
 - [ ] Incitation à recruter sur une plateforme de tirages aléatoires pour adultes : à faire valider (public vulnérable, publicité)
 
 ## Achat de cases depuis la collection (13 novembre 2026)
