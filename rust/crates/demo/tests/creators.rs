@@ -3,7 +3,7 @@
 //! Development only. Each demo creator becomes a member (`<handle>@onlycase.local`, the given password, verified,
 //! terms accepted, CREATOR) with a creator profile named "[Bot] …", their collections (pictures from Commons captioned
 //! as cards, cover, rarities, photos numbered from 1, bonus 99, first three as previews, drops with their odds, rights
-//! attested unless DRAFT) and their perks. Running it again only adds missing collections and perks, fixes the display
+//! attested unless DRAFT) and their perks. Running it again only adds missing collections, photos, drops and perks, fixes the display
 //! name, and redraws the pictures on request; a real member who took a demo handle is never touched.
 //!
 //! ## What is tested
@@ -19,7 +19,7 @@ mod common;
 use common::{fake_media, setup, setup_with};
 use demo::data::{CaseSpec, CreatorSpec, SeriesSpec};
 use demo::demo::create_demo_series;
-use demo::demo_creators::{case_slug, commons_results, commons_search_url, seed_creators, seed_demo_creators, PicturePicker, SeedOptions};
+use demo::demo_creators::{case_slug, commons_results, commons_search_url, seed_creators, seed_demo_creators, sync_series, PicturePicker, SeedOptions};
 
 fn spec(handle: &str) -> CreatorSpec {
     let photo = |t: &str, q: &str| (t.to_string(), q.to_string());
@@ -39,6 +39,7 @@ fn spec(handle: &str) -> CreatorSpec {
                     vec![photo("Cinq", "five")],
                     vec![photo("Six", "six")],
                 ],
+                extra: None,
                 bonus: Some(photo("Bonus", "bonus")),
                 steep: None,
                 status: None,
@@ -51,6 +52,7 @@ fn spec(handle: &str) -> CreatorSpec {
                 query: "draft".into(),
                 tiers: vec!["A".into(), "B".into(), "C".into()],
                 photos: vec![vec![photo("a1", "a1"), photo("a2", "a2"), photo("a3", "a3")], vec![photo("b1", "b1")], vec![photo("c1", "c1")]],
+                extra: None,
                 bonus: None,
                 steep: None,
                 status: Some("DRAFT".into()),
@@ -186,6 +188,50 @@ async fn reruns_add_what_is_missing_and_redraw_on_request() {
         assert_ne!(b.1, a.1);
         assert!(!ctx.storage.path().join(&b.1).exists(), "old file {} kept", b.1);
     }
+}
+
+/// Content added to a collection already seeded (`extra` photos, a new drop) reaches it on the next run: the missing
+/// photos are numbered after the first ones and enter the draw now, the new drop is created, nothing else moves, and a
+/// further run adds nothing.
+#[tokio::test]
+async fn reruns_add_the_extra_photos_and_drops_of_a_seeded_collection() {
+    let (_, base) = fake_media().await;
+    let ctx = setup_with(&[("DEMO_COMMONS_API", &format!("{base}/api.php"))]).await;
+    let first = spec("testeur");
+    seed_creators(&ctx.p, std::slice::from_ref(&first), "pw", SeedOptions::default()).await.unwrap();
+    let before: Vec<(String, i32, String)> =
+        sqlx::query_as(r#"SELECT p."id", p."number", p."storageKey" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" WHERE s."slug" = 'testeur-collection' ORDER BY p."number""#)
+            .fetch_all(ctx.pool())
+            .await
+            .unwrap();
+
+    let mut more = first.clone();
+    let photo = |t: &str, q: &str| (t.to_string(), q.to_string());
+    more.series[0].extra = Some(vec![vec![photo("Sept", "seven")], vec![], vec![photo("Huit", "eight")]]);
+    more.series[0].cases.push(CaseSpec::named("Nouvelle", 249));
+    let logs = std::sync::Mutex::new(Vec::new());
+    let log = |m: &str| logs.lock().unwrap().push(m.to_string());
+    assert_eq!(seed_creators(&ctx.p, std::slice::from_ref(&more), "pw", SeedOptions { refresh_art: false, log: Some(&log) }).await.unwrap(), vec!["testeur"]);
+    assert_eq!(*logs.lock().unwrap(), vec!["testeur / Collection test: 3 added"]);
+
+    let after: Vec<(String, i32, String, String, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        r#"SELECT p."id", p."number", p."title", p."rarity", p."isBonus", p."pendingAt" FROM "Photo" p JOIN "Series" s ON s."id" = p."seriesId" WHERE s."slug" = 'testeur-collection' ORDER BY p."number""#,
+    )
+    .fetch_all(ctx.pool())
+    .await
+    .unwrap();
+    assert_eq!(after.len(), before.len() + 2);
+    let kept: Vec<(&String, i32)> = after.iter().filter(|r| r.1 != 7 && r.1 != 8).map(|r| (&r.0, r.1)).collect();
+    assert_eq!(kept, before.iter().map(|b| (&b.0, b.1)).collect::<Vec<_>>());
+    let added: Vec<(i32, &str, &str)> = after.iter().filter(|r| r.1 == 7 || r.1 == 8).map(|r| (r.1, r.2.as_str(), r.3.as_str())).collect();
+    assert_eq!(added, vec![(7, "Sept", "BANAL"), (8, "Huit", "MYTHIQUE")]);
+    assert!(after.iter().all(|r| r.5.is_none()));
+    assert_eq!(ctx.count(&format!(r#"SELECT count(*) FROM "Case" WHERE "slug" = '{}'"#, case_slug("testeur-collection", "Nouvelle"))).await, 1);
+
+    let creator: String = sqlx::query_scalar(r#"SELECT "id" FROM "Creator" WHERE "handle" = 'testeur'"#).fetch_one(ctx.pool()).await.unwrap();
+    assert_eq!(sync_series(&ctx.p, &creator, "testeur", &more.series[0]).await.unwrap(), 0);
+    assert_eq!(sync_series(&ctx.p, "someone-else", "testeur", &more.series[0]).await.unwrap(), 0);
+    assert!(seed_creators(&ctx.p, std::slice::from_ref(&more), "pw", SeedOptions::default()).await.unwrap().is_empty());
 }
 
 /// A real member who took a demo handle (another email) is skipped and logged.

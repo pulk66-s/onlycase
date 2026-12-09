@@ -66,6 +66,19 @@ function ipv6Groups(s: string): number[] | null {
 /** The address part of an IP rate-limit key: the client's address bucket (see ipBucket). */
 export const limitIp = (req: Request) => ipBucket(clientIp(req));
 
+/** The Origin of a request matches the site (APP_URL, or the Host header when APP_URL is unset). Required, not only checked when present. */
+export function isAppOrigin(req: Request) {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const got = new URL(origin);
+    if (process.env.APP_URL) return got.origin === new URL(process.env.APP_URL).origin;
+    return got.host === req.headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Openings of any kind (purchase, craft, subscription, streak reward, referral credits), per member: far above what anyone
  * opens by hand, low enough that a script can't empty every collection or hold the database locks in a loop.

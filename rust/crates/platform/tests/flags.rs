@@ -1,6 +1,6 @@
 //! # Feature: kill switches (feature flags)
 //!
-//! Admins switch features on and off live. The 30 flags of `src/lib/flags.ts` are on by default (but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor` and `loginAlerts`); a row of
+//! Admins switch features on and off live. The 32 flags of `src/lib/flags.ts` are on by default (but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts`, `subscriptionCancellation` and `dsa`); a row of
 //! `FeatureFlag` overrides the default; unknown rows are ignored. The state is cached 3 seconds per instance. Switching
 //! a flag is journaled (`TOGGLE_FLAG`, label of the flag, note on/off) only when it really changes, and takes effect at
 //! once on this instance. Buying, crafting… require a verified age unless the `ageVerification` flag is off.
@@ -18,7 +18,7 @@ use common::platform;
 use platform::{ErrorCode, Flag, Settings};
 use test_support::now;
 
-/// The 30 flags of TypeScript, in the same order, all on by default but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor` and `loginAlerts`, with their labels; `from_key` knows only them.
+/// The 32 flags of TypeScript, in the same order, all on by default but `ageGate`, `mcp`, `retentionPurge`, `onboardingTips`, `privateMedia`, `combat`, `shardsOnDecraftOnly`, `lang_es`, `modelReleases`, `clientErrors`, `storageQuota`, `twoFactor`, `loginAlerts`, `subscriptionCancellation` and `dsa`, with their labels; `from_key` knows only them.
 #[test]
 fn the_flags_are_those_of_typescript() {
     let keys: Vec<&str> = Flag::ALL.iter().map(|f| f.key()).collect();
@@ -26,9 +26,9 @@ fn the_flags_are_those_of_typescript() {
         "signups", "beta", "feedback", "featureRequests", "betaScore", "quests", "purchases", "craft", "decraft", "messaging",
         "studio", "ageVerification", "kycVerification", "trading", "referrals", "streaks", "foils", "ageGate", "mcp",
         "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors",
-        "storageQuota", "twoFactor", "loginAlerts",
+        "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "dsa",
     ]);
-    assert!(Flag::ALL.iter().all(|f| f.default_enabled() == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ShardsOnDecraftOnly | Flag::LangEs | Flag::ModelReleases | Flag::ClientErrors | Flag::StorageQuota | Flag::TwoFactor | Flag::LoginAlerts)));
+    assert!(Flag::ALL.iter().all(|f| f.default_enabled() == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ShardsOnDecraftOnly | Flag::LangEs | Flag::ModelReleases | Flag::ClientErrors | Flag::StorageQuota | Flag::TwoFactor | Flag::LoginAlerts | Flag::SubscriptionCancellation | Flag::Dsa)));
     assert_eq!(Flag::Purchases.label(), "Case openings");
     assert!(Flag::Decraft.description().starts_with("Turning spare copies"));
     assert_eq!(Flag::from_key("craft"), Some(Flag::Craft));
@@ -40,13 +40,13 @@ fn the_flags_are_those_of_typescript() {
 #[tokio::test]
 async fn rows_override_the_defaults() {
     let (db, p) = platform(Settings::development()).await;
-    assert!(p.flags.state().await.unwrap().iter().all(|(f, on)| *on == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ShardsOnDecraftOnly | Flag::LangEs | Flag::ModelReleases | Flag::ClientErrors | Flag::StorageQuota | Flag::TwoFactor | Flag::LoginAlerts)));
+    assert!(p.flags.state().await.unwrap().iter().all(|(f, on)| *on == !matches!(f, Flag::AgeGate | Flag::Mcp | Flag::RetentionPurge | Flag::OnboardingTips | Flag::PrivateMedia | Flag::Combat | Flag::ShardsOnDecraftOnly | Flag::LangEs | Flag::ModelReleases | Flag::ClientErrors | Flag::StorageQuota | Flag::TwoFactor | Flag::LoginAlerts | Flag::SubscriptionCancellation | Flag::Dsa)));
     sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('craft', false, now()), ('ghost', false, now())"#).execute(&db.pool).await.unwrap();
     p.flags.reset();
     assert!(!p.flags.is_enabled(Flag::Craft).await.unwrap());
     assert!(p.flags.is_enabled(Flag::Decraft).await.unwrap());
     let json = p.flags.state_json().await.unwrap();
-    assert_eq!(json.as_object().unwrap().len(), 30);
+    assert_eq!(json.as_object().unwrap().len(), 32);
     assert_eq!((json["craft"].clone(), json["decraft"].clone()), (serde_json::json!(false), serde_json::json!(true)));
     assert!(json.get("ghost").is_none());
 }
@@ -122,7 +122,7 @@ async fn list_gives_the_admin_listing() {
     let (db, p) = platform(Settings::development()).await;
     sqlx::query(r#"INSERT INTO "FeatureFlag" ("key", "enabled", "updatedAt") VALUES ('streaks', false, now())"#).execute(&db.pool).await.unwrap();
     let list = p.flags.list().await.unwrap();
-    assert_eq!(list.len(), 30);
+    assert_eq!(list.len(), 32);
     let streaks = list.iter().find(|f| f.key == "streaks").unwrap();
     assert_eq!((streaks.label, streaks.enabled, streaks.default), ("Streaks", false, true));
     let json = serde_json::to_value(streaks).unwrap();

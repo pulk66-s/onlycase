@@ -12,7 +12,8 @@ export const POST = handle(async (req) => {
   const user = await requireUser();
   await rateLimit(`delete-account:${user.id}`, 5, 3_600_000);
   const { password } = body.parse(await readOptionalJson(req));
-  await deleteAccount(user.id, password);
+  const { erasureDeferred } = await deleteAccount(user.id, password);
   await endSession();
-  return Response.json({ ok: true });
+  // `erasureDeferred`: part of the data is under a legal hold, its erasure waits (GDPR art. 17(3)(b) and (e)).
+  return Response.json({ ok: true, erasureDeferred });
 });

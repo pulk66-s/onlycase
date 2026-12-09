@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isFreePlan, MAX_PHOTOS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, planIssue, priceError } from "@/lib/creator-rules";
 import { DEFAULT_DRAW_CONFIG, DEFAULT_SHARD_CONFIG } from "@/lib/draw/config";
 import { DEFAULT_TIERS } from "@/lib/rarity";
@@ -6,8 +9,11 @@ import { goalIssue } from "@/lib/streak";
 import { resetDb } from "../../test/db";
 import { prisma } from "./db";
 import { caseIssues } from "./creator";
-import { caseSlug, DEMO_CREATORS, DEMO_PERKS, drawConfigFor, seedPerks, tiersOf } from "./demo-creators";
+import { caseSlug, DEMO_ADDITION_SLUGS, DEMO_CREATORS, DEMO_PERKS, drawConfigFor, numberedPhotos, photoCounts, seedPerks, syncSeries, tiersOf } from "./demo-creators";
 import { createUser } from "./users";
+
+// No network in the tests: every Commons search and download fails, so the pictures fall back to a gradient.
+vi.mock("./demo-media", () => ({ download: () => Promise.reject(new Error("offline")) }));
 
 describe("seedPerks", () => {
   beforeEach(() => resetDb());
@@ -74,13 +80,39 @@ describe("demo collections", () => {
     for (const s of all) {
       const n = s.photos.flat().length;
       expect(n >= MIN_PHOTOS_TO_PUBLISH && n <= MAX_PHOTOS_PER_SERIES, s.slug).toBe(true);
+      expect(numberedPhotos(s).length, s.slug).toBeLessThanOrEqual(MAX_PHOTOS_PER_SERIES);
     }
+  });
+
+  it("have unique photo titles and unique case names in each collection", () => {
+    for (const s of all) {
+      const titles = numberedPhotos(s).map((p) => p.title);
+      expect(new Set(titles).size, s.slug).toBe(titles.length);
+      expect(new Set(s.cases.map((c) => caseSlug(s.slug, c.name))).size, s.slug).toBe(s.cases.length);
+    }
+  });
+
+  it("add content only to collections that exist, never to a draft or an archived one", () => {
+    const bySlug = new Map(all.map((s) => [s.slug, s]));
+    for (const slug of DEMO_ADDITION_SLUGS) {
+      expect(bySlug.has(slug), slug).toBe(true);
+      expect(["DRAFT", "ARCHIVED"], slug).not.toContain(bySlug.get(slug)!.status);
+    }
+  });
+
+  it("number the extra photos after the first ones, so a collection already seeded keeps its numbers", () => {
+    const s = all.find((x) => x.slug === "chaises-de-caractere")!;
+    const first = s.photos.flat().length;
+    const photos = numberedPhotos(s);
+    expect(photos.slice(0, first).map((p) => p.title)).toEqual(s.photos.flat().map(([t]) => t));
+    expect(photos.slice(first).map((p) => p.number)).toEqual(s.extra!.flat().map((_, i) => first + 1 + i));
+    expect(photos.map((p) => p.number)).toEqual(photos.map((_, i) => i + 1));
   });
 
   it("only have cases that a creator could publish", () => {
     for (const s of all) {
       const tiers = tiersOf(s);
-      const counts = Object.fromEntries(s.photos.map((p, i) => [tiers[i].key, p.length]));
+      const counts = photoCounts(s, tiers);
       for (const c of s.cases) {
         expect([s.slug, c.name, priceError(c.price, c.bundle ?? c.price * 9)]).toEqual([s.slug, c.name, null]);
         expect([s.slug, c.name, caseIssues(tiers, counts, drawConfigFor(tiers.length, c, s.steep))]).toEqual([s.slug, c.name, []]);
@@ -92,5 +124,54 @@ describe("demo collections", () => {
     for (const s of all.filter((x) => x.steep && x.tiers.length >= 6)) {
       expect(drawConfigFor(s.tiers.length, { name: "x", price: 199 }, s.steep).rates.at(-1), s.slug).toBeLessThanOrEqual(0.002);
     }
+  });
+});
+
+describe("syncSeries", () => {
+  beforeEach(async () => {
+    await resetDb();
+    process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "oc-demo-sync-"));
+  });
+
+  it("adds the missing photos and cases of a seeded collection, keeps the rest, and does nothing on a rerun", async () => {
+    const spec = DEMO_CREATORS.find((c) => c.handle === "gerard_mobilier")!;
+    const s = spec.series.find((x) => x.slug === "chaises-de-caractere")!;
+    const tiers = tiersOf(s);
+    const first = s.photos.flat().length;
+    const user = await createUser({ email: "gerard@test.local", username: "gerard_mobilier", ageVerifiedAt: new Date() });
+    const creator = await prisma.creator.create({ data: { userId: user.id, handle: spec.handle, displayName: "[Bot] Gérard" } });
+    // The collection as the first release seeded it: base photos only, first cases only.
+    const seeded = await prisma.series.create({
+      data: {
+        creatorId: creator.id, slug: s.slug, title: s.title, status: "LIVE", rarities: tiers, shardConfig: DEFAULT_SHARD_CONFIG,
+        photos: { create: numberedPhotos(s).slice(0, first).map((p) => ({ number: p.number, title: p.title, rarity: tiers[p.tier].key, storageKey: `old-${p.number}` })) },
+        cases: { create: s.cases.slice(0, 3).map((c) => ({ slug: caseSlug(s.slug, c.name), name: c.name, priceCents: c.price, bundlePriceCents: c.price * 9, drawConfig: DEFAULT_DRAW_CONFIG })) },
+      },
+    });
+    const before = new Date();
+
+    const extra = s.extra!.flat().length;
+    expect(await syncSeries(creator.id, spec.handle, s)).toBe(extra + s.cases.length - 3);
+
+    const photos = await prisma.photo.findMany({ where: { seriesId: seeded.id }, orderBy: { number: "asc" } });
+    expect(photos.map((p) => p.number)).toEqual(numberedPhotos(s).map((p) => p.number));
+    expect(photos.slice(0, first).every((p) => p.storageKey === `old-${p.number}`)).toBe(true);
+    const added = photos.slice(first);
+    expect(added.map((p) => [p.title, p.rarity])).toEqual(numberedPhotos(s).slice(first).map((p) => [p.title, tiers[p.tier].key]));
+    expect(added.every((p) => p.pendingAt === null && p.releasedAt >= before && !p.isBonus)).toBe(true);
+    expect((await prisma.case.findMany({ where: { seriesId: seeded.id } })).map((c) => c.slug).sort()).toEqual(s.cases.map((c) => caseSlug(s.slug, c.name)).sort());
+
+    expect(await syncSeries(creator.id, spec.handle, s)).toBe(0);
+  });
+
+  it("leaves alone a collection with the same slug that belongs to someone else", async () => {
+    const s = DEMO_CREATORS.flatMap((c) => c.series).find((x) => x.slug === "chaises-de-caractere")!;
+    const owner = await createUser({ email: "owner@test.local", username: "owner", ageVerifiedAt: new Date() });
+    const ownerCreator = await prisma.creator.create({ data: { userId: owner.id, handle: "owner", displayName: "Owner" } });
+    await prisma.series.create({ data: { creatorId: ownerCreator.id, slug: s.slug, title: "Mine", status: "LIVE", rarities: DEFAULT_TIERS, shardConfig: DEFAULT_SHARD_CONFIG } });
+    const bot = await createUser({ email: "bot@test.local", username: "gerard_mobilier", ageVerifiedAt: new Date() });
+    const botCreator = await prisma.creator.create({ data: { userId: bot.id, handle: "gerard_mobilier", displayName: "[Bot] Gérard" } });
+    expect(await syncSeries(botCreator.id, "gerard_mobilier", s)).toBe(0);
+    expect(await prisma.photo.count()).toBe(0);
   });
 });

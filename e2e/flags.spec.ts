@@ -234,3 +234,36 @@ test("twoFactor: a member turns it on, then signs in with a code; a recovery cod
   expect((await viaRecovery()).status()).toBe(200);
   expect((await (await viaRecovery()).json()).error.code).toBe("INVALID_CODE");
 });
+
+test("dsa: off, nothing public; on, the /dsa page, its links and the notice endpoint", async ({ page, baseURL }) => {
+  // Off (the default): no page, no endpoint, no link.
+  expect((await page.request.get("/dsa")).status()).toBe(404);
+  expect((await page.request.post("/api/dsa/notices", { data: {} })).status()).toBe(404);
+  await page.goto("/aide");
+  await expect(page.getByRole("link", { name: "Illegal content (DSA)" })).toHaveCount(0);
+
+  await withFlag(page, "dsa");
+  await page.goto("/aide");
+  await page.getByRole("link", { name: "Illegal content (DSA)" }).click();
+  await expect(page).toHaveURL(/\/dsa$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Illegal content: contact point and reports (DSA)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Report form" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send the report" })).toBeDisabled();
+  await checkA11y(page, "dsa");
+
+  // The public page of the e2e seed's creator (e2e/seed.ts) links to the form, prefilled for that creator.
+  const handle = "e2e_studio";
+  await page.goto(`/creators/${handle}`);
+  await page.getByRole("link", { name: "⚖ Report illegal content (DSA)" }).last().click();
+  await expect(page).toHaveURL(new RegExp(`/dsa\\?type=creator&id=${handle}#notice$`));
+  await expect(page.getByRole("textbox", { name: "Identifier or exact address of the content" })).toHaveValue(handle);
+
+  // The endpoint takes a notice without an account, from the site's own origin (APP_URL), and answers with a reference.
+  const origin = new URL(process.env.APP_URL ?? baseURL!).origin;
+  const res = await page.request.post("/api/dsa/notices", {
+    headers: { origin },
+    data: { targetType: "creator", targetId: handle, reason: "PRIVACY", explanation: "E2E notice.", name: "E2E", email: "notifier@e2e.onlycase.test", goodFaith: true },
+  });
+  expect(res.status()).toBe(200);
+  expect(await res.json()).toMatchObject({ id: expect.any(String), receivedAt: expect.any(String) });
+});

@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { COMPANY as C, type LegalSlug } from "@/lib/legal/company";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { FoilOdds, Odds } from "./odds";
-import { WithFlag } from "./with-flag";
+import { WithFlag, WithKycProvider, WithoutFlag } from "./with-flag";
 
 /** Value to fill in: highlighted while it is in square brackets. */
 export function V({ children }: { children: string }) {
@@ -36,6 +37,14 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>Adults-only content</h2>
       <p>This site offers adult content. Access is strictly forbidden to minors.</p>
+      <WithFlag flag="dsa">
+        <h2>Point of contact (Digital Services Act)</h2>
+        <p>
+          Single point of contact for the authorities and for users (art. 11 and 12 of Regulation (EU) 2022/2065):{" "}
+          <V>{C.abuseEmail}</V>. Languages accepted: French and English. To report illegal content, with or without an account:{" "}
+          <Link href="/dsa">onlycase.fr/dsa</Link>.
+        </p>
+      </WithFlag>
     </>
   ),
 
@@ -60,9 +69,85 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <ul>
         <li>Each opening draws a photo according to published probabilities for each rarity (see “Responsible play and odds”).</li>
         <li>Duplicates can be turned into shards ✦, which you can spend to craft a case from the same collection: a free opening, drawn at random like any other.</li>
-        <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be sold, resold or refunded in cash. Only spare copies of photos can be swapped between members, as set out in section 9; shards never move from one account to another (see the Terms of Sale, section 8).</li>
+        <li>Photos, shards and other items have <b>no monetary value</b>: they cannot be sold, resold or refunded in cash. <WithFlag flag="trading"> Only spare copies of photos can be swapped between members, as set out in section 4c.</WithFlag><WithoutFlag flag="trading"> They cannot be traded between members.</WithoutFlag> Shards never move from one account to another (see the Terms of Sale, section 8).</li>
         <li>Every draw is verifiable thanks to a cryptographic seed system; you can check it at any time.</li>
       </ul>
+      {/* DRAFT for the lawyer (LEGAL_TODO, free cases): src/server/subscriptions.ts, src/server/streaks.ts, src/lib/streak.ts, src/lib/creator-rules.ts. */}
+      <h2>4a. Cases offered by creators</h2>
+      <p>
+        A creator can give you cases from one of their collections through a free subscription: at 0 €, it credits you a fixed number
+        of cases each period (1 to 90 days), with no payment and no invoice, until you cancel it or the creator withdraws it.
+      </p>
+      <WithFlag flag="streaks">
+        <p>
+          They can also set streak goals. A streak counts the consecutive calendar days (Paris time) on which you check in on their
+          page, once a day at most: it counts visits, never spending, and starts again from zero if you miss a day. When your streak
+          reaches a goal (2 to 365 days), you receive the number of cases set (1 to 10), once per streak or, if the creator chose
+          so, at every new multiple of that length. You cannot keep a streak on your own page.
+        </p>
+      </WithFlag>
+      <ul>
+        <li>Cases offered have <b>no monetary value</b>: they cannot be sold, given to another member, converted into money or shards ✦, or refunded. Each opening is an ordinary draw, with the same probabilities as a purchased case.</li>
+        <li>They only open in the collection chosen by the creator, and only while that collection is on sale: if it is taken off sale (by its creator or by moderation) or the creator’s account is closed, they can no longer be opened. If the collection is withdrawn for good, unopened offered cases are lost: they have no value and give rise to no compensation.</li>
+        <li>The creator can change or withdraw a free subscription or a streak goal at any time. A withdrawn goal no longer gives cases; a withdrawn free subscription no longer credits any from the end of the current period; a changed goal only applies going forward. Cases already earned or credited remain yours.</li>
+        <li>They have no expiry date. You cannot use them while your account is suspended, and they are lost when it is deleted.</li>
+        <li>Receiving or opening offered cases requires an age check and is impossible during a self-exclusion.</li>
+      </ul>
+      <WithFlag flag="referrals">
+        {/* DRAFT for the lawyer (LEGAL_TODO, referrals): src/server/referrals.ts, src/lib/referral.ts (REFERRAL_CREDITS, MAX_REWARDED_REFERRALS). */}
+        <h2>4b. Referrals</h2>
+        <p>
+          Every member has a personal referral link. When someone creates an account through that link (or after a beta access
+          request made through it) and then verifies their email address, the referrer receives 1 referral credit, offered by{" "}
+          {C.brand}. A person can only be referred once, and a member receives credits for 50 referred accounts at most. The
+          referred person does not receive a credit.
+        </p>
+        <ul>
+          <li>A credit opens one case of any collection on sale for free, except your own: an ordinary draw, with the same probabilities as a purchased case. Opening requires an age check and is impossible during a self-exclusion.</li>
+          <li>Referral credits have <b>no monetary value</b>: they are personal and cannot be sold, assigned, transferred to another account, converted into money or shards ✦, or refunded. They have no expiry date and are lost when the account is deleted.</li>
+          <li>No credit is given to a referrer whose account is suspended or deleted.</li>
+          <li>Referrals must be fair: creating or having others create fake, multiple or sham accounts, or referring yourself through another account, is forbidden. In case of abuse, we may suspend or close the accounts involved (section 6); unused credits are then lost.</li>
+          <li>We may change or end the referral programme at any time; credits already received remain usable.</li>
+        </ul>
+      </WithFlag>
+      <WithFlag flag="trading">
+  <h2>4c. Trades between members</h2>
+        <ul>
+          <li>
+            <b>Optional.</b> Trading is off until you turn it on in the “Trades” area, and you can turn it off at any time: your open
+            offers, sent and received, are then withdrawn. You can trade only with members who have turned trading on too, whose age
+            is verified, whose account is not suspended, and with whom there is no block in either direction.
+          </li>
+          <li>
+            <b>What can be traded.</b> Only spare copies: you always keep at least one copy of every photo. A foil copy can be
+            offered as such and stays foil for its new holder. Bonus photos, photos removed by moderation or still awaiting review,
+            and photos of a collection that is neither live nor archived (draft, in review, suspended) can never be traded.
+          </li>
+          <li>
+            <b>Photos for photos.</b> Each side gives at least one photo and at most 5. A trade involves no money, no shards and no
+            other consideration; one-way gifts are not possible.
+          </li>
+          <li>
+            <b>Offers.</b> An offer is valid for 7 days. You can have at most 10 offers awaiting an answer, and the number of offers
+            and acceptances is limited over time. The recipient accepts or declines; the sender can withdraw it until then.
+            Everything is checked again at acceptance: either every copy changes hands, or none does.
+          </li>
+          <li>
+            <b>What a trade transfers.</b> The copy received gives the same private right of access and viewing as a copy
+            obtained by opening a case (see the legal notice), and nothing more: no right to copy, distribute or resell the photo.{" "}
+          </li>
+          <li>
+            <b>No sale, inside or outside {C.brand}.</b> It is forbidden to sell or buy photos, copies, trades or accounts, or to
+            ask for or offer any payment or advantage of monetary value (money, gift cards, crypto-assets, services, etc.) in
+            exchange for a trade, whether on {C.brand} or elsewhere (other sites, social networks, messaging apps).
+          </li>
+          <li>
+            <b>Sanctions.</b> In case of breach, we may suspend your account temporarily or close it; any suspension or
+            closure withdraws your open offers.
+          </li>
+          <li>We may suspend trading for all members at any time (maintenance, abuse, legal requirement); copies already received are kept.</li>
+        </ul>
+      </WithFlag>
       <h2>5. Content and creators</h2>
       <p>
         Creators warrant that they are adults, hold all rights to their content and have obtained the written consent of
@@ -79,52 +164,32 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         We do our best to provide a continuous service, without guaranteeing there will be no interruptions. Our liability
         cannot be incurred for indirect damages, unless the law provides otherwise.
       </p>
+      <WithFlag flag="beta">
+        {/* DRAFT for the lawyer (LEGAL_TODO, beta): src/lib/flags.ts, src/server/access-requests.ts, src/server/payments.ts and test-budget.ts (play money), src/server/beta-score.ts. */}
+        <h2>7a. Beta service</h2>
+        <p>
+          {C.brand} is currently a private beta: access is granted on request, after each request is reviewed by hand.
+        </p>
+        <ul>
+          <li>The service is under development: features may be added, changed, suspended or removed at any time, without notice.</li>
+          <li>Its availability is not guaranteed: interruptions, errors and frequent updates are possible during the beta.</li>
+          <li>As long as payment is shown as simulated (the “Payment simulated” notice under the purchase buttons), no real payment is requested or charged: purchases are made with play money, which has no value, and give rise to no invoice and no refund. </li>
+          <li>Everything obtained during the beta (cases, photos, shards ✦, credits, offered cases, beta points) has no monetary value and will be deleted at the end of the beta, with no conversion or compensation of any kind: the public service will start with clean data.</li>
+          <WithFlag flag="betaScore">
+            <li>Beta points (rated feedback, accepted feature requests<WithFlag flag="quests">, quests</WithFlag>) reward your participation; they have no monetary value and cannot be assigned or converted. Any rewards linked to these points have no monetary value either.</li>
+          </WithFlag>
+          <li>By sending us feedback or an idea, you allow us to use it free of charge, solely to improve the service.</li>
+          <li>The end of the beta or the opening to the public may come with new terms, which you will be asked to accept.</li>
+        </ul>
+      </WithFlag>
       <h2>8. Changes to these terms</h2>
       <p>We may update these terms; significant changes will be notified to you in advance. French law applies, without prejudice to the consumer protection rules of your country of residence.</p>
-      <h2>9. Trades between members</h2>
-      <ul>
-        <li>
-          <b>Optional.</b> Trading is off until you turn it on in the “Trades” area, and you can turn it off at any time: your open
-          offers, sent and received, are then withdrawn. You can trade only with members who have turned trading on too, whose age
-          is verified, whose account is not suspended, and with whom there is no block in either direction.
-        </li>
-        <li>
-          <b>What can be traded.</b> Only spare copies: you always keep at least one copy of every photo. A foil copy can be
-          offered as such and stays foil for its new holder. Bonus photos, photos removed by moderation or still awaiting review,
-          and photos of a collection that is neither live nor archived (draft, in review, suspended) can never be traded.
-        </li>
-        <li>
-          <b>Photos for photos.</b> Each side gives at least one photo and at most 5. A trade involves no money, no shards and no
-          other consideration; one-way gifts are not possible.
-        </li>
-        <li>
-          <b>Offers.</b> An offer is valid for 7 days. You can have at most 10 offers awaiting an answer, and the number of offers
-          and acceptances is limited over time. The recipient accepts or declines; the sender can withdraw it until then.
-          Everything is checked again at acceptance: either every copy changes hands, or none does.
-        </li>
-        <li>
-          <b>What a trade transfers.</b> The copy received gives the same private right of access and viewing as a copy
-          obtained by opening a case (see the legal notice), and nothing more: no right to copy, distribute or resell the photo.{" "}
-          <V>[À DÉCIDER: creators’ agreement to a photo changing hands without a new sale (image rights, compensation), see LEGAL_TODO]</V>
-        </li>
-        <li>
-          <b>No sale, inside or outside {C.brand}.</b> It is forbidden to sell or buy photos, copies, trades or accounts, or to
-          ask for or offer any payment or advantage of monetary value (money, gift cards, crypto-assets, services, etc.) in
-          exchange for a trade, whether on {C.brand} or elsewhere (other sites, social networks, messaging apps).
-        </li>
-        <li>
-          <b>Sanctions.</b> In case of breach, and according to its seriousness, we may give a warning, withdraw your access to
-          trades, suspend your account temporarily or close it. Any suspension or closure withdraws your open offers.{" "}
-          <V>[À DÉCIDER: today the moderation tools only allow a ban (account suspension); warnings and a trade-only restriction must be built, and the fate of photos obtained through a sale outside the platform decided]</V>
-        </li>
-        <li>We may suspend trading for all members at any time (maintenance, abuse, legal requirement); copies already received are kept.</li>
-      </ul>
-      <h2>10. How {C.brand} works</h2>
+            <h2>9. How {C.brand} works</h2>
       <p>
         Who sells the cases, the role of {C.brand}, and how creators and cases are listed and ranked are explained on the
         page “How {C.brand} works” (Article L.111-7 of the French Consumer Code).
       </p>
-      <h2>11. Language</h2>
+      <h2>10. Language</h2>
       <p>These terms are written in French; translations are provided for your convenience. If the versions differ, the French version prevails, without prejudice to the mandatory consumer protection rules that apply to you, in particular those of your country of residence.</p>
     </>
   ),
@@ -142,16 +207,59 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         A case is digital content supplied immediately, with no physical medium: when opened, a photo is drawn and added
         to your collection.
       </p>
+      {/* DRAFT for the lawyer (LEGAL_TODO, subscription clause): src/server/subscriptions.ts, src/server/purchases.ts (confirmSubscriptionPayment), src/lib/creator-rules.ts, src/server/account-deletion.ts. */}
+      <h2>2a. Subscriptions</h2>
+      <p>
+        A creator can offer subscriptions to one of their collections: each period (1 to 90 days), the subscription credits you a
+        fixed number of cases from that collection (1 to 30), to open whenever you like; each opening is an ordinary draw. A
+        period costs between €0.99 and €199.99 including taxes. Free subscriptions (0 €) are covered by the terms of use (section 4a).
+      </p>
+      <ul>
+        <li><b>Subscribing.</b> Before payment, a summary shows the price, the period, the number of cases per period and the renewal. The first period is paid when you subscribe and its cases are credited once the payment is confirmed. You cannot subscribe to your own collections.</li>
+        <li><b>Renewal.</b> The subscription renews automatically at the end of each period, for a period of the same length, at the same price and with the same number of cases, until it is cancelled. Each period is invoiced and counts towards your weekly spending limit.</li>
+        <li><b>Price.</b> The price, period and number of cases of your subscription are those shown when you subscribed. The creator may change their offer at any time, but the changes only apply to new subscribers: your terms do not change as long as your subscription continues. If you subscribe again after your subscription ended, the terms then in force apply.</li>
+        <li><b>Cancellation.</b> You can cancel at any time from your profile, free of charge and without giving a reason. Cancellation takes effect at the end of the current period, already paid: no new period is charged and the current period is not refunded. Until that date, you can undo your cancellation. A subscription whose first period was never paid ends at once.</li>
+        <li><b>Unopened cases.</b> Credited cases remain yours after the cancellation or end of the subscription. They have no expiry date and open whenever you like, as long as the collection is on sale. They are not refunded, except in the cases set out in section 4.</li>
+        <li><b>Offer withdrawn by the creator.</b> The creator can withdraw their offer at any time: it is no longer offered, and current subscriptions end at the end of their current period, with no new charge. The same applies if their account is closed.</li>
+        <li><b>Other endings.</b> The subscription also ends instead of renewing if the collection is no longer on sale, if you are self-excluded, if the renewal would exceed your spending limit, if the renewal payment fails, or if your account is suspended or deleted. You are told by email, with the reason and a reminder that the cases already credited remain usable (unless your account was deleted).</li>
+        <li><b>Withdrawal.</b> The waiver in section 3 applies to paid subscriptions.</li>
+      </ul>
+      <WithFlag flag="subscriptionCancellation">
+        <p>
+          <b>Online cancellation.</b> In accordance with Article L.215-1-1 of the French Consumer Code, the “Cancel your subscription”
+          function is available from your profile and through the “Cancel a subscription” link at the bottom of every page. It shows a
+          summary (subscription, price, reference, email address the confirmation will be sent to, date and time the cancellation
+          takes effect, its effects), then the “Confirm the cancellation” button. You immediately receive an email confirming the date
+          your cancellation was received, its reference, the date it takes effect and its effects.
+        </p>
+      </WithFlag>
       <h2>3. Right of withdrawal</h2>
       <p>
         In accordance with Article L.221-28, 13° of the French Consumer Code (Code de la consommation), you request immediate performance of the service and
         waive your 14-day right of withdrawal <b>once the content is delivered</b>, since it is supplied right away.
         Before your first purchase you must tick an express box to that effect; we keep the date of that confirmation as proof, and the reminder stays displayed next to every purchase button.
       </p>
+      {/* DRAFT for the lawyer (LEGAL_TODO, refund policy): src/server/purchases.ts (confirmPayment: payment and draws in one transaction, idempotency key), src/server/subscriptions.ts, prisma/schema.prisma (PurchaseStatus). */}
       <h2>4. Refunds</h2>
       <p>
-        Apart from the right of withdrawal, we refund any case that was not opened or was improperly fulfilled (payment charged without a draw, double
-        charge, confirmed technical error). Write to us at <V>{C.email}</V> with the purchase ID.
+        A case is digital content not supplied on a tangible medium and delivered immediately: as soon as the payment is confirmed,
+        the draws are performed, in the same operation. You asked for this immediate performance and expressly waived your right of
+        withdrawal (section 3; Article L.221-28, 13° of the French Consumer Code). Consequently, <b>an opened case is never
+        refunded</b>, whatever the result of the draw (duplicate, rarity, incomplete collection).
+      </p>
+      <p>The following remain due, because the law requires them:</p>
+      <ul>
+        <li><b>Legal guarantee of conformity</b> (Articles L.224-25-1 et seq. of the French Consumer Code, section 6): if content is not supplied or does not work because of a technical fault on our side (for example a drawn photo that does not display), we supply it again or bring it into conformity; if that is impossible, you can obtain a price reduction or the termination of the contract and a refund, under the conditions set by law.</li>
+        <li><b>Payment errors with no case delivered</b>: the same purchase charged twice, or a payment charged without the corresponding draws being performed, is refunded in full.</li>
+        <li><b>Subscriptions</b>: a period charged after your cancellation took effect or after the subscription ended is refunded; the credited and unopened cases of a paid subscription that can no longer be opened because the collection was permanently taken off sale or the creator’s account was closed are refunded pro rata to the price of the periods concerned.</li>
+      </ul>
+      <p>
+        For any request, write to us at <V>{C.email}</V> with the purchase ID or the invoice number. The refund is made to the
+        payment method used, within the time limits set by law, and gives rise to a credit note.
+      </p>
+      <p>
+        Free openings (cases crafted with shards ✦, offered cases, referral credits) and play-money purchases during the beta give
+        rise to no refund.
       </p>
       <h2>5. Spending limit</h2>
       <p>
@@ -166,26 +274,27 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>7. Customer service and disputes</h2>
       <p>Complaints: <V>{C.email}</V>. Mediation: see the legal notice.</p>
       <h2>8. Shards ✦ and crafting</h2>
-      <p><b>How shards are earned.</b></p>
-      <ul>
-        <li>
-          Each time an opening gives you a photo you already own (a duplicate), the extra copy joins your collection. A duplicate
-          yields shards of that photo’s collection <b>only once</b>: when you decraft it (see below), not when it is drawn. The
-          number depends on the rarity: the creator sets it before the collection is published, it is shown in the odds table of the “Responsible play and odds”
-          page (“Shards per duplicate”) and on the collection page, and it can no longer change once the collection is published.
-        </li>
-        <li>
-          The duplicate itself stays in your collection. You can keep it, trade it (Terms of Use, section 9) or turn it into
-          shards (“decrafting”): each spare copy then gives the shards of a duplicate of its rarity. You always keep one copy of
-          every photo, and foil copies are never turned into shards.
-        </li>
-        <li>
-          Exception: a duplicate that can never be decrafted (a foil copy of a photo of which you already hold a foil copy) gives
-          you its shards as soon as it is opened. A copy paid this way yields nothing more afterwards, even if it later becomes
-          decraftable, including for another member after a trade: no copy is ever paid twice.{" "}
-          <V>[À SYNCHRONISER: this is the rule of the “shardsOnDecraftOnly” setting, not yet switched on. While it is off, a duplicate yields its shards when drawn and again if it is decrafted. Publish this section when the setting is switched on.]</V>
-        </li>
-      </ul>
+      <WithFlag flag="shardsOnDecraftOnly">
+        <p><b>How shards are earned.</b></p>
+        <ul>
+          <li>
+            Each time an opening gives you a photo you already own (a duplicate), the extra copy joins your collection. A duplicate
+            yields shards of that photo’s collection <b>only once</b>: when you decraft it (see below), not when it is drawn. The
+            number depends on the rarity: the creator sets it before the collection is published, it is shown in the odds table of the “Responsible play and odds”
+            page (“Shards per duplicate”) and on the collection page, and it can no longer change once the collection is published.
+          </li>
+          <li>
+            The duplicate itself stays in your collection. You can keep it<WithFlag flag="trading">, trade it (Terms of Use, section 4c)</WithFlag> or turn it into
+            shards (“decrafting”): each spare copy then gives the shards of a duplicate of its rarity. You always keep one copy of
+            every photo, and foil copies are never turned into shards.
+          </li>
+          <li>
+            Exception: a duplicate that can never be decrafted (a foil copy of a photo of which you already hold a foil copy) gives
+            you its shards as soon as it is opened. A copy paid this way yields nothing more afterwards, even if it later becomes
+            decraftable, including for another member after a trade: no copy is ever paid twice.{" "}
+          </li>
+        </ul>
+      </WithFlag>
       <p><b>What shards are worth.</b></p>
       <ul>
         <li>
@@ -211,22 +320,20 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <p>
         If a collection or its cases are taken off sale (by the creator, by moderation, or because the creator closed their
         account), its shards stay on your account but cannot be spent on a craft until a case of that collection is on sale
-        again. Spare copies of such a collection can still be turned into shards.{" "}
-        <V>[À DÉCIDER: what happens to the shards of a collection permanently withdrawn (kept indefinitely, lost after a period, other compensation)]</V>
+        again. Spare copies of such a collection can still be turned into shards. If the collection is withdrawn for good, its shards can no longer be used: they have
+        no value and give rise to no compensation.
       </p>
       <p><b>Account closure and suspension.</b></p>
       <p>
         Shards are neither refunded nor transferred when your account is closed: the account is anonymised and the shard log is
         kept as proof of the draws, but no one can use it anymore. While your account is suspended you cannot access it, shards
-        included; if the suspension is lifted, your balance is unchanged.{" "}
-        <V>[À DÉCIDER: what happens to the shards of an account banned permanently, and whether the member is told before closure that their shards will be lost]</V>
+        included; if the suspension is lifted, your balance is unchanged. An account closed for good loses its shards, with no compensation.
       </p>
       <p><b>Changes.</b></p>
       <p>
         Crafting and decrafting may be suspended temporarily (maintenance, abuse); your balance is kept. We may change the
         rules for earning and spending shards for the future (for instance the craft cost); such changes are announced in
         advance and do not alter shards already earned.{" "}
-        <V>[À DÉCIDER: notice period, and whether a lower value or a higher craft cost needs the members’ acceptance]</V>
       </p>
       <h2>9. Who sells the cases</h2>
       <p>
@@ -234,7 +341,6 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         <V>{C.paymentProvider}</V>), issues the invoice in its own name and is responsible to you for supplying the content, the
         legal guarantee of conformity and refunds. The creator of the collection supplies the photos and receives a share of
         the price paid, set out in the creator terms.{" "}
-        <V>[À DÉCIDER: legal qualification of the sale (OnlyCase reselling in its own name, or acting on behalf of the creator) and status of the creators (professionals or private individuals)]</V>{" "}
         How creators and cases are listed and ranked is explained on the page “How {C.brand} works”.
       </p>
       <h2>10. Language</h2>
@@ -260,7 +366,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <tr><td>Creators’ identity verification (result only, the documents stay with the provider)</td><td>Check who publishes photos</td><td>Legal obligation, legitimate interest</td><td>Successful check: lifetime of the account; unsuccessful: 90 days after its last update</td></tr>
           <tr><td>Purchases and amounts, invoices</td><td>Billing, spending limits, disputes</td><td>Contract, legal obligation</td><td>At least 10 years (accounting)</td></tr>
           <tr><td>Draws, collection, shards and the seeds your draws used</td><td>Run the service and prove fairness</td><td>Contract, legitimate interest</td><td>Kept with no time limit (append-only draw log), attached to an anonymised account once yours is deleted; a revealed seed no draw used: 30 days</td></tr>
-          <tr><td>Trades: when you turned trading on, offers sent and received (the other member, the photos, dates and outcome)</td><td>Run trades between members, keep the trade history</td><td>Contract</td><td>Offers and history kept with no time limit today <V>[À DÉCIDER: retention period of the trade history]</V>; open offers withdrawn when you stop trading or delete your account</td></tr>
+          <WithFlag flag="trading"><tr><td>Trades: when you turned trading on, offers sent and received (the other member, the photos, dates and outcome)</td><td>Run trades between members, keep the trade history</td><td>Contract</td><td>Offers and history kept with no time limit today; open offers withdrawn when you stop trading or delete your account</td></tr></WithFlag>
           <tr><td>Private messages</td><td>Talk with creators</td><td>Contract</td><td>Deleted with your account; otherwise 3 years after the conversation’s last message, unless it is the subject of a report</td></tr>
           <tr><td>Reports (sent by you or about you), with a copy of the reported message</td><td>Moderate the platform, handle illegal content</td><td>Legal obligation, legitimate interest</td><td>Until the decision, then 1 year; 5 years for a message reported as a threat or as endangering a minor</td></tr>
           <WithFlag flag="modelReleases">
@@ -268,7 +374,7 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           </WithFlag>
           <tr><td>Log of moderation actions</td><td>Prove moderation decisions if they are disputed</td><td>Legitimate interest</td><td>5 years</td></tr>
           <tr><td>Log of the emails sent (address, type, subject, outcome; never the content)</td><td>Check that an email went out</td><td>Legitimate interest</td><td>180 days</td></tr>
-          <tr><td>Beta: access request (first name, last name, email, message), feedback, files attached to feature requests</td><td>Run access to the beta and improve the service</td><td>Legitimate interest</td><td>Request that did not become an account: 1 year after the decision; handled feedback: 2 years (lifetime of the account if it earned you points); files: 1 year after the request is shipped or turned down; all deleted with the account</td></tr>
+          <tr><td>Beta: access request (first name, last name, email, desired username, wish to publish collections, message, language, referrer if any), feedback (message, type, tab, browser), files attached to feature requests</td><td>Run access to the beta and improve the service</td><td>Legitimate interest</td><td>Request that did not become an account: 1 year after the decision; handled feedback: 2 years (lifetime of the account if it earned you points); files: 1 year after the request is shipped or turned down; all deleted with the account</td></tr>
           <tr><td>Spending alerts sent</td><td>Responsible gaming: not nagging you</td><td>Legitimate interest</td><td>1 year</td></tr>
           <tr><td>Preferences (sound)</td><td>Comfort of use, stored on your device</td><td>Necessary for the service</td><td>On your device</td></tr>
         </tbody>
@@ -277,8 +383,9 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       <h2>Who has access</h2>
       <p>
         Our hosting provider (<V>{C.host.name}</V>), our payment provider (<V>{C.paymentProvider}</V>), and our age
-        verification provider (<V>{C.ageProvider}</V>), solely to provide their service. Any transfer outside the European Union is
-        covered by appropriate safeguards.
+        verification provider (<V>{C.ageProvider}</V>)<WithKycProvider provider="didit">, as well as our creators’ identity
+        verification provider (Didit, see below)</WithKycProvider>, solely to provide their service. Any transfer outside the
+        European Union is covered by appropriate safeguards.
       </p>
       <h2>Connection log</h2>
       <p>
@@ -289,26 +396,51 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
         even if you delete your account. Only our administrators can access it, to answer a judicial or administrative
         requisition or to handle a security incident.
       </p>
-      <h2>Trades between members</h2>
-      <p>
-        Nothing is shown to other members until you turn trading on. Once it is on, only members who have turned it on too
-        (verified adults, accounts not suspended, no block between you) can see:
-      </p>
-      <ul>
-        <li>
-          when they look for a partner in a collection: your username, your spare copies in that collection (number, title,
-          rarity and collection of the photo, and whether the copy is foil) and, for each of their own spare copies, whether you
-          already own that photo;
-        </li>
-        <li>in an offer between you: your username, the photos of the offer, its dates and its outcome.</li>
-      </ul>
-      <p>
-        They never see your email address, how many copies you hold, your shards, your purchases or your spending. They only see
-        the image of a photo they own themselves; otherwise only its number, title and rarity. A member who types your username
-        in an offer gets the same answer whether you do not exist, do not trade or have blocked them. When you stop trading,
-        you disappear from these lists and your open offers are withdrawn; after your account is deleted, the other members see
-        an anonymised name in their trade history.
-      </p>
+      <WithFlag flag="trading">
+        <h2>Trades between members</h2>
+        <p>
+          Nothing is shown to other members until you turn trading on. Once it is on, only members who have turned it on too
+          (verified adults, accounts not suspended, no block between you) can see:
+        </p>
+        <ul>
+          <li>
+            when they look for a partner in a collection: your username, your spare copies in that collection (number, title,
+            rarity and collection of the photo, and whether the copy is foil) and, for each of their own spare copies, whether you
+            already own that photo;
+          </li>
+          <li>in an offer between you: your username, the photos of the offer, its dates and its outcome.</li>
+        </ul>
+        <p>
+          They never see your email address, how many copies you hold, your shards, your purchases or your spending. They only see
+          the image of a photo they own themselves; otherwise only its number, title and rarity. A member who types your username
+          in an offer gets the same answer whether you do not exist, do not trade or have blocked them. When you stop trading,
+          you disappear from these lists and your open offers are withdrawn; after your account is deleted, the other members see
+          an anonymised name in their trade history.
+        </p>
+      </WithFlag>
+      <WithFlag flag="dsa">
+        <h2>Retention for legal proceedings (legal hold)</h2>
+        <p>
+          When a judicial or administrative authority sends us a requisition or an order, or when child sexual abuse material is
+          taken down, the data concerned (account, connection data, content, messages) may be kept beyond the periods given above,
+          for the time of the proceedings, then goes back to its normal period. Meanwhile it is not erased, even if you delete your
+          account: your account is then closed at once, and that data is erased automatically as soon as the obligation ends (GDPR,
+          art. 17(3)(b) and (e)). This data is only handed to the authority that requests it, and only the person in charge of the
+          platform can access it.
+        </p>
+      </WithFlag>
+      <WithFlag flag="dsa">
+        <h2>Reports of illegal content (Digital Services Act)</h2>
+        <p>
+          When you report content through the form of the <Link href="/dsa">/dsa</Link> page, with or without an account, we process your name,
+          your e-mail address, your explanation, the address of the content and, for a private message, a copy of that message. When a
+          moderation decision concerns you, we keep the statement of reasons sent to you, and any complaint you lodge against it.
+          Purpose: handling reports and complaints, informing you of the decision. Legal basis: legal obligation (Regulation (EU)
+          2022/2065, art. 16, 17 and 20). Retention: one year after the decision; the moderation log, five years. Who sees it: our
+          moderators only; the person reported never learns who reported them. If you delete your account, your name and address are
+          removed from the reports you filed. These data are included in the download of your data.
+        </p>
+      </WithFlag>
       <WithFlag flag="modelReleases">
         <h2>People depicted in collections</h2>
         <p>
@@ -333,6 +465,53 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           and the release are then kept for the period above, as evidence.
         </p>
       </WithFlag>
+      <WithKycProvider provider="didit">
+        {/* DRAFT for the lawyer (LEGAL_TODO, Didit): src/server/kyc.ts, src/server/kyc-didit.ts, src/server/account-deletion.ts, docs/RETENTION.md (KycSession). */}
+        <h2>Creators’ identity verification (Didit)</h2>
+        <p>
+          Before submitting a collection, a creator must have their identity and adulthood verified. This verification is entrusted
+          to Didit (didit.me), which acts on our behalf as a
+          processor (art. 28 GDPR).
+        </p>
+        <ul>
+          <li><b>What we send to Didit</b>: your email address, an internal identifier of your creator account (not your name) and the interface language.</li>
+          <li><b>What Didit collects directly from you</b>, on its own page: a photo of your identity document and the information on it (including name, date of birth, document number), a selfie with a liveness check, and the comparison of your face with the photo on the document, to establish that you are an adult.</li>
+          <li><b>What we keep</b>: only the result of the verification (successful, declined, expired or pending), its date and the session reference at Didit. Your documents, your selfie and your date of birth are never stored on our side.</li>
+          <li><b>Purpose</b>: make sure every person who publishes photos is an adult and identifiable, prevent the publication of illegal content and be able to answer the authorities. <b>Legal basis</b>: legal obligation and legitimate interest.</li>
+          <li><b>Retention on our side</b>: successful verification, lifetime of the account; unsuccessful verification (pending, declined or expired), 90 days after its last update, once the session has been erased at Didit. When you delete your account, we ask Didit to erase all your verification sessions and their documents.</li>
+          <li><b>Retention at Didit</b>: Didit keeps this data on our behalf and according to our instructions; we only ask for a successful verification to be erased when the account is deleted.</li>
+          <li><b>Transfers</b>: any transfer outside the European Union by Didit or its sub-processors is covered by appropriate safeguards (adequacy decision or standard contractual clauses).</li>
+        </ul>
+        <p>To exercise your rights over this data, write to <V>{C.dpoEmail}</V>: we pass your request on to Didit where needed.</p>
+      </WithKycProvider>
+      <WithFlag flag="beta">
+        {/* DRAFT for the lawyer (LEGAL_TODO, beta access requests and feedback): src/server/access-requests.ts, src/server/beta.ts, src/server/my-world.ts, src/server/beta-score.ts, docs/RETENTION.md. */}
+        <h2>Private beta: access requests</h2>
+        <p>
+          During the private beta, signing up goes through an access request. We process your email address, your first and last
+          name, the username you would like, whether you want to publish collections, your message if any, the language of the form
+          and, if you came through a referral link, the member who invited you.
+        </p>
+        <ul>
+          <li><b>Purpose</b>: review your request (each one is reviewed by hand), email you the invitation to create your account (valid 14 days) and pre-fill your sign-up. Your first and last name are never copied to your account or shown to other members.</li>
+          <li><b>Legal basis</b>: legitimate interest (keeping the beta to selected testers).</li>
+          <li><b>Recipients</b>: our administrators; the platform’s manager receives each new request by email.</li>
+          <li><b>Retention</b>: until the decision; if the request does not become an account, 1 year after the decision (approved or turned down), unless an invitation is still valid; if it becomes an account, until the account is deleted. As long as a turned-down request is kept, the same address cannot make a new one.</li>
+        </ul>
+      </WithFlag>
+      <WithFlag flag="feedback">
+        <h2>Beta feedback</h2>
+        <p>
+          When you send feedback (bug, idea or other), we record your message, its type, the tab of the app you were on and your
+          browser, linked to your account.
+        </p>
+        <ul>
+          <li><b>Purpose</b>: fix problems and improve the service<WithFlag flag="betaScore">; if we rate your feedback, award you beta points</WithFlag>. <b>Legal basis</b>: legitimate interest.</li>
+          <li><b>Recipients</b>: our administrators, who also receive each piece of feedback by email, and the publisher’s internal task tracking tool, which receives your username and the type and text of the feedback.</li>
+          <li><b>Retention</b>: until the feedback is handled; once handled, 2 years, or the lifetime of your account if it earned you points; in every case, deleted with your account.</li>
+          <WithFlag flag="betaScore"><li><b>Leaderboard</b>: your username and beta score may appear in the beta space leaderboard, visible to other members.</li></WithFlag>
+        </ul>
+      </WithFlag>
       <h2>Your rights</h2>
       <p>
         Access, rectification, erasure, restriction, objection and portability. You can download your data from your profile
@@ -354,15 +533,27 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
       </p>
       <h2>What is stored on your device</h2>
       <table>
-        <thead><tr><th>Name</th><th>Purpose</th><th>Duration</th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th>Purpose</th><th>Duration</th></tr></thead>
         <tbody>
-          <tr><td><code>oc-sound</code></td><td>Remember your choice to turn sound on or off</td><td>Until deleted</td></tr>
-          <tr><td><code>oc_session</code></td><td>Keep you signed in (strictly necessary cookie, not accessible to JavaScript)</td><td>30 days maximum, or until sign-out</td></tr>
-          <tr><td><code>oc_oauth</code></td><td>Secure the Google sign-in (temporary cookie, only during sign-in)</td><td>10 minutes</td></tr>
-          <tr><td><code>oc_age</code></td><td>Remember that you confirmed being 18 or older on the public pages (only when the age gate is on)</td><td>1 year</td></tr>
+          <tr><td><code>oc_session</code></td><td>Cookie</td><td>Keep you signed in (strictly necessary cookie, not accessible to JavaScript)</td><td>30 days maximum, or until sign-out</td></tr>
+          <tr><td><code>oc_oauth</code></td><td>Cookie</td><td>Secure the Google sign-in (temporary cookie, only during sign-in)</td><td>10 minutes</td></tr>
+          <WithFlag flag="twoFactor"><tr><td><code>oc_2fa</code></td><td>Cookie</td><td>Hold a sign-in that still has to be confirmed with the two-factor code (not accessible to JavaScript)</td><td>10 minutes</td></tr></WithFlag>
+          <tr><td><code>oc_locale</code></td><td>Cookie</td><td>Remember the interface language you chose (or your account&apos;s, when you sign in)</td><td>1 year</td></tr>
+          <tr><td><code>oc_age</code></td><td>Cookie</td><td>Remember that you confirmed being 18 or older on the public pages (only when the age gate is on)</td><td>1 year</td></tr>
+          <WithFlag flag="referrals"><tr><td><code>oc_ref</code></td><td>Cookie</td><td>Keep the code of the referral link you followed, to reward the person who invited you if you create an account (only set when you arrive through such a link, not accessible to JavaScript)</td><td>30 days</td></tr></WithFlag>
+          <tr><td><code>oc-sound</code></td><td>Local storage</td><td>Remember your choice to turn sound on or off</td><td>Until deleted</td></tr>
+          <tr><td><code>oc-theme</code></td><td>Local storage</td><td>Remember the interface colours and light or dark mode (a combination is picked at random on the first visit)</td><td>Until deleted</td></tr>
+          <WithFlag flag="combat"><tr><td><code>oc-combat-deck</code></td><td>Local storage</td><td>Remember the combat deck you are building</td><td>Until deleted</td></tr></WithFlag>
+          <WithFlag flag="clientErrors"><tr><td><code>oc_client_errors</code></td><td>Session storage</td><td>Keep fingerprints of the technical errors already reported from this tab, to send each one only once (no personal data)</td><td>Until the tab is closed</td></tr></WithFlag>
+          <tr><td><code>oc-ui</code>, <code>oc-irc-theme</code>, <code>oc-chan-style</code>, <code>oc-forum-…</code>, <code>skb-…</code></td><td>Local storage</td><td>Interface comparator reserved for the moderation team: the chosen version and its display preferences</td><td>Until deleted</td></tr>
         </tbody>
       </table>
       <p>These items are necessary for the service or purely functional, and exempt from consent. You can delete them in your browser settings.</p>
+      <h2>Third-party services</h2>
+      <p>
+        Our pages load no third-party content: scripts, fonts and images are served by {C.brand}. If you choose to sign in with Google, or verify
+        your identity to become a creator, you are redirected to that provider&apos;s site, which sets its own cookies under its own policy.
+      </p>
     </>
   ),
 
@@ -469,19 +660,20 @@ export const CONTENT: Record<LegalSlug, ReactNode> = {
           <b>Creators</b> are adult members who publish collections of photos. They choose the rarities, the shards per duplicate,
           the odds (within the platform’s rules) and the prices. A collection only goes on sale after a moderator has approved it.
         </li>
-        <li><b>Members</b> open cases, collect photos and can swap their spare copies with each other.</li>
+        <li><b>Members</b> open cases and collect photos<WithFlag flag="trading">, and can swap their spare copies with each other</WithFlag>.</li>
       </ul>
       <h2>2. Who sells you the cases</h2>
       <p>
         Every case, ×10 bundle and subscription is sold by <V>{C.legalName}</V>: it collects your payment, issues the invoice in
         its own name and is responsible to you for supplying the content, the legal guarantee of conformity and refunds (Terms of
         Sale). The creator supplies the photos and receives a share of the price paid, set out in the creator terms.{" "}
-        <V>[À DÉCIDER: legal qualification of the sale (reselling in its own name or acting on behalf of the creator) and status of the creators (professionals or private individuals); if creators may be private individuals, say so here]</V>
       </p>
-      <p>
-        A trade between members is a swap of photos with no payment: {C.brand} provides the tool and its safeguards (Terms of
-        Use, section 9).
-      </p>
+      <WithFlag flag="trading">
+        <p>
+          A trade between members is a swap of photos with no payment: {C.brand} provides the tool and its safeguards (Terms of
+          Use, section 4c).
+        </p>
+      </WithFlag>
       <h2>3. How a creator and their cases are listed</h2>
       <ul>
         <li>

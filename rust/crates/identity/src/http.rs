@@ -52,6 +52,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/access-requests/decide", get(decide_get).post(decide_post))
         .route("/api/admin/access-requests", get(admin_list))
         .route("/api/admin/access-requests/{id}", post(admin_decide))
+        .route("/api/admin/legal/holds/{id}", post(lift_legal_hold))
         .route("/api/admin/users/{id}/two-factor", delete(admin_reset_two_factor))
         .route("/api/auth/config", get(auth_config))
         .route("/api/auth/dev-bypass", post(dev_bypass))
@@ -727,6 +728,21 @@ async fn me(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
     Ok(with_cookies(Json(get_profile(&p, &user.id).await?).into_response(), set))
 }
 
+/// Lifts a legal hold (`moderation::legal::lift_hold`), then completes the erasures it deferred: served here because the
+/// erasure is this crate's (`account_deletion`), which depends on moderation. Body `{ note }` (super admin).
+async fn lift_legal_hold(State(p): State<AppState>, Path(id): Path<String>, headers: HeaderMap, body: CappedBody) -> ApiResult {
+    let admin = platform::auth::require_requisition_access(&p, &headers).await?;
+    let v = json_body(&body)?;
+    let note = match v.get("note") {
+        Some(Value::String(s)) if platform::text::js_len(s) <= moderation::legal::MAX_REASON => s.clone(),
+        Some(Value::String(_)) => return Err(Error::invalid(&["note"], format!("Too big: expected string to have <={} characters", moderation::legal::MAX_REASON))),
+        _ => return Err(Error::invalid(&["note"], "Invalid input: expected string")),
+    };
+    moderation::legal::lift_hold(&p, &admin.id, &id, Some(&note)).await?;
+    crate::account_deletion::complete_deferred_erasures(&p).await?;
+    Ok(ok())
+}
+
 /// Erases the signed-in account (POST, so the confirmation password travels in a body).
 async fn me_delete(State(p): State<AppState>, headers: HeaderMap, body: CappedBody) -> ApiResult {
     let user = require_user(&p, &headers).await?;
@@ -738,9 +754,10 @@ async fn me_delete(State(p): State<AppState>, headers: HeaderMap, body: CappedBo
     if let Some(pw) = password {
         len_between("password", pw, 0, 200)?;
     }
-    crate::account_deletion::delete_account(&p, &user.id, password).await?;
+    let erasure_deferred = crate::account_deletion::delete_account(&p, &user.id, password).await?;
     let cleared = end_session(&p, &headers).await?;
-    Ok(with_cookies(ok(), [cleared]))
+    // `erasureDeferred`: part of the data is under a legal hold, its erasure waits (GDPR art. 17(3)(b) and (e)).
+    Ok(with_cookies(Json(json!({ "ok": true, "erasureDeferred": erasure_deferred })).into_response(), [cleared]))
 }
 
 async fn me_export(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {

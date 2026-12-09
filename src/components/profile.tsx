@@ -55,7 +55,8 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
   async function deleteAccount() {
     setDelBusy(true);
     try {
-      await api("/api/me/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: delPassword || undefined }) });
+      const r = await api<{ erasureDeferred?: boolean }>("/api/me/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: delPassword || undefined }) });
+      if (r.erasureDeferred) window.alert(t("Your account is closed. Part of your data must be kept for a legal obligation (GDPR art. 17(3)(b) and (e)): its erasure is deferred until that obligation ends, then it happens automatically."));
       onLogout();
     } catch (e) { toast((e as Error).message); setDelBusy(false); }
   }
@@ -126,7 +127,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
         </div>
       </section>
 
-      <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} />
+      <MySubscriptionsSection toast={toast} onOpenCase={onOpenCase} email={p.email} />
       <MyStreaksSection onOpenCase={onOpenCase} onOpenCreator={onOpenCreator} />
       <ReferralSection toast={toast} />
 

@@ -46,7 +46,7 @@ pub const COMPANY: Company = Company {
 /// `TERMS_VERSIONS`: version (ISO date) of the legal texts in force, per language of the texts. Bump a language's date
 /// when its texts change: only the members reading that version are asked to accept again. (A test of the Node suite
 /// checks this table against src/lib/legal/company.ts.)
-pub const TERMS_VERSIONS: &[(&str, &str)] = &[("en", "2026-12-01"), ("fr", "2026-12-01")];
+pub const TERMS_VERSIONS: &[(&str, &str)] = &[("en", "2026-10-10"), ("fr", "2026-10-10")];
 
 fn version_of(code: &str) -> Option<&'static str> {
     TERMS_VERSIONS.iter().find(|(c, _)| *c == code).map(|(_, v)| *v)

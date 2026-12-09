@@ -19,7 +19,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{count, set, setup_with, Ctx};
-use moderation::retention::{batch_delete, purge_expired_data, run_daily_retention, summarize, PurgeResult, BATCH, PROTECTED_TABLES, RULES};
+use moderation::retention::{batch_delete, purge_expired_data, run_daily_retention, summarize, with_holds, PurgeResult, BATCH, PROTECTED_TABLES, RULES};
 use platform::retention::Period;
 use platform::{Flag, Settings};
 
@@ -40,6 +40,9 @@ const EXPECTED: &[(&str, i64)] = &[
     ("Report", 1),
     ("SeriesReport", 1),
     ("MessageReport", 2),
+    ("Complaint", 1),
+    ("Statement", 1),
+    ("Notice", 1),
     ("Feedback", 1),
     ("FeatureRequestAttachment", 1),
     ("SpendAlert", 1),
@@ -99,7 +102,7 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
         set(pool, &format!(r#"INSERT INTO "TwoFactorChallenge" ("id", "tokenHash", "userId", "method", "expiresAt") VALUES ('{}', '{}', '{user}', 'password', {at})"#, id(), id())).await;
     }
     for at in [old(Period::RateLimitHit), fresh(Period::RateLimitHit)] {
-        set(pool, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") VALUES ('login:x', {at})"#)).await;
+        set(pool, &format!(r#"INSERT INTO "RateLimitHit" ("key", "at") VALUES ('report:{user}', {at})"#)).await;
     }
     for at in [old(Period::StorageUpload), fresh(Period::StorageUpload)] {
         set(pool, &format!(r#"INSERT INTO "StorageUpload" ("id", "userId", "kind", "bytes", "createdAt") VALUES ('{}', '{user}', 'photo', 1000, {at})"#, id())).await;
@@ -209,6 +212,43 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
         keys.push(key);
     }
 
+    // DSA: a decided notice past its period goes, an open one stays; a statement past its period goes unless a complaint
+    // about it is open; a decided complaint past its period goes.
+    let (dsa_old, dsa_fresh) = (old(Period::ResolvedReport), fresh(Period::ResolvedReport));
+    for (nid, status, resolved, created) in [("n1", "DECIDED", dsa_old.clone(), "now()".to_string()), ("n2", "DECIDED", dsa_fresh.clone(), "now()".to_string()), ("n3", "OPEN", "NULL".to_string(), dsa_old.clone())] {
+        let decision = if status == "DECIDED" { "'NO_ACTION'" } else { "NULL" };
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "Notice" ("id", "targetType", "targetId", "targetLabel", "location", "reason", "explanation", "status", "decision", "resolvedAt", "createdAt")
+                   VALUES ('{nid}', 'PHOTO', '{photo}', 'p', 'x', 'PRIVACY', 'e', '{status}', {decision}, {resolved}, {created})"#
+            ),
+        )
+        .await;
+    }
+    for (sid, at) in [("st1", dsa_old.clone()), ("st2", dsa_fresh.clone()), ("st3", dsa_old.clone()), ("st4", dsa_fresh.clone()), ("st5", dsa_fresh.clone())] {
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "Statement" ("id", "userId", "decision", "targetType", "targetId", "targetLabel", "ground", "clause", "facts", "appealTokenHash", "createdAt")
+                   VALUES ('{sid}', '{user}', 'REMOVED', 'photo', '{photo}', 'p', 'TERMS', 'c', 'f', 'h-{sid}', {at})"#
+            ),
+        )
+        .await;
+    }
+    // One complaint per statement: an open one keeps an old statement; decided ones go after their own period.
+    for (kid, sid, status, resolved, created) in [
+        ("k1", "st3", "OPEN", "NULL".to_string(), dsa_old.clone()),
+        ("k2", "st4", "UPHELD", dsa_old.clone(), "now()".to_string()),
+        ("k3", "st5", "UPHELD", dsa_fresh.clone(), "now()".to_string()),
+    ] {
+        set(
+            pool,
+            &format!(r#"INSERT INTO "Complaint" ("id", "statementId", "body", "status", "resolvedAt", "createdAt") VALUES ('{kid}', '{sid}', 'b', '{status}', {resolved}, {created})"#),
+        )
+        .await;
+    }
+
     let budget_old = old(Period::DecidedBudgetRequest);
     set(pool, &format!(r#"INSERT INTO "BudgetRequest" ("id", "userId", "amountCents", "justification", "status", "reviewedAt") VALUES ('b1', '{user}', 100, 'j', 'APPROVED', {budget_old})"#)).await;
     set(pool, &format!(r#"INSERT INTO "BudgetRequest" ("id", "userId", "amountCents", "justification", "createdAt") VALUES ('b2', '{user}', 100, 'j', {budget_old})"#)).await;
@@ -256,10 +296,83 @@ fn never_has_a_rule_on_protected_tables() {
     assert_eq!(summarize(&[("Session", 3), ("EmailLog", 0), ("ModerationLog", 2)], &[]), "Session 3 · ModerationLog 2");
     assert_eq!(summarize(&[("Session", 0)], &[("KycSession", 1)]), "KycSession erasure failed 1");
     assert_eq!(summarize(&[("Session", 0)], &[]), "nothing");
+    // Every statement carries the legal-hold exclusion (`withHolds`), in the DELETE and in the batch it picks.
+    let session = with_holds(&RULES[0]);
+    assert!(session.starts_with(r#"t."expiresAt" < $1 AND NOT EXISTS (SELECT 1 FROM "LegalHold" h WHERE h."endedAt" IS NULL AND "#));
     assert_eq!(
         batch_delete(&RULES[0], 10),
-        r#"DELETE FROM "Session" t WHERE t."expiresAt" < $1 AND t."id" IN (SELECT t."id" FROM "Session" t WHERE t."expiresAt" < $1 LIMIT 10 FOR UPDATE OF t SKIP LOCKED)"#
+        format!(r#"DELETE FROM "Session" t WHERE {session} AND t."id" IN (SELECT t."id" FROM "Session" t WHERE {session} LIMIT 10 FOR UPDATE OF t SKIP LOCKED)"#)
     );
+}
+
+/// Each rule's hold exclusion is the very SQL of Node (`withHolds`, tests/retention_holds.json from
+/// rust/tools/retention-holds-golden.ts), rule by rule and in the same order.
+#[test]
+fn the_legal_hold_exclusion_is_the_same_sql_as_node() {
+    let golden: Vec<serde_json::Value> = serde_json::from_str(include_str!("retention_holds.json")).unwrap();
+    assert_eq!(golden.len(), RULES.len());
+    for (g, rule) in golden.iter().zip(RULES) {
+        assert_eq!(g["table"], rule.table);
+        assert_eq!(g["period"], rule.period.key());
+        assert_eq!(g["where"].as_str().unwrap(), with_holds(rule), "{}", rule.table);
+    }
+}
+
+/// A hold on every account, address and photo of the seeded rows: the purge deletes nothing, rule by rule (dry run and
+/// real run), and once the holds end, everything past its period goes.
+#[tokio::test]
+async fn the_purge_deletes_nothing_held_rule_by_rule_until_the_holds_end() {
+    let (ctx, dir) = with_storage().await;
+    let keys = seed_rows(&ctx, &dir).await;
+    for rule in RULES {
+        assert!(EXPECTED.iter().any(|(t, n)| *t == rule.table && *n > 0), "{} has nothing to delete in seed_rows", rule.table);
+    }
+    let pool = ctx.pool();
+    // Browser errors (ClientError) carry no personal data: no hold can name them (held_by FALSE), so they are left out here.
+    set(pool, r#"DELETE FROM "ClientError""#).await;
+    set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'hu' || "id", 'USER', "id", 'u', 'test' FROM "User""#).await;
+    set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'he' || "id", 'EMAIL', lower("email"), 'e', 'test' FROM "AccessRequest""#).await;
+    // The e-mail log of this fixture is addressed to no account here: its address is held as such.
+    set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT DISTINCT 'hm' || lower("to"), 'EMAIL'::"HoldEntity", lower("to"), 'm', 'test' FROM "EmailLog""#).await;
+    set(pool, r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") SELECT 'hp' || "id", 'PHOTO', "id", 'p', 'test' FROM "Photo""#).await;
+    let before = snapshot(&ctx).await;
+    let dry = purge_expired_data(&ctx.p, true, BATCH).await.unwrap();
+    let real = purge_expired_data(&ctx.p, false, 1).await.unwrap();
+    for rule in RULES {
+        assert_eq!(dry.count(rule.table), 0, "{}", rule.table);
+        assert_eq!(real.count(rule.table), 0, "{}", rule.table);
+    }
+    assert_eq!(real.total, 0);
+    assert_eq!(snapshot(&ctx).await, before);
+    assert!(keys.iter().all(|k| dir.join(k).exists()));
+
+    set(pool, r#"UPDATE "LegalHold" SET "endedAt" = now()"#).await;
+    let after = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
+    let expected: Vec<(&str, i64)> = EXPECTED.iter().copied().filter(|(t, _)| *t != "ClientError").collect();
+    assert_eq!(non_zero(&after), expected);
+}
+
+/// A narrow hold keeps only what it covers: a conversation (and its messages), an address, an account's connection logs.
+#[tokio::test]
+async fn a_narrow_hold_keeps_only_what_it_covers() {
+    let (ctx, dir) = with_storage().await;
+    seed_rows(&ctx, &dir).await;
+    let user = ctx.fans[0].clone();
+    set(
+        ctx.pool(),
+        &format!(
+            r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason") VALUES ('h1', 'CONVERSATION', 'cv-stale', 'c', 't'),
+               ('h2', 'EMAIL', 'rejected@x.fr', 'e', 't'),
+               ('h3', 'CONNECTION_LOGS', '{user}', 'l', 't')"#
+        ),
+    )
+    .await;
+    let r = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
+    for (table, n) in EXPECTED {
+        let want = if ["Message", "Conversation", "AccessRequest", "ConnectionLog"].contains(table) { 0 } else { *n };
+        assert_eq!(r.count(table), want, "{table}");
+    }
+    assert_eq!(count(ctx.pool(), r#"SELECT count(*) FROM "Message" WHERE "conversationId" = 'cv-stale'"#).await, 2);
 }
 
 /// Dry run: the counts per table of the rows past their period; nothing deleted, no file removed, nothing journaled.

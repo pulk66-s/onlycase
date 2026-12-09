@@ -11,6 +11,8 @@ import { setFlagsLocally, useFlags } from "./flags";
 import { Broadcasts } from "./broadcasts";
 import { EmailLog } from "./email-log";
 import { BetaLeaderboard } from "./admin-leaderboard";
+import { ComplaintQueue, FactsField, NoticeQueue } from "./dsa-admin";
+import { LegalSection } from "./legal-admin";
 import { api, eur } from "./types";
 
 type QueueItem = {
@@ -45,7 +47,7 @@ type PendingPhotos = {
   photos: { id: string; number: number; title: string; rarity: string; addedAt: string; imageUrl: string; fullUrl: string }[];
 };
 type Overview = {
-  counts: { openPhotos: number; openSeries: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
+  counts: { openPhotos: number; openSeries: number; hiddenPhotos: number; suspendedSeries: number; bannedUsers: number; openMessages: number; pendingSeries: number; pendingPhotos: number; openNotices: number; openComplaints: number; pendingAccess: number; pendingBudget: number | null; accessRequests: number; feedback: number };
   pendingSeries: PendingSeries[];
   pendingPhotos: PendingPhotos[];
   /** The viewer is the super admin and TEST_BUDGET is on: they decide the budget requests. */
@@ -67,7 +69,7 @@ type BudgetRequestRow = {
 };
 type LogRow = { id: string; action: string; targetType: string; target: string; note: string | null; by: string; createdAt: string };
 
-const SECTIONS = ["overview", "review", "reports", "collections", "messages", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
+const SECTIONS = ["overview", "review", "reports", "collections", "messages", "notices", "complaints", "legal", "done", "takedowns", "users", "access", "feedback", "leaderboard", "budgets", "mail", "sent", "log"] as const;
 type Section = (typeof SECTIONS)[number];
 const MAX_NOTE_LEN = 300;
 const fmtDate = (locale: Locale, iso: string) =>
@@ -78,6 +80,10 @@ const ACTION_LABEL: Record<string, string> = {
   ACTION_MESSAGE_REPORT: "Message report handled", VIEW_CONVERSATION: "Conversation viewed", TOGGLE_FLAG: "Feature switched", APPROVE_ACCESS: "Beta access approved", REJECT_ACCESS: "Beta access turned down",
   SEND_BROADCAST: "Email sent to members", RETENTION_PURGE: "Retention purge", VIEW_MODEL_RELEASE: "Model release opened",
   RESET_TWO_FACTOR: "Two-factor authentication reset",
+  RECEIVE_NOTICE: "Notice received (DSA)", DECIDE_NOTICE: "Notice decided (DSA)", SEND_STATEMENT: "Statement of reasons sent", RECEIVE_COMPLAINT: "Complaint received (DSA)", DECIDE_COMPLAINT: "Complaint decided (DSA)",
+  EMERGENCY_TAKEDOWN: "Emergency takedown", LIFT_TAKEDOWN: "Takedown lifted", PLACE_HOLD: "Legal hold placed", LIFT_HOLD: "Legal hold lifted",
+  RECORD_REQUISITION: "Requisition recorded", UPDATE_REQUISITION: "Requisition updated", VIEW_REQUISITION: "Requisition viewed", EXPORT_REQUISITION: "Data exported for an authority",
+  VIEW_REQUISITION_FILE: "Requisition file downloaded", DEFER_ERASURE: "Erasure deferred (legal hold)", COMPLETE_ERASURE: "Deferred erasure completed",
 };
 const post = (url: string, body: unknown) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -113,7 +119,7 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
   }
   const c = overview?.counts;
   const tabs: [Section, string, number | undefined][] = [
-    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
+    ["overview", t("Overview"), undefined], ["review", t("To review"), c ? c.pendingSeries + c.pendingPhotos : undefined], ["reports", t("Photo reports"), c?.openPhotos], ["collections", t("Collection reports"), c?.openSeries], ["messages", t("Messages"), c?.openMessages], ["notices", t("Notices (DSA)"), c?.openNotices], ["complaints", t("Complaints (DSA)"), c?.openComplaints], ["legal", t("Authorities"), undefined], ["done", t("Handled photos"), undefined], ["takedowns", t("Taken down"), c ? c.hiddenPhotos + c.suspendedSeries : undefined],
     ["users", t("Accounts"), c?.bannedUsers], ["access", t("Beta access"), c?.pendingAccess], ["feedback", t("Beta feedback"), c?.feedback], ["leaderboard", t("Leaderboard"), undefined],
     ...(overview?.budgets ? [["budgets", t("Test budgets"), c?.pendingBudget ?? undefined] as [Section, string, number | undefined]] : []),
     ...(overview?.superAdmin ? [["mail", t("Emails"), undefined], ["sent", t("Email log"), undefined]] as [Section, string, number | undefined][] : []),
@@ -137,6 +143,9 @@ export function AdminView({ toast, initialSection }: { toast: (m: string) => voi
       {(section === "reports" || section === "done") && <ReportQueue key={`${section}-${version}`} view={section === "reports" ? "open" : "done"} run={run} />}
       {section === "collections" && <SeriesReports key={version} run={run} />}
       {section === "messages" && <MessageReports key={version} run={run} />}
+      {section === "notices" && <NoticeQueue key={version} run={run} />}
+      {section === "complaints" && <ComplaintQueue key={version} run={run} />}
+      {section === "legal" && <LegalSection run={run} toast={toast} />}
       {section === "takedowns" && <Takedowns overview={overview} run={run} />}
       {section === "users" && <Users key={version} run={run} superAdmin={!!overview?.superAdmin} />}
       {section === "budgets" && <BudgetRequests key={version} run={run} />}
@@ -354,9 +363,13 @@ function ReportCard({ it, view, run }: { it: QueueItem; view: "open" | "done"; r
   const t = useT();
   const locale = useLocale();
   const [note, setNote] = useState("");
+  const [facts, setFacts] = useState("");
+  // Facts for the person concerned and the statement of reasons (art. 17 DSA): only with the dsa flag on.
+  const dsa = useFlags().dsa;
+  const needFacts = dsa && !facts.trim();
   const decide = (decision: "dismiss" | "remove" | "suspend_series" | "ban_creator", ok: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
-    void run(() => post(`/api/admin/reports/${it.photo.id}`, { decision, note: note.trim() || null }), ok);
+    void run(() => post(`/api/admin/reports/${it.photo.id}`, { decision, note: note.trim() || null, ...(dsa ? { facts: facts.trim() || null } : {}) }), ok);
   };
   return (
     <section className={`section report${it.urgent ? " urgent" : ""}`}>
@@ -382,14 +395,15 @@ function ReportCard({ it, view, run }: { it: QueueItem; view: "open" | "done"; r
       </ul>
       {view === "open" && (
         <>
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{dsa ? t("Internal note for the journal (optional, never sent)") : t("Note for the journal (optional)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
+          {dsa && <FactsField value={facts} onChange={setFacts} />}
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Reports dismissed"))}>{t("Dismiss (photo is fine)")}</button>
-            <button className="btn btn-primary btn-sm" onClick={() => decide("remove", t("Photo removed"))}>{t("Remove photo")}</button>
-            <button className="btn btn-outline btn-sm danger" onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
-            <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
+            <button className="btn btn-primary btn-sm" disabled={needFacts} onClick={() => decide("remove", t("Photo removed"))}>{t("Remove photo")}</button>
+            <button className="btn btn-outline btn-sm danger" disabled={needFacts} onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
+            <button className="btn btn-outline btn-sm danger" disabled={needFacts} onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
           </div>
         </>
       )}
@@ -424,9 +438,13 @@ function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open"
   const t = useT();
   const locale = useLocale();
   const [note, setNote] = useState("");
+  const [facts, setFacts] = useState("");
+  // Facts for the person concerned and the statement of reasons (art. 17 DSA): only with the dsa flag on.
+  const dsa = useFlags().dsa;
+  const needFacts = dsa && !facts.trim();
   const decide = (decision: "dismiss" | "suspend_series" | "ban_creator", ok: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
-    void run(() => post(`/api/admin/series-reports/${it.series.id}`, { decision, note: note.trim() || null }), ok);
+    void run(() => post(`/api/admin/series-reports/${it.series.id}`, { decision, note: note.trim() || null, ...(dsa ? { facts: facts.trim() || null } : {}) }), ok);
   };
   return (
     <section className={`section report${it.urgent ? " urgent" : ""}`}>
@@ -452,13 +470,14 @@ function SeriesReportCard({ it, view, run }: { it: SeriesQueueItem; view: "open"
       </ul>
       {view === "open" && (
         <>
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{dsa ? t("Internal note for the journal (optional, never sent)") : t("Note for the journal (optional)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
+          {dsa && <FactsField value={facts} onChange={setFacts} />}
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Reports dismissed"))}>{t("Dismiss (collection is fine)")}</button>
-            <button className="btn btn-primary btn-sm" onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
-            <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
+            <button className="btn btn-primary btn-sm" disabled={needFacts} onClick={() => decide("suspend_series", t("Collection suspended"), t("Suspend “{title}”? It goes off sale for everyone.", { title: it.series.title }))}>{t("Suspend collection")}</button>
+            <button className="btn btn-outline btn-sm danger" disabled={needFacts} onClick={() => decide("ban_creator", t("Creator banned"), t("Ban @{handle}? Their sessions are revoked and all their collections are suspended.", { handle: it.creator.handle }))}>{t("Ban creator")}</button>
           </div>
         </>
       )}
@@ -494,10 +513,14 @@ function MessageReportCard({ it, view, run }: { it: MessageReportItem; view: "op
   const t = useT();
   const locale = useLocale();
   const [note, setNote] = useState("");
+  const [facts, setFacts] = useState("");
+  // Facts for the person concerned and the statement of reasons (art. 17 DSA): only with the dsa flag on.
+  const dsa = useFlags().dsa;
+  const needFacts = dsa && !facts.trim();
   const [ctx, setCtx] = useState<ReportContext | null>(null);
   const decide = (decision: "dismiss" | "resolve" | "ban_user", ok: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
-    void run(() => post(`/api/admin/message-reports/${it.id}`, { decision, note: note.trim() || null }), ok);
+    void run(() => post(`/api/admin/message-reports/${it.id}`, { decision, note: note.trim() || null, ...(dsa ? { facts: facts.trim() || null } : {}) }), ok);
   };
   const openContext = () => api<ReportContext>(`/api/admin/message-reports/${it.id}/context`, { method: "POST" }).then(setCtx).catch(() => setCtx({ reporter: it.reporter, reported: it.reported.username, messages: [] }));
   return (
@@ -526,13 +549,14 @@ function MessageReportCard({ it, view, run }: { it: MessageReportItem; view: "op
       ) : <button className="auth-link" onClick={() => void openContext()}>{t("View the conversation")}</button>}
       {view === "open" && (
         <>
-          <label className="inline-label">{t("Note for the journal (optional)")}
+          <label className="inline-label">{dsa ? t("Internal note for the journal (optional, never sent)") : t("Note for the journal (optional)")}
             <input type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: "100%" }} />
           </label>
+          {dsa && <FactsField value={facts} onChange={setFacts} />}
           <div className="actions">
             <button className="btn btn-outline btn-sm" onClick={() => decide("dismiss", t("Report dismissed"))}>{t("Dismiss (nothing wrong)")}</button>
             <button className="btn btn-primary btn-sm" onClick={() => decide("resolve", t("Report handled"))}>{t("Mark as handled")}</button>
-            {!it.reported.banned && <button className="btn btn-outline btn-sm danger" onClick={() => decide("ban_user", t("Account banned"), t("Ban @{username}? Their sessions are revoked, and every open report about them is settled.", { username: it.reported.username }))}>{t("Ban @{username}", { username: it.reported.username })}</button>}
+            {!it.reported.banned && <button className="btn btn-outline btn-sm danger" disabled={needFacts} onClick={() => decide("ban_user", t("Account banned"), t("Ban @{username}? Their sessions are revoked, and every open report about them is settled.", { username: it.reported.username }))}>{t("Ban @{username}", { username: it.reported.username })}</button>}
           </div>
         </>
       )}

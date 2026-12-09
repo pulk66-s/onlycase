@@ -16,7 +16,7 @@ const KIND_LABEL: Record<string, string> = {
   FEEDBACK_RECEIVED: "New beta feedback", PHOTO_REPORTED: "Photo reported", SERIES_REPORTED: "Collection reported", MESSAGE_REPORTED: "Message reported",
   SERIES_SUBMITTED: "Collection to review", PHOTOS_SUBMITTED: "Photos to review", BUDGET_REQUESTED: "Test budget request",
   STORAGE_QUOTA_NEAR: "Storage nearly full", STORAGE_QUOTA_REACHED: "Storage limit reached",
-  SELF_EXCLUSION: "Self-exclusion", RECEIPT: "Invoice", SPEND_ALERT: "Spending alert", SUBSCRIPTION_ENDED: "Subscription ended",
+  SELF_EXCLUSION: "Self-exclusion", RECEIPT: "Invoice", SPEND_ALERT: "Spending alert", SUBSCRIPTION_ENDED: "Subscription ended", SUBSCRIPTION_CANCELLED: "Subscription cancelled",
 };
 
 /** Super admin only: every email sent by the app (who, which one, when, and whether it left). */

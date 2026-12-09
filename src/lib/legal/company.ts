@@ -31,8 +31,8 @@ export const COMPANY = {
  * are asked to accept again; a change to the French texts, which prevail, should bump every language.
  */
 export const TERMS_VERSIONS: Record<string, string> & Record<typeof LEGAL_SOURCE_LOCALE, string> = {
-  en: "2026-12-01",
-  fr: "2026-12-01",
+  en: "2026-10-10",
+  fr: "2026-10-10",
 };
 
 /** The language whose legal texts a member reads: their own when validated, the French texts otherwise. */

@@ -15,15 +15,28 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
       </p>
       <h2>Ce qui est enregistré sur votre appareil</h2>
       <table>
-        <thead><tr><th>Nom</th><th>Finalité</th><th>Durée</th></tr></thead>
+        <thead><tr><th>Nom</th><th>Type</th><th>Finalité</th><th>Durée</th></tr></thead>
         <tbody>
-          <tr><td><code>oc-sound</code></td><td>Mémoriser votre choix d&apos;activer ou de couper le son</td><td>Jusqu&apos;à suppression</td></tr>
-          <tr><td><code>oc_session</code></td><td>Vous maintenir connecté(e) (cookie strictement nécessaire, inaccessible à JavaScript)</td><td>30 jours maximum, ou jusqu&apos;à la déconnexion</td></tr>
-          <tr><td><code>oc_oauth</code></td><td>Sécuriser la connexion avec Google (cookie temporaire, uniquement pendant la connexion)</td><td>10 minutes</td></tr>
-          <tr><td><code>oc_age</code></td><td>Mémoriser que vous avez confirmé avoir 18 ans ou plus sur les pages publiques (uniquement quand le mur d&apos;âge est actif)</td><td>1 an</td></tr>
+          <tr><td><code>oc_session</code></td><td>Cookie</td><td>Vous maintenir connecté(e) (cookie strictement nécessaire, inaccessible à JavaScript)</td><td>30 jours maximum, ou jusqu&apos;à la déconnexion</td></tr>
+          <tr><td><code>oc_oauth</code></td><td>Cookie</td><td>Sécuriser la connexion avec Google (cookie temporaire, uniquement pendant la connexion)</td><td>10 minutes</td></tr>
+          <WithFlag flag="twoFactor"><tr><td><code>oc_2fa</code></td><td>Cookie</td><td>Garder en attente une connexion qui doit encore être confirmée par le code de double authentification (inaccessible à JavaScript)</td><td>10 minutes</td></tr></WithFlag>
+          <tr><td><code>oc_locale</code></td><td>Cookie</td><td>Mémoriser la langue de l&apos;interface que vous avez choisie (ou celle de votre compte, à la connexion)</td><td>1 an</td></tr>
+          <tr><td><code>oc_age</code></td><td>Cookie</td><td>Mémoriser que vous avez confirmé avoir 18 ans ou plus sur les pages publiques (uniquement quand le mur d&apos;âge est actif)</td><td>1 an</td></tr>
+          <WithFlag flag="referrals"><tr><td><code>oc_ref</code></td><td>Cookie</td><td>Retenir le code du lien de parrainage que vous avez suivi, pour récompenser la personne qui vous a invité(e) si vous créez un compte (déposé uniquement quand vous arrivez par un tel lien, inaccessible à JavaScript)</td><td>30 jours</td></tr></WithFlag>
+          <tr><td><code>oc-sound</code></td><td>Stockage local</td><td>Mémoriser votre choix d&apos;activer ou de couper le son</td><td>Jusqu&apos;à suppression</td></tr>
+          <tr><td><code>oc-theme</code></td><td>Stockage local</td><td>Mémoriser les couleurs et le mode clair ou sombre de l&apos;interface (une combinaison est choisie au hasard à la première visite)</td><td>Jusqu&apos;à suppression</td></tr>
+          <WithFlag flag="combat"><tr><td><code>oc-combat-deck</code></td><td>Stockage local</td><td>Mémoriser le deck de combat que vous préparez</td><td>Jusqu&apos;à suppression</td></tr></WithFlag>
+          <WithFlag flag="clientErrors"><tr><td><code>oc_client_errors</code></td><td>Stockage de session</td><td>Retenir les empreintes des erreurs techniques déjà signalées depuis cet onglet, pour n&apos;envoyer chacune qu&apos;une fois (aucune donnée personnelle)</td><td>Jusqu&apos;à la fermeture de l&apos;onglet</td></tr></WithFlag>
+          <tr><td><code>oc-ui</code>, <code>oc-irc-theme</code>, <code>oc-chan-style</code>, <code>oc-forum-…</code>, <code>skb-…</code></td><td>Stockage local</td><td>Comparateur d&apos;interfaces réservé à l&apos;équipe de modération : la version choisie et ses préférences d&apos;affichage</td><td>Jusqu&apos;à suppression</td></tr>
         </tbody>
       </table>
       <p>Ces éléments sont nécessaires au service ou purement fonctionnels, et exemptés de consentement. Vous pouvez les supprimer dans les paramètres de votre navigateur.</p>
+      <h2>Services tiers</h2>
+      <p>
+        Nos pages ne chargent aucun contenu tiers : scripts, polices et images sont servis par {C.brand}. Si vous choisissez de vous connecter avec
+        Google, ou si vous vérifiez votre identité pour devenir créateur, vous êtes redirigé(e) vers le site de ce prestataire, qui dépose ses propres
+        cookies selon sa politique.
+      </p>
     </>
   ),
 
@@ -132,7 +145,7 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
           par doublon, les probabilités (dans les limites fixées par la plateforme) et les prix. Une collection n’est mise en vente
           qu’après sa validation par un modérateur.
         </li>
-        <li><b>Les membres</b> ouvrent des caisses, collectionnent les photos et peuvent échanger leurs doubles entre eux.</li>
+        <li><b>Les membres</b> ouvrent des caisses et collectionnent les photos<WithFlag flag="trading">, et peuvent échanger leurs doubles entre eux</WithFlag>.</li>
       </ul>
       <h2>2. Qui vous vend les caisses</h2>
       <p>
@@ -140,12 +153,13 @@ export const CONTENT_FR_B: Partial<Record<LegalSlug, ReactNode>> = {
         son nom et répond envers vous de la fourniture du contenu, de la garantie légale de conformité et des remboursements
         (conditions générales de vente). Le créateur fournit les photos et perçoit une part du prix payé, fixée par les conditions
         créateurs.{" "}
-        <V>[À DÉCIDER : qualification juridique de la vente (revente en son nom propre ou intermédiation pour le compte du créateur) et statut des créateurs (professionnels ou particuliers) ; si des créateurs peuvent être des particuliers, l’indiquer ici]</V>
       </p>
-      <p>
-        Un échange entre membres est un troc de photos, sans paiement : {C.brand} fournit l’outil et ses garde-fous (conditions
-        générales d’utilisation, article 9).
-      </p>
+      <WithFlag flag="trading">
+        <p>
+          Un échange entre membres est un troc de photos, sans paiement : {C.brand} fournit l’outil et ses garde-fous (conditions
+          générales d’utilisation, article 4 quater).
+        </p>
+      </WithFlag>
       <h2>3. Comment un créateur et ses caisses sont référencés</h2>
       <ul>
         <li>

@@ -25,6 +25,14 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
   - `npm run retention:purge -- --force` : supprime même flag coupé, pour un nettoyage ponctuel décidé à la main.
 - **Trace** : chaque passe écrit son résumé dans les logs ; une vraie passe qui a supprimé quelque chose ajoute une entrée
   `RETENTION_PURGE` au journal de modération (auteur « system », comptes par table en note).
+- **Gel judiciaire (prime sur toutes les durées)** : une donnée sous gel actif (table `LegalHold`, posé par une réquisition
+  ou un retrait d'urgence, voir [`AUTHORITIES.md`](AUTHORITIES.md)) n'est **jamais** supprimée par la purge, quelle que soit
+  sa durée. Chaque règle dit quels gels couvrent ses lignes (`heldBy` : le compte, son adresse, ses données de connexion, la
+  photo, la collection, le message, la conversation…) et `withHolds` ajoute l'exclusion à toutes les règles au même endroit
+  (purge, passe à blanc, KYC ; même SQL en Rust). Un gel levé rend la donnée purgeable à la passe suivante. Les tests posent
+  un gel sur tout et vérifient, règle par règle, que rien n'est supprimé, puis que tout part une fois les gels levés.
+  Une suppression de compte demandée pendant un gel ferme le compte tout de suite mais **reporte l'effacement** des données
+  gelées (RGPD art. 17-3-b et e) ; il se fait de lui-même à la levée du gel (et chaque jour, avant la purge).
 - **Jamais touchés** : factures et compteur de factures, achats, ouvertures (`Opening`, trigger append-only), registre des
   éclats, comptes (`User`, pseudonymisés à la suppression). Une ligne encore utilisée est exclue par sa règle (voir la
   colonne « Épargné »). Les tests vérifient qu'aucune règle ne vise ces tables.
@@ -46,6 +54,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Demandes d'accès bêta tranchées sans compte (`AccessRequest` acceptée ou refusée) | 1 an | la décision | demande en attente (jamais purgée tant qu'elle n'est pas tranchée), demande devenue compte, invitation encore valable | Prénom, nom, e-mail d'une personne qui n'est pas devenue membre : plus de raison de les garder ; 1 an pour répondre à une contestation. **À noter** : supprimer une demande refusée libère l'adresse, qui peut alors refaire une demande (aujourd'hui, une adresse refusée ne peut pas redemander). À Hugo de dire si c'est voulu |
 | Messages privés (`Message`, puis `Conversation`) ⚖️ | 3 ans sans message | le dernier message de la conversation | conversation visée par un signalement (ouvert ou traité) | Recommandation CNIL (3 ans d'inactivité) ; les messages d'un compte supprimé partent déjà avec lui |
 | Signalements traités : photo, collection, message (`Report`, `SeriesReport`, `MessageReport`, avec la copie du message) ⚖️ | 1 an | la décision | signalements ouverts | Preuve de la modération (DSA) le temps d'une contestation ; même horizon que les données de connexion |
+| DSA : notifications de contenu illicite tranchées (`Notice`, avec nom et e-mail de l'auteur et la copie d'un message signalé), réclamations internes tranchées (`Complaint`), exposés des motifs envoyés (`Statement`) ⚖️ | 1 an | la décision (notification, réclamation), l'envoi (exposé des motifs) | notification ouverte ; notification ou exposé des motifs visé par une réclamation ouverte | Alignée sur les signalements : preuve de la modération pendant le délai de réclamation de 6 mois (DSA art. 20) et son traitement. La décision elle-même reste au journal de modération (5 ans) |
 | Signalements de message traités pour **mineur** ou **menace** (`MessageReport` MINOR, THREAT, avec la copie du message ; la conversation et ses messages restent tant que le signalement existe) ⚖️ | 5 ans | la décision | signalements ouverts | Preuve d'une infraction possible : gardée aussi longtemps que le journal de modération (prescription civile de 5 ans), plutôt que sans limite, pour ne pas conserver indéfiniment des messages privés |
 | Retours bêta résolus (`Feedback`) | 2 ans | la résolution | retour récompensé de points bêta, retours ouverts | Le temps de la bêta et de son concours ; le score reste (les points ne pointent pas vers le retour) |
 | Fichiers joints aux demandes de fonctionnalités closes (`FeatureRequestAttachment` + fichier) | 1 an | la livraison ou le refus | demandes encore en cours ; la demande elle-même reste | Les zips et captures peuvent contenir des données personnelles ; plus utiles une fois la demande close |
@@ -54,7 +63,7 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Parties de combat de cartes terminées (`CombatGame` : decks et coups) | 1 an | la fin de la partie | la partie en cours ; la progression (badges, niveau d'entraîneur) reste tant que le compte existe | Le journal des coups ne sert qu'à rejouer et vérifier une partie récente ; aucune valeur en jeu |
 | Parties de combat de cartes abandonnées en cours (`CombatGame` sans coup depuis 30 jours) | 30 jours | le dernier coup | — | Partie oubliée : supprimée sans rien compter (ni défaite ni progression) ; aucune valeur en jeu. L'historique des consentements des créateurs (`CombatConsent`) n'est jamais purgé : c'est la preuve d'un consentement |
 | Erreurs du navigateur (`ClientError`, flag `clientErrors`) | 30 jours | le dernier signalement de l'erreur ce jour-là | — | Diagnostic technique seulement ; aucune donnée personnelle (message nettoyé, fichier:ligne:colonne du site, chemin réduit, navigateur et version majeure, nombre de sessions connectées, jamais qui) ; un mois suffit pour suivre une erreur et sa correction |
-| Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | — | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
+| Journal de modération (`ModerationLog`) ⚖️ | 5 ans | l'action | entrées des réquisitions, retraits d'urgence et gels (`targetType` requisition, takedown, hold) : jamais purgées, elles prouvent ce qui a été demandé, remis et conservé | Preuve en cas de litige : prescription civile de 5 ans (C. civ. art. 2224) |
 
 ### Conservé sans purge automatique
 
@@ -67,8 +76,12 @@ Proposition à valider par Hugo (et par l'avocat pour les lignes marquées ⚖�
 | Alertes de nouvelle connexion (flag `loginAlerts`) | Rien de nouveau | Aucune table : les appareils connus se lisent dans `ConnectionLog` (navigateur, système, réseau /24 ou /64, sur 90 jours). L'e-mail envoyé est dans `EmailLog` (180 jours), le compteur horaire dans `RateLimitHit` (`login-alert:<compte>`, 2 jours) ; les deux sont effacés à la suppression du compte |
 | Personnes représentées et autorisations signées (`DepictedPerson`, `DepictedAttestation`, `ModelRelease` chiffré, `ReleaseAccessLog` ; flag `modelReleases`) | Tant que les photos de la collection restent accessibles sur OnlyCase, puis 6 ans | Preuve du consentement : prescription des délits (art. 8 CPP ; C. pén. 226-1, 226-2-1). Supprimées avec un brouillon jamais publié ; aucune suppression définitive des photos publiées n'existe, donc pas de purge à brancher aujourd'hui (crochet `releasesDeletable`, docs/MODEL_RELEASES.md) |
 | Annonces aux membres (`Broadcast`) | Durée du service | Texte écrit par l'admin, pas de données personnelles (les envois sont dans `EmailLog`) |
+| Registre des réquisitions, pièces jointes, exports, gels et retraits d'urgence (`Requisition`, `RequisitionAttachment`, `RequisitionExport`, `LegalHold`, `Takedown`) ⚖️ | Sans purge pour l'instant | Preuve de ce qui a été demandé et remis aux autorités. Durée à fixer avec l'avocat (voir « À décider ») |
 
 ### À décider plus tard
+
+- **Registre des réquisitions** : combien de temps garder une réquisition close, ses pièces et la trace de ses exports
+  (5 ans comme le journal ? la prescription de l'action publique ?). Aucune règle de purge tant que ce n'est pas tranché.
 
 - **Comptes inactifs** (aucune connexion depuis 3 ans) et **comptes jamais vérifiés** : la CNIL recommande de les
   supprimer ; ça touche aux achats et aux tirages, donc à traiter à part (pseudonymisation comme une suppression).

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
+use platform::legal_hold::{shown_body_sql, shown_title_sql};
 use platform::time::iso;
 use platform::{Platform, Result};
 use serde::Serialize;
@@ -356,6 +357,64 @@ pub struct ExportTrade {
     pub got: Vec<TradePhoto>,
 }
 
+/// A DSA notice the member filed.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct ExportNotice {
+    pub id: String,
+    pub reason: String,
+    pub target_label: String,
+    pub location: String,
+    pub explanation: String,
+    pub notifier_name: Option<String>,
+    pub notifier_email: Option<String>,
+    pub status: String,
+    pub decision: Option<String>,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+    #[serde(with = "iso::option")]
+    pub resolved_at: Option<NaiveDateTime>,
+}
+
+/// A statement of reasons about the member.
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct ExportStatement {
+    pub id: String,
+    pub decision: String,
+    pub target_label: String,
+    pub ground: String,
+    pub clause: String,
+    pub facts: String,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+}
+
+/// A complaint of the member (on a statement about them, or on a notice they filed).
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(rename_all = "camelCase")]
+pub struct ExportComplaint {
+    pub body: String,
+    pub status: String,
+    pub outcome_note: Option<String>,
+    #[serde(with = "iso")]
+    pub created_at: NaiveDateTime,
+    #[serde(with = "iso::option")]
+    pub resolved_at: Option<NaiveDateTime>,
+    pub decision_ref: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDsa {
+    pub notices_filed: Vec<ExportNotice>,
+    pub statements_received: Vec<ExportStatement>,
+    pub complaints: Vec<ExportComplaint>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserExport {
@@ -379,10 +438,14 @@ pub struct UserExport {
     pub feature_votes: Vec<ExportFeatureVote>,
     pub favourites: Vec<ExportFavourite>,
     pub trades: Vec<ExportTrade>,
+    /// With the dsa flag on, or whenever one of its lists is not empty (`...(dsaOn || … ? { dsa } : {})`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dsa: Option<ExportDsa>,
 }
 
 /// `exportUserData(userId)`. A missing user is a 500 (`findUniqueOrThrow`).
 pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport> {
+    let ph_title = shown_title_sql("ph");
     let pool = &p.pool;
     let mut user: ExportUser = sqlx::query_as(
         r#"SELECT u."email", u."username", u."role"::text AS "role", u."createdAt", u."ageVerifiedAt", u."adultDeclaredAt", u."termsAcceptedAt",
@@ -403,10 +466,11 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     .fetch_all(pool)
     .await?;
 
-    let openings: Vec<(String, i32, i32, String, bool, i32, NaiveDateTime, i32, String)> = sqlx::query_as(
-        r#"SELECT o."purchaseId", o."index", o."nonce", o."rarity", o."isNew", o."shardsGained", o."createdAt", ph."number", ph."title"
+    // Exports never carry the title of a photo taken down (`moderation::legal`), nor what a taken-down account wrote.
+    let openings: Vec<(String, i32, i32, String, bool, i32, NaiveDateTime, i32, String)> = sqlx::query_as(&format!(
+        r#"SELECT o."purchaseId", o."index", o."nonce", o."rarity", o."isNew", o."shardsGained", o."createdAt", ph."number", {ph_title}
            FROM "Opening" o JOIN "Photo" ph ON ph."id" = o."photoId" WHERE o."userId" = $1 ORDER BY o."createdAt" ASC, o."nonce" ASC"#,
-    )
+    ))
     .bind(user_id)
     .fetch_all(pool)
     .await?;
@@ -424,10 +488,10 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         })
         .collect();
 
-    let inventory: Vec<(i32, String, NaiveDateTime, i32, String, String)> = sqlx::query_as(
-        r#"SELECT i."quantity", i."source"::text, i."firstObtainedAt", ph."number", ph."title", ph."rarity"
+    let inventory: Vec<(i32, String, NaiveDateTime, i32, String, String)> = sqlx::query_as(&format!(
+        r#"SELECT i."quantity", i."source"::text, i."firstObtainedAt", ph."number", {ph_title}, ph."rarity"
            FROM "InventoryItem" i JOIN "Photo" ph ON ph."id" = i."photoId" WHERE i."userId" = $1 ORDER BY i."photoId""#,
-    )
+    ))
     .bind(user_id)
     .fetch_all(pool)
     .await?;
@@ -482,7 +546,7 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     .await?;
     let ids: Vec<String> = conversations.iter().map(|c| c.0.clone()).collect();
     let messages: Vec<(String, String, String, NaiveDateTime)> = sqlx::query_as(
-        r#"SELECT "conversationId", "senderId", "body", "createdAt" FROM "Message" WHERE "conversationId" = ANY($1) ORDER BY "createdAt" ASC, "id""#,
+        &format!(r#"SELECT m."conversationId", m."senderId", {}, m."createdAt" FROM "Message" m WHERE m."conversationId" = ANY($1) ORDER BY m."createdAt" ASC, m."id""#, shown_body_sql("m")),
     )
     .bind(&ids)
     .fetch_all(pool)
@@ -508,8 +572,8 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     let blocked_users = blocks.into_iter().map(|(username, at)| ExportBlock { username, at }).collect();
 
     let photo_reports: Vec<(String, Option<String>, String, NaiveDateTime, i32, String)> = sqlx::query_as(
-        r#"SELECT r."reason"::text, r."details", r."status"::text, r."createdAt", ph."number", ph."title" FROM "Report" r JOIN "Photo" ph ON ph."id" = r."photoId"
-           WHERE r."reporterId" = $1 ORDER BY r."id""#,
+        &format!(r#"SELECT r."reason"::text, r."details", r."status"::text, r."createdAt", ph."number", {ph_title} FROM "Report" r JOIN "Photo" ph ON ph."id" = r."photoId"
+           WHERE r."reporterId" = $1 ORDER BY r."id""#),
     )
     .bind(user_id)
     .fetch_all(pool)
@@ -642,8 +706,8 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
     let mut out_trades = Vec::with_capacity(trades.len());
     for (id, sender_id, status, created_at, closed_at, sender, recipient) in trades {
         let items: Vec<(bool, String, i32, String)> = sqlx::query_as(
-            r#"SELECT i."fromSender", s."slug", ph."number", ph."title" FROM "TradeItem" i JOIN "Photo" ph ON ph."id" = i."photoId" JOIN "Series" s ON s."id" = ph."seriesId"
-               WHERE i."tradeId" = $1 ORDER BY i."id""#,
+            &format!(r#"SELECT i."fromSender", s."slug", ph."number", {ph_title} FROM "TradeItem" i JOIN "Photo" ph ON ph."id" = i."photoId" JOIN "Series" s ON s."id" = ph."seriesId"
+               WHERE i."tradeId" = $1 ORDER BY i."id""#),
         )
         .bind(&id)
         .fetch_all(pool)
@@ -661,6 +725,37 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         });
     }
 
+    // DSA: notices this member filed (signed in, or with their address), statements about them, their complaints.
+    let email = user.email.to_lowercase();
+    let notices_filed: Vec<ExportNotice> = sqlx::query_as(
+        r#"SELECT "id", "reason"::text AS "reason", "targetLabel", "location", "explanation", "notifierName", "notifierEmail", "status"::text AS "status",
+                  "decision"::text AS "decision", "createdAt", "resolvedAt"
+           FROM "Notice" WHERE "notifierId" = $1 OR "notifierEmail" = $2 ORDER BY "createdAt" ASC, "id""#,
+    )
+    .bind(user_id)
+    .bind(&email)
+    .fetch_all(pool)
+    .await?;
+    let statements_received: Vec<ExportStatement> = sqlx::query_as(
+        r#"SELECT "id", "decision"::text AS "decision", "targetLabel", "ground"::text AS "ground", "clause", "facts", "createdAt"
+           FROM "Statement" WHERE "userId" = $1 ORDER BY "createdAt" ASC, "id""#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let complaints: Vec<ExportComplaint> = sqlx::query_as(
+        r#"SELECT k."body", k."status"::text AS "status", k."outcomeNote", k."createdAt", k."resolvedAt", COALESCE(k."statementId", k."noticeId") AS "decisionRef"
+           FROM "Complaint" k LEFT JOIN "Statement" s ON s."id" = k."statementId" LEFT JOIN "Notice" n ON n."id" = k."noticeId"
+           WHERE s."userId" = $1 OR n."notifierId" = $1 OR n."notifierEmail" = $2 ORDER BY k."createdAt" ASC, k."id""#,
+    )
+    .bind(user_id)
+    .bind(&email)
+    .fetch_all(pool)
+    .await?;
+
+    let dsa_on = p.flags.is_enabled(platform::flags::Flag::Dsa).await?;
+    let dsa = (dsa_on || !notices_filed.is_empty() || !statements_received.is_empty() || !complaints.is_empty())
+        .then(|| ExportDsa { notices_filed, statements_received, complaints });
     Ok(UserExport {
         exported_at: iso::format(&p.now()),
         user,
@@ -682,5 +777,6 @@ pub async fn export_user_data(p: &Platform, user_id: &str) -> Result<UserExport>
         feature_votes,
         favourites,
         trades: out_trades,
+        dsa,
     })
 }

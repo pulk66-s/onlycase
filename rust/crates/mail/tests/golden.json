@@ -837,6 +837,75 @@
    }
   },
   {
+   "name": "subscriptionCancelled",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_1",
+     "plan": "Weekly fan",
+     "creator": "Léa",
+     "credits": 2,
+     "free": false,
+     "receivedAt": 1796666700000,
+     "effectiveAt": 1797271200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Cancellation of your subscription “Weekly fan” confirmed",
+    "text": "We received your cancellation of the subscription “Weekly fan” to Léa on December 7, 2026 at 7:05 PM (Paris time).\n\nSubscription reference: sub_1\nCancellation takes effect on: December 14, 2026 at 7:00 PM (Paris time)\n\nUntil then the subscription stays as it is; after that date it will not be renewed. You will not be charged for it any more.\nThe cases already credited stay usable: 2 cases left to open, whenever you like.\nChanged your mind? You can resume the subscription from your profile until that date.\n\nSee your subscriptions: https://onlycase.fr/#abonnements\nKeep this email: it confirms your cancellation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_2",
+     "plan": "Daily gift",
+     "creator": "Bob",
+     "credits": 1,
+     "free": true,
+     "receivedAt": 1798759800000,
+     "effectiveAt": 1798846200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Cancellation of your subscription “Daily gift” confirmed",
+    "text": "We received your cancellation of the subscription “Daily gift” to Bob on January 1, 2027 at 12:30 AM (Paris time).\n\nSubscription reference: sub_2\nCancellation takes effect on: January 2, 2027 at 12:30 AM (Paris time)\n\nUntil then the subscription stays as it is; after that date it will not be renewed. No more free cases will be credited.\nThe case already credited stays usable: 1 case left to open, whenever you like.\nChanged your mind? You can resume the subscription from your profile until that date.\n\nSee your subscriptions: https://onlycase.fr/#abonnements\nKeep this email: it confirms your cancellation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "en",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_3",
+     "plan": "Pending",
+     "creator": "Léa",
+     "credits": 0,
+     "free": false,
+     "receivedAt": 1782896400000,
+     "effectiveAt": 1782896400000,
+     "immediate": true
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Cancellation of your subscription “Pending” confirmed",
+    "text": "We received your cancellation of the subscription “Pending” to Léa on July 1, 2026 at 11:00 AM (Paris time).\n\nSubscription reference: sub_3\nCancellation takes effect on: July 1, 2026 at 11:00 AM (Paris time)\n\nIts first payment had not gone through: the subscription ended at once and nothing will be charged for it.\nThe cases already credited stay usable, and everything you opened stays in your collection.\n\nSee your subscriptions: https://onlycase.fr/#abonnements\nKeep this email: it confirms your cancellation."
+   }
+  },
+  {
    "name": "broadcast",
    "locale": "en",
    "input": {
@@ -899,6 +968,272 @@
     "subject": "News a<li>ce",
     "html": "<html><head><style>p{color:red}</style></head><body><div style=\"display:none\">preheader</div><!-- c --><p>Bonjour a&lt;li&gt;ce &amp; merci &#233;&#xe9;&laquo;&unknown;</p><a href=\"https://onlycase.fr/aide\">Le guide</a><ul><li>one</li><li>two</li></ul><br/>  x   y  </body></html>",
     "text": "Bonjour a<li>ce & merci éé«&unknown;\nLe guide (https://onlycase.fr/aide)• one\n• two\n\nx y\n\n--\nYou receive this email because you have an OnlyCase account: https://onlycase.fr"
+   }
+  },
+  {
+   "name": "dsaNoticeReceived",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n1",
+     "reason": "CHILD_SEXUAL_ABUSE",
+     "receivedAt": "2026-12-01 09:35 UTC"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_RECEIVED",
+    "subject": "We received your report (ref. n1)",
+    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase.\n\nReference: n1\nCategory: Child sexual abuse material\nReceived: 2026-12-01 09:35 UTC\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeReceived",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n1",
+     "reason": "PRIVACY",
+     "receivedAt": "2026-12-01 09:35 UTC"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_RECEIVED",
+    "subject": "We received your report (ref. n1)",
+    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase.\n\nReference: n1\nCategory: Privacy or image rights violation\nReceived: 2026-12-01 09:35 UTC\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeReceived",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n1",
+     "reason": "OTHER_ILLEGAL",
+     "receivedAt": "2026-12-01 09:35 UTC"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_RECEIVED",
+    "subject": "We received your report (ref. n1)",
+    "text": "Hello,\n\nWe received your report of illegal content on OnlyCase.\n\nReference: n1\nCategory: Other illegal content\nReceived: 2026-12-01 09:35 UTC\n\nA moderator reviews it, without automated decision-making, and we will e-mail you the decision. You have nothing else to do.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "NO_ACTION",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Decision on your report (ref. n2)",
+    "text": "Hello,\n\nOur moderators reviewed your report about “@luna” (ref. n2).\n\nDecision: No action: we found neither illegal content nor a breach of our terms.\n\nThis decision was taken by a person, without automated means.\n\nIf you disagree:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "REMOVED",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Decision on your report (ref. n2)",
+    "text": "Hello,\n\nOur moderators reviewed your report about “@luna” (ref. n2).\n\nDecision: The content was removed.\n\nThis decision was taken by a person, without automated means.\n\nIf you disagree:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "RESTRICTED",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Decision on your report (ref. n2)",
+    "text": "Hello,\n\nOur moderators reviewed your report about “@luna” (ref. n2).\n\nDecision: Access to the content was restricted.\n\nThis decision was taken by a person, without automated means.\n\nIf you disagree:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "en",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "ACCOUNT_SUSPENDED",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Decision on your report (ref. n2)",
+    "text": "Hello,\n\nOur moderators reviewed your report about “@luna” (ref. n2).\n\nDecision: The account that published the content was suspended.\n\nThis decision was taken by a person, without automated means.\n\nIf you disagree:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaStatement",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "s": {
+     "ref": "s1",
+     "decision": "REMOVED",
+     "target": "Golden Hour",
+     "ground": "ILLEGAL",
+     "clause": "Civil Code, art. 9 {x}",
+     "facts": "Line one\nline two",
+     "fromNotice": true,
+     "appealLink": "https://onlycase.fr/dsa/complaint?s=s1&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_STATEMENT",
+    "subject": "Moderation decision: statement of reasons (ref. s1)",
+    "text": "Hello,\n\nWe took a moderation decision that concerns you. Here are its reasons (article 17 of the Digital Services Act).\n\nDecision: Your content was removed: nobody can see it any more.\nContent concerned: Golden Hour\n\nFacts and circumstances: Line one\nline two\nThe decision follows a report sent to us by a third party.\n\nGround: the content is illegal under Civil Code, art. 9 {x}.\n\nAutomated means: none. The content was not detected by automated means and the decision was taken by a person.\n\nHow to contest it:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?s=s1&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaStatement",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "s": {
+     "ref": "s1",
+     "decision": "RESTRICTED",
+     "target": "Golden Hour",
+     "ground": "TERMS",
+     "clause": "Civil Code, art. 9 {x}",
+     "facts": "Line one\nline two",
+     "fromNotice": false,
+     "appealLink": "https://onlycase.fr/dsa/complaint?s=s1&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_STATEMENT",
+    "subject": "Moderation decision: statement of reasons (ref. s1)",
+    "text": "Hello,\n\nWe took a moderation decision that concerns you. Here are its reasons (article 17 of the Digital Services Act).\n\nDecision: Your content was restricted: it is off sale and no longer shown in the catalogue.\nContent concerned: Golden Hour\n\nFacts and circumstances: Line one\nline two\nThe decision follows a review by our moderators.\n\nGround: the content breaks our terms: Civil Code, art. 9 {x}.\n\nAutomated means: none. The content was not detected by automated means and the decision was taken by a person.\n\nHow to contest it:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?s=s1&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaStatement",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "s": {
+     "ref": "s1",
+     "decision": "ACCOUNT_SUSPENDED",
+     "target": "Golden Hour",
+     "ground": "TERMS",
+     "clause": "Civil Code, art. 9 {x}",
+     "facts": "Line one\nline two",
+     "fromNotice": true,
+     "appealLink": "https://onlycase.fr/dsa/complaint?s=s1&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_STATEMENT",
+    "subject": "Moderation decision: statement of reasons (ref. s1)",
+    "text": "Hello,\n\nWe took a moderation decision that concerns you. Here are its reasons (article 17 of the Digital Services Act).\n\nDecision: Your account was suspended: you can no longer sign in, and your collections are off sale.\nContent concerned: Golden Hour\n\nFacts and circumstances: Line one\nline two\nThe decision follows a report sent to us by a third party.\n\nGround: the content breaks our terms: Civil Code, art. 9 {x}.\n\nAutomated means: none. The content was not detected by automated means and the decision was taken by a person.\n\nHow to contest it:\n- Internal complaint: within 6 months, free of charge, at https://onlycase.fr/dsa/complaint?s=s1&t=tok\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "UPHELD",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Outcome of your complaint (ref. s1)",
+    "text": "Hello,\n\nA moderator reviewed your complaint about the decision ref. s1.\n\nOutcome: the decision is maintained.\n\nExplanation: Rights {confirmed}.\n\nIf you still disagree:\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "REVERSED",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Outcome of your complaint (ref. s1)",
+    "text": "Hello,\n\nA moderator reviewed your complaint about the decision ref. s1.\n\nOutcome: the decision is reversed.\n\nExplanation: Rights {confirmed}.\n\nIf you still disagree:\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "en",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "PARTIAL",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Outcome of your complaint (ref. s1)",
+    "text": "Hello,\n\nA moderator reviewed your complaint about the decision ref. s1.\n\nOutcome: the decision is reversed, but the current state of the content results from another decision or could not be restored.\n\nExplanation: Rights {confirmed}.\n\nIf you still disagree:\n- Out-of-court settlement: you can turn to a dispute settlement body certified under article 21 of the Digital Services Act (list published by the European Commission).\n- Courts: you can also bring the matter before the competent court at any time.\n\nHow we handle reports: https://onlycase.fr/dsa"
    }
   },
   {
@@ -1736,6 +2071,75 @@
    }
   },
   {
+   "name": "subscriptionCancelled",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_1",
+     "plan": "Weekly fan",
+     "creator": "Léa",
+     "credits": 2,
+     "free": false,
+     "receivedAt": 1796666700000,
+     "effectiveAt": 1797271200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Résiliation de votre abonnement « Weekly fan » confirmée",
+    "text": "Nous avons bien reçu la résiliation de votre abonnement « Weekly fan » à Léa le 7 décembre 2026 à 19:05 (heure de Paris).\n\nRéférence de l'abonnement : sub_1\nDate de prise d'effet de la résiliation : 14 décembre 2026 à 19:00 (heure de Paris)\n\nD'ici là, l'abonnement reste inchangé ; après cette date, il ne sera pas renouvelé. Il ne vous sera plus facturé.\nLes cases déjà créditées restent utilisables : 2 cases à ouvrir, quand vous voulez.\nVous changez d'avis ? Vous pouvez reprendre l'abonnement depuis votre profil jusqu'à cette date.\n\nVoir vos abonnements : https://onlycase.fr/#abonnements\nConservez cet e-mail : il confirme votre résiliation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_2",
+     "plan": "Daily gift",
+     "creator": "Bob",
+     "credits": 1,
+     "free": true,
+     "receivedAt": 1798759800000,
+     "effectiveAt": 1798846200000,
+     "immediate": false
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Résiliation de votre abonnement « Daily gift » confirmée",
+    "text": "Nous avons bien reçu la résiliation de votre abonnement « Daily gift » à Bob le 1 janvier 2027 à 00:30 (heure de Paris).\n\nRéférence de l'abonnement : sub_2\nDate de prise d'effet de la résiliation : 2 janvier 2027 à 00:30 (heure de Paris)\n\nD'ici là, l'abonnement reste inchangé ; après cette date, il ne sera pas renouvelé. Plus aucune case offerte ne sera créditée.\nLa case déjà créditée reste utilisable : 1 case à ouvrir, quand vous voulez.\nVous changez d'avis ? Vous pouvez reprendre l'abonnement depuis votre profil jusqu'à cette date.\n\nVoir vos abonnements : https://onlycase.fr/#abonnements\nConservez cet e-mail : il confirme votre résiliation."
+   }
+  },
+  {
+   "name": "subscriptionCancelled",
+   "locale": "fr",
+   "input": {
+    "to": "a@x.fr",
+    "cancellation": {
+     "reference": "sub_3",
+     "plan": "Pending",
+     "creator": "Léa",
+     "credits": 0,
+     "free": false,
+     "receivedAt": 1782896400000,
+     "effectiveAt": 1782896400000,
+     "immediate": true
+    }
+   },
+   "mail": {
+    "to": "a@x.fr",
+    "kind": "SUBSCRIPTION_CANCELLED",
+    "subject": "Résiliation de votre abonnement « Pending » confirmée",
+    "text": "Nous avons bien reçu la résiliation de votre abonnement « Pending » à Léa le 1 juillet 2026 à 11:00 (heure de Paris).\n\nRéférence de l'abonnement : sub_3\nDate de prise d'effet de la résiliation : 1 juillet 2026 à 11:00 (heure de Paris)\n\nSon premier paiement n'avait pas abouti : l'abonnement a pris fin immédiatement et rien ne vous sera facturé.\nLes cases déjà créditées restent utilisables, et tout ce que vous avez ouvert reste dans votre collection.\n\nVoir vos abonnements : https://onlycase.fr/#abonnements\nConservez cet e-mail : il confirme votre résiliation."
+   }
+  },
+  {
    "name": "broadcast",
    "locale": "fr",
    "input": {
@@ -1798,6 +2202,272 @@
     "subject": "News a<li>ce",
     "html": "<html><head><style>p{color:red}</style></head><body><div style=\"display:none\">preheader</div><!-- c --><p>Bonjour a&lt;li&gt;ce &amp; merci &#233;&#xe9;&laquo;&unknown;</p><a href=\"https://onlycase.fr/aide\">Le guide</a><ul><li>one</li><li>two</li></ul><br/>  x   y  </body></html>",
     "text": "Bonjour a<li>ce & merci éé«&unknown;\nLe guide (https://onlycase.fr/aide)• one\n• two\n\nx y\n\n--\nVous recevez cet e-mail car vous avez un compte OnlyCase : https://onlycase.fr"
+   }
+  },
+  {
+   "name": "dsaNoticeReceived",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n1",
+     "reason": "CHILD_SEXUAL_ABUSE",
+     "receivedAt": "2026-12-01 09:35 UTC"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_RECEIVED",
+    "subject": "Nous avons bien reçu votre signalement (réf. n1)",
+    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.\n\nRéférence : n1\nCatégorie : Contenu pédopornographique\nReçu le : 2026-12-01 09:35 UTC\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeReceived",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n1",
+     "reason": "PRIVACY",
+     "receivedAt": "2026-12-01 09:35 UTC"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_RECEIVED",
+    "subject": "Nous avons bien reçu votre signalement (réf. n1)",
+    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.\n\nRéférence : n1\nCatégorie : Atteinte à la vie privée ou au droit à l'image\nReçu le : 2026-12-01 09:35 UTC\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeReceived",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n1",
+     "reason": "OTHER_ILLEGAL",
+     "receivedAt": "2026-12-01 09:35 UTC"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_RECEIVED",
+    "subject": "Nous avons bien reçu votre signalement (réf. n1)",
+    "text": "Bonjour,\n\nNous avons bien reçu votre signalement d'un contenu illicite sur OnlyCase.\n\nRéférence : n1\nCatégorie : Autre contenu illicite\nReçu le : 2026-12-01 09:35 UTC\n\nUn modérateur l'examine, sans décision automatisée, et nous vous enverrons la décision par e-mail. Vous n'avez rien d'autre à faire.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "NO_ACTION",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Décision sur votre signalement (réf. n2)",
+    "text": "Bonjour,\n\nNos modérateurs ont examiné votre signalement concernant « @luna » (réf. n2).\n\nDécision : Aucune mesure : nous n'avons constaté ni contenu illicite ni manquement à nos conditions.\n\nCette décision a été prise par une personne, sans moyen automatisé.\n\nEn cas de désaccord :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "REMOVED",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Décision sur votre signalement (réf. n2)",
+    "text": "Bonjour,\n\nNos modérateurs ont examiné votre signalement concernant « @luna » (réf. n2).\n\nDécision : Le contenu a été retiré.\n\nCette décision a été prise par une personne, sans moyen automatisé.\n\nEn cas de désaccord :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "RESTRICTED",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Décision sur votre signalement (réf. n2)",
+    "text": "Bonjour,\n\nNos modérateurs ont examiné votre signalement concernant « @luna » (réf. n2).\n\nDécision : L'accès au contenu a été restreint.\n\nCette décision a été prise par une personne, sans moyen automatisé.\n\nEn cas de désaccord :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaNoticeDecided",
+   "locale": "fr",
+   "input": {
+    "to": "ana@x.fr",
+    "n": {
+     "ref": "n2",
+     "target": "@luna",
+     "decision": "ACCOUNT_SUSPENDED",
+     "appealLink": "https://onlycase.fr/dsa/complaint?n=n2&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "ana@x.fr",
+    "kind": "DSA_NOTICE_DECIDED",
+    "subject": "Décision sur votre signalement (réf. n2)",
+    "text": "Bonjour,\n\nNos modérateurs ont examiné votre signalement concernant « @luna » (réf. n2).\n\nDécision : Le compte qui a publié le contenu a été suspendu.\n\nCette décision a été prise par une personne, sans moyen automatisé.\n\nEn cas de désaccord :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?n=n2&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaStatement",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "s": {
+     "ref": "s1",
+     "decision": "REMOVED",
+     "target": "Golden Hour",
+     "ground": "ILLEGAL",
+     "clause": "Civil Code, art. 9 {x}",
+     "facts": "Line one\nline two",
+     "fromNotice": true,
+     "appealLink": "https://onlycase.fr/dsa/complaint?s=s1&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_STATEMENT",
+    "subject": "Décision de modération : exposé des motifs (réf. s1)",
+    "text": "Bonjour,\n\nNous avons pris une décision de modération qui te concerne. En voici les motifs (article 17 du règlement sur les services numériques).\n\nDécision : Ton contenu a été retiré : plus personne ne peut le voir.\nContenu visé : Golden Hour\n\nFaits et circonstances : Line one\nline two\nLa décision fait suite à un signalement qu'un tiers nous a adressé.\n\nFondement : le contenu est illicite au regard de Civil Code, art. 9 {x}.\n\nMoyens automatisés : aucun. Le contenu n'a pas été détecté par un moyen automatisé et la décision a été prise par une personne.\n\nComment la contester :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?s=s1&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaStatement",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "s": {
+     "ref": "s1",
+     "decision": "RESTRICTED",
+     "target": "Golden Hour",
+     "ground": "TERMS",
+     "clause": "Civil Code, art. 9 {x}",
+     "facts": "Line one\nline two",
+     "fromNotice": false,
+     "appealLink": "https://onlycase.fr/dsa/complaint?s=s1&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_STATEMENT",
+    "subject": "Décision de modération : exposé des motifs (réf. s1)",
+    "text": "Bonjour,\n\nNous avons pris une décision de modération qui te concerne. En voici les motifs (article 17 du règlement sur les services numériques).\n\nDécision : Ton contenu a été restreint : il est retiré de la vente et n'apparaît plus dans le catalogue.\nContenu visé : Golden Hour\n\nFaits et circonstances : Line one\nline two\nLa décision fait suite à un examen par nos modérateurs.\n\nFondement : le contenu enfreint nos conditions : Civil Code, art. 9 {x}.\n\nMoyens automatisés : aucun. Le contenu n'a pas été détecté par un moyen automatisé et la décision a été prise par une personne.\n\nComment la contester :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?s=s1&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaStatement",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "s": {
+     "ref": "s1",
+     "decision": "ACCOUNT_SUSPENDED",
+     "target": "Golden Hour",
+     "ground": "TERMS",
+     "clause": "Civil Code, art. 9 {x}",
+     "facts": "Line one\nline two",
+     "fromNotice": true,
+     "appealLink": "https://onlycase.fr/dsa/complaint?s=s1&t=tok"
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_STATEMENT",
+    "subject": "Décision de modération : exposé des motifs (réf. s1)",
+    "text": "Bonjour,\n\nNous avons pris une décision de modération qui te concerne. En voici les motifs (article 17 du règlement sur les services numériques).\n\nDécision : Ton compte a été suspendu : tu ne peux plus te connecter et tes collections sont retirées de la vente.\nContenu visé : Golden Hour\n\nFaits et circonstances : Line one\nline two\nLa décision fait suite à un signalement qu'un tiers nous a adressé.\n\nFondement : le contenu enfreint nos conditions : Civil Code, art. 9 {x}.\n\nMoyens automatisés : aucun. Le contenu n'a pas été détecté par un moyen automatisé et la décision a été prise par une personne.\n\nComment la contester :\n- Réclamation interne : dans un délai de 6 mois, gratuitement, sur https://onlycase.fr/dsa/complaint?s=s1&t=tok\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "UPHELD",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Suite donnée à ta réclamation (réf. s1)",
+    "text": "Bonjour,\n\nUn modérateur a examiné ta réclamation contre la décision réf. s1.\n\nRésultat : la décision est maintenue.\n\nExplication : Rights {confirmed}.\n\nSi tu restes en désaccord :\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "REVERSED",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Suite donnée à ta réclamation (réf. s1)",
+    "text": "Bonjour,\n\nUn modérateur a examiné ta réclamation contre la décision réf. s1.\n\nRésultat : la décision est annulée.\n\nExplication : Rights {confirmed}.\n\nSi tu restes en désaccord :\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
+   }
+  },
+  {
+   "name": "dsaComplaintDecided",
+   "locale": "fr",
+   "input": {
+    "to": "luna@x.fr",
+    "c": {
+     "ref": "s1",
+     "outcome": "PARTIAL",
+     "note": "Rights {confirmed}."
+    },
+    "home": "https://onlycase.fr"
+   },
+   "mail": {
+    "to": "luna@x.fr",
+    "kind": "DSA_COMPLAINT_DECIDED",
+    "subject": "Suite donnée à ta réclamation (réf. s1)",
+    "text": "Bonjour,\n\nUn modérateur a examiné ta réclamation contre la décision réf. s1.\n\nRésultat : la décision est annulée ; l'état actuel du contenu résulte toutefois d'une autre décision ou n'a pas pu être rétabli.\n\nExplication : Rights {confirmed}.\n\nSi tu restes en désaccord :\n- Règlement extrajudiciaire : possibilité de saisir un organisme de règlement des litiges certifié au titre de l'article 21 du règlement sur les services numériques (liste publiée par la Commission européenne).\n- Juridictions : possibilité de saisir à tout moment le tribunal compétent.\n\nNotre traitement des signalements : https://onlycase.fr/dsa"
    }
   },
   {
@@ -1881,6 +2551,82 @@
     "kind": "PHOTO_REPORTED",
     "subject": "Urgent photo report: Sunset",
     "text": "@fan reported photo #3 \"Sunset\" (Golden Hour).\nReason: Illegal content\nThe photo is hidden until you review it.\n\nReview it in the moderation panel:\nhttps://onlycase.fr/#admin=reports"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "NOTICE_RECEIVED",
+     "section": "notices",
+     "subject": {
+      "key": "Urgent notice of illegal content: {target}",
+      "vars": {
+       "target": "@luna"
+      }
+     },
+     "lines": [
+      {
+       "key": "A notice of illegal content was received about {target}.",
+       "vars": {
+        "target": "@luna"
+       }
+      },
+      {
+       "key": "Reason: {reason}",
+       "vars": {
+        "reason": "Terrorist content"
+       }
+      },
+      {
+       "raw": "« x »"
+      }
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=notices"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "NOTICE_RECEIVED",
+    "subject": "Urgent notice of illegal content: @luna",
+    "text": "A notice of illegal content was received about @luna.\nReason: Terrorist content\n« x »\n\nReview it in the moderation panel:\nhttps://onlycase.fr/#admin=notices"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "en",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "COMPLAINT_RECEIVED",
+     "section": "complaints",
+     "subject": {
+      "key": "Complaint against a moderation decision: {target}",
+      "vars": {
+       "target": "@luna"
+      }
+     },
+     "lines": [
+      {
+       "key": "The notifier contests the decision about {target}.",
+       "vars": {
+        "target": "@luna"
+       }
+      },
+      {
+       "raw": "« y »"
+      }
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=complaints"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "COMPLAINT_RECEIVED",
+    "subject": "Complaint against a moderation decision: @luna",
+    "text": "The notifier contests the decision about @luna.\n« y »\n\nReview it in the moderation panel:\nhttps://onlycase.fr/#admin=complaints"
    }
   },
   {
@@ -2005,6 +2751,82 @@
     "kind": "PHOTO_REPORTED",
     "subject": "Signalement urgent d'une photo : Sunset",
     "text": "@fan a signalé la photo n°3 « Sunset » (Golden Hour).\nMotif : Illegal content\nLa photo est masquée en attendant votre examen.\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=reports"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "NOTICE_RECEIVED",
+     "section": "notices",
+     "subject": {
+      "key": "Urgent notice of illegal content: {target}",
+      "vars": {
+       "target": "@luna"
+      }
+     },
+     "lines": [
+      {
+       "key": "A notice of illegal content was received about {target}.",
+       "vars": {
+        "target": "@luna"
+       }
+      },
+      {
+       "key": "Reason: {reason}",
+       "vars": {
+        "reason": "Terrorist content"
+       }
+      },
+      {
+       "raw": "« x »"
+      }
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=notices"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "NOTICE_RECEIVED",
+    "subject": "Urgent notice of illegal content: @luna",
+    "text": "A notice of illegal content was received about @luna.\nMotif : Terrorist content\n« x »\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=notices"
+   }
+  },
+  {
+   "name": "toReview",
+   "locale": "fr",
+   "input": {
+    "to": "boss@x.fr",
+    "alert": {
+     "kind": "COMPLAINT_RECEIVED",
+     "section": "complaints",
+     "subject": {
+      "key": "Complaint against a moderation decision: {target}",
+      "vars": {
+       "target": "@luna"
+      }
+     },
+     "lines": [
+      {
+       "key": "The notifier contests the decision about {target}.",
+       "vars": {
+        "target": "@luna"
+       }
+      },
+      {
+       "raw": "« y »"
+      }
+     ]
+    },
+    "link": "https://onlycase.fr/#admin=complaints"
+   },
+   "mail": {
+    "to": "boss@x.fr",
+    "kind": "COMPLAINT_RECEIVED",
+    "subject": "Réclamation contre une décision de modération : @luna",
+    "text": "L'auteur du signalement conteste la décision concernant @luna.\n« y »\n\nÀ examiner dans le panneau de modération :\nhttps://onlycase.fr/#admin=complaints"
    }
   },
   {

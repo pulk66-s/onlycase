@@ -28,7 +28,16 @@ vi.mock("@/server/locales", () => ({
     return state.offered;
   },
 }));
-beforeEach(() => { state.offered = ["en", "fr"]; state.calls = 0; state.fail = false; });
+/** The `dsa` flag (off by default), as `isEnabled("dsa")` reads it. */
+const dsa = vi.hoisted(() => ({ on: false, fail: false, calls: 0 }));
+vi.mock("@/server/flags", () => ({
+  isEnabled: async (key: string) => {
+    dsa.calls++;
+    if (dsa.fail) throw new Error("database unreachable");
+    return key === "dsa" && dsa.on;
+  },
+}));
+beforeEach(() => { state.offered = ["en", "fr"]; state.calls = 0; state.fail = false; dsa.on = false; dsa.fail = false; dsa.calls = 0; });
 /** The proxy, with these languages on offer. */
 async function withOffered(offered: string[]) {
   state.offered = offered;
@@ -236,5 +245,28 @@ describe("proxy: report-only CSP with a nonce on every page", () => {
     // `/demo` with an es cookie: the old matcher (public pages only) never ran the proxy there; the language rules now
     // see it and stop at `isPublicPath`, before reading the flags.
     expect(state.calls).toBe(0);
+  });
+});
+
+describe("proxy: the DSA pages behind the `dsa` flag", () => {
+  it("off (the default), or flags unreadable: /dsa and /dsa/complaint answer a plain 404", async () => {
+    expect(await route("/dsa")).toEqual({ status: 404 });
+    expect(await route("/dsa/complaint?s=x&t=y")).toEqual({ status: 404 });
+    dsa.on = true;
+    dsa.fail = true;
+    expect(await route("/dsa")).toEqual({ status: 404 });
+  });
+
+  it("on: the pages are served; /fr/dsa still goes to the bare path (an app page)", async () => {
+    dsa.on = true;
+    expect(await route("/dsa")).toEqual({ next: true });
+    expect(await route("/dsa/complaint")).toEqual({ next: true });
+    expect(await route("/fr/dsa")).toEqual({ redirect: "/dsa", status: 307 });
+  });
+
+  it("reads the flag only for the DSA paths", async () => {
+    await route("/aide");
+    await route("/dsavoir");
+    expect(dsa.calls).toBe(0);
   });
 });

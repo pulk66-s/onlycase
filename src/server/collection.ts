@@ -50,7 +50,8 @@ export async function getCollection(userId: string, seriesSlug: string) {
       creator: { select: { active: true, userId: true } },
     },
   });
-  if (!series || series.status === "DRAFT" || hiddenInReview(series.status, series.creator.userId, userId)) throw new AppError("NOT_FOUND");
+  // Taken down in an emergency (src/server/legal.ts): gone for everyone, collectors included.
+  if (!series || series.status === "DRAFT" || series.takenDownAt || hiddenInReview(series.status, series.creator.userId, userId)) throw new AppError("NOT_FOUND");
 
   const [items, balance, completion, urls] = await Promise.all([
     prisma.inventoryItem.findMany({ where: { userId, photo: { seriesId: series.id } } }),

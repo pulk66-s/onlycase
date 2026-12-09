@@ -10,7 +10,7 @@ import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { setFlag } from "./flags";
 import { confirmPayment, createPurchase } from "./purchases";
-import { PROTECTED_TABLES, purgeExpiredData, RULES, runDailyRetention } from "./retention";
+import { PROTECTED_TABLES, purgeExpiredData, RULES, runDailyRetention, withHolds } from "./retention";
 import { rotateSeed, setClientSeed } from "./seeds";
 import { saveAttachment } from "./storage";
 import { createUser } from "./users";
@@ -64,7 +64,7 @@ async function seedRows() {
 
   for (const k of ["rateLimitHit", "storageUpload", "emailLog", "connectionLog", "spendAlert", "moderationLog"] as const) {
     for (const at of [old(k), fresh(k)]) {
-      if (k === "rateLimitHit") await prisma.rateLimitHit.create({ data: { key: "login:x", at } });
+      if (k === "rateLimitHit") await prisma.rateLimitHit.create({ data: { key: `report:${userId}`, at } });
       if (k === "storageUpload") await prisma.storageUpload.create({ data: { userId, kind: "photo", bytes: 1000, createdAt: at } });
       if (k === "emailLog") await prisma.emailLog.create({ data: { to: "m@test.local", kind: "VERIFY", subject: "s", status: "SENT", createdAt: at } });
       if (k === "connectionLog") await prisma.connectionLog.create({ data: { ip: "203.0.113.7", method: "password", success: true, userId, createdAt: at } });
@@ -129,6 +129,23 @@ async function seedRows() {
     });
   }
 
+  // DSA: a decided notice past its period goes, an open one stays; a statement past its period goes unless a complaint about it
+  // is open; a decided complaint past its period goes.
+  const notice = (data: object) => prisma.notice.create({ data: { targetType: "PHOTO", targetId: p1.id, targetLabel: "p", location: "x", reason: "PRIVACY", explanation: "e", ...data } });
+  await notice({ status: "DECIDED", decision: "NO_ACTION", resolvedAt: old("resolvedReport") });
+  await notice({ status: "DECIDED", decision: "NO_ACTION", resolvedAt: fresh("resolvedReport") });
+  await notice({ createdAt: old("resolvedReport") });
+  const statement = (createdAt: Date) => prisma.statement.create({
+    data: { userId, decision: "REMOVED", targetType: "photo", targetId: p1.id, targetLabel: "p", ground: "TERMS", clause: "c", facts: "f", appealTokenHash: tok(), createdAt },
+  });
+  await statement(old("resolvedReport"));
+  await statement(fresh("resolvedReport"));
+  // One complaint per statement: an open one keeps an old statement; decided ones go after their own period.
+  const contested = await statement(old("resolvedReport"));
+  await prisma.complaint.create({ data: { statementId: contested.id, body: "b", createdAt: old("resolvedReport") } });
+  await prisma.complaint.create({ data: { statementId: (await statement(fresh("resolvedReport"))).id, body: "b", status: "UPHELD", resolvedAt: old("resolvedReport") } });
+  await prisma.complaint.create({ data: { statementId: (await statement(fresh("resolvedReport"))).id, body: "b", status: "UPHELD", resolvedAt: fresh("resolvedReport") } });
+
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", status: "APPROVED", reviewedAt: old("decidedBudgetRequest") } });
   await prisma.budgetRequest.create({ data: { userId, amountCents: 100, justification: "j", createdAt: old("decidedBudgetRequest") } }); // pending
 
@@ -148,7 +165,7 @@ async function seedRows() {
 const EXPECTED = {
   Session: 1, ApiToken: 1, EmailToken: 2, TwoFactorChallenge: 1, RateLimitHit: 1, StorageUpload: 1, EmailLog: 1, ConnectionLog: 1,
   ServerSeed: 1, KycSession: 1, AccessRequest: 1,
-  Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
+  Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Complaint: 1, Statement: 1, Notice: 1, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
   BudgetRequest: 1, CombatGame: 2, ClientError: 1, ModerationLog: 1,
 };
 const TOTAL = Object.values(EXPECTED).reduce((a, b) => a + b, 0);
@@ -308,6 +325,71 @@ describe("retention purge", () => {
     expect((await cli("--force")).code).toBe(0);
     expect(await prisma.session.count()).toBe(0);
   }, 60_000);
+
+  describe("legal holds (src/server/legal.ts)", () => {
+    /** An active hold on every account, every address and every photo of seedRows(): everything is someone's held data. */
+    async function holdEverything() {
+      const users = await prisma.user.findMany({ select: { id: true } });
+      const emails = await prisma.accessRequest.findMany({ select: { email: true } });
+      const photos = await prisma.photo.findMany({ select: { id: true } });
+      await prisma.legalHold.createMany({
+        data: [
+          ...users.map((u) => ({ entityType: "USER" as const, entityId: u.id, label: "u", reason: "test" })),
+          ...emails.map((e) => ({ entityType: "EMAIL" as const, entityId: e.email.toLowerCase(), label: e.email, reason: "test" })),
+          ...photos.map((p) => ({ entityType: "PHOTO" as const, entityId: p.id, label: "p", reason: "test" })),
+        ],
+      });
+    }
+
+    it("every rule declares which holds cover its rows, and goes through the same exclusion", () => {
+      for (const rule of RULES) {
+        expect(rule.heldBy.length, rule.table).toBeGreaterThan(0);
+        expect(withHolds(rule), rule.table).toContain(`NOT EXISTS (SELECT 1 FROM "LegalHold" h WHERE h."endedAt" IS NULL AND ${rule.heldBy})`);
+      }
+    });
+
+    it("the purge deletes nothing that is held, rule by rule, and lifting the holds makes it purgeable again", async () => {
+      const files = await seedRows();
+      // Every rule has something to delete in seedRows(), so the test covers all of them.
+      for (const rule of RULES) expect(EXPECTED[rule.table as keyof typeof EXPECTED], rule.table).toBeGreaterThan(0);
+      // Browser errors (ClientError) carry no personal data: no hold can name them (heldBy FALSE), so they are left out here.
+      expect(RULES.filter((r) => r.heldBy === "FALSE").map((r) => r.table)).toEqual(["ClientError"]);
+      await prisma.clientError.deleteMany();
+      await holdEverything();
+      const before = await snapshot();
+      const dry = await purgeExpiredData({ dryRun: true });
+      const real = await purgeExpiredData({ dryRun: false, batch: 1 });
+      for (const rule of RULES) {
+        expect(dry.counts[rule.table], rule.table).toBe(0);
+        expect(real.counts[rule.table], rule.table).toBe(0);
+      }
+      expect(real.total).toBe(0);
+      expect(await snapshot()).toEqual(before);
+      expect(await Promise.all(files.map(exists))).toEqual([true, true, true]);
+
+      // An ended hold no longer protects anything.
+      await prisma.legalHold.updateMany({ data: { endedAt: new Date() } });
+      const after = await purgeExpiredData({ dryRun: false });
+      expect(after.counts).toMatchObject({ ...EXPECTED, ClientError: 0 });
+      expect(after.total).toBe(TOTAL - EXPECTED.ClientError);
+    });
+
+    it("a narrow hold keeps only what it covers", async () => {
+      await seedRows();
+      const stale = await prisma.conversation.findFirstOrThrow({ where: { userId } });
+      const rejected = "rejected@x.fr";
+      await prisma.legalHold.createMany({
+        data: [
+          { entityType: "CONVERSATION", entityId: stale.id, label: "c", reason: "test" },
+          { entityType: "EMAIL", entityId: rejected, label: rejected, reason: "test" },
+          { entityType: "CONNECTION_LOGS", entityId: userId, label: "logs", reason: "test" },
+        ],
+      });
+      const r = await purgeExpiredData({ dryRun: false });
+      expect(r.counts).toMatchObject({ ...EXPECTED, Message: 0, Conversation: 0, AccessRequest: 0, ConnectionLog: 0 });
+      expect(await prisma.message.count({ where: { conversationId: stale.id } })).toBe(2);
+    });
+  });
 
   it("keeps connection logs for a year, to the day", async () => {
     const day = (n: number) => new Date(Date.now() - n * DAY);

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { isFreePlan, MAX_ACTIVE_PLANS, PLAN_CASES_MAX, PLAN_CASES_MIN, PLAN_INTERVAL_MAX_DAYS, PLAN_INTERVAL_MIN_DAYS, planError } from "@/lib/creator-rules";
 import { useLocale, useT } from "@/i18n/provider";
+import { useFlags } from "./flags";
 import type { TFunction } from "@/i18n/translate";
 import { api, eur, type MySubscription, type PlanOffer, type StudioPlan, type StudioSeries } from "./types";
 
@@ -86,16 +87,37 @@ const END_REASONS: Record<string, string> = {
   PAYMENT_FAILED: "The renewal payment failed",
 };
 
+/** Where the footer link and the emails (`/#abonnements`) lead: the profile, scrolled to this section. */
+export const SUBSCRIPTIONS_ANCHOR = "abonnements";
+
 /** Profile section: the member's subscriptions, their cases left, cancellation. */
-export function MySubscriptionsSection({ toast, onOpenCase }: { toast: (m: string) => void; onOpenCase: (slug: string) => void }) {
+export function MySubscriptionsSection({ toast, onOpenCase, email }: { toast: (m: string) => void; onOpenCase: (slug: string) => void; email: string }) {
   const t = useT();
   const locale = useLocale();
+  // L.215-1-1 C. conso: a clearly labelled "cancel your contract" entry, a summary, a notification step and an emailed confirmation.
+  const legalFlow = useFlags().subscriptionCancellation;
   const [version, setVersion] = useState(0);
+  const [cancelling, setCancelling] = useState<MySubscription | null>(null);
   const subs = useMySubscriptions(version);
   const act = useCallback(async (id: string, action: "cancel" | "resume", ok: string) => {
     try { await api(`/api/subscriptions/${id}/${action}`, json("POST")); toast(ok); setVersion((v) => v + 1); } catch (e) { toast((e as Error).message); }
   }, [toast]);
   const date = (s: string | null) => (s ? new Date(s).toLocaleDateString(locale, { day: "numeric", month: "long" }) : "");
+  // The full date and time the cancellation takes effect, in Paris time like the confirmation email.
+  const when = (s: string | null) => (s ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }).format(new Date(s)) : "");
+
+  // Opened from the footer link or an email (#abonnements): bring the section into view.
+  useEffect(() => {
+    if (!legalFlow) return;
+    const reveal = () => {
+      if (window.location.hash !== `#${SUBSCRIPTIONS_ANCHOR}`) return;
+      requestAnimationFrame(() => document.getElementById(SUBSCRIPTIONS_ANCHOR)?.scrollIntoView({ block: "start" }));
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    };
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, [legalFlow]);
 
   return (
     <section className="section" id="abonnements">
@@ -117,7 +139,10 @@ export function MySubscriptionsSection({ toast, onOpenCase }: { toast: (m: strin
             <div className="mysub-side">
               <span className="chip">{casesLabel(t, s.credits)} {t("to open")}</span>
               {s.credits > 0 && s.case.available && <button className="btn btn-primary btn-sm" onClick={() => onOpenCase(s.case.slug)}>{t("Open")}</button>}
-              {s.status === "ACTIVE" && !s.cancelAtPeriodEnd && (
+              {legalFlow && ((s.status === "ACTIVE" && !s.cancelAtPeriodEnd) || s.status === "INCOMPLETE") && (
+                <button className="btn btn-outline btn-sm" onClick={() => setCancelling(s)}>{t("Cancel your subscription")}</button>
+              )}
+              {!legalFlow && s.status === "ACTIVE" && !s.cancelAtPeriodEnd && (
                 <button className="btn btn-outline btn-sm" onClick={() => {
                   if (window.confirm(t("Cancel this subscription? It stops at the end of the current period ({date}); the cases already credited stay yours.", { date: date(s.currentPeriodEnd) }))) {
                     void act(s.id, "cancel", t("Subscription cancelled"));
@@ -131,7 +156,53 @@ export function MySubscriptionsSection({ toast, onOpenCase }: { toast: (m: strin
           </div>
         ))}
       </div>
+      {cancelling && (
+        <CancellationSummary s={cancelling} email={email} when={when} onClose={() => setCancelling(null)} onConfirm={() => {
+          const s = cancelling;
+          setCancelling(null);
+          void act(s.id, "cancel", t("Cancellation recorded: a confirmation is on its way to {email}", { email }));
+        }} />
+      )}
     </section>
+  );
+}
+
+/**
+ * The summary page of the online cancellation (D.215-1 and following C. conso): what is cancelled, the reference, where the
+ * confirmation goes, when it takes effect and what it changes, then the button that notifies the cancellation.
+ */
+function CancellationSummary({ s, email, when, onClose, onConfirm }: {
+  s: MySubscription; email: string; when: (d: string | null) => string; onClose: () => void; onConfirm: () => void;
+}) {
+  const t = useT();
+  const free = isFreePlan(s);
+  const immediate = s.status !== "ACTIVE";
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="cancel-title" onClick={(e) => e.stopPropagation()}>
+        <h3 id="cancel-title">{t("Cancel your subscription")}</h3>
+        <p className="note">{t("Check the details below, then confirm to notify your cancellation.")}</p>
+        <ul className="cancel-summary">
+          <li><b>{t("Subscription")}</b> {s.plan.name} · {s.creator.displayName}</li>
+          <li><b>{t("Price")}</b> {planPrice(t, s)} {everyLabel(t, s.intervalDays)} · {planTerms(t, s, s.case.name)}</li>
+          <li><b>{t("Reference")}</b> <code>{s.id}</code></li>
+          <li><b>{t("Confirmation sent to")}</b> {email}</li>
+          <li><b>{t("Takes effect")}</b> {immediate ? t("immediately (the first payment has not gone through)") : t("{date} (Paris time), at the end of the current period", { date: when(s.currentPeriodEnd) })}</li>
+        </ul>
+        <p className="note">
+          {immediate
+            ? t("Nothing will be charged for this subscription.")
+            : free ? t("After that date it will not be renewed: no more free cases will be credited.") : t("After that date it will not be renewed and you will not be charged for it any more.")}
+          {" "}{t("The cases already credited stay yours.")}
+          {!immediate && <> {t("Until that date you can resume the subscription from this page.")}</>}
+        </p>
+        <p className="note">{t("Wrong email address? Change it in your account settings before confirming.")}</p>
+        <div className="actions">
+          <button className="btn btn-ghost" autoFocus onClick={onClose}>{t("Keep my subscription")}</button>
+          <button className="btn btn-primary" onClick={onConfirm}>{t("Confirm the cancellation")}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 

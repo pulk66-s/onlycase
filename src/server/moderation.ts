@@ -5,6 +5,8 @@ import { AppError } from "./errors";
 import { mediaUrls, seriesCoverUrl } from "./media-url";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
+import { addBan, CONTENT_CLAUSE, noEffects, reportStatementTx, sendStatements } from "./dsa";
+import { isPhotoHeld, underTakedown } from "./legal-hold";
 import { deleteImage } from "./storage";
 import { closeOpenTrades } from "./trades";
 
@@ -14,13 +16,15 @@ export const MAX_NOTE = 300;
 /** A single report for these reasons hides the photo right away, pending review; other reasons need several members. */
 const URGENT: ReadonlySet<ReportReason> = new Set(["MINOR", "NON_CONSENSUAL", "ILLEGAL"]);
 export const AUTO_HIDE_THRESHOLD = 3;
+/** Content under an emergency takedown (src/server/legal.ts) is only shown again once the takedown is lifted. */
+const TAKEN_DOWN = new AppError("INVALID_INPUT", "Under an emergency takedown: lift it first (Authorities section).");
 
 const note = (raw?: string | null) => {
   const n = raw?.trim().slice(0, MAX_NOTE);
   return n || null;
 };
 
-export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access" | "broadcast" | "release", targetId: string, targetLabel: string, n?: string | null) {
+export async function log(tx: Pick<Tx, "moderationLog">, adminId: string | null, action: ModerationActionType, targetType: "photo" | "series" | "user" | "conversation" | "flag" | "access" | "broadcast" | "release" | "notice" | "complaint" | "requisition" | "hold" | "takedown", targetId: string, targetLabel: string, n?: string | null) {
   await tx.moderationLog.create({ data: { adminId, action, targetType, targetId, targetLabel, note: note(n) } });
 }
 
@@ -201,7 +205,7 @@ export type PhotoDecision = "dismiss" | "remove" | "suspend_series" | "ban_creat
  *  - suspend_series: remove + the whole collection is taken down;
  *  - ban_creator: suspend_series + the creator's account is banned.
  */
-export async function decideOnPhoto(adminId: string, photoId: string, decision: PhotoDecision, rawNote?: string | null) {
+export async function decideOnPhoto(adminId: string, photoId: string, decision: PhotoDecision, rawNote?: string | null, facts?: string | null) {
   const photo = await prisma.photo.findUnique({
     where: { id: photoId },
     include: { series: { select: { id: true, title: true, creator: { select: { userId: true } } } } },
@@ -210,7 +214,8 @@ export async function decideOnPhoto(adminId: string, photoId: string, decision: 
   const label = `#${photo.number} ${photo.title} (${photo.series.title})`;
   const now = new Date();
 
-  await prisma.$transaction(async (tx) => {
+  const statement = await prisma.$transaction(async (tx) => {
+    const reasons = (await tx.report.findMany({ where: { photoId, status: "OPEN" }, select: { reason: true } })).map((r) => PHOTO_REASON_LABEL[r.reason]);
     const settled = await tx.report.updateMany({
       where: { photoId, status: "OPEN" },
       data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: now },
@@ -218,19 +223,32 @@ export async function decideOnPhoto(adminId: string, photoId: string, decision: 
     if (settled.count === 0) throw new AppError("NOT_FOUND", "These reports were already handled.");
 
     if (decision === "dismiss") {
+      if (photo.hiddenAt && (await underTakedown(tx, "photo", photoId))) throw TAKEN_DOWN;
       if (photo.hiddenAt) {
         await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: null } });
         await log(tx, adminId, "RESTORE_PHOTO", "photo", photoId, label, rawNote);
       }
       await log(tx, adminId, "DISMISS_REPORTS", "photo", photoId, label, rawNote);
-      return;
+      return null;
     }
+    // The photo is this decision's doing if it hides it now, or if it was hidden automatically by the reports being decided
+    // (latest hide by the system). Hidden by an earlier, separate decision: a reversal of this one must not show it again.
+    const ownHide = !photo.hiddenAt
+      || (await tx.moderationLog.findFirst({ where: { action: "HIDE_PHOTO", targetId: photoId }, orderBy: { createdAt: "desc" }, select: { adminId: true } }))?.adminId === null;
     if (!photo.hiddenAt) await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: now } });
     await log(tx, adminId, "HIDE_PHOTO", "photo", photoId, label, rawNote);
-    if (decision === "remove") return;
-    await suspendSeriesTx(tx, adminId, photo.series.id, rawNote);
-    if (decision === "ban_creator") await banUserTx(tx, adminId, photo.series.creator.userId, rawNote);
+    const userId = photo.series.creator.userId;
+    const effects = { ...noEffects(), photos: ownHide ? [photoId] : [] };
+    const base = { userId, reasons, clause: CONTENT_CLAUSE, facts };
+    if (decision === "remove") return reportStatementTx(tx, adminId, { ...base, decision: "REMOVED", targetType: "photo", targetId: photoId, targetLabel: label, effects });
+    const suspended = await suspendSeriesTx(tx, adminId, photo.series.id, rawNote);
+    if (suspended) effects.series.push(suspended);
+    if (decision === "suspend_series") return reportStatementTx(tx, adminId, { ...base, decision: "RESTRICTED", targetType: "series", targetId: photo.series.id, targetLabel: photo.series.title, effects });
+    addBan(effects, await banUserTx(tx, adminId, userId, rawNote));
+    return reportStatementTx(tx, adminId, { ...base, decision: "ACCOUNT_SUSPENDED", targetType: "user", targetId: userId, targetLabel: label, effects });
   });
+  // Art. 17 DSA: the creator gets the statement of reasons of a decision against their content or account.
+  await sendStatements([statement]);
 }
 
 export type SeriesDecision = "dismiss" | "suspend_series" | "ban_creator";
@@ -241,11 +259,12 @@ export type SeriesDecision = "dismiss" | "suspend_series" | "ban_creator";
  *  - suspend_series: the collection is taken down (off sale, restorable from "Taken down");
  *  - ban_creator: suspend_series + the creator's account is banned.
  */
-export async function decideOnSeries(adminId: string, seriesId: string, decision: SeriesDecision, rawNote?: string | null) {
+export async function decideOnSeries(adminId: string, seriesId: string, decision: SeriesDecision, rawNote?: string | null, facts?: string | null) {
   const series = await prisma.series.findUnique({ where: { id: seriesId }, select: { id: true, title: true, creator: { select: { userId: true } } } });
   if (!series) throw new AppError("NOT_FOUND");
 
-  await prisma.$transaction(async (tx) => {
+  const statement = await prisma.$transaction(async (tx) => {
+    const reasons = (await tx.seriesReport.findMany({ where: { seriesId, status: "OPEN" }, select: { reason: true } })).map((r) => PHOTO_REASON_LABEL[r.reason]);
     const settled = await tx.seriesReport.updateMany({
       where: { seriesId, status: "OPEN" },
       data: { status: decision === "dismiss" ? "DISMISSED" : "ACTIONED", resolvedById: adminId, resolvedAt: new Date() },
@@ -254,22 +273,30 @@ export async function decideOnSeries(adminId: string, seriesId: string, decision
 
     if (decision === "dismiss") {
       await log(tx, adminId, "DISMISS_REPORTS", "series", seriesId, series.title, rawNote);
-      return;
+      return null;
     }
-    await suspendSeriesTx(tx, adminId, seriesId, rawNote);
-    if (decision === "ban_creator") await banUserTx(tx, adminId, series.creator.userId, rawNote);
+    const effects = noEffects();
+    const suspended = await suspendSeriesTx(tx, adminId, seriesId, rawNote);
+    if (suspended) effects.series.push(suspended);
+    const base = { userId: series.creator.userId, reasons, clause: CONTENT_CLAUSE, facts };
+    if (decision === "suspend_series") return reportStatementTx(tx, adminId, { ...base, decision: "RESTRICTED", targetType: "series", targetId: seriesId, targetLabel: series.title, effects });
+    addBan(effects, await banUserTx(tx, adminId, series.creator.userId, rawNote));
+    return reportStatementTx(tx, adminId, { ...base, decision: "ACCOUNT_SUSPENDED", targetType: "user", targetId: series.creator.userId, targetLabel: series.title, effects });
   });
+  await sendStatements([statement]);
 }
 
 /* ---------- Direct actions ---------- */
 
-async function suspendSeriesTx(tx: Tx, adminId: string, seriesId: string, rawNote?: string | null) {
+/** Returns the collection and the status it had when this call suspended it (null when it already was). */
+export async function suspendSeriesTx(tx: Tx, adminId: string, seriesId: string, rawNote?: string | null): Promise<{ id: string; prev: string } | null> {
   const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true } });
   if (!s) throw new AppError("NOT_FOUND");
   if (s.status === "DRAFT") throw new AppError("INVALID_INPUT", "A draft is not public: there is nothing to suspend.");
-  if (s.status === "SUSPENDED") return;
+  if (s.status === "SUSPENDED") return null;
   await tx.series.update({ where: { id: seriesId }, data: { status: "SUSPENDED" } });
   await log(tx, adminId, "SUSPEND_SERIES", "series", seriesId, s.title, rawNote);
+  return { id: seriesId, prev: s.status };
 }
 
 export async function suspendSeries(adminId: string, seriesId: string, note?: string | null) {
@@ -281,6 +308,7 @@ export async function restoreSeries(adminId: string, seriesId: string, rawNote?:
     const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true, creator: { select: { user: { select: { bannedAt: true } } } } } });
     if (!s || s.status !== "SUSPENDED") throw new AppError("NOT_FOUND");
     if (s.creator.user.bannedAt) throw new AppError("INVALID_INPUT", "The creator is banned: lift the ban first.");
+    if (await underTakedown(tx, "series", seriesId)) throw TAKEN_DOWN;
     await tx.series.update({ where: { id: seriesId }, data: { status: "LIVE" } });
     await log(tx, adminId, "RESTORE_SERIES", "series", seriesId, s.title, rawNote);
   });
@@ -313,6 +341,7 @@ export async function approveSeries(adminId: string, seriesId: string, rawNote?:
     const s = await tx.series.findUnique({ where: { id: seriesId }, select: { title: true, status: true, creator: { select: { active: true, user: { select: { bannedAt: true } } } } } });
     if (!s || s.status !== "IN_REVIEW") throw new AppError("NOT_FOUND");
     if (s.creator.user.bannedAt) throw new AppError("INVALID_INPUT", "The creator is banned.");
+    if (await underTakedown(tx, "series", seriesId)) throw TAKEN_DOWN;
     await tx.series.update({ where: { id: seriesId }, data: { status: "LIVE", reviewNote: null } });
     await log(tx, adminId, "APPROVE_SERIES", "series", seriesId, s.title, rawNote);
   });
@@ -358,6 +387,7 @@ export async function approvePhoto(adminId: string, photoId: string, rawNote?: s
   await prisma.$transaction(async (tx) => {
     const p = await tx.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
     if (!p || !p.pendingAt) throw new AppError("NOT_FOUND");
+    if (await underTakedown(tx, "photo", photoId)) throw TAKEN_DOWN;
     await tx.photo.update({ where: { id: photoId }, data: { pendingAt: null, releasedAt: new Date() } });
     await log(tx, adminId, "APPROVE_PHOTO", "photo", photoId, `#${p.number} ${p.title} (${p.series.title})`, rawNote);
   });
@@ -369,6 +399,7 @@ export async function rejectPhoto(adminId: string, photoId: string, rawNote?: st
   if (!reason) throw new AppError("INVALID_INPUT", "Give the creator a reason.");
   const p = await prisma.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
   if (!p || !p.pendingAt) throw new AppError("NOT_FOUND");
+  if (await isPhotoHeld(prisma, photoId)) throw new AppError("INVALID_INPUT", "Under a legal hold: this photo cannot be deleted. Hide it instead.");
   await prisma.$transaction(async (tx) => {
     await tx.photo.delete({ where: { id: photoId, pendingAt: { not: null } } });
     await tx.series.update({ where: { id: p.seriesId }, data: { reviewNote: `#${p.number} ${p.title}: ${reason}` } });
@@ -381,28 +412,40 @@ export async function restorePhoto(adminId: string, photoId: string, rawNote?: s
   await prisma.$transaction(async (tx) => {
     const p = await tx.photo.findUnique({ where: { id: photoId }, include: { series: { select: { title: true } } } });
     if (!p || !p.hiddenAt) throw new AppError("NOT_FOUND");
+    if (await underTakedown(tx, "photo", photoId)) throw TAKEN_DOWN;
     await tx.photo.update({ where: { id: photoId }, data: { hiddenAt: null } });
     await log(tx, adminId, "RESTORE_PHOTO", "photo", photoId, `#${p.number} ${p.title} (${p.series.title})`, rawNote);
   });
 }
 
 /** Bans the account: sessions are revoked, creator mode is switched off and its published collections are suspended. */
-export async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote?: string | null) {
-  const user = await tx.user.findUnique({ where: { id: userId }, include: { creator: { select: { id: true } } } });
+/** What a ban changed (nothing when the account already was banned), so a reversed decision can undo exactly that. */
+export type BanEffects = { banned: boolean; creatorId: string | null; cases: string[]; series: { id: string; prev: string }[] };
+
+export async function banUserTx(tx: Tx, adminId: string, userId: string, rawNote?: string | null): Promise<BanEffects> {
+  const user = await tx.user.findUnique({ where: { id: userId }, include: { creator: { select: { id: true, active: true } } } });
   if (!user) throw new AppError("NOT_FOUND");
   if (user.role === "ADMIN") throw new AppError("FORBIDDEN", "Moderators cannot be banned.");
   if (user.id === adminId) throw new AppError("FORBIDDEN", "You cannot ban yourself.");
-  if (user.bannedAt) return;
+  const effects: BanEffects = { banned: false, creatorId: null, cases: [], series: [] };
+  if (user.bannedAt) return effects;
   await tx.user.update({ where: { id: userId }, data: { bannedAt: new Date(), banReason: note(rawNote) } });
+  effects.banned = true;
   await tx.session.deleteMany({ where: { userId } });
   await tx.apiToken.deleteMany({ where: { userId } });
   await closeOpenTrades(tx, userId);
   if (user.creator) {
-    await tx.creator.update({ where: { id: user.creator.id }, data: { active: false } });
-    await tx.case.updateMany({ where: { series: { creatorId: user.creator.id } }, data: { active: false } });
-    await tx.series.updateMany({ where: { creatorId: user.creator.id, status: { in: ["LIVE", "ARCHIVED"] } }, data: { status: "SUSPENDED" } });
+    const creatorId = user.creator.id;
+    if (user.creator.active) effects.creatorId = creatorId;
+    await tx.creator.update({ where: { id: creatorId }, data: { active: false } });
+    effects.cases = (await tx.case.findMany({ where: { series: { creatorId }, active: true }, select: { id: true }, orderBy: { id: "asc" } })).map((c) => c.id);
+    await tx.case.updateMany({ where: { series: { creatorId } }, data: { active: false } });
+    effects.series = (await tx.series.findMany({ where: { creatorId, status: { in: ["LIVE", "ARCHIVED"] } }, select: { id: true, status: true }, orderBy: { id: "asc" } }))
+      .map((s) => ({ id: s.id, prev: s.status }));
+    await tx.series.updateMany({ where: { creatorId, status: { in: ["LIVE", "ARCHIVED"] } }, data: { status: "SUSPENDED" } });
   }
   await log(tx, adminId, "BAN_USER", "user", userId, user.username, rawNote);
+  return effects;
 }
 
 export async function banUser(adminId: string, userId: string, note?: string | null) {
@@ -414,6 +457,7 @@ export async function unbanUser(adminId: string, userId: string, rawNote?: strin
   await prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user || !user.bannedAt) throw new AppError("NOT_FOUND");
+    if (user.takenDownAt) throw TAKEN_DOWN;
     await tx.user.update({ where: { id: userId }, data: { bannedAt: null, banReason: null } });
     await log(tx, adminId, "UNBAN_USER", "user", userId, user.username, rawNote);
   });

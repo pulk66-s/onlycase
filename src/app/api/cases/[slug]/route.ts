@@ -26,7 +26,7 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     }),
     getCurrentUser(),
   ]);
-  if (!kase || kase.series.status === "DRAFT" || hiddenInReview(kase.series.status, kase.series.creator.userId, user)) throw new AppError("NOT_FOUND");
+  if (!kase || kase.series.status === "DRAFT" || kase.series.takenDownAt || hiddenInReview(kase.series.status, kase.series.creator.userId, user)) throw new AppError("NOT_FOUND");
 
   const cfg = parseDrawConfig(kase.drawConfig);
   const tiers = parseTiers(kase.series.rarities);

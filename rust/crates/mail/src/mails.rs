@@ -1,7 +1,7 @@
 //! Every email template (the `mails` object of `src/server/mail.ts`), in the recipient's language.
 
 use chrono::NaiveDateTime;
-use platform::i18n::{t, translate};
+use platform::i18n::{plural, t, translate};
 use platform::{vars, Locale, Platform};
 
 use crate::access_email::{access_requested_html, esc, AccessLinks, RequestInfo};
@@ -451,4 +451,59 @@ pub fn login_alert(p: &Platform, to: &str, a: &LoginAlertInfo, locale: Locale) -
         ),
         None,
     )
+}
+
+/// What a cancellation confirmation says (`mails.subscriptionCancelled`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancellationInfo {
+    pub reference: String,
+    pub plan: String,
+    pub creator: String,
+    pub credits: i64,
+    pub free: bool,
+    pub received_at: NaiveDateTime,
+    pub effective_at: NaiveDateTime,
+    /// A subscription never paid: it ended at once.
+    pub immediate: bool,
+}
+
+/// `mails.subscriptionCancelled`: confirms a cancellation the member asked for (flag subscriptionCancellation, L.215-1-1 C.
+/// conso): when it was received, the date it takes effect and its effects, on a durable medium. Dates and times in Paris time.
+pub fn subscription_cancelled(p: &Platform, to: &str, c: &CancellationInfo, locale: Locale) -> Mail {
+    let when = |d: &NaiveDateTime| date_time_long_short(style_of(locale), d, chrono_tz::Europe::Paris);
+    let v = vars! {
+        "plan" => c.plan.clone(), "creator" => c.creator.clone(), "received" => when(&c.received_at), "effective" => when(&c.effective_at),
+        "reference" => c.reference.clone(), "link" => format!("{}/#abonnements", app_url(p)),
+    };
+    let effects = if c.immediate {
+        t(locale, "Its first payment had not gone through: the subscription ended at once and nothing will be charged for it.")
+    } else {
+        let then = if c.free { t(locale, "No more free cases will be credited.") } else { t(locale, "You will not be charged for it any more.") };
+        format!("{} {then}", t(locale, "Until then the subscription stays as it is; after that date it will not be renewed."))
+    };
+    let credits = if c.credits > 0 {
+        plural(
+            locale,
+            c.credits,
+            "The case already credited stays usable: {n} case left to open, whenever you like.",
+            "The cases already credited stay usable: {n} cases left to open, whenever you like.",
+            &vars! {},
+        )
+    } else {
+        t(locale, "The cases already credited stay usable, and everything you opened stays in your collection.")
+    };
+    let mut lines = vec![
+        translate(locale, "We received your cancellation of the subscription “{plan}” to {creator} on {received} (Paris time).", &v),
+        String::new(),
+        translate(locale, "Subscription reference: {reference}", &v),
+        translate(locale, "Cancellation takes effect on: {effective} (Paris time)", &v),
+        String::new(),
+        effects,
+        credits,
+    ];
+    if !c.immediate {
+        lines.push(t(locale, "Changed your mind? You can resume the subscription from your profile until that date."));
+    }
+    lines.extend([String::new(), translate(locale, "See your subscriptions: {link}", &v), t(locale, "Keep this email: it confirms your cancellation.")]);
+    mail(to, "SUBSCRIPTION_CANCELLED", translate(locale, "Cancellation of your subscription “{plan}” confirmed", &v), lines.join("\n"), None)
 }

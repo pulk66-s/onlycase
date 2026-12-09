@@ -123,5 +123,17 @@ const dict: Record<string, string> = {
   "@{user} reached the draft limit": "@{user} a atteint la limite de brouillons",
   "@{user} has {count} draft collections (maximum {max}). New collections are refused until they submit or delete a draft.": "@{user} a {count} collections en brouillon (maximum {max}). Ses nouvelles collections sont refusées tant qu'aucun brouillon n'est soumis ou supprimé.",
   "The limits are set on the server: STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. At most one email per member and limit every 24 hours.": "Les limites se règlent sur le serveur : STORAGE_QUOTA_DAILY_MB, STORAGE_QUOTA_TOTAL_MB, STORAGE_QUOTA_DRAFTS. Au plus un e-mail par membre et par limite toutes les 24 heures.",
+
+  // Confirmation de résiliation (flag subscriptionCancellation, L.215-1-1 C. conso)
+  "Cancellation of your subscription “{plan}” confirmed": "Résiliation de votre abonnement « {plan} » confirmée",
+  "We received your cancellation of the subscription “{plan}” to {creator} on {received} (Paris time).": "Nous avons bien reçu la résiliation de votre abonnement « {plan} » à {creator} le {received} (heure de Paris).",
+  "Subscription reference: {reference}": "Référence de l'abonnement : {reference}",
+  "Cancellation takes effect on: {effective} (Paris time)": "Date de prise d'effet de la résiliation : {effective} (heure de Paris)",
+  "Its first payment had not gone through: the subscription ended at once and nothing will be charged for it.": "Son premier paiement n'avait pas abouti : l'abonnement a pris fin immédiatement et rien ne vous sera facturé.",
+  "Until then the subscription stays as it is; after that date it will not be renewed.": "D'ici là, l'abonnement reste inchangé ; après cette date, il ne sera pas renouvelé.",
+  "No more free cases will be credited.": "Plus aucune case offerte ne sera créditée.",
+  "You will not be charged for it any more.": "Il ne vous sera plus facturé.",
+  "Changed your mind? You can resume the subscription from your profile until that date.": "Vous changez d'avis ? Vous pouvez reprendre l'abonnement depuis votre profil jusqu'à cette date.",
+  "Keep this email: it confirms your cancellation.": "Conservez cet e-mail : il confirme votre résiliation.",
 };
 export default dict;

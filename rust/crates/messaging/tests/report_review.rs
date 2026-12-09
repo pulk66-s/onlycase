@@ -58,12 +58,12 @@ async fn a_report_is_dismissed_once_and_the_open_count_follows() {
     assert_eq!(moderation_counts(&ctx.p).await.unwrap().open_messages, 1);
     let report = list_message_reports(&ctx.p, ReportView::Open).await.unwrap().remove(0);
 
-    decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::Dismiss, Some("false alarm")).await.unwrap();
+    decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::Dismiss, Some("false alarm"), Some("f")).await.unwrap();
     assert_eq!(moderation_counts(&ctx.p).await.unwrap().open_messages, 0);
     assert!(list_message_reports(&ctx.p, ReportView::Open).await.unwrap().is_empty());
     let done = list_message_reports(&ctx.p, ReportView::Done).await.unwrap();
     assert_eq!((done[0].id.as_str(), done[0].status.as_str()), (report.id.as_str(), "DISMISSED"));
-    assert_eq!(code(decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::Resolve, None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::Resolve, None, Some("f")).await), ErrorCode::NOT_FOUND);
     let journal = list_moderation_log(&ctx.p).await.unwrap();
     assert_eq!((journal[0].action.as_str(), journal[0].note.as_deref()), ("DISMISS_REPORTS", Some("false alarm")));
 }
@@ -80,7 +80,7 @@ async fn ban_user_bans_the_account_and_settles_every_open_report_about_it() {
     assert!(list_message_reports(&ctx.p, ReportView::Open).await.unwrap().iter().all(|r| r.open_against_user == 2));
 
     let first = list_message_reports(&ctx.p, ReportView::Open).await.unwrap().remove(0);
-    decide_on_message_report(&ctx.p, &ctx.admin, &first.id, MessageDecision::BanUser, Some("threats")).await.unwrap();
+    decide_on_message_report(&ctx.p, &ctx.admin, &first.id, MessageDecision::BanUser, Some("threats"), Some("f")).await.unwrap();
     assert_eq!(ctx.count(&format!(r#"SELECT count(*) FROM "User" WHERE "id" = '{}' AND "bannedAt" IS NOT NULL"#, ctx.fan)).await, 1);
     assert!(list_message_reports(&ctx.p, ReportView::Open).await.unwrap().is_empty());
     let statuses: Vec<String> = list_message_reports(&ctx.p, ReportView::Done).await.unwrap().into_iter().map(|r| r.status).collect();
@@ -97,7 +97,7 @@ async fn banning_a_moderator_is_refused_and_the_report_stays_open() {
     ctx.send(&ctx.fan, &ctx.conv, "hello").await.unwrap();
     report_in_conversation(&ctx.p, &ctx.creator, &ctx.conv, &report("SPAM")).await.unwrap();
     let report = list_message_reports(&ctx.p, ReportView::Open).await.unwrap().remove(0);
-    assert_eq!(code(decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::BanUser, None).await), ErrorCode::FORBIDDEN);
+    assert_eq!(code(decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::BanUser, None, Some("f")).await), ErrorCode::FORBIDDEN);
     assert_eq!(list_message_reports(&ctx.p, ReportView::Open).await.unwrap().len(), 1, "rolled back");
     assert!(ctx.journal().await.is_empty(), "the ACTION_MESSAGE_REPORT entry is rolled back too");
 }
@@ -113,7 +113,7 @@ async fn resolve_settles_only_this_report_and_leaves_the_account_alone() {
     ctx.send(&ctx.fan, &conv2, "b").await.unwrap();
     report_in_conversation(&ctx.p, &pat, &conv2, &report("SPAM")).await.unwrap();
     let report = list_message_reports(&ctx.p, ReportView::Open).await.unwrap().remove(0);
-    decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::Resolve, Some("  warned  ")).await.unwrap();
+    decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::Resolve, Some("  warned  "), Some("f")).await.unwrap();
 
     let (status, by, at): (String, Option<String>, Option<chrono::NaiveDateTime>) =
         sqlx::query_as(r#"SELECT "status"::text, "resolvedById", "resolvedAt" FROM "MessageReport" WHERE "id" = $1"#).bind(&report.id).fetch_one(ctx.pool()).await.unwrap();
@@ -131,7 +131,7 @@ async fn a_ban_from_a_report_revokes_sessions_and_journals_the_ban() {
     ctx.send(&ctx.fan, &ctx.conv, "hello").await.unwrap();
     report_in_conversation(&ctx.p, &ctx.creator, &ctx.conv, &report("THREAT")).await.unwrap();
     let report = list_message_reports(&ctx.p, ReportView::Open).await.unwrap().remove(0);
-    decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::BanUser, Some("threats")).await.unwrap();
+    decide_on_message_report(&ctx.p, &ctx.admin, &report.id, MessageDecision::BanUser, Some("threats"), Some("f")).await.unwrap();
     assert_eq!(ctx.count(&format!(r#"SELECT count(*) FROM "Session" WHERE "userId" = '{}'"#, ctx.fan)).await, 0);
     let journal = ctx.journal().await;
     assert!(journal.contains(&("BAN_USER".to_string(), "admin".to_string(), "fan".to_string(), Some("threats".to_string()))));
@@ -143,11 +143,11 @@ async fn a_ban_from_a_report_revokes_sessions_and_journals_the_ban() {
 async fn unknown_or_handled_reports() {
     let ctx = setup().await;
     assert_eq!(code(get_report_context(&ctx.p, &ctx.admin, "nope").await), ErrorCode::NOT_FOUND);
-    assert_eq!(code(decide_on_message_report(&ctx.p, &ctx.admin, "nope", MessageDecision::Dismiss, None).await), ErrorCode::NOT_FOUND);
+    assert_eq!(code(decide_on_message_report(&ctx.p, &ctx.admin, "nope", MessageDecision::Dismiss, None, Some("f")).await), ErrorCode::NOT_FOUND);
     report_in_conversation(&ctx.p, &ctx.creator, &ctx.conv, &report("SPAM")).await.unwrap();
     let id = list_message_reports(&ctx.p, ReportView::Open).await.unwrap().remove(0).id;
-    decide_on_message_report(&ctx.p, &ctx.admin, &id, MessageDecision::Resolve, None).await.unwrap();
-    assert_eq!(message(decide_on_message_report(&ctx.p, &ctx.admin, &id, MessageDecision::BanUser, None).await), "This report was already handled.");
+    decide_on_message_report(&ctx.p, &ctx.admin, &id, MessageDecision::Resolve, None, Some("f")).await.unwrap();
+    assert_eq!(message(decide_on_message_report(&ctx.p, &ctx.admin, &id, MessageDecision::BanUser, None, Some("f")).await), "This report was already handled.");
 }
 
 /// With many messages, the context is 5 before the reported one, it and 5 after; replies of the reporter are marked

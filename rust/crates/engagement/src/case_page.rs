@@ -65,7 +65,7 @@ pub async fn case_page(p: &Platform, slug: &str, viewer: Option<&User>) -> Resul
                   s."id" AS "seriesId", s."slug" AS "seriesSlug", s."title" AS "seriesTitle", s."description" AS "seriesDescription",
                   s."status"::text AS "seriesStatus", s."coverKey", s."rarities", cr."active" AS "creatorActive", cr."userId" AS "creatorUserId",
                   cr."handle", cr."displayName"
-           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1"#,
+           FROM "Case" c JOIN "Series" s ON s."id" = c."seriesId" JOIN "Creator" cr ON cr."id" = s."creatorId" WHERE c."slug" = $1 AND s."takenDownAt" IS NULL"#,
     )
     .bind(slug)
     .fetch_optional(&p.pool)

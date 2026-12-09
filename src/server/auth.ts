@@ -4,7 +4,7 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { enabledLocales } from "./locales";
 import { createSession, deleteSession, findSessionUser, SESSION_DAYS, sha256 } from "./session";
-import { isSuperAdmin, mayModerate, promoteIfSuperAdmin } from "./super-admin";
+import { isSuperAdmin, mayModerate, promoteIfSuperAdmin, requisitionAccess } from "./super-admin";
 import { CHALLENGE_TTL_MS, createChallenge, moderationLocked, twoFactorRequired } from "./two-factor";
 
 export const SESSION_COOKIE = "oc_session";
@@ -91,7 +91,7 @@ export async function getCurrentUser({ clearStaleCookie = false }: { clearStaleC
     if (clearStaleCookie) jar.set(SESSION_COOKIE, "", { ...cookieBase(), maxAge: 0 });
     return null;
   }
-  if (!user.emailVerifiedAt || user.bannedAt) return null;
+  if (!user.emailVerifiedAt || user.bannedAt || user.deletedAt) return null;
   const member = await promoteIfSuperAdmin(user);
   // Flag twoFactor: a moderator whose session did not pass 2FA has member rights only (every `mayModerate` sees a member).
   if (mayModerate(member) && (await moderationLocked(member.id, sha256(token)))) return { ...member, twoFactorLocked: true as boolean };
@@ -120,6 +120,14 @@ export async function requireAdmin() {
 export async function requireSuperAdmin() {
   const user = await requireUser();
   if (!isSuperAdmin(user.email)) throw new AppError("NOT_FOUND");
+  if (user.twoFactorLocked) throw await twoFactorRequired(user.id);
+  return user;
+}
+
+/** Requisitions, legal holds and exports for an authority: the super admin (any ADMIN while SUPER_ADMIN_EMAIL is unset); 2FA as for `requireAdmin`. */
+export async function requireRequisitionAccess() {
+  const user = await requireUser();
+  if (!requisitionAccess(user).allowed) throw new AppError("NOT_FOUND");
   if (user.twoFactorLocked) throw await twoFactorRequired(user.id);
   return user;
 }

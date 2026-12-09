@@ -19,6 +19,19 @@ export const isSuperAdmin = (email: string) => {
 export const mayModerate = (user: { email: string; role: string; twoFactorLocked?: boolean }) =>
   !user.twoFactorLocked && user.role === "ADMIN" && (superAdminEmail() === null || isSuperAdmin(user.email));
 
+/**
+ * The register of authority requisitions, the legal holds and the data exports for an authority (src/server/legal.ts): the
+ * super admin only, even if more moderators are added later. Without SUPER_ADMIN_EMAIL:
+ *  - in production, nobody (`missing`: the page says the variable must be set). Demo ADMIN accounts with a known password
+ *    may exist there, they must never reach requisitions;
+ *  - elsewhere (development), any ADMIN, and `fallback` tells the page to warn about it.
+ */
+export const requisitionAccess = (user: { email: string; role: string }, nodeEnv = process.env.NODE_ENV) => {
+  const unset = superAdminEmail() === null;
+  const missing = unset && nodeEnv === "production";
+  return { allowed: user.role === "ADMIN" && !missing && (unset || isSuperAdmin(user.email)), fallback: unset && !missing, missing };
+};
+
 /** The design comparator (ui-switcher.tsx) is a team tool: always in development, and in production for moderators only. */
 export const mayUseUiSwitcher = (user: { email: string; role: string } | null, nodeEnv = process.env.NODE_ENV) =>
   nodeEnv !== "production" || (!!user && mayModerate(user));
