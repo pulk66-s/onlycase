@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** The request the code under test sees through next/headers (getCurrentUser). */
+const request = vi.hoisted(() => ({ cookies: new Map<string, string>(), headers: new Headers() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: (k: string) => (request.cookies.has(k) ? { name: k, value: request.cookies.get(k) } : undefined), set: () => {} }),
+  headers: async () => request.headers,
+}));
 import { resetDb } from "../../test/db";
+import { getCurrentUser, SESSION_COOKIE } from "./auth";
 import { clientOf, recordConnection } from "./connection-log";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
@@ -9,6 +17,7 @@ import { ageOkWhere, memberRulesOf, rememberCountry } from "./jurisdiction";
 import { getProfile } from "./profile";
 import { createPurchase } from "./purchases";
 import { setClientSeed } from "./seeds";
+import { createSession } from "./session";
 import { createUser } from "./users";
 
 beforeEach(resetDb);
@@ -43,12 +52,13 @@ describe("rules by country", () => {
     expect(await getProfile(br)).toMatchObject({ ageCheck: "declared", withdrawalWaived: true });
   });
 
-  it("keeps the French rules in France, for an unknown country and after a single sign-in from France", async () => {
+  it("follows the current location: French rules in France and for an unknown country, relaxed abroad", async () => {
     await setFlag(await admin(), "jurisdictions", true);
     await createDemoSeries();
-    for (const [name, first, last] of [["fr", "FR", "FR"], ["unknown", null, null], ["trip", "FR", "BR"], ["vpn", "BR", "FR"]] as const) {
+    for (const [name, first, last] of [["fr", "FR", "FR"], ["unknown", null, null], ["back", "BR", "FR"]] as const) {
       await expect(buy(await member(name, first, last))).rejects.toMatchObject({ code: "AGE_NOT_VERIFIED" });
     }
+    await expect(buy(await member("abroad", "FR", "BR"))).resolves.toMatchObject({ status: "PENDING" });
   });
 
   it("keeps the age verification where a local law asks for it, and the waiver in the EU", async () => {
@@ -79,16 +89,17 @@ describe("rules by country", () => {
     const verified = (await createUser({ email: "v@x.test", username: "verified", ageVerifiedAt: new Date() })).id;
     const br = await member("brazil", "BR");
     const fr = await member("france", "FR");
-    const half = await member("half", "BR", null);
+    const half = await member("half", "FR", "BR");
+    const away = await member("away", "BR", null);
     const ok = async () => {
       const where = await ageOkWhere();
-      return (await prisma.user.findMany({ where: { AND: [where ?? {}, { id: { in: [verified, br, fr, half] } }] }, select: { id: true } })).map((u) => u.id).sort();
+      return (await prisma.user.findMany({ where: { AND: [where ?? {}, { id: { in: [verified, br, fr, half, away] } }] }, select: { id: true } })).map((u) => u.id).sort();
     };
     expect(await ok()).toEqual([verified]);
     await setFlag(a, "jurisdictions", true);
-    expect(await ok()).toEqual([verified, br].sort());
+    expect(await ok()).toEqual([verified, br, half].sort());
     await setFlag(a, "ageVerification", false);
-    expect(await ok()).toEqual([verified, br, fr, half].sort());
+    expect(await ok()).toEqual([verified, br, fr, half, away].sort());
   });
 
   it("remembers the first and the last country of the successful sign-ins", async () => {
@@ -107,5 +118,22 @@ describe("rules by country", () => {
     await recordConnection(clientOf(new Request("https://onlycase.test/", { headers: { "x-country": "BR", "cf-ipcountry": "BR" } })), { method: "password", success: true, userId: id });
     await rememberCountry(id, "nope");
     expect(await prisma.user.findUniqueOrThrow({ where: { id }, select: { firstCountry: true, lastCountry: true } })).toEqual({ firstCountry: null, lastCountry: null });
+  });
+
+  it("updates the current country on every signed-in request, and only when it changed", async () => {
+    vi.stubEnv("GEOIP_COUNTRY_HEADER", "x-country");
+    const id = await member("mover", "FR");
+    await prisma.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+    request.cookies.set(SESSION_COOKIE, (await createSession(id)).token);
+    const country = async () => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { firstCountry: true, lastCountry: true } }));
+    request.headers = new Headers({ "x-country": "BR" });
+    expect(await getCurrentUser()).toMatchObject({ id, lastCountry: "BR" });
+    expect(await country()).toEqual({ firstCountry: "FR", lastCountry: "BR" });
+    request.headers = new Headers();
+    await getCurrentUser();
+    expect((await country()).lastCountry).toBe("BR"); // unknown: the last known country stays
+    request.headers = new Headers({ "x-country": "FR" });
+    await getCurrentUser();
+    expect((await country()).lastCountry).toBe("FR");
   });
 });

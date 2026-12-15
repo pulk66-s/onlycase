@@ -120,7 +120,7 @@ export async function openWithReferralCredits(userId: string, caseSlug: string, 
   try {
     return await prisma.$transaction(async (tx) => {
       const [user] = await tx.$queryRaw<(AgeFields & { selfExcludedUntil: Date | null; referralCredits: number })[]>`
-        SELECT "ageVerifiedAt", "adultDeclaredAt", "firstCountry", "lastCountry", "selfExcludedUntil", "referralCredits" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+        SELECT "ageVerifiedAt", "adultDeclaredAt", "lastCountry", "selfExcludedUntil", "referralCredits" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       if (!user) throw new AppError("UNAUTHENTICATED");
       await assertAgeVerified(user);
       assertNotSelfExcluded(user.selfExcludedUntil);

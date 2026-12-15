@@ -31,14 +31,13 @@ toujours.
 
 ## Comment le pays est connu
 
-À chaque connexion réussie (mot de passe, Google, 2FA, inscription, jeton), le pays de l'adresse est enregistré sur le
-compte : `lastCountry` à chaque fois, `firstCountry` la première fois. **La règle la plus stricte des deux s'applique** :
-un membre vu une fois en France garde les règles françaises en voyage ou derrière un VPN. Pays inconnu (pas de base,
-adresse privée, compte pas reconnecté depuis la mise en place) → règles françaises. Les sessions durent 30 jours : un
-mois après le déploiement, tous les comptes actifs ont un pays.
+**Les règles suivent la localisation actuelle du membre.** À chaque requête d'un membre connecté (et à chaque connexion),
+le pays de l'adresse est comparé à celui du compte (`lastCountry`) et mis à jour s'il a changé, avant que la route ne
+s'exécute : un membre en France a les règles françaises, le même au Brésil le lendemain a celles du Brésil. Adresse non
+localisable (privée, inconnue de la base) : le dernier pays connu reste. Membre jamais localisé : règles françaises.
+`firstCountry` (premier pays vu) est gardé pour information, il ne compte pas dans les règles.
 
-Le pays est enregistré même flag coupé, pour que les règles soient justes dès l'activation. Il figure dans l'export RGPD
-et est effacé à la suppression du compte.
+Le pays est enregistré même flag coupé. Il figure dans l'export RGPD et est effacé à la suppression du compte.
 
 Sources (une suffit) :
 - `GEOIP_DB` : base pays au format MaxMind. [`deploy/geoip/geoip-update.sh`](../deploy/geoip/geoip-update.sh) télécharge
@@ -58,8 +57,7 @@ echo 'GEOIP_DB="/srv/onlycase/geoip/country.mmdb"' | sudo tee -a /srv/onlycase/.
 sudo onlycase-deploy …                              # ou redémarrer le service pour relire .env
 ```
 
-Puis attendre que les membres se reconnectent avant d'activer le flag (sinon ils restent aux règles françaises, ce qui
-est sans risque).
+Le flag peut être activé tout de suite : chaque membre est localisé à sa première requête qui suit.
 
 ## À faire valider (avocat)
 

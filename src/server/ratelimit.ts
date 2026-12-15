@@ -24,8 +24,9 @@ export async function rateLimit(key: string, max: number, windowMs: number) {
  * received the connection from to X-Forwarded-For, so only the LAST entry can be trusted: everything before it was sent by the
  * client and can be anything (a forged first entry would otherwise give every request a fresh rate-limit key).
  */
-export const clientIp = (req: Request) =>
-  req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || req.headers.get("x-real-ip")?.trim() || "local";
+export const clientIp = (req: Request) => clientIpOf(req.headers);
+export const clientIpOf = (h: Pick<Headers, "get">) =>
+  h.get("x-forwarded-for")?.split(",").at(-1)?.trim() || h.get("x-real-ip")?.trim() || "local";
 
 /**
  * Rate-limit bucket of an address: an IPv4 address as is, an IPv6 address cut to its /64 network (an ISP hands a whole /64, often
