@@ -221,3 +221,8 @@
 .lv .footer { margin-top: 24px; }
 .lv-list li::marker { color: var(--accent); }
 .lv a[href^="tel:"] { white-space: nowrap; }
+
+/* Contact panel at the end of the FAQ (#contact in the table of contents) */
+.lv-contact { scroll-margin-top: 70px; }
+.lv-contact .lv-note { margin-top: 14px; }
+.lv-mini a { color: var(--accent-2); font-weight: 700; }

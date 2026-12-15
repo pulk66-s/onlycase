@@ -86,6 +86,9 @@ const TABS = [
 
 const EFFECT_STAGES = ["Toucher", "Charge", "Paliers de rareté", "Suspense", "Ouverture", "Révélation des cartes", "Collection complète"];
 
+/** The OnlyCase Discord server (guild id 1582460031658627232); the link opens it for members. */
+const DISCORD_URL = "https://discord.com/channels/1582460031658627232";
+
 const FAQ: [string, ReactNode][] = [
   ["Est-ce que je paie vraiment pendant la bêta ?", "Non : les achats utilisent de l'argent fictif, et les versements aux créateurs ne sont pas encore branchés."],
   ["Puis-je choisir la photo que je tire ?", "Non, chaque ouverture est un tirage au hasard. Dans la rareté tirée, les photos qui vous manquent passent en premier, et la pitié garantit une Legendary au plus tard à la 90ᵉ ouverture."],
@@ -94,7 +97,7 @@ const FAQ: [string, ReactNode][] = [
   ["Une fonction décrite ici n'apparaît pas dans mon app.", "Elle porte sans doute le badge Bientôt : elle est prête, et l'équipe l'ouvrira pendant la bêta."],
   ["Pourquoi ma collection n'est-elle pas encore en ligne ?", "Un modérateur la relit d'abord. Si elle vous est renvoyée, sa note s'affiche dans le Studio."],
   ["Je veux faire une pause.", "Profil → Ma limite de dépenses (Pause à 0 €) ou Auto-exclusion de 7 à 180 jours."],
-  ["Où trouver de l'aide ?", "Le bouton ? en haut de l'écran ouvre le guide pas à pas, aussi disponible sur la page publique /aide. Pour un bug ou une idée : le bouton Bêta · Feedback, qui vous rapporte des points."],
+  ["Où trouver de l'aide ?", "Le bouton ? en haut de l'écran ouvre le guide pas à pas, aussi disponible sur la page publique /aide. Pour un bug ou une idée : le bouton Bêta · Feedback, qui vous rapporte des points. Pour parler à l'équipe : le serveur Discord OnlyCase."],
 ];
 
 export function Livret({ locale }: { locale: Locale }) {
@@ -109,6 +112,7 @@ export function Livret({ locale }: { locale: Locale }) {
           <a href="#createur">Créateur</a>
           <a href="#regles">Règles</a>
           <a href="#faq">FAQ</a>
+          <a href="#contact">Contact</a>
         </nav>
         <Link href={href("/#auth")} className="btn btn-primary btn-sm">Rejoindre la bêta</Link>
       </header>
@@ -534,6 +538,18 @@ export function Livret({ locale }: { locale: Locale }) {
         <Chapter id="faq" kicker="FAQ et aide" title="Questions fréquentes" lead="Le bouton ? en haut de l'app reprend chaque fonction pas à pas.">
           <div className="lv-faq">
             {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
+          </div>
+          <div className="lv-panel beta lv-contact" id="contact">
+            <div className="lv-panel-head">
+              <h3><span className="lv-ico" aria-hidden>💬</span>Nous contacter</h3>
+            </div>
+            <div className="lv-grid four tight">
+              <div className="lv-mini"><b>💬 Discord</b><span>Parlez à l&apos;équipe et aux autres testeurs, suivez les annonces de la bêta : <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">serveur Discord OnlyCase</a>.</span></div>
+              <div className="lv-mini"><b>🐞 Bêta · Feedback</b><span>Un bug ou une idée : le bouton joint l&apos;écran où vous êtes et vous rapporte des points.</span></div>
+              <div className="lv-mini"><b>⚑ Signaler</b><span>Une photo, une collection ou un message qui pose problème : un modérateur le relit.</span></div>
+              <div className="lv-mini"><b>? Guide</b><span>Le bouton ? en haut de l&apos;app, ou la page <Link href={href("/aide")}>/aide</Link>, reprend chaque fonction pas à pas.</span></div>
+            </div>
+            <p className="lv-note">Si quelqu&apos;un est en danger immédiat, contactez les services d&apos;urgence (112).</p>
           </div>
           <div className="lv-cta">
             <b>Prêt à ouvrir votre première case ?</b>
