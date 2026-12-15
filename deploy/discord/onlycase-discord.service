@@ -1,0 +1,42 @@
+# Installed as /etc/systemd/system/onlycase-discord.service by deploy/discord/install.sh (docs/DISCORD.md).
+# The Discord bot and its small web side (/discord/lier, /discord/github) in one Rust binary, built on the PC (the server
+# never builds) and copied to /srv/onlycase/discord/onlycase-discord.
+# Its whole environment is /srv/onlycase/discord.env (root:onlycase, 640): the four variables of the site it needs
+# (DATABASE_URL, APP_URL, NODE_ENV, SUPER_ADMIN_EMAIL, copied by install.sh) and its own (DISCORD_TOKEN,
+# DISCORD_LINK_SECRET, GITHUB_WEBHOOK_SECRET…). It never reads the site's .env: the bot has no business with the keys
+# in it (TWO_FACTOR_KEY, MODEL_RELEASE_KEY, SEED_MASTER_KEY…), and /srv/onlycase is hidden from it but for its own folder.
+# Independent of the blue-green instances: a deploy of the site never restarts it, and it keeps working (#statut) while
+# the site is down.
+[Unit]
+Description=OnlyCase Discord bot
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=onlycase
+WorkingDirectory=/srv/onlycase/discord
+# Read by systemd before the sandbox below is set up.
+EnvironmentFile=/srv/onlycase/discord.env
+ExecStart=/srv/onlycase/discord/onlycase-discord
+Restart=always
+RestartSec=10
+TimeoutStopSec=10
+# A few dozen MB in practice; the server has 3.8 GB and no swap: a leak must kill the bot, never the site.
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+# /srv/onlycase (the site's .env and its backups, the media, the releases) is an empty read-only tmpfs for the bot, with
+# only its own folder put back.
+TemporaryFileSystem=/srv/onlycase:ro
+BindReadOnlyPaths=/srv/onlycase/discord
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

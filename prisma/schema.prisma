@@ -264,6 +264,9 @@ model User {
   twoFactorCodes  TwoFactorRecoveryCode[]
   twoFactorLogins TwoFactorChallenge[]
   combatProgress  CombatProgress?
+
+  // Discord bot (flag discord, rust/crates/discord).
+  discordLink DiscordLink?
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -1934,4 +1937,87 @@ model RetainedIdentity {
   ciphertext Bytes
 
   @@index([deletedAt])
+}
+
+// ---------- Discord bot (rust/crates/discord, docs/DISCORD.md) ----------
+
+/// An OnlyCase account linked to a Discord account (flag discord): the member ran /lier on Discord, then confirmed on
+/// /discord/lier while signed in. The bot derives the member's Discord roles from the account. Deleted with the account.
+model DiscordLink {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Discord user id (snowflake, as text).
+  discordId   String   @unique
+  /// Discord username when the link was made (shown to the staff only).
+  discordName String
+  createdAt   DateTime @default(now())
+}
+
+/// A sanction taken on the Discord server (warning, timeout, kick, ban, unban), by a moderator or by the bot itself
+/// ("ban" mirrored from an OnlyCase ban). Kept as the member's Discord history for the moderators.
+model DiscordSanction {
+  id              String   @id @default(cuid())
+  /// Discord user id of the member sanctioned.
+  discordId       String
+  /// Discord user id of the moderator; null when the bot acted on its own.
+  moderatorId     String?
+  /// WARN, TIMEOUT, KICK, BAN or UNBAN.
+  kind            String
+  reason          String
+  /// Length of a TIMEOUT, in minutes.
+  durationMinutes Int?
+  createdAt       DateTime @default(now())
+
+  @@index([discordId, createdAt])
+}
+
+/// A support ticket: a private thread of the support channel between a member and the staff.
+model DiscordTicket {
+  id        String    @id @default(cuid())
+  /// The private thread.
+  threadId  String    @unique
+  /// Discord user id of the member who opened it.
+  discordId String
+  /// account, bug, creator, report or other.
+  category  String
+  subject   String
+  openedAt  DateTime  @default(now())
+  closedAt  DateTime?
+  /// Discord user id of whoever closed it.
+  closedBy  String?
+
+  @@index([discordId, openedAt])
+}
+
+/// A public post the bot prepared (a merged pull request for #devlog, a flag switched on for #annonces): it waits in the
+/// staff channel until a moderator publishes it (possibly rewritten), or ignores it. Nothing is public before that.
+model DiscordDraft {
+  id                 String    @id @default(cuid())
+  /// devlog or announcement.
+  kind               String
+  /// Where it comes from, once per source: "pr:<number>", "flag:<key>:<switched-on time>".
+  sourceRef          String    @unique
+  title              String
+  body               String
+  /// PENDING, PUBLISHED or IGNORED.
+  status             String    @default("PENDING")
+  /// The message of the staff channel carrying the buttons.
+  staffMessageId     String?
+  /// The public message, once published.
+  publishedMessageId String?
+  /// Discord user id of whoever published or ignored it.
+  decidedBy          String?
+  decidedAt          DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+/// What the bot remembers between restarts: the ids of the channels and roles /setup created, the last state of the
+/// flags it saw, the incident in progress. One JSON value per key.
+model DiscordState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
 }

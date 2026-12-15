@@ -32,6 +32,8 @@ rust/
 │   │                  profil, export, suppression de compte, routes de dev
 │   ├── demo/          données de démo : Golden Hour, créateurs de démo, médias, faux fans
 │   ├── server/        binaire : assemble les routeurs, lance les tâches de fond
+│   ├── discord/       bot Discord (binaire onlycase-discord) : communauté, comptes liés, modération, tickets,
+│   │                  brouillons #devlog / #annonces, #statut ; à part du serveur (docs/DISCORD.md)
 │   └── test-support/  une base Postgres par test (clonée des migrations Prisma) et fixtures
 └── tools/             scripts TypeScript qui produisent les valeurs de référence (voir plus bas)
 ```
@@ -51,6 +53,7 @@ Dépendances entre crates (sans cycle), de la base vers le haut :
 | identity | platform, economy, mail, catalog, engagement, moderation |
 | demo | platform, economy, catalog, engagement, identity |
 | server | tous les services |
+| discord | platform, engagement |
 
 - Chaque domaine expose ses fonctions (mêmes noms qu'en TS, en snake_case) et son routeur `http::router()`.
 - `server` assemble les routeurs dans une seule application. `SERVICES` choisit ceux qu'une instance sert, ce qui
