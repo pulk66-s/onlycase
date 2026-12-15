@@ -1,0 +1,36 @@
+# Installed as /etc/systemd/system/onlycase-discord.service by deploy/discord/install.sh (docs/DISCORD.md).
+# The Discord bot and its small web side (/discord/lier, /discord/github) in one Rust binary, built on the PC (the server
+# never builds) and copied to /srv/onlycase/discord/onlycase-discord.
+# It reads the site's environment (DATABASE_URL, APP_URL…) and its own variables from /srv/onlycase/discord.env
+# (DISCORD_TOKEN, DISCORD_LINK_SECRET, GITHUB_WEBHOOK_SECRET…), readable by root and onlycase only.
+# Independent of the blue-green instances: a deploy of the site never restarts it, and it keeps working (#statut) while
+# the site is down.
+[Unit]
+Description=OnlyCase Discord bot
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=onlycase
+WorkingDirectory=/srv/onlycase/discord
+EnvironmentFile=/srv/onlycase/.env
+EnvironmentFile=/srv/onlycase/discord.env
+ExecStart=/srv/onlycase/discord/onlycase-discord
+Restart=always
+RestartSec=10
+TimeoutStopSec=10
+# A few dozen MB in practice; the server has 3.8 GB and no swap: a leak must kill the bot, never the site.
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
