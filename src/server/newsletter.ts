@@ -54,7 +54,7 @@ export const DEFAULT_INTRO = "Bonjour {username},\n\nVoici ce qui a changé sur 
 export const DEFAULT_OUTRO = "Un bug, une idée ? Dites-le-nous depuis le bouton « Feedback » de l'app ou proposez-la sur le tableau des idées. Merci de faire vivre la bêta !";
 
 /** Flags whose switching on means nothing to the members (operations, compliance, the newsletter itself): never proposed. */
-const INTERNAL_FLAGS = new Set<FlagKey>(["signups", "beta", "ageVerification", "kycVerification", "retentionPurge", "clientErrors", "retainDeletedIdentity", "privateMedia", "newsletter"]);
+const INTERNAL_FLAGS = new Set<FlagKey>(["signups", "beta", "ageVerification", "kycVerification", "retentionPurge", "clientErrors", "retainDeletedIdentity", "privateMedia", "newsletter", "jurisdictions"]);
 
 const itemInput = z.object({
   id: z.string().max(64).optional(),

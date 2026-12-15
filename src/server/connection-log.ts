@@ -1,5 +1,7 @@
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { countryOf } from "./geo";
+import { rememberCountry } from "./jurisdiction";
 import { clientIp } from "./ratelimit";
 
 /**
@@ -11,21 +13,29 @@ import { clientIp } from "./ratelimit";
  * state) are not logged, so a flood of junk requests can't grow the table.
  */
 export type ConnectionMethod = "password" | "google" | "register" | "token";
-export type Client = { ip: string; userAgent: string | null };
+/** `country`: where the address is (src/server/geo.ts), not logged here but remembered on the account for the rules by country. */
+export type Client = { ip: string; userAgent: string | null; country?: string | null };
 
 export const MAX_USER_AGENT = 300;
 /** API tokens are used by pollers: one row per token owner, address and outcome per hour is enough. */
 export const TOKEN_LOG_EVERY_MS = 3_600_000;
 
-export const clientOf = (req: Request): Client => ({ ip: clientIp(req), userAgent: req.headers.get("user-agent") });
+export const clientOf = (req: Request): Client => {
+  const ip = clientIp(req);
+  return { ip, userAgent: req.headers.get("user-agent"), country: countryOf(req, ip) };
+};
 
 /** The error code of a failed attempt (the message is not kept). */
 export const failureReason = (e: unknown) => (e instanceof AppError ? e.code : "ERROR");
 
 type Entry = { method: ConnectionMethod; success: boolean; userId?: string | null; reason?: string | null };
 
-/** Records one attempt and gives its row id (null when it could not be written). Never throws: a broken log must not stop a sign-in. */
+/**
+ * Records one attempt and gives its row id (null when it could not be written). Never throws: a broken log must not stop a sign-in.
+ * A successful one also remembers the country it came from on the account (src/server/jurisdiction.ts).
+ */
 export async function recordConnection(client: Client, entry: Entry): Promise<string | null> {
+  if (entry.success && entry.userId && client.country) await rememberCountry(entry.userId, client.country);
   try {
     const row = await prisma.connectionLog.create({
       data: {

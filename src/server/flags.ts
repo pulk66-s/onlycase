@@ -29,11 +29,6 @@ export async function requireFlag(key: FlagKey) {
   if (!(await isEnabled(key))) throw new AppError("FEATURE_DISABLED", "This feature is temporarily unavailable.");
 }
 
-/** Refuses a member whose age isn't verified, unless the `ageVerification` flag is off (no verification provider yet). */
-export async function assertAgeVerified(ageVerifiedAt: Date | null, message?: string) {
-  if (!ageVerifiedAt && (await isEnabled("ageVerification"))) throw new AppError("AGE_NOT_VERIFIED", message);
-}
-
 /** Switches a flag (admin only, journaled). Takes effect immediately on this instance, within seconds on the others. */
 export async function setFlag(adminId: string, key: FlagKey, enabled: boolean) {
   await prisma.$transaction(async (tx) => {

@@ -209,7 +209,7 @@ describe("combat: never any spending, draw or value", () => {
   const SERVER: Record<string, string[]> = {
     "./engine.ts": ["node:crypto"],
     "../../server/combat.ts": [
-      "node:crypto", "@/generated/prisma/client", "@/lib/combat/engine", "@/lib/media", "@/lib/rarity", "./db", "./errors", "./flags", "./media-url", "./ratelimit", "./seeds",
+      "node:crypto", "@/generated/prisma/client", "@/lib/combat/engine", "@/lib/media", "@/lib/rarity", "./db", "./errors", "./jurisdiction", "./media-url", "./ratelimit", "./seeds",
     ],
     "../../app/api/combat/route.ts": ["@/server/auth", "@/server/combat", "@/server/flags", "@/server/http"],
     "../../app/api/combat/games/route.ts": ["zod", "@/server/auth", "@/server/combat", "@/server/flags", "@/server/http", "@/server/request-body"],
@@ -223,10 +223,10 @@ describe("combat: never any spending, draw or value", () => {
     });
   }
 
-  it("the server only borrows the key loader from the seeds module, and the flag and age guards from flags", () => {
+  it("the server only borrows the key loader from the seeds module, and the age guards from jurisdiction", () => {
     const src = code("../../server/combat.ts");
     expect(namesFrom(src, "./seeds")).toEqual(["masterKey"]);
-    expect(namesFrom(src, "./flags").sort()).toEqual(["assertAgeVerified", "isEnabled"]);
+    expect(namesFrom(src, "./jurisdiction").sort()).toEqual(["ageOk", "ageSelect", "assertAgeVerified"]);
     expect(namesFrom(src, "./ratelimit")).toEqual(["rateLimit"]);
     // The tables it writes: its own two, nothing else.
     const writes = [...src.matchAll(/\b(?:tx|prisma)\.(\w+)\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g)].map((m) => m[1]);

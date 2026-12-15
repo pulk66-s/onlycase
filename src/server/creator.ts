@@ -11,7 +11,8 @@ import { releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
-import { assertAgeVerified, isEnabled } from "./flags";
+import { isEnabled } from "./flags";
+import { assertAgeVerified } from "./jurisdiction";
 import { kycState } from "./kyc";
 import { isPhotoHeld, isSeriesHeld } from "./legal-hold";
 import { checkDepicted, deleteReleaseFiles, depictedForStudio, saveDepicted } from "./model-releases";
@@ -72,7 +73,7 @@ const requireDraft = (status: string) => {
 export async function enableCreator(userId: string, input: { handle: string; displayName: string; bio?: string | null; acceptTerms: boolean }) {
   if (!input.acceptTerms) throw new AppError("CONSENT_REQUIRED", "Accept the creator terms to continue.");
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  await assertAgeVerified(user.ageVerifiedAt, "Your age must be verified to become a creator.");
+  await assertAgeVerified(user, "Your age must be verified to become a creator.");
 
   const existing = await prisma.creator.findUnique({ where: { userId } });
   const handle = (existing?.handle ?? input.handle).trim().toLowerCase();

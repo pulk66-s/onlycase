@@ -85,7 +85,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
           <h1>@{p.username}</h1>
           <p className="note">{p.email} · {t("member since {date}", { date: new Date(p.memberSince).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) })}</p>
           <span className={`status ${p.emailVerifiedAt ? "ok" : "ko"}`}>{p.emailVerifiedAt ? t("✓ Email verified") : t("Email not verified")}</span>{" "}
-          {flags.ageVerification && <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? t("✓ Age verified") : t("Age not verified")}</span>}
+          {flags.ageVerification && p.ageCheck === "verified" && <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? t("✓ Age verified") : t("Age not verified")}</span>}
           <p className="note">{t("Sign-in: {methods}", { methods: [p.hasPassword && t("email + password"), p.googleLinked && "Google"].filter(Boolean).join(" · ") })}</p>
         </div>
       </section>

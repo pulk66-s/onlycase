@@ -3,7 +3,8 @@ import { MAX_REWARDED_REFERRALS, newReferralCode, normalizeReferralCode, REFERRA
 import { prisma, type Tx } from "./db";
 import { fulfillInTx, REFERRAL_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
-import { assertAgeVerified, isEnabled } from "./flags";
+import { isEnabled } from "./flags";
+import { assertAgeVerified, type AgeFields } from "./jurisdiction";
 import { assertNotSelfExcluded } from "./limit";
 import { appUrl } from "./mail";
 import { IDEMPOTENCY_KEY_RE } from "./purchases";
@@ -118,10 +119,10 @@ export async function openWithReferralCredits(userId: string, caseSlug: string, 
 
   try {
     return await prisma.$transaction(async (tx) => {
-      const [user] = await tx.$queryRaw<{ ageVerifiedAt: Date | null; selfExcludedUntil: Date | null; referralCredits: number }[]>`
-        SELECT "ageVerifiedAt", "selfExcludedUntil", "referralCredits" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      const [user] = await tx.$queryRaw<(AgeFields & { selfExcludedUntil: Date | null; referralCredits: number })[]>`
+        SELECT "ageVerifiedAt", "adultDeclaredAt", "firstCountry", "lastCountry", "selfExcludedUntil", "referralCredits" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       if (!user) throw new AppError("UNAUTHENTICATED");
-      await assertAgeVerified(user.ageVerifiedAt);
+      await assertAgeVerified(user);
       assertNotSelfExcluded(user.selfExcludedUntil);
       if (user.referralCredits < quantity) throw new AppError("NO_CREDITS", "Not enough referral credits left.");
 

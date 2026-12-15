@@ -200,6 +200,10 @@ model User {
   takenDownAt                  DateTime?
   /// The member asked not to receive the weekly newsletter (profile switch or the unsubscribe link of a newsletter). Null = receives it.
   newsletterOptOutAt           DateTime?
+  /// Country (ISO 3166-1 alpha-2) of the first successful sign-in seen with geolocation, never changed (src/lib/jurisdiction.ts).
+  firstCountry                 String?
+  /// Country of the last successful sign-in with geolocation. The strictest rules of firstCountry and lastCountry apply.
+  lastCountry                  String?
   createdAt                    DateTime  @default(now())
 
   creator            Creator?

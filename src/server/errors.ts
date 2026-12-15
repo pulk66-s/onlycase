@@ -66,7 +66,8 @@ export type ErrorCode =
   | "TWO_FACTOR_REQUIRED"
   | "INVALID_CODE"
   | "TWO_FACTOR_UNAVAILABLE"
-  | "REAUTHENTICATION_REQUIRED";
+  | "REAUTHENTICATION_REQUIRED"
+  | "NOT_AVAILABLE_IN_COUNTRY";
 
 const STATUS: Record<ErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -135,6 +136,7 @@ const STATUS: Record<ErrorCode, number> = {
   INVALID_CODE: 400,
   TWO_FACTOR_UNAVAILABLE: 503,
   REAUTHENTICATION_REQUIRED: 403,
+  NOT_AVAILABLE_IN_COUNTRY: 451,
 };
 
 export class AppError extends Error {
