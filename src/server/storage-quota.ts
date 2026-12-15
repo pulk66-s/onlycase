@@ -28,13 +28,16 @@ export async function quotaFor(userId: string): Promise<StorageQuota | null> {
   return storageQuotaLimits();
 }
 
-/** Bytes the member stores now: originals of their collections' photos and videos, covers, model releases, feature-request attachments. */
+/** Bytes the member stores now: originals of their collections' photos and videos, covers (drop images included), model releases, feature-request attachments. */
 export async function storedBytes(userId: string): Promise<number> {
   const creator = await prisma.creator.findUnique({ where: { userId }, select: { id: true } });
   const series = creator
-    ? await prisma.series.findMany({ where: { creatorId: creator.id }, select: { id: true, coverKey: true, photos: { select: { storageKey: true } } } })
+    ? await prisma.series.findMany({ where: { creatorId: creator.id }, select: { id: true, coverKey: true, photos: { select: { storageKey: true } }, cases: { select: { coverKey: true } } } })
     : [];
-  const keys = series.flatMap((s) => [...s.photos.map((p) => p.storageKey), ...(s.coverKey ? [s.coverKey] : [])]);
+  const keys = series.flatMap((s) => [
+    ...s.photos.map((p) => p.storageKey), ...(s.coverKey ? [s.coverKey] : []),
+    ...s.cases.flatMap((c) => (c.coverKey ? [c.coverKey] : [])),
+  ]);
   const [files, releases, attachments] = await Promise.all([
     Promise.all(keys.map((k) => storedSize(k).catch(() => 0))),
     series.length ? prisma.modelRelease.aggregate({ where: { seriesId: { in: series.map((s) => s.id) } }, _sum: { sizeBytes: true } }) : null,

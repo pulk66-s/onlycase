@@ -48,6 +48,15 @@ export async function mediaUrls(userId: string, db?: Pick<Tx, "featureFlag">): P
 export const photoPreviewUrl = (id: string) => `/api/photos/${id}/preview`;
 /** Cover of a collection: shown to every member, never signed. */
 export const seriesCoverUrl = (slug: string) => `/api/series/${slug}/cover`;
+/** Image of a drop (flag `caseCovers`): its own image, or the cover of its collection when it has none. Never signed. */
+export const caseCoverUrl = (slug: string) => `/api/cases/${slug}/cover`;
+
+/**
+ * The image shown for a drop: its own one while `caseCovers` is on and it has one, else its collection's cover, else null.
+ * `on`: the flag, read once per response by the caller.
+ */
+export const dropCoverUrl = (c: { slug: string; coverKey: string | null }, s: { slug: string; coverKey: string | null }, on: boolean) =>
+  on && c.coverKey ? caseCoverUrl(c.slug) : s.coverKey ? seriesCoverUrl(s.slug) : null;
 
 /** Cache of a photo while the flag is off: a photo never changes, so the private browser cache keeps it. */
 const LEGACY_CACHE = "private, max-age=86400, immutable";

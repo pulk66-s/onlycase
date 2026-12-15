@@ -6,11 +6,11 @@ import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
 import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
-import { isEnabled } from "./flags";
+import { getFlags, isEnabled } from "./flags";
 import { ageSelect, assertAgeVerified, assertPaidDrawsAllowed, memberRules, memberRulesOf, type AgeFields } from "./jurisdiction";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { mails, sendMail } from "./mail";
-import { seriesCoverUrl } from "./media-url";
+import { dropCoverUrl } from "./media-url";
 import { checkoutSubscription, paymentProviderName } from "./payments";
 import { IDEMPOTENCY_KEY_RE, weeklySpendCents } from "./purchases";
 import { chargeTestBudget } from "./test-budget";
@@ -27,7 +27,6 @@ const DAY_MS = 86_400_000;
 
 type CaseWithSeries = { active: boolean; series: { status: string; creator: { active: boolean } } };
 const caseAvailable = (k: CaseWithSeries) => k.active && k.series.status === "LIVE" && k.series.creator.active;
-const coverUrl = (s: { slug: string; coverKey: string | null }) => (s.coverKey ? seriesCoverUrl(s.slug) : null);
 
 function checkKey(idempotencyKey: string) {
   if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
@@ -141,12 +140,13 @@ export async function listPublicPlans(where: { creatorId?: string; caseId?: stri
   const plans = await prisma.subscriptionPlan.findMany({
     where: { ...where, active: true, case: { active: true, series: { status: "LIVE", creator: { active: true } } } },
     orderBy: { priceCents: "asc" },
-    include: { case: { select: { slug: true, name: true, priceCents: true, series: { select: { title: true, slug: true, coverKey: true } } } } },
+    include: { case: { select: { slug: true, name: true, priceCents: true, coverKey: true, series: { select: { title: true, slug: true, coverKey: true } } } } },
   });
+  const on = (await getFlags()).caseCovers;
   return plans.map((p) => ({
     id: p.id, name: p.name, description: p.description,
     priceCents: p.priceCents, intervalDays: p.intervalDays, casesPerInterval: p.casesPerInterval,
-    case: { slug: p.case.slug, name: p.case.name, priceCents: p.case.priceCents, seriesTitle: p.case.series.title, coverUrl: coverUrl(p.case.series) },
+    case: { slug: p.case.slug, name: p.case.name, priceCents: p.case.priceCents, seriesTitle: p.case.series.title, coverUrl: dropCoverUrl(p.case, p.case.series, on) },
   }));
 }
 
@@ -363,6 +363,7 @@ export async function listMySubscriptions(userId: string) {
       },
     },
   });
+  const on = (await getFlags()).caseCovers;
   return subs.map((s) => ({
     id: s.id, status: s.status, cancelAtPeriodEnd: s.cancelAtPeriodEnd, credits: s.credits,
     priceCents: s.priceCents, intervalDays: s.intervalDays, casesPerInterval: s.casesPerInterval,
@@ -371,7 +372,7 @@ export async function listMySubscriptions(userId: string) {
     creator: s.plan.creator,
     case: {
       slug: s.plan.case.slug, name: s.plan.case.name, available: caseAvailable(s.plan.case),
-      seriesTitle: s.plan.case.series.title, coverUrl: coverUrl(s.plan.case.series),
+      seriesTitle: s.plan.case.series.title, coverUrl: dropCoverUrl(s.plan.case, s.plan.case.series, on),
     },
   }));
 }

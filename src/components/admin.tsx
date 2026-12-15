@@ -41,7 +41,7 @@ const MESSAGE_REASON: Record<string, string> = {
 };
 type PendingSeries = {
   id: string; title: string; description: string | null; submittedAt: string | null; creator: string; creatorName: string; kycVerified: boolean;
-  cases: { name: string; priceCents: number }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string; fullUrl: string }[];
+  cases: { name: string; priceCents: number; coverUrl: string | null }[]; photos: { id: string; number: number; title: string; rarity: string; isBonus: boolean; imageUrl: string; fullUrl: string }[];
 };
 /** Photos added to a live collection, waiting for a moderator before entering the draw. */
 type PendingPhotos = {
@@ -280,6 +280,17 @@ function ReviewCard({ s, run }: { s: PendingSeries; run: Run }) {
         {s.submittedAt && ` · ${t("submitted {date}", { date: fmtDate(locale, s.submittedAt) })}`}
       </p>
       {s.description && <p>{s.description}</p>}
+      {s.cases.some((k) => k.coverUrl) && (
+        <>
+          <p className="note"><b>{t("Public")}</b> {t("drop images:")}</p>
+          <div className="review-grid">
+            {s.cases.filter((k) => k.coverUrl).map((k) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <a key={k.coverUrl} href={k.coverUrl!} target="_blank" rel="noreferrer" title={k.name}><img src={k.coverUrl!} alt={k.name} loading="lazy" /></a>
+            ))}
+          </div>
+        </>
+      )}
       <div className="review-grid">
         {s.photos.map((p) => (
           // eslint-disable-next-line @next/next/no-img-element

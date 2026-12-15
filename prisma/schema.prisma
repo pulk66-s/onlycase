@@ -450,6 +450,8 @@ model Case {
   drawConfig       Json
   /// Creator-made opening effects (src/lib/opening-fx.ts), purely cosmetic. Null: platform defaults.
   openingFx        Json?
+  /// The drop's own image (storage, like Series.coverKey), shown wherever the drop is (flag `caseCovers`). Null: the collection's cover.
+  coverKey         String?
   active           Boolean  @default(true)
   createdAt        DateTime @default(now())
 

@@ -244,6 +244,8 @@ export type StudioPhoto = { id: string; number: number; title: string; rarity: s
 };
 export type StudioCase = {
   id: string; slug: string; name: string; priceCents: number; bundlePriceCents: number; active: boolean;
+  /** The drop's own image (flag `caseCovers`); null: it shows the collection's cover. */
+  coverUrl: string | null;
   purchases: number; openings: number; grossCents: number; creatorShareCents: number;
   ratesPercent: number[]; pity: PityCfgInput; locked: boolean; issues: string[];
   openingFx: OpeningFx | null;
