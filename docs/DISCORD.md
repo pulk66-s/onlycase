@@ -125,6 +125,8 @@ Ajouter `deploy/discord/nginx-location.conf` dans le bloc `server` HTTPS du site
 deploy/discord/install.sh ubuntu@57.129.182.95   # compile dans Docker, copie, installe le service, redémarre
 ```
 
+Sans `DISCORD_TOKEN`, le service tourne quand même mais seulement côté web (`/discord/health`, webhook GitHub : les brouillons attendent en base et sont postés dès que le bot se connecte). Ajouter le jeton dans `discord.env` puis `sudo systemctl restart onlycase-discord`.
+
 Mises à jour : la même commande. Retour arrière : le binaire précédent est gardé en `onlycase-discord.prev` (la commande
 s'affiche à la fin). Journal : `journalctl -u onlycase-discord`.
 

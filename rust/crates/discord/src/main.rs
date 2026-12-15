@@ -32,9 +32,24 @@ async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let app = web::router(web::WebState { platform: platform.clone(), config: config.clone(), events: tx });
     let web = async move { axum::serve(listener, app).await };
 
+    // Without a token (not created yet), only the web side runs: the GitHub webhook still stores its drafts, which the
+    // bot posts in the staff channel once it connects.
+    let has_token = config.token.is_some();
+    if !has_token {
+        tracing::warn!("DISCORD_TOKEN is missing: web side only, the bot stays offline");
+    }
+    let discord = async move {
+        if has_token {
+            bot::run(platform, config, rx).await
+        } else {
+            let _keep = rx;
+            std::future::pending().await
+        }
+    };
+
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tokio::select! {
-        r = bot::run(platform, config, rx) => r?,
+        r = discord => r?,
         r = web => r?,
         _ = term.recv() => tracing::info!("SIGTERM: stopping"),
         _ = tokio::signal::ctrl_c() => tracing::info!("SIGINT: stopping"),
