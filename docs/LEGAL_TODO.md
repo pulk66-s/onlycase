@@ -299,3 +299,9 @@ Déjà en place :
 - [ ] Prévenir les créateurs actuels avant la V1 (l'interrupteur est coupé pour tous)
 - [ ] Faire relire les textes (tutoiement) avec les autres textes destinés aux membres
 - [ ] Avocat : un PvP, même sans mise, crée-t-il une valeur d'usage qui alourdit la qualification des échanges ? (PvP non construit)
+
+## Règles par pays (flag `jurisdictions`, 15 décembre 2026)
+Les obligations françaises (âge vérifié Arcom, résiliation L.215-1-1) ne s'appliquent qu'aux membres en France ; la renonciation à la rétractation qu'à l'UE/EEE ; l'âge vérifié reste exigé dans les pays qui ont leur propre loi (GB, DE, IT, IE, ES, US, AU par défaut) ; ouvertures payantes refusées en Belgique. KYC créateurs, personnes représentées, DSA, RGPD, LCEN inchangés partout. Détail : `docs/JURISDICTIONS.md`.
+- [ ] Faire valider les listes de pays par l'avocat avant d'activer le flag
+- [ ] Politique de confidentialité : géolocalisation par pays à la connexion (finalité, base légale, durée) ; citer DB-IP (licence CC BY 4.0)
+- [ ] CGU/CGV : conditions variables selon le pays ; rétractation réservée aux consommateurs UE/EEE

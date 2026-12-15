@@ -8,7 +8,7 @@ import { mediaKindOf } from "@/lib/media";
 import { parseTiers } from "@/lib/rarity";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
-import { assertAgeVerified, isEnabled } from "./flags";
+import { ageOk, ageSelect, assertAgeVerified } from "./jurisdiction";
 import { mediaUrls, type MediaUrls } from "./media-url";
 import { rateLimit } from "./ratelimit";
 import { masterKey } from "./seeds";
@@ -41,7 +41,7 @@ const trainingRef = (key: string) => `t:${key}`;
 const isSelfExcluded = (until: Date | null) => !!until && until.getTime() > Date.now();
 
 async function member(userId: string) {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { ...ageSelect, selfExcludedUntil: true } });
   if (!u) throw new AppError("UNAUTHENTICATED");
   return u;
 }
@@ -50,7 +50,7 @@ async function member(userId: string) {
 async function assertMayPlay(userId: string) {
   const u = await member(userId);
   if (isSelfExcluded(u.selfExcludedUntil)) throw new AppError("SELF_EXCLUDED", SELF_EXCLUDED_MESSAGE);
-  await assertAgeVerified(u.ageVerifiedAt);
+  await assertAgeVerified(u);
 }
 
 /** Photos that may enter a deck: owned, of a collection allowed in combat and still public, not taken down, not in review. */
@@ -163,7 +163,7 @@ const activeGameRow = (userId: string) => prisma.combatGame.findFirst({ where: {
 export async function getCombat(userId: string) {
   const u = await member(userId);
   const selfExcluded = isSelfExcluded(u.selfExcludedUntil);
-  const ageRequired = !u.ageVerifiedAt && (await isEnabled("ageVerification"));
+  const ageRequired = !(await ageOk(u));
   const progress = await progressOf(prisma, userId);
   const trainers = TRAINERS.map((t) => ({
     level: t.level, key: t.key, name: t.name, points: t.deck.reduce((a, c) => a + c.atk + c.hp / 2, 0),

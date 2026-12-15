@@ -160,7 +160,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export type Profile = {
-  username: string; role: "USER" | "CREATOR" | "ADMIN"; email: string; memberSince: string; ageVerifiedAt: string | null; termsOutdated: boolean; withdrawalWaived: boolean; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
+  username: string; role: "USER" | "CREATOR" | "ADMIN"; email: string; memberSince: string; ageVerifiedAt: string | null; ageCheck: "verified" | "declared"; termsOutdated: boolean; withdrawalWaived: boolean; emailVerifiedAt: string | null; hasPassword: boolean; googleLinked: boolean;
   weeklySpendLimitCents: number | null; pendingLimit: { cents: number; effectiveAt: string } | null; selfExcludedUntil: string | null; spendAlert: SpendAlertLevel | null; spendAlertEmails: boolean; newsletter: boolean; maxWeeklyLimitCents: number; weeklySpentCents: number;
   stats: {
     openings: number; purchases: number; totalSpentCents: number; distinctPhotos: number; totalPhotos: number;

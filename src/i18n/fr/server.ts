@@ -88,6 +88,7 @@ const dict: Record<string, string> = {
 
   // Studio créateur
   "Enable your creator account to continue.": "Activez votre compte créateur pour continuer.",
+  "Paid openings are not available in your country.": "Les ouvertures payantes ne sont pas disponibles dans votre pays.",
   "Identity verification is not available yet.": "La vérification d'identité n'est pas encore disponible.",
   "Your identity is already verified.": "Votre identité est déjà vérifiée.",
   "Invalid signature.": "Signature invalide.",

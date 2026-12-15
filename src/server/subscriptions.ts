@@ -6,7 +6,8 @@ import { requireCreator } from "./creator";
 import { prisma, type Tx } from "./db";
 import { FREE_PLAN_PROVIDER, fulfillInTx, SUBSCRIPTION_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
-import { assertAgeVerified, isEnabled } from "./flags";
+import { isEnabled } from "./flags";
+import { ageSelect, assertAgeVerified, assertPaidDrawsAllowed, memberRules, memberRulesOf, type AgeFields } from "./jurisdiction";
 import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { mails, sendMail } from "./mail";
 import { seriesCoverUrl } from "./media-url";
@@ -151,8 +152,8 @@ export async function listPublicPlans(where: { creatorId?: string; caseId?: stri
 
 /* ---------- Member side ---------- */
 
-type ChargeableUser = {
-  ageVerifiedAt: Date | null; withdrawalWaivedAt: Date | null; selfExcludedUntil: Date | null; weeklySpendLimitCents: number | null;
+type ChargeableUser = AgeFields & {
+  withdrawalWaivedAt: Date | null; selfExcludedUntil: Date | null; weeklySpendLimitCents: number | null;
   bannedAt: Date | null; deletedAt: Date | null;
 };
 
@@ -163,13 +164,16 @@ type ChargeableUser = {
 async function lockChargeableUser(tx: Tx, userId: string, amountCents: number) {
   await applyDueLimit(tx, userId);
   const [user] = await tx.$queryRaw<ChargeableUser[]>`
-    SELECT "ageVerifiedAt", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents", "bannedAt", "deletedAt"
+    SELECT "ageVerifiedAt", "adultDeclaredAt", "firstCountry", "lastCountry", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents", "bannedAt", "deletedAt"
     FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
   if (!user || user.bannedAt || user.deletedAt) throw new AppError("UNAUTHENTICATED");
-  await assertAgeVerified(user.ageVerifiedAt);
+  await assertAgeVerified(user);
   assertNotSelfExcluded(user.selfExcludedUntil);
   if (amountCents === 0) return;
-  if (!user.withdrawalWaivedAt) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
+  // Rules by country (flag `jurisdictions`): no paid draw where loot boxes are gambling, the waiver only in the EU/EEA.
+  const rules = await memberRules(user);
+  assertPaidDrawsAllowed(rules);
+  if (!user.withdrawalWaivedAt && rules.withdrawalWaiver) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
   if (user.weeklySpendLimitCents !== null && (await weeklySpendCents(tx, userId)) + amountCents > user.weeklySpendLimitCents) {
     throw new AppError("SPEND_LIMIT_REACHED");
   }
@@ -254,7 +258,8 @@ export async function cancelSubscription(userId: string, subscriptionId: string)
     const { count } = await prisma.subscription.updateMany({ where: { id: sub.id, status: "INCOMPLETE" }, data: { status: "ENDED", endedAt: now, endReason: "CANCELED" } });
     if (count > 0) effectiveAt = now;
   }
-  if (!effectiveAt || !(await isEnabled("subscriptionCancellation"))) return;
+  // The French confirmation only for members under French rules (flag `jurisdictions`; everyone while it is off).
+  if (!effectiveAt || !(await isEnabled("subscriptionCancellation")) || !(await memberRulesOf(userId)).frenchCancellation) return;
   await notifyCancellation(sub.id, now, effectiveAt, sub.status === "INCOMPLETE")
     .catch((e) => console.error("subscription cancellation mail failed", sub.id, e));
 }
@@ -305,9 +310,9 @@ export async function openFromSubscription(userId: string, subscriptionId: strin
       const [sub] = await tx.$queryRaw<{ credits: number; planId: string }[]>`
         SELECT "credits", "planId" FROM "Subscription" WHERE "id" = ${subscriptionId} AND "userId" = ${userId} FOR UPDATE`;
       if (!sub) throw new AppError("NOT_FOUND");
-      const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { ...ageSelect, selfExcludedUntil: true } });
       if (!user) throw new AppError("UNAUTHENTICATED");
-      await assertAgeVerified(user.ageVerifiedAt);
+      await assertAgeVerified(user);
       assertNotSelfExcluded(user.selfExcludedUntil);
       if (sub.credits < quantity) throw new AppError("NO_CREDITS", "Not enough cases left on this subscription.");
 
@@ -389,7 +394,7 @@ function endReasonOf(e: unknown): string {
     case "SELF_EXCLUDED": return "SELF_EXCLUDED";
     case "SPEND_LIMIT_REACHED": return "SPEND_LIMIT_REACHED";
     case "PLAN_UNAVAILABLE": return "PLAN_WITHDRAWN";
-    case "CASE_UNAVAILABLE": return "CASE_UNAVAILABLE";
+    case "CASE_UNAVAILABLE": case "NOT_AVAILABLE_IN_COUNTRY": return "CASE_UNAVAILABLE";
     case "UNAUTHENTICATED": case "AGE_NOT_VERIFIED": case "WITHDRAWAL_WAIVER_REQUIRED": return "ACCOUNT_CLOSED";
     default: return "PAYMENT_FAILED";
   }

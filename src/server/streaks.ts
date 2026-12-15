@@ -4,7 +4,7 @@ import { requireCreator } from "./creator";
 import { prisma } from "./db";
 import { fulfillInTx, STREAK_PROVIDER, type FulfillResult } from "./draw";
 import { AppError } from "./errors";
-import { assertAgeVerified } from "./flags";
+import { ageSelect, assertAgeVerified } from "./jurisdiction";
 import { assertNotSelfExcluded } from "./limit";
 import { IDEMPOTENCY_KEY_RE } from "./purchases";
 
@@ -136,9 +136,9 @@ export async function checkInStreak(userId: string, handle: string, today = stre
   const creator = await prisma.creator.findUnique({ where: { handle: handle.toLowerCase() } });
   if (!creator || !creator.active) throw new AppError("NOT_FOUND");
   if (creator.userId === userId) throw new AppError("OWN_CASE", "You can't keep a streak on your own page.");
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { ...ageSelect, selfExcludedUntil: true } });
   if (!user) throw new AppError("UNAUTHENTICATED");
-  await assertAgeVerified(user.ageVerifiedAt);
+  await assertAgeVerified(user);
   assertNotSelfExcluded(user.selfExcludedUntil);
 
   return prisma.$transaction(async (tx) => {
@@ -234,9 +234,9 @@ export async function openFromStreakReward(userId: string, rewardId: string, qua
       const [reward] = await tx.$queryRaw<{ credits: number; caseId: string }[]>`
         SELECT "credits", "caseId" FROM "StreakReward" WHERE "id" = ${rewardId} AND "userId" = ${userId} FOR UPDATE`;
       if (!reward) throw new AppError("NOT_FOUND");
-      const user = await tx.user.findUnique({ where: { id: userId }, select: { ageVerifiedAt: true, selfExcludedUntil: true } });
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { ...ageSelect, selfExcludedUntil: true } });
       if (!user) throw new AppError("UNAUTHENTICATED");
-      await assertAgeVerified(user.ageVerifiedAt);
+      await assertAgeVerified(user);
       assertNotSelfExcluded(user.selfExcludedUntil);
       if (reward.credits < quantity) throw new AppError("NO_CREDITS", "Not enough cases left on this reward.");
 

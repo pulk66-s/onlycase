@@ -8,7 +8,7 @@ import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { caseOpenable } from "./draw-pool";
 import { FREE_PROVIDERS, fulfillInTx, lockPurchase, type FulfillResult, type LockedPurchase } from "./draw";
 import { AppError } from "./errors";
-import { assertAgeVerified } from "./flags";
+import { assertAgeVerified, assertPaidDrawsAllowed, memberRules, type AgeFields } from "./jurisdiction";
 import { chargeTestBudget, isPlayMoney } from "./test-budget";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -54,12 +54,14 @@ export async function createPurchase(input: CreatePurchaseInput) {
     return await prisma.$transaction(async (tx) => {
       await applyDueLimit(tx, userId);
       // User lock: two simultaneous purchases cannot exceed the limit together.
-      const [user] = await tx.$queryRaw<{ ageVerifiedAt: Date | null; withdrawalWaivedAt: Date | null; selfExcludedUntil: Date | null; weeklySpendLimitCents: number | null }[]>`
-        SELECT "ageVerifiedAt", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+      const [user] = await tx.$queryRaw<(AgeFields & { withdrawalWaivedAt: Date | null; selfExcludedUntil: Date | null; weeklySpendLimitCents: number | null })[]>`
+        SELECT "ageVerifiedAt", "adultDeclaredAt", "firstCountry", "lastCountry", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       if (!user) throw new AppError("UNAUTHENTICATED");
-      await assertAgeVerified(user.ageVerifiedAt);
+      await assertAgeVerified(user);
       assertNotSelfExcluded(user.selfExcludedUntil);
-      if (!user.withdrawalWaivedAt) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
+      // Rules by country (flag `jurisdictions`): the waiver only in the EU/EEA, no paid draw where loot boxes are gambling.
+      const rules = await memberRules(user);
+      if (!user.withdrawalWaivedAt && rules.withdrawalWaiver) throw new AppError("WITHDRAWAL_WAIVER_REQUIRED", "Confirm that you want immediate delivery and waive your right of withdrawal before your first purchase.");
 
       const kase = await tx.case.findUnique({ where: { slug: caseSlug }, include: { series: { include: { creator: true } } } });
       if (!kase) throw new AppError("NOT_FOUND");
@@ -68,6 +70,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
       if (!(await caseOpenable(tx, kase))) throw new AppError("CASE_UNAVAILABLE");
 
       const amountCents = quantity === 10 ? kase.bundlePriceCents : kase.priceCents;
+      if (amountCents > 0) assertPaidDrawsAllowed(rules);
       if (user.weeklySpendLimitCents !== null) {
         const spent = await weeklySpendCents(tx, userId);
         if (spent + amountCents > user.weeklySpendLimitCents) throw new AppError("SPEND_LIMIT_REACHED");

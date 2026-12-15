@@ -50,11 +50,11 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 35 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws, dsa, retainDeletedIdentity and newsletter", async () => {
+  it("lists the 36 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws, dsa, retainDeletedIdentity, newsletter and jurisdictions", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(35);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity", "newsletter"]);
-    expect(list.at(-1)).toMatchObject({ key: "newsletter", label: "Weekly newsletter", enabled: false });
+    expect(list).toHaveLength(36);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity", "newsletter", "jurisdictions"]);
+    expect(list.at(-1)).toMatchObject({ key: "jurisdictions", label: "Rules by country", enabled: false });
   });
 
   it("journals only real changes", async () => {

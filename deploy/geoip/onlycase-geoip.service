@@ -1,0 +1,8 @@
+[Unit]
+Description=OnlyCase: update the country database (DB-IP Lite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/geoip-update /srv/onlycase/geoip/country.mmdb

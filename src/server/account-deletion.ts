@@ -168,6 +168,8 @@ export async function eraseAccountData(userId: string): Promise<{ erasureDeferre
         googleId: null,
         emailVerifiedAt: null,
         ageVerifiedAt: null,
+        firstCountry: null,
+        lastCountry: null,
         weeklySpendLimitCents: null,
         tradingOptInAt: null,
         referralCode: null,

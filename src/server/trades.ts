@@ -5,7 +5,7 @@ import { parseTiers } from "@/lib/rarity";
 import { completeSeriesIfDone } from "./collection";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
-import { assertAgeVerified, isEnabled } from "./flags";
+import { ageOk, ageOkWhere, ageSelect, assertAgeVerified } from "./jurisdiction";
 import { mediaUrls, type MediaUrls } from "./media-url";
 import { rateLimit } from "./ratelimit";
 
@@ -27,10 +27,11 @@ export const MAX_PENDING_SENT = 10;
 const TRADABLE_SERIES = ["LIVE", "ARCHIVED"] as const;
 
 const tradablePhoto = { isBonus: false, hiddenAt: null, pendingAt: null, series: { status: { in: [...TRADABLE_SERIES] } } } satisfies Prisma.PhotoWhereInput;
-/** Members who can take part in a trade right now (verified age only while the `ageVerification` flag is on). */
+/** Members who can take part in a trade right now (age good enough while the `ageVerification` flag is on, see ageOk). */
 async function activeTrader(): Promise<Prisma.UserWhereInput> {
   const base = { tradingOptInAt: { not: null }, bannedAt: null, deletedAt: null } satisfies Prisma.UserWhereInput;
-  return (await isEnabled("ageVerification")) ? { ...base, ageVerifiedAt: { not: null } } : base;
+  const age = await ageOkWhere();
+  return age ? { ...base, AND: [age] } : base;
 }
 
 const photoSelect = { id: true, number: true, title: true, rarity: true, storageKey: true, hiddenAt: true, series: { select: { slug: true, title: true, rarities: true } } } as const;
@@ -92,9 +93,9 @@ async function blockedBetween(a: string, b: string) {
 }
 
 async function requireTrader(userId: string) {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { tradingOptInAt: true, ageVerifiedAt: true } });
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { tradingOptInAt: true, ...ageSelect } });
   if (!u) throw new AppError("UNAUTHENTICATED");
-  await assertAgeVerified(u.ageVerifiedAt);
+  await assertAgeVerified(u);
   if (!u.tradingOptInAt) throw new AppError("TRADING_OPT_IN_REQUIRED", "Turn trading on first.");
 }
 
@@ -103,8 +104,8 @@ async function requireTrader(userId: string) {
 /** Turning trading off withdraws every open offer, sent or received. */
 export async function setTradingOptIn(userId: string, on: boolean) {
   await prisma.$transaction(async (tx) => {
-    const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { tradingOptInAt: true, ageVerifiedAt: true } });
-    if (on) await assertAgeVerified(u.ageVerifiedAt);
+    const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { tradingOptInAt: true, ...ageSelect } });
+    if (on) await assertAgeVerified(u);
     if (on === (u.tradingOptInAt !== null)) return;
     await tx.user.update({ where: { id: userId }, data: { tradingOptInAt: on ? new Date() : null } });
     if (!on) await closeOpenTrades(tx, userId);
@@ -286,7 +287,7 @@ export const HISTORY_LIMIT = 30;
 
 /** My trading page: whether I trade, offers received and sent (with whether they can still go through), recent history. */
 export async function listTrades(userId: string) {
-  const me = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tradingOptInAt: true, ageVerifiedAt: true } });
+  const me = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { tradingOptInAt: true, ...ageSelect } });
   const include = {
     sender: { select: { username: true } }, recipient: { select: { username: true } },
     items: { include: { photo: { select: { ...photoSelect, isBonus: true, hiddenAt: true, series: { select: { ...photoSelect.series.select, status: true } } } } } },
@@ -330,7 +331,7 @@ export async function listTrades(userId: string) {
   const pendingViews = open.map(view);
   return {
     optedIn: me.tradingOptInAt !== null,
-    canTrade: me.ageVerifiedAt !== null || !(await isEnabled("ageVerification")),
+    canTrade: await ageOk(me),
     received: pendingViews.filter((o) => !o.sent),
     sent: pendingViews.filter((o) => o.sent),
     history: closed.map(view),

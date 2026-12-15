@@ -10,6 +10,7 @@ import { FREE_PROVIDERS } from "./draw";
 import { AppError } from "./errors";
 import { REMOVED_TITLE, shownPhoto, takenDownPhoto } from "./legal-hold";
 import { isEnabled } from "./flags";
+import { memberRules } from "./jurisdiction";
 import { weeklySpendCents } from "./purchases";
 import { assertStrongPassword, hashPassword, verifyPassword } from "./password";
 
@@ -19,6 +20,7 @@ export const MAX_WEEKLY_LIMIT_CENTS = 50_000;
 export async function getProfile(userId: string) {
   await applyDueLimit(prisma, userId);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const rules = await memberRules(user);
   const [spentWeek, spentTotal, purchases, byRarity, items, shards, completions] = await Promise.all([
     weeklySpendCents(prisma, userId),
     prisma.purchase.aggregate({ where: { userId, status: { in: ["PAID", "FULFILLED"] } }, _sum: { amountCents: true } }),
@@ -48,8 +50,11 @@ export async function getProfile(userId: string) {
     email: user.email,
     memberSince: user.createdAt,
     ageVerifiedAt: user.ageVerifiedAt,
+    /** "declared": the member's country only asks for the adult box of the sign-up (rules by country, flag `jurisdictions`). */
+    ageCheck: rules.ageCheck,
     emailVerifiedAt: user.emailVerifiedAt,
-    withdrawalWaived: user.withdrawalWaivedAt !== null,
+    /** Also true where the waiver isn't asked (outside the EU/EEA), so the app doesn't show it before a purchase. */
+    withdrawalWaived: user.withdrawalWaivedAt !== null || !rules.withdrawalWaiver,
     termsOutdated: termsOutdated(user.termsVersion, user.locale),
     hasPassword: user.passwordHash !== null,
     googleLinked: user.googleId !== null,
@@ -188,7 +193,7 @@ export async function exportUserData(userId: string) {
   const [user, purchases, openings, inventory, shards, shardTx, seeds, conversations, blocks, photoReports, seriesReports, messageReports, invoices, creator] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, weeklySpendLimitCents: true, tradingOptInAt: true, referralCode: true, referralCredits: true, referredBy: { select: { username: true } } },
+      select: { email: true, username: true, role: true, createdAt: true, ageVerifiedAt: true, adultDeclaredAt: true, termsAcceptedAt: true, termsVersion: true, withdrawalWaivedAt: true, firstCountry: true, lastCountry: true, weeklySpendLimitCents: true, tradingOptInAt: true, referralCode: true, referralCredits: true, referredBy: { select: { username: true } } },
     }),
     prisma.purchase.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { id: true, quantity: true, amountCents: true, currency: true, status: true, provider: true, createdAt: true, paidAt: true } }),
     prisma.opening.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { purchaseId: true, index: true, nonce: true, rarity: true, isNew: true, shardsGained: true, createdAt: true, photo: { select: { id: true, number: true, title: true, series: { select: { takenDownAt: true } } } } } }),
