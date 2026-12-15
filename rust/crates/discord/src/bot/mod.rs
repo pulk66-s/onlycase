@@ -79,6 +79,12 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
             tracing::warn!("leaving guild {} ({})", g.id, g.name);
             g.id.leave(&ctx.http).await?;
         }
+        // The OnlyCase server became reachable (the bot was just invited, or Discord sent it again after a reconnection):
+        // register the commands there. Idempotent.
+        FullEvent::GuildCreate { guild: g, .. } => {
+            poise::builtins::register_in_guild(ctx, &framework.options.commands, g.id).await?;
+            tracing::info!("commands registered in {}", g.id);
+        }
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && !new_member.user.bot => {
             let id = new_member.user.id;
             let rules = data.setup.read().await.channel(Chan::Rules);
@@ -139,8 +145,11 @@ pub async fn run(platform: Arc<Platform>, config: Arc<Config>, events: Unbounded
         .setup(move |ctx, ready, framework| {
             Box::pin(async move {
                 let guild = GuildId::new(data.config.guild_id);
-                poise::builtins::register_in_guild(ctx, &framework.options().commands, guild).await?;
-                tracing::info!("connected as {}, commands registered in {guild}", ready.user.name);
+                // Not on the server yet (bot not invited): keep going, the commands are registered when it joins.
+                match poise::builtins::register_in_guild(ctx, &framework.options().commands, guild).await {
+                    Ok(()) => tracing::info!("connected as {}, commands registered in {guild}", ready.user.name),
+                    Err(e) => tracing::warn!("connected as {}, but the commands could not be registered in {guild} ({e}): invite the bot", ready.user.name),
+                }
                 // The setup runs once per process, but stay safe: start the jobs only once.
                 if !data.started.swap(true, Ordering::SeqCst) {
                     let rx = data.events.lock().unwrap().take();
