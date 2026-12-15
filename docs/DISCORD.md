@@ -110,12 +110,11 @@ compte OnlyCase ; ils restent tant que le serveur existe.
 
 ### 2. Serveur OnlyCase
 
-```sh
-# /srv/onlycase/discord.env (root:onlycase, 640), depuis deploy/discord/discord.env.example
-DISCORD_TOKEN=…
-DISCORD_LINK_SECRET=$(openssl rand -hex 32)
-GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)
-```
+`install.sh` crée `/srv/onlycase/discord.env` (root:onlycase, 640) au premier passage : `DATABASE_URL`, `APP_URL`,
+`NODE_ENV` et `SUPER_ADMIN_EMAIL` recopiés du `.env` du site, `DISCORD_LINK_SECRET` et `GITHUB_WEBHOOK_SECRET` générés sur
+place, `DISCORD_TOKEN` vide. Le bot ne lit **jamais** le `.env` du site : systemd lui cache tout `/srv/onlycase` (clés,
+médias, sauvegardes) sauf son dossier. Pour le jeton : `sudo nano /srv/onlycase/discord.env` puis
+`sudo systemctl restart onlycase-discord`.
 
 Ajouter `deploy/discord/nginx-location.conf` dans le bloc `server` HTTPS du site, puis `sudo nginx -t && sudo systemctl reload nginx`.
 

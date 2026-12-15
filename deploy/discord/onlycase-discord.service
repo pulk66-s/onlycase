@@ -1,8 +1,10 @@
 # Installed as /etc/systemd/system/onlycase-discord.service by deploy/discord/install.sh (docs/DISCORD.md).
 # The Discord bot and its small web side (/discord/lier, /discord/github) in one Rust binary, built on the PC (the server
 # never builds) and copied to /srv/onlycase/discord/onlycase-discord.
-# It reads the site's environment (DATABASE_URL, APP_URL…) and its own variables from /srv/onlycase/discord.env
-# (DISCORD_TOKEN, DISCORD_LINK_SECRET, GITHUB_WEBHOOK_SECRET…), readable by root and onlycase only.
+# Its whole environment is /srv/onlycase/discord.env (root:onlycase, 640): the four variables of the site it needs
+# (DATABASE_URL, APP_URL, NODE_ENV, SUPER_ADMIN_EMAIL, copied by install.sh) and its own (DISCORD_TOKEN,
+# DISCORD_LINK_SECRET, GITHUB_WEBHOOK_SECRET…). It never reads the site's .env: the bot has no business with the keys
+# in it (TWO_FACTOR_KEY, MODEL_RELEASE_KEY, SEED_MASTER_KEY…), and /srv/onlycase is hidden from it but for its own folder.
 # Independent of the blue-green instances: a deploy of the site never restarts it, and it keeps working (#statut) while
 # the site is down.
 [Unit]
@@ -14,7 +16,7 @@ Requires=postgresql.service
 [Service]
 User=onlycase
 WorkingDirectory=/srv/onlycase/discord
-EnvironmentFile=/srv/onlycase/.env
+# Read by systemd before the sandbox below is set up.
 EnvironmentFile=/srv/onlycase/discord.env
 ExecStart=/srv/onlycase/discord/onlycase-discord
 Restart=always
@@ -25,6 +27,10 @@ MemoryMax=200M
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
+# /srv/onlycase (the site's .env and its backups, the media, the releases) is an empty read-only tmpfs for the bot, with
+# only its own folder put back.
+TemporaryFileSystem=/srv/onlycase:ro
+BindReadOnlyPaths=/srv/onlycase/discord
 PrivateTmp=true
 PrivateDevices=true
 ProtectKernelTunables=true
