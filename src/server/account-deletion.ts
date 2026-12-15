@@ -150,6 +150,7 @@ export async function eraseAccountData(userId: string): Promise<{ erasureDeferre
     await tx.combatGame.deleteMany({ where: { userId } });
     await tx.combatProgress.deleteMany({ where: { userId } });
     await tx.betaPoint.deleteMany({ where: { userId } });
+    await tx.discordLink.deleteMany({ where: { userId } }); // the link to a Discord account (flag discord): the bot then removes the roles
     await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
     await tx.rateLimitHit.deleteMany({ where: { key: `login-alert:${userId}` } }); // the new sign-in alert's hourly counter
     await tx.emailLog.deleteMany({ where: { to: user.email.toLowerCase() } });

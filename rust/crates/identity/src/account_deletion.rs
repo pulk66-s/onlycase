@@ -199,6 +199,8 @@ pub async fn erase_account_data(p: &Platform, user_id: &str) -> Result<(bool, bo
         r#"DELETE FROM "CombatGame" WHERE "userId" = $1"#,
         r#"DELETE FROM "CombatProgress" WHERE "userId" = $1"#,
         r#"DELETE FROM "BetaPoint" WHERE "userId" = $1"#,
+        // The link to a Discord account (flag discord): the bot then removes the member's roles.
+        r#"DELETE FROM "DiscordLink" WHERE "userId" = $1"#,
         r#"DELETE FROM "UserBlock" WHERE "blockerId" = $1 OR "blockedId" = $1"#,
         // The new sign-in alert's hourly counter (flag loginAlerts).
         r#"DELETE FROM "RateLimitHit" WHERE "key" = 'login-alert:' || $1"#,

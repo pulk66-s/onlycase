@@ -50,11 +50,11 @@ describe("feature flags", () => {
     await expect(buy()).resolves.toMatchObject({ status: "PENDING" });
   });
 
-  it("lists the 36 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws, dsa, retainDeletedIdentity, newsletter and jurisdictions", async () => {
+  it("lists the 37 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws, dsa, retainDeletedIdentity, newsletter, jurisdictions and discord", async () => {
     const list = await listFlags();
-    expect(list).toHaveLength(36);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity", "newsletter", "jurisdictions"]);
-    expect(list.at(-1)).toMatchObject({ key: "jurisdictions", label: "Rules by country", enabled: false });
+    expect(list).toHaveLength(37);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity", "newsletter", "jurisdictions", "discord"]);
+    expect(list.at(-1)).toMatchObject({ key: "discord", label: "Discord", enabled: false });
   });
 
   it("journals only real changes", async () => {

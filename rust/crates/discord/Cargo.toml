@@ -1,0 +1,36 @@
+[package]
+name = "discord"
+description = "The OnlyCase Discord bot: community management (welcome, linked accounts and their roles, moderation, tickets) and the public echo of the work on OnlyCase (drafts for #devlog and #annonces, incidents in #statut). Never shows a photo, never sells or opens anything."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "onlycase-discord"
+path = "src/main.rs"
+
+[dependencies]
+platform.workspace = true
+engagement.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["signal", "net"] }
+axum.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+url.workspace = true
+subtle = "2"
+poise = "0.7.1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+
+[dev-dependencies]
+test-support.workspace = true
+tower.workspace = true
+http-body-util.workspace = true
