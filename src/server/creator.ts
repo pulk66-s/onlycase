@@ -11,13 +11,13 @@ import { releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
 import { interpolate, type Vars } from "@/i18n/config";
 import { AppError } from "./errors";
-import { isEnabled } from "./flags";
+import { getFlags, isEnabled, requireFlag } from "./flags";
 import { assertAgeVerified } from "./jurisdiction";
 import { kycState } from "./kyc";
 import { isPhotoHeld, isSeriesHeld } from "./legal-hold";
 import { checkDepicted, deleteReleaseFiles, depictedForStudio, saveDepicted } from "./model-releases";
 import type { DepictedInput } from "@/lib/model-releases";
-import { mediaUrls, seriesCoverUrl } from "./media-url";
+import { caseCoverUrl, dropCoverUrl, mediaUrls, seriesCoverUrl } from "./media-url";
 import { notifyReview } from "./review-alerts";
 import { deleteImage, saveImage, storedSize } from "./storage";
 import { assertDraftRoom, openUpload } from "./storage-quota";
@@ -168,12 +168,13 @@ export async function deleteSeries(userId: string, seriesId: string) {
   if (purchases > 0) throw new AppError("SERIES_LOCKED", "This collection already has purchases.");
   // A draft never went online: its model releases (if any) go with it. The rows cascade; the encrypted files are removed here.
   const releases = await prisma.modelRelease.findMany({ where: { seriesId }, select: { storageKey: true } });
+  const caseCovers = await prisma.case.findMany({ where: { seriesId, coverKey: { not: null } }, select: { coverKey: true } });
   await orNotFound(prisma.$transaction([
     prisma.case.deleteMany({ where: { seriesId } }),
     prisma.photo.deleteMany({ where: { seriesId } }),
     prisma.series.delete({ where: { id: seriesId } }),
   ]));
-  await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey), deleteReleaseFiles(releases.map((r) => r.storageKey))]);
+  await Promise.all([...photos.map((p) => deleteImage(p.storageKey)), deleteImage(series.coverKey), ...caseCovers.map((c) => deleteImage(c.coverKey)), deleteReleaseFiles(releases.map((r) => r.storageKey))]);
 }
 
 export async function setCover(userId: string, seriesId: string, image: Buffer) {
@@ -541,6 +542,35 @@ export async function deleteCase(userId: string, caseId: string) {
     throw new AppError("SERIES_LOCKED", "A subscription gives openings of this draw: delete or withdraw the subscription first.");
   }
   await prisma.case.delete({ where: { id: caseId } });
+  await deleteImage(kase.coverKey);
+}
+
+/**
+ * The drop's own image (flag `caseCovers`), shown wherever the drop is instead of the collection's cover. Like the cover, it is
+ * cosmetic and public behind the login: it can change at any time, even after purchases, and counts in the storage quota.
+ */
+export async function setCaseCover(userId: string, caseId: string, image: Buffer) {
+  await requireFlag("caseCovers");
+  const kase = await ownedCase(userId, caseId);
+  const quota = await openUpload(userId, "cover", image.length);
+  const key = await saveImage(image, "cover");
+  try {
+    if (quota) await quota.commit(await storedSize(key));
+    await prisma.case.update({ where: { id: kase.id }, data: { coverKey: key } });
+  } catch (e) {
+    // Never leave an orphan file behind; a drop deleted meanwhile (P2025): same cleanup, NOT_FOUND.
+    await deleteImage(key);
+    throw isMissingRow(e) ? new AppError("NOT_FOUND") : e;
+  }
+  await deleteImage(kase.coverKey);
+}
+
+/** Back to the collection's cover. Allowed even while `caseCovers` is off, so a creator can always take an image down. */
+export async function removeCaseCover(userId: string, caseId: string) {
+  const kase = await ownedCase(userId, caseId);
+  if (!kase.coverKey) return;
+  await orNotFound(prisma.case.update({ where: { id: kase.id }, data: { coverKey: null } }));
+  await deleteImage(kase.coverKey);
 }
 
 /* ---------- Publication ---------- */
@@ -656,6 +686,8 @@ export async function getStudio(userId: string) {
         for (const p of s.photos) if (!p.isBonus && !p.pendingAt) counts[p.rarity] = (counts[p.rarity] ?? 0) + 1;
         return {
           id: c.id, slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents, active: c.active,
+          /** The drop's own image (flag `caseCovers`), null when it shows the collection's cover. */
+          coverUrl: c.coverKey ? caseCoverUrl(c.slug) : null,
           ratesPercent: cfg.rates.map((r) => Math.round(r * 10_000) / 100),
           pity: {
             topHard: cfg.pity.hard >= PITY_DISABLED ? null : cfg.pity.hard,
@@ -680,9 +712,11 @@ export async function listMarketplace() {
     orderBy: { createdAt: "desc" },
     include: { series: { include: { creator: true, photos: { where: { isBonus: false, ...releasedPhoto }, select: { rarity: true } } } } },
   });
+  const on = (await getFlags()).caseCovers;
   return cases.map((c) => ({
     slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
-    series: { slug: c.series.slug, title: c.series.title, photoCount: c.series.photos.length, coverUrl: c.series.coverKey ? seriesCoverUrl(c.series.slug) : null },
+    // A drop's listing shows the drop's own image when it has one (flag `caseCovers`), else the collection's cover.
+    series: { slug: c.series.slug, title: c.series.title, photoCount: c.series.photos.length, coverUrl: dropCoverUrl(c, c.series, on) },
     creator: { handle: c.series.creator.handle, displayName: c.series.creator.displayName },
     tiers: parseTiers(c.series.rarities).map((t) => ({ label: t.label, color: t.color, count: c.series.photos.filter((p) => p.rarity === t.key).length })),
   }));

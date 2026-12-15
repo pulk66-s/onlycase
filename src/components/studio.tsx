@@ -208,7 +208,7 @@ const parsePct = (v: string) => parseFloat(v.replace(",", "."));
 /** True when the collection uses anything beyond the basics: the simple view would hide it, so we start in the full view. Per-photo rarities are not "custom": the simple view handles them with the default rarities. */
 function isCustomized(s: StudioSeries) {
   return (
-    s.photos.some((p) => p.isBonus) || s.cases.length > 1 || !!s.description || !!s.coverUrl ||
+    s.photos.some((p) => p.isBonus) || s.cases.length > 1 || !!s.description || !!s.coverUrl || s.cases.some((c) => !!c.coverUrl) ||
     JSON.stringify(s.tiers) !== JSON.stringify(DEFAULT_TIERS)
   );
 }
@@ -636,6 +636,35 @@ function TiersEditor({ s, counts, draft, run }: { s: StudioSeries; counts: Recor
 }
 
 /** Drop editor: name, price, odds per rarity and pity. Without `c`, creates a new drop. */
+/** The drop's own image (flag `caseCovers`): shown wherever the drop is, instead of the collection's cover. */
+function CaseImage({ c, seriesCoverUrl, run }: { c: StudioCase; seriesCoverUrl: string | null; run: Run }) {
+  const t = useT();
+  const flags = useFlags();
+  const ref = useRef<HTMLInputElement>(null);
+  // Flag off: only a drop that already has an image shows the block, so its creator can still take it down.
+  if (!flags.caseCovers && !c.coverUrl) return null;
+  const shown = c.coverUrl ?? seriesCoverUrl;
+  const upload = (file: File | undefined) => {
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    void run(() => api(`/api/creator/cases/${c.id}/cover`, { method: "POST", body: fd }), t("Drop image saved ✓"));
+  };
+  return (
+    <div className="coverbox">
+      <div className="cover big">{shown ? <img src={shown} alt={t("Drop image")} /> : <span>{t("No cover")}</span>}</div>
+      <div>
+        <p className="note"><b>{t("Public")}</b> {c.coverUrl ? t("image of this drop, shown instead of the collection's cover: pick a non-explicit image.") : t("this drop shows the collection's cover. Give it its own image (a portrait, a profile picture…): pick a non-explicit image.")}</p>
+        <input ref={ref} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+        <div className="row">
+          {flags.caseCovers && <button className="btn btn-outline btn-sm" onClick={() => ref.current?.click()}>{c.coverUrl ? t("Change the drop image") : t("Add a drop image")}</button>}
+          {c.coverUrl && <button className="auth-link" onClick={() => void run(() => api(`/api/creator/cases/${c.id}/cover`, json("DELETE")), t("Back to the collection's cover"))}>{t("Use the collection's cover")}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
   tiers: TierDef[]; counts: Record<string, number>; suggested: StudioSeries["suggested"]; c?: StudioCase; series?: StudioSeries; seriesId?: string; run: Run;
 }) {
@@ -684,6 +713,7 @@ function CaseEditor({ tiers, counts, suggested, c, series, seriesId, run }: {
         <label className="inline-label">{t("Price ×10 (€)")}<input type="text" inputMode="decimal" value={bundle} onChange={(e) => setBundle(e.target.value)} /></label>
       </div>
       {priceErr && <p className="auth-msg error">{priceErr}</p>}
+      {c && <CaseImage c={c} seriesCoverUrl={series?.coverUrl ?? null} run={run} />}
 
       <div className="ratebox">
         <div className="row between">

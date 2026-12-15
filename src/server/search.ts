@@ -3,7 +3,8 @@ import { craftCostOf } from "@/lib/draw/config";
 import { parseTiers } from "@/lib/rarity";
 import { releasedPhoto } from "./collection";
 import { prisma } from "./db";
-import { seriesCoverUrl } from "./media-url";
+import { getFlags } from "./flags";
+import { dropCoverUrl, seriesCoverUrl } from "./media-url";
 import { rateLimit } from "./ratelimit";
 
 /**
@@ -80,13 +81,14 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
   const type = favouritesOnly ? "cases" : f.type ?? "all";
   const sort = f.sort ?? (favouritesOnly ? "recent" : "relevance");
   const now = Date.now();
+  const coversOn = (await getFlags()).caseCovers;
 
   const rows = await prisma.case.findMany({
     where: favouritesOnly
       ? { favourites: { some: { userId } }, series: { status: { not: "DRAFT" }, takenDownAt: null } }
       : { active: true, series: { status: "LIVE", creator: { active: true } } },
     select: {
-      id: true, slug: true, name: true, priceCents: true, bundlePriceCents: true, active: true, createdAt: true, drawConfig: true,
+      id: true, slug: true, name: true, priceCents: true, bundlePriceCents: true, active: true, createdAt: true, drawConfig: true, coverKey: true,
       favourites: { where: { userId }, select: { createdAt: true } },
       series: {
         select: {
@@ -127,7 +129,7 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
       craftable: onSale && s.creator.userId !== userId && cost !== null && (balanceOf.get(s.id) ?? 0) >= cost,
       hit: {
         slug: r.slug, name: r.name, priceCents: r.priceCents, bundlePriceCents: r.bundlePriceCents, createdAt: r.createdAt,
-        series: { slug: s.slug, title: s.title, photoCount: total, coverUrl: s.coverKey ? seriesCoverUrl(s.slug) : null },
+        series: { slug: s.slug, title: s.title, photoCount: total, coverUrl: dropCoverUrl(r, s, coversOn) },
         creator: { handle: s.creator.handle, displayName: s.creator.displayName },
         tiers: parseTiers(s.rarities).map((t) => ({ label: t.label, color: t.color, count: s.photos.filter((p) => p.rarity === t.key).length })),
         onSale,

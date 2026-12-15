@@ -2,7 +2,7 @@ import type { ModerationActionType, ReportReason } from "@/generated/prisma/clie
 import { Prisma } from "@/generated/prisma/client";
 import { prisma, type Tx } from "./db";
 import { AppError } from "./errors";
-import { mediaUrls, seriesCoverUrl } from "./media-url";
+import { caseCoverUrl, mediaUrls, seriesCoverUrl } from "./media-url";
 import { rateLimit } from "./ratelimit";
 import { notifyReview } from "./review-alerts";
 import { addBan, CONTENT_CLAUSE, noEffects, reportStatementTx, sendStatements } from "./dsa";
@@ -325,13 +325,14 @@ export async function listPendingSeries(viewerId: string) {
     select: {
       id: true, title: true, description: true, rightsAttestedAt: true, createdAt: true,
       creator: { select: { handle: true, displayName: true, kycVerifiedAt: true } },
-      cases: { select: { name: true, priceCents: true } },
+      cases: { select: { slug: true, name: true, priceCents: true, coverKey: true } },
       photos: { orderBy: { number: "asc" }, select: { id: true, number: true, title: true, rarity: true, isBonus: true } },
     },
   });
   return rows.map((s) => ({
     id: s.id, title: s.title, description: s.description, submittedAt: s.rightsAttestedAt, creator: s.creator.handle, creatorName: s.creator.displayName, kycVerified: s.creator.kycVerifiedAt !== null,
-    cases: s.cases, photos: s.photos.map((p) => ({ ...p, imageUrl: urls.photo(p.id, "thumb"), fullUrl: urls.photo(p.id) })),
+    // Each drop's own image (flag `caseCovers`): public once approved, so the reviewer sees it too.
+    cases: s.cases.map((c) => ({ name: c.name, priceCents: c.priceCents, coverUrl: c.coverKey ? caseCoverUrl(c.slug) : null })), photos: s.photos.map((p) => ({ ...p, imageUrl: urls.photo(p.id, "thumb"), fullUrl: urls.photo(p.id) })),
   }));
 }
 

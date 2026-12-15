@@ -2,12 +2,13 @@ import { parseDrawConfig, rareFromOf } from "@/lib/draw/config";
 import { readOpeningFx } from "@/lib/opening-fx";
 import { parseTiers } from "@/lib/rarity";
 import { getCurrentUser } from "@/server/auth";
+import { getFlags } from "@/server/flags";
 import { prisma } from "@/server/db";
 import { drawExclusions, emptyRarities } from "@/server/draw-pool";
 import { AppError } from "@/server/errors";
 import { handle } from "@/server/http";
 import { hiddenInReview } from "@/server/review-visibility";
-import { photoPreviewUrl, seriesCoverUrl } from "@/server/media-url";
+import { dropCoverUrl, photoPreviewUrl } from "@/server/media-url";
 import { getUserCaseState, rarityRates } from "@/server/stats";
 import { streakCreditsFor } from "@/server/streaks";
 import { listPublicPlans, subscriptionCreditsFor } from "@/server/subscriptions";
@@ -69,7 +70,8 @@ export const GET = handle(async (_req, ctx: RouteContext<"/api/cases/[slug]">) =
     },
     series: {
       slug: kase.series.slug, title: kase.series.title, description: kase.series.description, photoCount: drawable.length,
-      coverUrl: kase.series.coverKey ? seriesCoverUrl(kase.series.slug) : null,
+      // The drop's own image when it has one (flag `caseCovers`), else the collection's cover.
+      coverUrl: dropCoverUrl(kase, kase.series, (await getFlags()).caseCovers),
       /** The viewer may report the collection: on public view and not theirs (see reportSeries). */
       canReport: !!user && kase.series.creator.userId !== user.id && (kase.series.status === "LIVE" || kase.series.status === "ARCHIVED"),
     },
