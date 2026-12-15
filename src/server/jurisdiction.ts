@@ -4,9 +4,9 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { isEnabled } from "./flags";
 
-/** The account columns the rules are worked out from. */
-export type CountryFields = { firstCountry: string | null; lastCountry: string | null };
-export const countrySelect = { firstCountry: true, lastCountry: true } as const;
+/** The account column the rules are worked out from: the country of the member's latest request (current location). */
+export type CountryFields = { lastCountry: string | null };
+export const countrySelect = { lastCountry: true } as const;
 
 /** A member's rules: the French ones for everybody while the `jurisdictions` flag is off. */
 export async function memberRules(u: CountryFields): Promise<Rules> {
@@ -20,8 +20,9 @@ export async function memberRulesOf(userId: string): Promise<Rules> {
 }
 
 /**
- * Remembers where a successful sign-in came from: lastCountry every time, firstCountry the first time only. Recorded whether
- * the flag is on or not, so the rules are right as soon as it is switched on. Never throws: a sign-in never fails for it.
+ * Remembers where the member is now: lastCountry (the rules follow it), and firstCountry the first time (information only).
+ * Called on every successful sign-in and on every signed-in request whose country changed (getCurrentUser), whether the
+ * flag is on or not. Never throws: a request never fails for it.
  */
 export async function rememberCountry(userId: string, country: string | null | undefined) {
   const c = normalizeCountry(country);
@@ -63,12 +64,7 @@ export async function assertAgeVerified(u: AgeFields, message?: string) {
 export async function ageOkWhere(): Promise<Prisma.UserWhereInput | null> {
   if (!(await isEnabled("ageVerification"))) return null;
   if (!(await isEnabled("jurisdictions"))) return { ageVerifiedAt: { not: null } };
-  // Declared is enough only when both recorded countries ask for no verification (a null country is strict).
+  // Declared is enough only where the member is now asks for no verification (an unknown country is strict).
   const strict = [...FRANCE, ...jurisdictionConfig().verifiedAge];
-  return {
-    OR: [
-      { ageVerifiedAt: { not: null } },
-      { adultDeclaredAt: { not: null }, firstCountry: { not: null, notIn: strict }, lastCountry: { not: null, notIn: strict } },
-    ],
-  };
+  return { OR: [{ ageVerifiedAt: { not: null } }, { adultDeclaredAt: { not: null }, lastCountry: { not: null, notIn: strict } }] };
 }

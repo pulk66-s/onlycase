@@ -55,7 +55,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
       await applyDueLimit(tx, userId);
       // User lock: two simultaneous purchases cannot exceed the limit together.
       const [user] = await tx.$queryRaw<(AgeFields & { withdrawalWaivedAt: Date | null; selfExcludedUntil: Date | null; weeklySpendLimitCents: number | null })[]>`
-        SELECT "ageVerifiedAt", "adultDeclaredAt", "firstCountry", "lastCountry", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+        SELECT "ageVerifiedAt", "adultDeclaredAt", "lastCountry", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
       if (!user) throw new AppError("UNAUTHENTICATED");
       await assertAgeVerified(user);
       assertNotSelfExcluded(user.selfExcludedUntil);

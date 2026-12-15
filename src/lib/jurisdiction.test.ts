@@ -32,11 +32,11 @@ describe("rules by country", () => {
     expect(rulesFor("FR", jurisdictionConfig({ JURISDICTION_VERIFIED_AGE: "BR" }))).toEqual(STRICT_RULES);
   });
 
-  it("applies the strictest of the first and the last country", () => {
-    expect(memberRulesFrom({ firstCountry: "FR", lastCountry: "BR" }, config)).toEqual(STRICT_RULES);
-    expect(memberRulesFrom({ firstCountry: "BR", lastCountry: null }, config)).toEqual(STRICT_RULES);
-    expect(memberRulesFrom({ firstCountry: "BR", lastCountry: "BE" }, config)).toEqual({ ageCheck: "declared", withdrawalWaiver: true, frenchCancellation: false, paidDraws: false });
-    expect(strictest(rulesFor("BR", config), rulesFor("CH", config))).toEqual(rulesFor("BR", config));
+  it("follows where the member is now", () => {
+    expect(memberRulesFrom({ lastCountry: "BR" }, config)).toEqual(rulesFor("BR", config));
+    expect(memberRulesFrom({ lastCountry: "FR" }, config)).toEqual(STRICT_RULES);
+    expect(memberRulesFrom({ lastCountry: null }, config)).toEqual(STRICT_RULES);
+    expect(strictest(rulesFor("BR", config), rulesFor("BE", config))).toEqual({ ageCheck: "declared", withdrawalWaiver: true, frenchCancellation: false, paidDraws: false });
   });
 
   it("normalizes country codes", () => {

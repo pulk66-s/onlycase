@@ -164,7 +164,7 @@ type ChargeableUser = AgeFields & {
 async function lockChargeableUser(tx: Tx, userId: string, amountCents: number) {
   await applyDueLimit(tx, userId);
   const [user] = await tx.$queryRaw<ChargeableUser[]>`
-    SELECT "ageVerifiedAt", "adultDeclaredAt", "firstCountry", "lastCountry", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents", "bannedAt", "deletedAt"
+    SELECT "ageVerifiedAt", "adultDeclaredAt", "lastCountry", "withdrawalWaivedAt", "selfExcludedUntil", "weeklySpendLimitCents", "bannedAt", "deletedAt"
     FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
   if (!user || user.bannedAt || user.deletedAt) throw new AppError("UNAUTHENTICATED");
   await assertAgeVerified(user);

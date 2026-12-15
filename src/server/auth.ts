@@ -1,7 +1,9 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cookieLocale, isOfferedLocale, LOCALE_COOKIE, memberLocale, type Locale } from "@/i18n/config";
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { countryOfHeaders } from "./geo";
+import { rememberCountry } from "./jurisdiction";
 import { enabledLocales } from "./locales";
 import { createSession, deleteSession, findSessionUser, SESSION_DAYS, sha256 } from "./session";
 import { isSuperAdmin, mayModerate, promoteIfSuperAdmin, requisitionAccess } from "./super-admin";
@@ -92,10 +94,27 @@ export async function getCurrentUser({ clearStaleCookie = false }: { clearStaleC
     return null;
   }
   if (!user.emailVerifiedAt || user.bannedAt || user.deletedAt) return null;
+  await followLocation(user);
   const member = await promoteIfSuperAdmin(user);
   // Flag twoFactor: a moderator whose session did not pass 2FA has member rights only (every `mayModerate` sees a member).
   if (mayModerate(member) && (await moderationLocked(member.id, sha256(token)))) return { ...member, twoFactorLocked: true as boolean };
   return member as typeof member & { twoFactorLocked?: boolean };
+}
+
+/**
+ * Rules by country (src/lib/jurisdiction.ts) follow where the member is: the country of this request becomes the account's
+ * lastCountry before the route runs (written only when it changed). Nothing when the country is unknown.
+ */
+async function followLocation(user: { id: string; lastCountry: string | null }) {
+  let country: string | null = null;
+  try {
+    country = countryOfHeaders(await headers());
+  } catch {
+    return; // outside a request
+  }
+  if (!country || country === user.lastCountry) return;
+  await rememberCountry(user.id, country);
+  user.lastCountry = country;
 }
 
 export async function requireUser(options?: { clearStaleCookie?: boolean }) {

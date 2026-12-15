@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { Reader, type CountryResponse } from "mmdb-lib";
 import { normalizeCountry } from "@/lib/jurisdiction";
+import { clientIpOf } from "./ratelimit";
 
 /**
  * Country of a request, for the rules that depend on where a member is (src/lib/jurisdiction.ts). Two sources, either is enough:
@@ -48,9 +49,14 @@ export function countryOfIp(ip: string): string | null {
 
 /** Country of a request: the proxy's header when one is configured, otherwise the database lookup of `ip`. */
 export function countryOf(req: Request, ip: string): string | null {
+  return countryOfHeaders(req.headers, ip);
+}
+
+/** Same, from the request headers (server components and route handlers, through next/headers). */
+export function countryOfHeaders(h: Pick<Headers, "get">, ip = clientIpOf(h)): string | null {
   const header = process.env.GEOIP_COUNTRY_HEADER?.trim();
   if (header) {
-    const fromProxy = normalizeCountry(req.headers.get(header));
+    const fromProxy = normalizeCountry(h.get(header));
     if (fromProxy) return fromProxy;
   }
   return countryOfIp(ip);

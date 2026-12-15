@@ -7,8 +7,9 @@
  * and the identity retention (obligations of the operator, which is French, whoever the member is), self-exclusion and the
  * spending limits a member sets.
  *
- * The country is an ISO 3166-1 alpha-2 code (upper case). An unknown country (no geolocation, private address, an account
- * not seen since the flag was switched on) gets the French rules: being unsure never relaxes anything.
+ * The country is the one of the member's current location (ISO 3166-1 alpha-2, upper case): the address of their latest
+ * request, refreshed on every signed-in request. An unknown country (no geolocation, private address) gets the French rules:
+ * being unsure never relaxes anything.
  */
 export type Rules = {
   /** "verified": buying, crafting, subscribing, trading, combat and becoming a creator need an age verified by the provider
@@ -76,7 +77,7 @@ export function rulesFor(country: string | null | undefined, config: Jurisdictio
   };
 }
 
-/** The strictest of several rule sets: a member seen in France once keeps the French rules from a trip or a VPN abroad. */
+/** The strictest of several rule sets. */
 export function strictest(...all: Rules[]): Rules {
   return {
     ageCheck: all.some((r) => r.ageCheck === "verified") ? "verified" : "declared",
@@ -86,6 +87,5 @@ export function strictest(...all: Rules[]): Rules {
   };
 }
 
-/** A member's rules from the countries recorded on the account (first one seen, last one seen). */
-export const memberRulesFrom = (u: { firstCountry: string | null; lastCountry: string | null }, config = jurisdictionConfig()) =>
-  strictest(rulesFor(u.firstCountry, config), rulesFor(u.lastCountry, config));
+/** A member's rules: those of where they are now (the country of their latest request). */
+export const memberRulesFrom = (u: { lastCountry: string | null }, config = jurisdictionConfig()) => rulesFor(u.lastCountry, config);
