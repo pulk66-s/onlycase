@@ -64,7 +64,8 @@ couleur des rôles) ; il retrouve par leur nom (ou un ancien nom) les salons et 
 Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposition (`LAYOUT_VERSION`) ou les réglages
 (`SETTINGS_VERSION`) ont changé, ou dès que le bot reçoit « Gérer le serveur » : un déploiement suffit.
 
-Avec la permission **Gérer le serveur**, le bot règle aussi le serveur : **mode Communauté** (salon des règles, salon des
+Avec la permission **Gérer le serveur**, le bot règle aussi le serveur : **mode Communauté** (Discord réserve son activation aux
+administrateurs : le propriétaire clique une fois sur « Activer la Communauté », le bot voit le changement et finit seul ; salon des règles, salon des
 messages de Discord), français, description, **écran d'accueil** (règles, rôles, annonces, commandes, support), icône (si
 aucune), vérification « Moyenne », contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de
 Discord coupés (le bot accueille lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et
