@@ -79,7 +79,8 @@ async fn health_loop(ctx: serenity::Context, data: Arc<Data>) {
         }
         if let Some((colour, m)) = message {
             panels::refresh_status(&ctx, &data, &health).await;
-            say_in(&ctx, &data, Chan::Status, colour, m.clone()).await;
+            let e = serenity::CreateEmbed::new().colour(colour).description(m.clone()).timestamp(serenity::Timestamp::now());
+            super::post_pinging(&ctx, &data, Chan::Status, serenity::CreateMessage::new().embed(e), super::setup::Extra::Status).await;
             say_in(&ctx, &data, Chan::Staff, colour, format!("{m}\nContrôle : {}", data.config.health_url)).await;
         }
     }

@@ -55,6 +55,22 @@ pub async fn post(ctx: &serenity::Context, data: &Data, chan: Chan, msg: CreateM
     }
 }
 
+/// Posts in one of the bot's channels and mentions one role (and only it), for those who asked for it in #rôles.
+pub async fn post_pinging(ctx: &serenity::Context, data: &Data, chan: Chan, msg: CreateMessage, role: setup::Extra) {
+    let (id, role) = {
+        let s = data.setup.read().await;
+        (s.channel(chan), s.extra(role))
+    };
+    let Some(id) = id else { return };
+    let msg = match role {
+        Some(r) => msg.content(r.mention().to_string()).allowed_mentions(CreateAllowedMentions::new().roles(vec![r])),
+        None => msg.allowed_mentions(CreateAllowedMentions::new()),
+    };
+    if let Err(e) = id.send_message(&ctx.http, msg).await {
+        tracing::warn!("post in {chan:?}: {e}");
+    }
+}
+
 /// A short line in one of the bot's channels, as an embed in the brand's colour.
 pub async fn say(ctx: &serenity::Context, data: &Data, chan: Chan, text: String) {
     say_in(ctx, data, chan, brand::ACCENT, text).await
@@ -116,6 +132,15 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                     tracing::warn!("server layout: {e}");
                 }
             });
+        }
+        // A bot just invited: into the « 🤖 Bots » section of the member list.
+        FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && new_member.user.bot => {
+            let role = data.setup.read().await.extra(setup::Extra::Bots);
+            if let Some(role) = role {
+                if let Err(e) = new_member.add_role(&ctx.http, role).await {
+                    tracing::warn!("bots role for {}: {e}", new_member.user.name);
+                }
+            }
         }
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && !new_member.user.bot => {
             let id = new_member.user.id;

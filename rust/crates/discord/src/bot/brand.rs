@@ -49,6 +49,8 @@ image!(HEADER_FAQ, "header-faq.png");
 image!(HEADER_STATUS, "header-statut.png");
 image!(HEADER_ANNOUNCEMENTS, "header-annonces.png");
 image!(HEADER_DEVLOG, "header-devlog.png");
+image!(HEADER_ROLES, "header-roles.png");
+image!(HEADER_BOTS, "header-bots.png");
 
 impl Image {
     pub fn attachment(self) -> CreateAttachment {

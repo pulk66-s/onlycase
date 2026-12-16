@@ -39,27 +39,40 @@ les autres. Synchronisation : à la liaison, à l'arrivée d'un membre lié, et 
 
 ## Salons créés par `/setup`
 
-| Catégorie | Salon | Accès |
+| Catégorie | Salons | Accès |
 |---|---|---|
-| ✦ OnlyCase | `👋・bienvenue`, `📜・règles`, `📣・annonces`, `🛠️・devlog`, `📡・statut`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
-| 💬 Communauté | `💬・général`, `🔊 Vocal` | membres liés |
+| ✦ OnlyCase | `👋・bienvenue`, `📜・règles`, `🎭・rôles`, `📣・annonces` (salon d'annonces, que d'autres serveurs peuvent suivre), `🛠️・devlog`, `📡・statut`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
+| 💬 Communauté | `💬・général`, `🙋・présentations`, `💡・suggestions` (forum : étiquettes Idée, Bug, et En cours / Adoptée / Refusée posées par le staff ; vote 👍), `😄・détente` | membres liés |
 | 💬 Communauté | `🛟・support` | tout le monde lit (un mineur ne peut pas lier son compte mais peut avoir besoin d'aide) ; on n'écrit que dans son ticket (fil privé) |
-| 🛡️ Staff | `🛡️・staff`, `📋・mod-log` | staff |
+| 🤖 Bots | `🤖・commandes` | tout le monde lit et tape les commandes (`/lier` doit marcher avant la liaison) ; les membres liés écrivent |
+| 🤖 Bots | `🎲・jeux` | membres liés |
+| 🔊 Vocal | `🔊 Discussion`, `🎮 Jeux` | membres liés |
+| 🔊 Vocal | `🎤 Scène` | membres liés écoutent et demandent la parole ; le staff parle (la modération de la scène reste au propriétaire : le bot ne peut pas donner « Rendre muet ») |
+| 🛡️ Staff | `🛡️・staff`, `📋・mod-log`, `🔔・discord` (messages de Discord aux modérateurs) | staff |
 | 🛡️ Staff | `🤖・console` | le propriétaire du serveur et le bot seulement : pour taper les commandes au calme |
 
-`/setup` crée ce qui manque et **remet en ordre** ce qui a dérivé (nom, sujet, catégorie, position, permissions, couleur des
-rôles) ; il retrouve par leur nom (ou leur nom de la première version) les salons et rôles déjà là. Sans danger à relancer.
-Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposition a changé (`LAYOUT_VERSION` dans
-`src/bot/setup.rs`) : un déploiement suffit pour appliquer une nouvelle disposition.
+Salon d'annonces, forum et scène demandent le mode Communauté : avant lui, `#annonces` est un salon texte (converti
+ensuite) et les deux autres attendent.
 
-Avec la permission **Gérer le serveur**, `/setup` règle aussi le serveur : icône (si aucune), vérification « Moyenne »,
-contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de Discord coupés (le bot accueille
-lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et signalés dans `#mod-log`, staff
-exempté). Sans cette permission, il le dit et passe.
+Rôles en plus de ceux du compte : `🔔 Annonces`, `🛠️ Devlog`, `📡 Statut`, `🎉 Événements` (chacun les active ou les coupe
+d'un clic dans `#rôles` ; mentionnés à la publication d'une annonce, d'un devlog, et quand le site tombe ou revient) et
+`🤖 Bots`, affiché à part dans la liste des membres, que le bot donne à chaque bot du serveur (à son arrivée et à chaque
+mise en place).
+
+`/setup` crée ce qui manque et **remet en ordre** ce qui a dérivé (nom, type, sujet, catégorie, position, permissions,
+couleur des rôles) ; il retrouve par leur nom (ou un ancien nom) les salons et rôles déjà là. Sans danger à relancer.
+Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposition (`LAYOUT_VERSION`) ou les réglages
+(`SETTINGS_VERSION`) ont changé, ou dès que le bot reçoit « Gérer le serveur » : un déploiement suffit.
+
+Avec la permission **Gérer le serveur**, le bot règle aussi le serveur : **mode Communauté** (salon des règles, salon des
+messages de Discord), français, description, **écran d'accueil** (règles, rôles, annonces, commandes, support), icône (si
+aucune), vérification « Moyenne », contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de
+Discord coupés (le bot accueille lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et
+signalés dans `#mod-log`, staff exempté).
 
 ## Panneaux et visuels
 
-En tête de `#bienvenue`, `#règles`, `#annonces`, `#devlog`, `#statut`, `#faq` et `#support`, le bot poste un panneau :
+En tête de `#bienvenue`, `#règles`, `#rôles`, `#annonces`, `#devlog`, `#statut`, `#faq`, `#support` et `#commandes`, le bot poste un panneau :
 une bannière aux couleurs du site, un embed et des boutons (« Relier mon compte », « Mon compte », menu « Ouvrir un
 ticket », liens vers le site et l'aide). Un panneau est posté une fois puis **modifié sur place** quand son texte ou son
 image change (empreintes dans `DiscordState` « panels ») ; supprimé à la main, il revient au passage suivant. Le panneau de

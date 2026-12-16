@@ -16,7 +16,7 @@ use serenity::{
 
 use super::brand::{self, Image, Tone};
 use super::commands::{self, Category};
-use super::setup::{Chan, Setup};
+use super::setup::{Chan, Extra, Setup};
 use super::{Data, Error};
 use crate::config::Config;
 use crate::health::Health;
@@ -27,22 +27,26 @@ use crate::store;
 pub enum Panel {
     Welcome,
     Rules,
+    Roles,
     Announcements,
     Devlog,
     Status,
     Faq,
     Support,
+    Commands,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 7] = [
+    pub const ALL: [Panel; 9] = [
         Panel::Welcome,
         Panel::Rules,
+        Panel::Roles,
         Panel::Announcements,
         Panel::Devlog,
         Panel::Status,
         Panel::Faq,
         Panel::Support,
+        Panel::Commands,
     ];
 
     fn chan(self) -> Chan {
@@ -54,6 +58,8 @@ impl Panel {
             Panel::Status => Chan::Status,
             Panel::Faq => Chan::Faq,
             Panel::Support => Chan::Support,
+            Panel::Roles => Chan::RolesPicker,
+            Panel::Commands => Chan::Commands,
         }
     }
 
@@ -66,6 +72,8 @@ impl Panel {
             Panel::Status => "statut",
             Panel::Faq => "FAQ",
             Panel::Support => "support",
+            Panel::Roles => "rôles",
+            Panel::Commands => "commandes",
         }
     }
 }
@@ -91,6 +99,7 @@ struct View {
 const LINK: &str = "panel:link";
 const ACCOUNT: &str = "panel:account";
 const TICKET: &str = "panel:ticket";
+const ROLE: &str = "panel:role:";
 
 fn view(p: Panel, config: &Config, s: &Setup, health: &Health) -> View {
     let app = &config.app_url;
@@ -110,11 +119,16 @@ fn view(p: Panel, config: &Config, s: &Setup, health: &Health) -> View {
                 .field(
                     "📌 Les salons",
                     format!(
-                        "{} les nouveautés\n{} les coulisses du développement\n{} la disponibilité du site\n{} les questions fréquentes\n{} l'aide de l'équipe",
+                        "{} tes notifications\n{} les nouveautés · {} les coulisses · {} la disponibilité du site\n{} les questions fréquentes\n{} présente-toi · {} tes idées · {} hors sujet\n{} les commandes et les jeux des bots\n{} l'aide de l'équipe",
+                        m(Chan::RolesPicker),
                         m(Chan::Announcements),
                         m(Chan::Devlog),
                         m(Chan::Status),
                         m(Chan::Faq),
+                        m(Chan::Introductions),
+                        m(Chan::Suggestions),
+                        m(Chan::Lounge),
+                        m(Chan::Commands),
                         m(Chan::Support)
                     ),
                     false,
@@ -184,8 +198,40 @@ fn view(p: Panel, config: &Config, s: &Setup, health: &Health) -> View {
                 .field("Les tirages sont-ils équitables ?", "Oui : chaque tirage est vérifiable. L'aide du site explique comment le contrôler toi-même.", false)
                 .field("Un souci de paiement ?", "Passe par l'aide du site : un paiement ne se traite jamais sur Discord, et l'équipe ne te demandera jamais tes données bancaires.", false)
                 .field("Je veux devenir créateur", "Tout se passe sur le site, depuis ton profil (vérification d'identité obligatoire). Une fois validé, ton rôle **Créateur** arrive ici tout seul.", false)
+                .field("Comment recevoir les nouveautés ?", format!("Dans {}, active les notifications qui t'intéressent : annonces, devlog, statut du site, événements. Par défaut, le serveur ne te mentionne que si on s'adresse à toi.", m(Chan::RolesPicker)), false)
                 .field("Comment joindre l'équipe ?", format!("Dans {}, choisis un sujet : un fil privé s'ouvre, visible seulement par toi et l'équipe.", m(Chan::Support)), false)],
             components: vec![CreateActionRow::Buttons(vec![CreateButton::new_link(help).label("Centre d'aide").emoji('📖'), CreateButton::new_link(app).label("onlycase.fr").emoji('🌐')])],
+        },
+        Panel::Roles => View {
+            image: brand::HEADER_ROLES,
+            embeds: vec![Extra::NOTIFICATIONS.iter().fold(
+                brand::card_for(config, brand::EPIC)
+                    .title("🎭 Tes notifications")
+                    .description("Par défaut, le serveur ne te mentionne que si quelqu'un s'adresse à toi. Choisis ici ce qui mérite une notification : **un clic active, un autre coupe**."),
+                |e, x| e.field(x.name(), format!("{}.", capitalize(x.hint())), true),
+            )],
+            components: vec![CreateActionRow::Buttons(
+                Extra::NOTIFICATIONS
+                    .iter()
+                    .map(|x| CreateButton::new(format!("{ROLE}{}", x.key())).label(x.name().split_once(' ').map_or(x.name(), |(_, n)| n)).emoji(x.emoji()).style(ButtonStyle::Secondary))
+                    .collect(),
+            )],
+        },
+        Panel::Commands => View {
+            image: brand::HEADER_BOTS,
+            embeds: vec![brand::card_for(config, brand::CYAN)
+                .title("🤖 Les commandes")
+                .description(format!("Tape **/** ici pour voir toutes les commandes. Les réponses du bot OnlyCase ne sont visibles que par toi.\n\nLes autres bots ont leur propre section dans la liste des membres, et leurs jeux se passent dans {}.", m(Chan::Games)))
+                .field("🔗 /lier", "Relie ton compte OnlyCase : rôles et salons des membres", true)
+                .field("👤 /moncompte", "Ton compte lié et tes rôles", true)
+                .field("🔓 /delier", "Défait la liaison", true)
+                .field("🎫 /ticket", "Un fil privé avec l'équipe", true)
+                .field("🔒 /fermer", "Ferme ton ticket", true)
+                .field("🚩 Signaler", "Clic droit sur un message → Applications → Signaler au staff", true)],
+            components: vec![CreateActionRow::Buttons(vec![
+                CreateButton::new(LINK).label("Relier mon compte").emoji('🔗').style(ButtonStyle::Primary),
+                CreateButton::new(ACCOUNT).label("Mon compte").emoji('👤').style(ButtonStyle::Secondary),
+            ])],
         },
         Panel::Support => View {
             image: brand::HEADER_SUPPORT,
@@ -285,6 +331,12 @@ async fn publish(
     Ok(Some(what))
 }
 
+/// « une mention… » → « Une mention… ».
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 fn ephemeral(e: CreateEmbed, components: Vec<CreateActionRow>) -> CreateInteractionResponse {
     CreateInteractionResponse::Message(
         CreateInteractionResponseMessage::new()
@@ -342,6 +394,22 @@ pub async fn on_component(
                 .channel_id
                 .edit_message(&ctx.http, i.message.id, EditMessage::new().components(rows))
                 .await;
+        }
+        id if id.starts_with(ROLE) => {
+            let Some(x) = Extra::from_key(&id[ROLE.len()..]) else { return Ok(true) };
+            let (Some(role), Some(guild)) = (data.setup.read().await.extra(x), i.guild_id) else {
+                i.create_response(&ctx.http, ephemeral(brand::note(Tone::No, "Ce rôle n'est pas encore installé."), vec![])).await?;
+                return Ok(true);
+            };
+            let reason = Some("Notifications choisies dans #rôles");
+            let e = if i.member.as_ref().is_some_and(|m| m.roles.contains(&role)) {
+                ctx.http.remove_member_role(guild, i.user.id, role, reason).await?;
+                brand::note(Tone::Info, format!("🔕 C'est coupé : plus de mention **{}**.", x.name()))
+            } else {
+                ctx.http.add_member_role(guild, i.user.id, role, reason).await?;
+                brand::note(Tone::Ok, format!("C'est activé : tu recevras {}.", x.hint()))
+            };
+            i.create_response(&ctx.http, ephemeral(e, vec![])).await?;
         }
         _ => return Ok(false),
     }

@@ -135,7 +135,13 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
                 reply(ctx, i, "Le texte vient d'être modifié et ne peut pas être publié tel quel : relis-le.").await?;
                 return Ok(true);
             }
-            match channel.send_message(&ctx.http, CreateMessage::new().embed(public_embed(&d))).await {
+            // Those who asked for it in #rôles get a mention.
+            let ping = data.setup.read().await.extra(if d.kind == "announcement" { super::setup::Extra::Announcements } else { super::setup::Extra::Devlog });
+            let mut msg = CreateMessage::new().embed(public_embed(&d)).allowed_mentions(serenity::CreateAllowedMentions::new().roles(ping.into_iter().collect::<Vec<_>>()));
+            if let Some(r) = ping {
+                msg = msg.content(format!("<@&{r}>"));
+            }
+            match channel.send_message(&ctx.http, msg).await {
                 Ok(m) => {
                     store::set_published_message(&data.platform, &d.id, &m.id.to_string()).await?;
                     let footer = format!("Publié dans {} par {}", target_name(&d), i.user.name);
