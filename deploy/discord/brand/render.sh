@@ -14,4 +14,4 @@ shot() { # file#hash width height output
 }
 shot avatar.html 1024 1024 avatar.png
 shot profile.html 1360 480 profile-banner.png
-for h in bienvenue regles support faq statut annonces devlog; do shot "header.html#$h" 1600 560 "header-$h.png"; done
+for h in bienvenue regles support faq statut annonces devlog roles bots; do shot "header.html#$h" 1600 560 "header-$h.png"; done
