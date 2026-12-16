@@ -32,8 +32,8 @@ fn target_name(d: &Draft) -> &'static str {
 
 /// The public form of a draft.
 pub fn public_embed(d: &Draft) -> CreateEmbed {
-    let colour = if d.kind == "announcement" { 0xf1c40f } else { 0x5865f2 };
-    let mut e = CreateEmbed::new().title(&d.title).colour(colour);
+    let (colour, label) = if d.kind == "announcement" { (super::brand::GOLD, "📣 Annonce") } else { (super::brand::DEEP, "🛠️ Devlog") };
+    let mut e = CreateEmbed::new().author(serenity::CreateEmbedAuthor::new(label)).title(&d.title).colour(colour).timestamp(serenity::Timestamp::now());
     if !d.body.is_empty() {
         e = e.description(&d.body);
     }

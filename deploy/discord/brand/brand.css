@@ -1,0 +1,31 @@
+@font-face { font-family: "Schibsted"; src: url("SchibstedGrotesk.ttf"); font-weight: 400 900; }
+:root { --cyan: #8fe6ff; --accent: #00aff0; --deep: #0068b3; --night: #06223a; --gold: #ffb800;
+  --common: #9aa5b1; --uncommon: #22c55e; --rare: #3b82f6; --epic: #a855f7; --legendary: #f5b301; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { font-family: "Schibsted", sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+.bg { position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(60% 90% at 88% 10%, rgba(143,230,255,.35), transparent 60%),
+              radial-gradient(50% 70% at 0% 100%, rgba(0,20,40,.55), transparent 70%),
+              linear-gradient(155deg, #06223a 0%, #0068b3 60%, #00aff0 100%); }
+/* Fine dotted grid, fading towards the left. */
+.bg::before { content: ""; position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(255,255,255,.16) 1.4px, transparent 1.6px); background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(100deg, transparent 25%, #000 85%); }
+/* Soft light sweep. */
+.bg::after { content: ""; position: absolute; inset: -20%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.07) 50%, transparent 60%); }
+.word { font-weight: 800; letter-spacing: -.03em; }
+.word span { color: var(--cyan); }
+.pill { display: inline-flex; align-items: center; gap: 12px; padding: 10px 20px; border-radius: 999px;
+  background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.28); font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; backdrop-filter: blur(6px); }
+.pill i { width: 12px; height: 12px; border-radius: 99px; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+.card { position: absolute; border-radius: 28px; background: linear-gradient(160deg, rgba(255,255,255,.26), rgba(255,255,255,.06));
+  border: 2px solid rgba(255,255,255,.35); box-shadow: 0 30px 60px rgba(0,10,30,.45), inset 0 1px 0 rgba(255,255,255,.5);
+  backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; }
+.card::after { content: ""; position: absolute; inset: 14px; border-radius: 18px; border: 2px dashed rgba(255,255,255,.18); }
+.glow { position: absolute; border-radius: 999px; filter: blur(40px); opacity: .7; }
+.emoji { font-family: "Noto Color Emoji"; line-height: 1; filter: drop-shadow(0 14px 22px rgba(0,10,30,.45)); }
+.dots { display: flex; gap: 14px; }
+.dots b { width: 16px; height: 16px; border-radius: 99px; box-shadow: 0 0 16px currentColor; background: currentColor; }

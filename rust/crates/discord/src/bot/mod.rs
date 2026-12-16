@@ -1,9 +1,11 @@
 //! The Discord layer: poise commands, gateway events, background jobs. The rules it applies live in the modules
 //! without Discord (crate root); this layer only reads, decides with them, and calls Discord.
 
+pub mod brand;
 pub mod commands;
 pub mod drafts;
 pub mod jobs;
+pub mod panels;
 pub mod setup;
 pub mod sync;
 
@@ -12,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use platform::Platform;
 use poise::serenity_prelude as serenity;
-use serenity::{CreateAllowedMentions, CreateMessage, FullEvent, GatewayIntents, GuildId, Mentionable};
+use serenity::{ActivityData, CreateAllowedMentions, CreateEmbed, CreateEmbedAuthor, CreateMessage, FullEvent, GatewayIntents, GuildId, Mentionable, OnlineStatus, Timestamp};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::RwLock;
 
@@ -34,6 +36,10 @@ pub struct Data {
     flood: Mutex<JoinFlood>,
     events: Mutex<Option<UnboundedReceiver<BotEvent>>>,
     started: AtomicBool,
+    /// One /setup (or automatic layout) at a time.
+    pub setup_lock: tokio::sync::Mutex<()>,
+    /// One panel update at a time (the fingerprints are read, then written).
+    pub panels_lock: tokio::sync::Mutex<()>,
 }
 
 /// More than 10 arrivals in a minute: a raid, or a link shared somewhere big.
@@ -42,11 +48,30 @@ const FLOOD_WINDOW_MS: i64 = 60_000;
 
 /// Posts in one of the bot's channels without pinging anyone; failures are only logged (a missing channel must not
 /// break a command).
-pub async fn say(ctx: &serenity::Context, data: &Data, chan: Chan, text: String) {
+pub async fn post(ctx: &serenity::Context, data: &Data, chan: Chan, msg: CreateMessage) {
     let Some(id) = data.setup.read().await.channel(chan) else { return };
-    let msg = CreateMessage::new().content(text).allowed_mentions(CreateAllowedMentions::new());
-    if let Err(e) = id.send_message(&ctx.http, msg).await {
+    if let Err(e) = id.send_message(&ctx.http, msg.allowed_mentions(CreateAllowedMentions::new())).await {
         tracing::warn!("post in {chan:?}: {e}");
+    }
+}
+
+/// A short line in one of the bot's channels, as an embed in the brand's colour.
+pub async fn say(ctx: &serenity::Context, data: &Data, chan: Chan, text: String) {
+    say_in(ctx, data, chan, brand::ACCENT, text).await
+}
+
+/// `say` with a colour (green for good news, red for an alert…).
+pub async fn say_in(ctx: &serenity::Context, data: &Data, chan: Chan, colour: u32, text: String) {
+    let e = CreateEmbed::new().colour(colour).description(text).timestamp(Timestamp::now());
+    post(ctx, data, chan, CreateMessage::new().embed(e)).await
+}
+
+/// "1er", "2e", "3e"…
+fn ordinal_fr(n: u64) -> String {
+    if n == 1 {
+        "1er".into()
+    } else {
+        format!("{n}e")
     }
 }
 
@@ -84,13 +109,32 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
         FullEvent::GuildCreate { guild: g, .. } => {
             poise::builtins::register_in_guild(ctx, &framework.options.commands, g.id).await?;
             tracing::info!("commands registered in {}", g.id);
+            // Layout, panels and profile: in the background, the gateway must not wait for dozens of API calls.
+            let (ctx, shared) = (ctx.clone(), framework.user_data.clone());
+            tokio::spawn(async move {
+                if let Err(e) = setup::ensure(&ctx, &shared).await {
+                    tracing::warn!("server layout: {e}");
+                }
+            });
         }
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && !new_member.user.bot => {
             let id = new_member.user.id;
-            let rules = data.setup.read().await.channel(Chan::Rules);
-            let rules = rules.map(|c| c.mention().to_string()).unwrap_or_else(|| "#règles".into());
-            say(ctx, data, Chan::Welcome, format!("Bienvenue {} ! Lis {rules}, puis tape **/lier** pour relier ton compte OnlyCase et ouvrir les salons des membres. Une question : **/ticket**.", id.mention()))
-                .await;
+            let (rules, support) = {
+                let s = data.setup.read().await;
+                (s.mention(Chan::Rules), s.mention(Chan::Support))
+            };
+            let count = ctx.cache.guild(guild).map(|g| g.member_count).filter(|n| *n > 0);
+            let rank = count.map(|n| format!("Tu es le **{}** membre du serveur 🎉\n\n", ordinal_fr(n))).unwrap_or_default();
+            let card = brand::card(data, brand::ACCENT)
+                .author(CreateEmbedAuthor::new("Nouveau membre").icon_url(format!("{}/icon", data.config.app_url)))
+                .title(format!("Bienvenue, {} !", new_member.display_name()))
+                .description(format!(
+                    "{rank}{} 👋\n\n📜 Commence par lire {rules}\n🔗 Relie ton compte OnlyCase avec **/lier** (ou le bouton tout en haut)\n🛟 Une question ? Tout se passe dans {support}",
+                    id.mention()
+                ))
+                .thumbnail(new_member.face())
+                .timestamp(Timestamp::now());
+            post(ctx, data, Chan::Welcome, CreateMessage::new().embed(card)).await;
             let now_ms = data.platform.clock.now().and_utc().timestamp_millis();
             if is_new_account(id.get(), now_ms) {
                 say(ctx, data, Chan::ModLog, format!("🆕 {} vient d'arriver avec un compte Discord créé <t:{}:R>.", id.mention(), snowflake_created_ms(id.get()) / 1000)).await;
@@ -113,9 +157,13 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
         }
         FullEvent::InteractionCreate { interaction } => {
             if let Some(i) = interaction.as_message_component() {
-                drafts::on_button(ctx, data, i).await?;
+                if !panels::on_component(ctx, data, i).await? {
+                    drafts::on_button(ctx, data, i).await?;
+                }
             } else if let Some(m) = interaction.as_modal_submit() {
-                drafts::on_modal(ctx, data, m).await?;
+                if !panels::on_modal(ctx, data, m).await? {
+                    drafts::on_modal(ctx, data, m).await?;
+                }
             }
         }
         _ => {}
@@ -134,6 +182,8 @@ pub async fn run(platform: Arc<Platform>, config: Arc<Config>, events: Unbounded
         flood: Mutex::new(JoinFlood::new(FLOOD_LIMIT, FLOOD_WINDOW_MS)),
         events: Mutex::new(Some(events)),
         started: AtomicBool::new(false),
+        setup_lock: tokio::sync::Mutex::new(()),
+        panels_lock: tokio::sync::Mutex::new(()),
     });
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
@@ -144,6 +194,7 @@ pub async fn run(platform: Arc<Platform>, config: Arc<Config>, events: Unbounded
         })
         .setup(move |ctx, ready, framework| {
             Box::pin(async move {
+                ctx.set_presence(Some(ActivityData::custom(brand::PRESENCE)), OnlineStatus::Online);
                 let guild = GuildId::new(data.config.guild_id);
                 // Not on the server yet (bot not invited): keep going, the commands are registered when it joins.
                 match poise::builtins::register_in_guild(ctx, &framework.options().commands, guild).await {

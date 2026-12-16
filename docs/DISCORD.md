@@ -9,7 +9,8 @@ Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serve
 
 ## Ce que le bot ne fait jamais
 
-- **Aucune image**, aucun lien vers un média. Le serveur Discord est ouvert aux 13–17 ans ; OnlyCase non.
+- **Aucune image du site**, aucun lien vers un média. Le serveur Discord est ouvert aux 13–17 ans ; OnlyCase non. Les seules
+  images du bot sont ses visuels de marque (bannières, avatar), compilés dans le binaire (`rust/crates/discord/assets/`).
 - **Aucun achat, ouverture, craft ou échange** : tout ce qui touche à l'argent ou aux tirages reste sur le site (âge
   vérifié, limites, auto-exclusion, règles par pays).
 - **Rien de public sans un clic humain**, sauf les incidents de `#statut` (faits bruts). Un brouillon qui contient une
@@ -38,14 +39,39 @@ les autres. Synchronisation : à la liaison, à l'arrivée d'un membre lié, et 
 
 ## Salons créés par `/setup`
 
-| Salon | Accès |
-|---|---|
-| `#bienvenue`, `#règles`, `#annonces`, `#devlog`, `#statut` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
-| `#général` | membres liés |
-| `#support` | membres liés ; on n'y écrit que dans son ticket (fil privé) |
-| `#staff`, `#mod-log` | staff |
+| Catégorie | Salon | Accès |
+|---|---|---|
+| ✦ OnlyCase | `👋・bienvenue`, `📜・règles`, `📣・annonces`, `🛠️・devlog`, `📡・statut`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
+| 💬 Communauté | `💬・général`, `🔊 Vocal` | membres liés |
+| 💬 Communauté | `🛟・support` | tout le monde lit (un mineur ne peut pas lier son compte mais peut avoir besoin d'aide) ; on n'écrit que dans son ticket (fil privé) |
+| 🛡️ Staff | `🛡️・staff`, `📋・mod-log` | staff |
+| 🛡️ Staff | `🤖・console` | le propriétaire du serveur et le bot seulement : pour taper les commandes au calme |
 
-`/setup` ne crée que ce qui manque (sans danger à relancer) et retrouve par leur nom les salons et rôles déjà là.
+`/setup` crée ce qui manque et **remet en ordre** ce qui a dérivé (nom, sujet, catégorie, position, permissions, couleur des
+rôles) ; il retrouve par leur nom (ou leur nom de la première version) les salons et rôles déjà là. Sans danger à relancer.
+Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposition a changé (`LAYOUT_VERSION` dans
+`src/bot/setup.rs`) : un déploiement suffit pour appliquer une nouvelle disposition.
+
+Avec la permission **Gérer le serveur**, `/setup` règle aussi le serveur : icône (si aucune), vérification « Moyenne »,
+contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de Discord coupés (le bot accueille
+lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et signalés dans `#mod-log`, staff
+exempté). Sans cette permission, il le dit et passe.
+
+## Panneaux et visuels
+
+En tête de `#bienvenue`, `#règles`, `#annonces`, `#devlog`, `#statut`, `#faq` et `#support`, le bot poste un panneau :
+une bannière aux couleurs du site, un embed et des boutons (« Relier mon compte », « Mon compte », menu « Ouvrir un
+ticket », liens vers le site et l'aide). Un panneau est posté une fois puis **modifié sur place** quand son texte ou son
+image change (empreintes dans `DiscordState` « panels ») ; supprimé à la main, il revient au passage suivant. Le panneau de
+`#statut` suit l'état du site.
+
+Tous les messages du bot sont des embeds aux couleurs d'OnlyCase (`src/bot/brand.rs`) : accueil de chaque arrivant
+(carte avec son avatar et son rang), tickets, journal de modération, messages privés de sanction, signalements, statut.
+Le bot met aussi à jour son avatar, sa bannière de profil et sa description (« À propos ») une fois par version des
+visuels, et affiche « onlycase.fr · /ticket pour de l'aide » sous son nom.
+
+Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous licence OFL) →
+`deploy/discord/brand/render.sh` les rend en PNG dans `rust/crates/discord/assets/` (Chromium headless de Playwright).
 
 ## Commandes
 
@@ -104,9 +130,9 @@ compte OnlyCase ; ils restent tant que le serveur existe.
 1. https://discord.com/developers/applications → *New Application* « OnlyCase ».
 2. *Bot* : *Reset Token* → c'est `DISCORD_TOKEN`. Décocher *Public Bot*. Cocher **Server Members Intent** (rien d'autre).
 3. Inviter le bot sur le serveur (le bot quitte tout autre serveur) :
-   `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot+applications.commands&permissions=1494917147734&guild_id=1582460031658627232&disable_guild_select=true`
-   (gérer les rôles, les salons et les fils, expulser, bannir, exclure temporairement, gérer les messages, lire, écrire, intégrer des liens, réactions ; pas
-   Administrateur).
+   `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot+applications.commands&permissions=1494917147766&guild_id=1582460031658627232&disable_guild_select=true`
+   (gérer le serveur, les rôles, les salons et les fils, expulser, bannir, exclure temporairement, gérer les messages, lire, écrire, intégrer des liens,
+   réactions ; pas Administrateur). Un bot déjà invité sans « Gérer le serveur » : rouvrir ce lien suffit à la lui donner.
 
 ### 2. Serveur OnlyCase
 
@@ -131,9 +157,9 @@ s'affiche à la fin). Journal : `journalctl -u onlycase-discord`.
 
 ### 4. Sur Discord
 
-1. `/setup` (admin), puis écrire les règles dans `#règles`.
-2. Paramètres du serveur → Sécurité : vérification « Moyenne » au moins, AutoMod (spam, mentions en masse) activé ; contenu
-   explicite filtré pour tous.
+1. Rien : à son arrivée le bot crée les salons, les rôles et les panneaux (ou `/setup`, admin, pour tout remettre en ordre).
+2. Si le bot n'a pas « Gérer le serveur » : régler la sécurité à la main (vérification « Moyenne », AutoMod, contenu explicite
+   filtré) ou lui donner la permission et relancer `/setup`.
 3. `/etat` pour vérifier.
 
 ### 5. GitHub (optionnel, pour `#devlog`)

@@ -7,7 +7,7 @@ use poise::serenity_prelude as serenity;
 use serenity::{GuildId, Member, UserId};
 
 use super::setup::{Chan, Setup};
-use super::{say, Data, Error};
+use super::{brand, say_in, Data, Error};
 use crate::roles::{self, ManagedRole, RoleRules};
 use crate::store::{self, Linked, SanctionKind};
 
@@ -43,7 +43,7 @@ async fn mirror_ban(ctx: &serenity::Context, data: &Data, l: &Linked) -> Result<
     let guild = GuildId::new(data.config.guild_id);
     guild.ban_with_reason(&ctx.http, UserId::new(id), 0, "Compte banni sur OnlyCase").await?;
     store::add_sanction(&data.platform, &l.discord_id, None, SanctionKind::Ban, "Compte banni sur OnlyCase", None).await?;
-    say(ctx, data, Chan::ModLog, format!("🔨 <@{id}> banni automatiquement : son compte OnlyCase **{}** est banni sur le site.", l.username)).await;
+    say_in(ctx, data, Chan::ModLog, brand::ERR, format!("🔨 <@{id}> banni automatiquement : son compte OnlyCase **{}** est banni sur le site.", l.username)).await;
     Ok(())
 }
 

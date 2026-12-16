@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  body { width: 1024px; height: 1024px; position: relative; }
+  .bg { border-radius: 0; }
+  .ring { position: absolute; inset: 120px; border-radius: 999px; border: 6px solid rgba(255,255,255,.14);
+    box-shadow: inset 0 0 120px rgba(143,230,255,.18); }
+  .mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 440px; font-weight: 900; letter-spacing: -.015em; text-shadow: 0 24px 60px rgba(0,10,30,.45); padding-right: 18px; }
+  .mark span { color: var(--cyan); }
+  .spark { position: absolute; right: 250px; top: 235px; width: 46px; height: 46px; background: #fff; border-radius: 4px;
+    transform: rotate(45deg); box-shadow: 0 0 40px #fff, 0 0 80px var(--cyan); }
+</style>
+<div class="bg"></div><div class="ring"></div>
+<div class="mark word">O<span>C</span></div><div class="spark"></div>
