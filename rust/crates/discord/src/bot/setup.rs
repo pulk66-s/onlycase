@@ -341,8 +341,12 @@ fn overwrites(access: Access, w: &Who) -> Vec<PermissionOverwrite> {
         Access::Staff => vec![role(w.everyone, none, view), role(w.staff, view | write, none)],
         Access::Owner => vec![role(w.everyone, none, view), user(w.owner, view | write | Permissions::ATTACH_FILES | Permissions::EMBED_LINKS)],
     };
-    // The bot always sees and writes everywhere it manages, whatever the server's own permissions.
-    v.push(user(w.bot, view | write | threads | Permissions::EMBED_LINKS | Permissions::ATTACH_FILES | Permissions::MANAGE_THREADS | Permissions::MANAGE_MESSAGES));
+    // The bot always sees and writes everywhere it manages, whatever the server's own permissions. Connect too: Discord
+    // answers « Missing Access » to any change of a voice channel by someone who may not connect to it.
+    v.push(user(
+        w.bot,
+        view | write | threads | Permissions::EMBED_LINKS | Permissions::ATTACH_FILES | Permissions::MANAGE_THREADS | Permissions::MANAGE_MESSAGES | Permissions::CONNECT,
+    ));
     v
 }
 
@@ -438,8 +442,8 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
         });
         let perms = overwrites(spec.access, &who);
         let has_topic = matches!(kind, ChannelType::Text | ChannelType::News | ChannelType::Forum | ChannelType::Stage) && !spec.topic.is_empty();
-        let id = match found {
-            Some(ch) => {
+        let mut kept = None;
+        if let Some(ch) = found {
                 let mut edit = EditChannel::new();
                 let mut changed = false;
                 if ch.name != spec.name {
@@ -463,19 +467,30 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
                     changed = true;
                 }
                 if !same_overwrites(&ch.permission_overwrites, &perms) {
-                    edit = edit.permissions(perms);
+                    edit = edit.permissions(perms.clone());
                     changed = true;
                 }
                 if kind == ChannelType::Forum && ch.available_tags.is_empty() {
                     edit = edit.available_tags(suggestion_tags()).default_reaction_emoji(Some(ForumEmoji::Name("👍".into())));
                     changed = true;
                 }
+                kept = Some(ch.id);
                 if changed {
-                    ch.id.edit(&ctx.http, edit).await?;
-                    done.push(format!("{} remis en ordre", spec.name));
+                    match ch.id.edit(&ctx.http, edit).await {
+                        Ok(_) => done.push(format!("{} remis en ordre", spec.name)),
+                        // A channel the bot no longer reaches (made by an earlier layout that locked it out): make a
+                        // new one rather than stop the whole layout; the old one is for a human to delete.
+                        Err(e) if is_missing_access(&e) => {
+                            tracing::warn!("{} ({}) unreachable: {e}", ch.name, ch.id);
+                            done.push(format!("« {} » est inaccessible au bot : remplacé, l'ancien est à supprimer à la main", ch.name));
+                            kept = None;
+                        }
+                        Err(e) => return Err(e.into()),
+                    }
                 }
-                ch.id
-            }
+        }
+        let id = match kept {
+            Some(id) => id,
             None => {
                 let mut b = CreateChannel::new(spec.name).kind(kind).permissions(perms).position(c.position());
                 if let Some(p) = parent_id {
@@ -511,6 +526,10 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
     store::put_state(&data.platform, STATE_KEY, &setup).await?;
     *data.setup.write().await = setup;
     Ok(done)
+}
+
+fn is_missing_access(e: &serenity::Error) -> bool {
+    matches!(e, serenity::Error::Http(serenity::HttpError::UnsuccessfulRequest(r)) if r.error.code == 50001)
 }
 
 fn same_overwrites(a: &[PermissionOverwrite], b: &[PermissionOverwrite]) -> bool {
