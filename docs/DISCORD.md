@@ -47,7 +47,7 @@ les autres. Synchronisation : à la liaison, à l'arrivée d'un membre lié, et 
 | 🤖 Bots | `🤖・commandes` | tout le monde lit et tape les commandes (`/lier` doit marcher avant la liaison) ; les membres liés écrivent |
 | 🤖 Bots | `🎲・jeux` | membres liés |
 | 🔊 Vocal | `🔊 Discussion`, `🎮 Jeux` | membres liés |
-| 🔊 Vocal | `🎤 Scène` | membres liés écoutent et demandent la parole ; le staff parle (la modération de la scène reste au propriétaire : le bot ne peut pas donner « Rendre muet ») |
+| 🔊 Vocal | `🎤 Scène` | membres liés écoutent et demandent la parole ; le staff parle et modère (rendre muet, déplacer, inviter à parler), comme dans les autres salons vocaux |
 | 🛡️ Staff | `🛡️・staff`, `📋・mod-log`, `🔔・discord` (messages de Discord aux modérateurs) | staff |
 | 🛡️ Staff | `🤖・console` | le propriétaire du serveur et le bot seulement : pour taper les commandes au calme |
 
