@@ -8,6 +8,7 @@ import { applyDueLimit, assertNotSelfExcluded } from "./limit";
 import { caseOpenable } from "./draw-pool";
 import { FREE_PROVIDERS, fulfillInTx, lockPurchase, type FulfillResult, type LockedPurchase } from "./draw";
 import { AppError } from "./errors";
+import { inBackground } from "./background";
 import { assertAgeVerified, assertPaidDrawsAllowed, memberRules, type AgeFields } from "./jurisdiction";
 import { chargeTestBudget, isPlayMoney } from "./test-budget";
 
@@ -115,8 +116,9 @@ export async function confirmPayment(purchaseId: string, providerRef: string): P
     }
     return fulfillInTx(tx, purchaseId);
   });
-  // Emails go out once the payment is committed; a slow or failing mail server never blocks or undoes the purchase.
-  await Promise.race([afterPayment(purchaseId), new Promise((r) => setTimeout(r, 5000))]).catch((e) => console.error("post-payment mails failed", e));
+  // Invoice and emails go out once the payment is committed, after the answer: the opening never waits for them, and a slow or
+  // failing mail server never blocks or undoes the purchase. A graceful stop still waits for them (see inBackground).
+  inBackground("post-payment mails", () => afterPayment(purchaseId));
   return result;
 }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "./background";
 import { createDemoSeries } from "./demo";
 import { prisma } from "./db";
 import * as mail from "./mail";
@@ -24,6 +25,7 @@ beforeEach(async () => {
 const buy = async (quantity: 1 | 10 = 1) => {
   const p = await createPurchase({ userId, caseSlug: "golden-hour", quantity, idempotencyKey: randomUUID(), provider: "mock" });
   await confirmPayment(p.id, `ref_${p.id}`);
+  await settleBackground(); // the invoice and the receipt leave after the answer
   return p;
 };
 
@@ -31,6 +33,7 @@ describe("purchase receipt", () => {
   it("emails the receipt once, even when the webhook is replayed", async () => {
     const p = await buy(10);
     await confirmPayment(p.id, `ref_${p.id}`);
+    await settleBackground();
     await sendReceipt(p.id);
     expect(sendMail).toHaveBeenCalledTimes(1);
     const m = sendMail.mock.calls[0][0];

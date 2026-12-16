@@ -25,6 +25,11 @@ function ac(): AudioContext | null {
       const C = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!C) return null;
       AC = new C();
+      // The reverb's impulse (~160k samples) is computed once per context: done now, in idle time (the opening's request is
+      // in flight), rather than by the first sound, which plays right when the pack is ready and would drop frames there.
+      const ctx = AC;
+      const warm = () => { if (enabled) bus(ctx); };
+      if (typeof requestIdleCallback === "function") requestIdleCallback(warm, { timeout: 500 }); else setTimeout(warm, 0);
     }
     if (AC.state === "suspended") void AC.resume();
     return AC;
@@ -40,9 +45,11 @@ function bus(a: AudioContext): AudioNode {
   tone.type = "lowpass"; tone.frequency.value = 7500; tone.Q.value = 0.4;
   comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.25;
   const len = Math.floor(a.sampleRate * 1.7), ir = a.createBuffer(2, len, a.sampleRate);
+  const decay = new Float32Array(len);
+  for (let i = 0; i < len; i++) decay[i] = (1 - i / len) ** 3.2;
   for (let c = 0; c < 2; c++) {
     const d = ir.getChannelData(c);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2;
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * decay[i];
   }
   const verb = a.createConvolver(), wet = a.createGain(), dry = a.createGain();
   verb.buffer = ir; wet.gain.value = 0.28; dry.gain.value = 0.9;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "@/server/background";
 import { requireSuperAdmin } from "./auth";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
@@ -102,6 +103,7 @@ describe("play money in production (closed beta)", () => {
     vi.mocked(mail.sendMail).mockClear();
     const result = await checkout(await buy(paymentProviderName()));
     expect(result.kind).toBe("fulfilled");
+    await settleBackground(); // what follows a payment runs after the answer: wait for it before checking it did nothing
     expect(await prisma.invoice.count()).toBe(0);
     expect(mail.sendMail).not.toHaveBeenCalled();
   });
