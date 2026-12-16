@@ -23,6 +23,9 @@ use crate::store;
 /// Bump when the layout below changes: the bot then applies it by itself at its next start.
 pub const LAYOUT_VERSION: u32 = 2;
 const LAYOUT_KEY: &str = "layout";
+/// Bump when `guild_settings` changes; applied once the bot may (« Gérer le serveur »), even if granted later.
+pub const SETTINGS_VERSION: u32 = 1;
+const SETTINGS_KEY: &str = "guild-settings";
 
 /// The channels of the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -419,6 +422,18 @@ fn same_overwrites(a: &[PermissionOverwrite], b: &[PermissionOverwrite]) -> bool
 /// The server's own settings (icon, security, welcome messages) and AutoMod. Needs « Gérer le serveur »: without it,
 /// says what is left to do instead of failing.
 pub async fn guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Vec<String>, Error> {
+    let done = match apply_guild_settings(ctx, data).await? {
+        Some(done) => {
+            store::put_state(&data.platform, SETTINGS_KEY, &SETTINGS_VERSION).await?;
+            done
+        }
+        None => vec!["il manque au bot la permission « Gérer le serveur » : icône, sécurité et AutoMod non appliqués (ils le seront dès qu'il l'aura)".into()],
+    };
+    Ok(done)
+}
+
+/// `None` if the bot may not change the server's settings.
+async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Option<Vec<String>>, Error> {
     let guild = serenity::GuildId::new(data.config.guild_id);
     let bot_id = ctx.cache.current_user().id;
     let me = guild.member(&ctx.http, bot_id).await?;
@@ -433,7 +448,7 @@ pub async fn guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Vec<
         .filter_map(|r| roles.get(r))
         .fold(everyone, |p, r| p | r.permissions);
     if !can.contains(Permissions::MANAGE_GUILD) && !can.administrator() {
-        return Ok(vec!["il manque au bot la permission « Gérer le serveur » : icône, sécurité et AutoMod non appliqués (relance /setup après l'avoir donnée)".into()]);
+        return Ok(None);
     }
     let (welcome, modlog, staff_role) = {
         let s = data.setup.read().await;
@@ -521,7 +536,7 @@ pub async fn guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Vec<
             Err(e) => tracing::warn!("automod {name}: {e}"),
         }
     }
-    Ok(done)
+    Ok(Some(done))
 }
 
 /// Applies the layout once per `LAYOUT_VERSION` (and whenever something is missing), then the panels and the profile.
@@ -531,18 +546,16 @@ pub async fn ensure(ctx: &serenity::Context, data: &Data) -> Result<(), Error> {
     let applied: Option<u32> = store::get_state(&data.platform, LAYOUT_KEY).await?;
     if applied != Some(LAYOUT_VERSION) || !data.setup.read().await.complete() {
         let done = run_setup(ctx, data).await?;
-        let settings = guild_settings(ctx, data)
-            .await
-            .unwrap_or_else(|e| vec![format!("réglages du serveur : {e}")]);
-        tracing::info!(
-            "layout v{LAYOUT_VERSION} applied: {}",
-            done.iter()
-                .chain(&settings)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        tracing::info!("layout v{LAYOUT_VERSION} applied: {}", done.join(", "));
         store::put_state(&data.platform, LAYOUT_KEY, &LAYOUT_VERSION).await?;
+    }
+    // Separately: the permission may come after the layout (a second invite), and nobody has to think of /setup then.
+    let settings: Option<u32> = store::get_state(&data.platform, SETTINGS_KEY).await?;
+    if settings != Some(SETTINGS_VERSION) {
+        match guild_settings(ctx, data).await {
+            Ok(done) => tracing::info!("server settings: {}", done.join(", ")),
+            Err(e) => tracing::warn!("server settings: {e}"),
+        }
     }
     let posted = panels::publish_all(ctx, data).await?;
     if !posted.is_empty() {
