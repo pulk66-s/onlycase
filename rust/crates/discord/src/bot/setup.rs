@@ -225,6 +225,7 @@ fn overwrites(access: Access, w: &Who) -> Vec<PermissionOverwrite> {
             ),
             role(w.staff, view | write, Permissions::empty()),
         ],
+        // Discord refuses an overwrite that grants or denies a permission the bot lacks: only what it has (see the test).
         Access::Voice => vec![
             role(
                 w.everyone,
@@ -234,7 +235,7 @@ fn overwrites(access: Access, w: &Who) -> Vec<PermissionOverwrite> {
             role(w.member, view | voice, Permissions::empty()),
             role(
                 w.staff,
-                view | voice | Permissions::MUTE_MEMBERS | Permissions::MOVE_MEMBERS,
+                view | voice,
                 Permissions::empty(),
             ),
         ],
@@ -673,6 +674,22 @@ mod tests {
             &o,
             &o.iter().rev().cloned().collect::<Vec<_>>()
         ));
+    }
+
+    /// Discord answers « Missing Permissions » to an overwrite that grants or denies what the bot doesn't have itself
+    /// (its role from the invite link, plus @everyone's defaults). What it has on the OnlyCase server, plus « Gérer le serveur ».
+    #[test]
+    fn overwrites_only_use_what_the_bot_has() {
+        let has = Permissions::from_bits_truncate(2_249_590_425_775_703) | Permissions::MANAGE_GUILD;
+        let w = Who { everyone: RoleId::new(1), member: RoleId::new(2), staff: RoleId::new(3), bot: UserId::new(4), owner: UserId::new(5) };
+        for access in [Access::ReadOnly, Access::Members, Access::Support, Access::Voice, Access::Staff, Access::Owner] {
+            for o in overwrites(access, &w) {
+                assert!(has.contains(o.allow | o.deny), "{access:?}: {:?}", (o.allow | o.deny) - has);
+            }
+        }
+        for r in ManagedRole::all() {
+            assert!(has.contains(role_look(r).1), "{r:?}");
+        }
     }
 
     #[test]
