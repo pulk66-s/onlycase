@@ -39,7 +39,9 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:17-alpine
+        # Official image through AWS's public mirror: anonymous Docker Hub pulls from the runners can be refused
+        # (2026-12-16: « authentication required », deploy blocked).
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: onlycase
           POSTGRES_PASSWORD: onlycase
@@ -85,7 +87,7 @@ jobs:
     services:
       postgres:
         # Production's major version.
-        image: postgres:18-alpine
+        image: public.ecr.aws/docker/library/postgres:18-alpine # same mirror, see the check job
         env:
           POSTGRES_USER: onlycase
           POSTGRES_PASSWORD: onlycase
