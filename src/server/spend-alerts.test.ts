@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "@/server/background";
 import { spendAlertLevel } from "@/lib/spend-alert";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
@@ -24,6 +25,7 @@ beforeEach(async () => {
 const buy = async () => {
   const p = await createPurchase({ userId, caseSlug: "golden-hour", quantity: 1, idempotencyKey: randomUUID(), provider: "mock" });
   await confirmPayment(p.id, `ref_${p.id}`);
+  await settleBackground(); // the spending alert is checked after the answer
   return p;
 };
 const alerts = () => sendMail.mock.calls.map((c) => c[0]).filter((m) => m.subject.includes("Spending alert"));

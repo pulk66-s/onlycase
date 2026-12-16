@@ -6,6 +6,7 @@ import { creatorDashboard } from "./creator-dashboard";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import * as mail from "./mail";
+import { settleBackground } from "./background";
 import { confirmPayment, createPurchase } from "./purchases";
 import { setClientSeed } from "./seeds";
 import { createUser } from "./users";
@@ -21,6 +22,7 @@ async function buyer(name: string) {
 const buy = async (userId: string, quantity: 1 | 10 = 1) => {
   const p = await createPurchase({ userId, caseSlug: "golden-hour", quantity, idempotencyKey: randomUUID(), provider: "mock" });
   await confirmPayment(p.id, `ref_${p.id}`);
+  await settleBackground(); // the invoice is issued after the answer
   return p;
 };
 

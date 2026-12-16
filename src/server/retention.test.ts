@@ -6,6 +6,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RETENTION_DAYS, type RetentionKey } from "@/lib/retention";
 import { resetDb } from "../../test/db";
+import { settleBackground } from "@/server/background";
 import { prisma } from "./db";
 import { createDemoSeries } from "./demo";
 import { setFlag } from "./flags";
@@ -77,6 +78,7 @@ async function seedRows() {
   await setClientSeed(userId, "retention");
   const purchase = await createPurchase({ userId, caseSlug: "golden-hour", quantity: 1, idempotencyKey: randomUUID(), provider: "mock" });
   await confirmPayment(purchase.id, `ref_${purchase.id}`);
+  await settleBackground(); // its invoice is issued after the answer
   await rotateSeed(userId); // reveals the seed behind the openings
   await rotateSeed(userId); // reveals one never used
   await rotateSeed(userId); // and another, kept fresh

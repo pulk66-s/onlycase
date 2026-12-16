@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, startTransition, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { invalidateCases, loadCase } from "./case-cache";
 import { CollectionsTab, useDesktop, type BuyHow } from "./collection";
 import { CombatView } from "./combat";
@@ -9,6 +9,7 @@ import { ExploreView } from "./explore";
 import { FavButton, FavouriteToast, loadFavourites, StarIcon, useFavourites } from "./favourites";
 import { TrophyIcon } from "./top-creators";
 import { Footer } from "./footer";
+import { Frozen } from "./frozen";
 import { AdminView } from "./admin";
 import { DevSwitcher } from "./dev-switcher";
 import { MessageBubble, MessagesView } from "./messages";
@@ -229,11 +230,13 @@ export function App({ onLogout }: { onLogout: () => void }) {
     } catch (e) { toast((e as Error).message); }
   }
   /** Draw page: a single request (the collection summary is included). `fresh` bypasses the cache. */
-  const refreshCase = useCallback(async (fresh = false) => {
+  /** `background`: a low-priority render (a transition), for refreshes made while an opening plays. */
+  const refreshCase = useCallback(async (fresh = false, background = false) => {
     if (!caseSlug) { setData(null); setColl(null); return; }
     try {
       const d = await loadCase(caseSlug, fresh);
-      setData(d); setColl(d.collection);
+      const apply = () => { setData(d); setColl(d.collection); };
+      if (background) startTransition(apply); else apply();
     } catch (e) { toast((e as Error).message); }
   }, [toast, caseSlug]);
   useEffect(() => { queueMicrotask(() => void refreshCase()); }, [refreshCase]);
@@ -249,7 +252,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
     } catch (e) { toast((e as Error).message); }
   }, [toast, caseSlug]);
   useEffect(() => { if (tab === "fairness") queueMicrotask(() => void refreshFair()); }, [tab, refreshFair]);
-  const refreshAfterChange = useCallback(async () => { invalidateCases(); await refreshCase(true); }, [refreshCase]);
+  const refreshAfterChange = useCallback(async (background = false) => { invalidateCases(); await refreshCase(true, background); }, [refreshCase]);
 
   const remaining = remainingOf(data);
   const price = (q: 1 | 10) => priceOf(data, q);
@@ -276,10 +279,11 @@ export function App({ onLogout }: { onLogout: () => void }) {
     const id = crypto.randomUUID();
     jobIdRef.current = id;
     // refreshes limit, shards and pity behind the opening screen (the page's case, and the case on stage for "buy again")
+    // Low-priority renders (transitions): React splits them into short slices between the animation's frames.
     promise.then((r) => {
-      noteOpening(r);
-      setCollVersion((v) => v + 1);
-      return refreshAfterChange().then(() => loadCase(slug)).then((fresh) => { if (jobIdRef.current === id) setJobCase(fresh); }).catch(() => {});
+      startTransition(() => { noteOpening(r); setCollVersion((v) => v + 1); });
+      return refreshAfterChange(true).then(() => loadCase(slug))
+        .then((fresh) => { if (jobIdRef.current === id) startTransition(() => setJobCase(fresh)); }).catch(() => {});
     }, () => {});
     setJob({ kind: "open", id, quantity: q, promise });
   }
@@ -426,7 +430,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
       await api("/api/fairness/client-seed", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientSeed: randomClientSeed() }) });
       return run();
     });
-    promise.then((r) => { noteOpening(r); setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); return refreshAfterChange(); }, () => {});
+    promise.then((r) => { startTransition(() => { noteOpening(r); setCollVersion((v) => v + 1); setSubsVersion((v) => v + 1); }); return refreshAfterChange(true); }, () => {});
     const id = crypto.randomUUID();
     jobIdRef.current = id;
     setJob({ kind: "open", id, quantity: q, promise, free: true });
@@ -490,6 +494,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   return (
     <TipsProvider value={tipsCtx}>
     <div className="layout">
+      {/* Hidden by the full-screen opening stage: not re-rendered while it plays (see Frozen). */}
+      <Frozen frozen={!!job}>{() => (<>
       <aside className="rail">
         <button type="button" className="logo logo-home" aria-label={`OnlyCase · ${t("Back to the main menu")}`} onClick={() => { setTab("explore"); backToList(); setChatId(null); toTop(); }}>Only<b>Case</b></button>
         <nav className="rail-nav">
@@ -609,6 +615,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           ))}
         </nav>
       </div>
+      </>)}</Frozen>
 
       {job && (
         <Stage
