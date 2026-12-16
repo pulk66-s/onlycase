@@ -8,7 +8,7 @@ use poise::serenity_prelude as serenity;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::setup::Chan;
-use super::{drafts, say, sync, Data};
+use super::{brand, drafts, panels, say_in, sync, Data};
 use crate::health::{duration_fr, Health, Transition};
 use crate::store::{self, DraftKind};
 use crate::{flags_watch, BotEvent};
@@ -48,7 +48,7 @@ async fn event_loop(ctx: serenity::Context, data: Arc<Data>, mut events: Unbound
     }
 }
 
-const HEALTH_KEY: &str = "health";
+use panels::HEALTH_KEY;
 
 async fn check(client: &reqwest::Client, url: &str) -> bool {
     match client.get(url).send().await {
@@ -69,17 +69,18 @@ async fn health_loop(ctx: serenity::Context, data: Arc<Data>) {
         let message = match health.record(ok, now) {
             Transition::None => None,
             // <t:…:t> shows the time in each reader's own time zone.
-            Transition::Opened { since } => Some(format!("🔴 **OnlyCase est inaccessible** depuis <t:{since}:t>. L'équipe est prévenue, on s'en occupe.")),
-            Transition::Closed { lasted, .. } => Some(format!("🟢 **OnlyCase est de nouveau accessible.** Interruption : {}.", duration_fr(lasted))),
+            Transition::Opened { since } => Some((brand::ERR, format!("🔴 **OnlyCase est inaccessible** depuis <t:{since}:t>. L'équipe est prévenue, on s'en occupe."))),
+            Transition::Closed { lasted, .. } => Some((brand::OK, format!("🟢 **OnlyCase est de nouveau accessible.** Interruption : {}.", duration_fr(lasted)))),
         };
-        if let Some(m) = message {
-            say(&ctx, &data, Chan::Status, m.clone()).await;
-            say(&ctx, &data, Chan::Staff, format!("{m} (contrôle : {})", data.config.health_url)).await;
-        }
         if health != before {
             if let Err(e) = store::put_state(&data.platform, HEALTH_KEY, &health).await {
                 tracing::warn!("health state: {e}");
             }
+        }
+        if let Some((colour, m)) = message {
+            panels::refresh_status(&ctx, &data, &health).await;
+            say_in(&ctx, &data, Chan::Status, colour, m.clone()).await;
+            say_in(&ctx, &data, Chan::Staff, colour, format!("{m}\nContrôle : {}", data.config.health_url)).await;
         }
     }
 }
