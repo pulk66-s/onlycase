@@ -22,7 +22,7 @@ use crate::roles::ManagedRole;
 use crate::store;
 
 /// Bump when the layout below changes: the bot then applies it by itself at its next start.
-pub const LAYOUT_VERSION: u32 = 3;
+pub const LAYOUT_VERSION: u32 = 4;
 const LAYOUT_KEY: &str = "layout";
 /// Bump when `guild_settings` changes; applied once the bot may (« Gérer le serveur »), even if granted later.
 pub const SETTINGS_VERSION: u32 = 2;
@@ -314,6 +314,7 @@ fn overwrites(access: Access, w: &Who) -> Vec<PermissionOverwrite> {
     let threads = Permissions::CREATE_PUBLIC_THREADS | Permissions::CREATE_PRIVATE_THREADS;
     let voice = Permissions::CONNECT | Permissions::SPEAK | Permissions::STREAM | Permissions::USE_VAD;
     let none = Permissions::empty();
+    let voice_mod = Permissions::MUTE_MEMBERS | Permissions::MOVE_MEMBERS;
     let role = |id: RoleId, allow: Permissions, deny: Permissions| PermissionOverwrite { allow, deny, kind: PermissionOverwriteType::Role(id) };
     let user = |id: UserId, allow: Permissions| PermissionOverwrite { allow, deny: Permissions::empty(), kind: PermissionOverwriteType::Member(id) };
     // Discord refuses an overwrite that grants or denies a permission the bot lacks: only what it has (see the test).
@@ -332,11 +333,12 @@ fn overwrites(access: Access, w: &Who) -> Vec<PermissionOverwrite> {
             role(w.member, view | write, none),
             role(w.staff, view | write, none),
         ],
-        Access::Voice => vec![role(w.everyone, none, Permissions::VIEW_CHANNEL | Permissions::CONNECT), role(w.member, view | voice, none), role(w.staff, view | voice, none)],
+        // The staff moderates voice and the stage (mute, move, invite to speak): possible since the bot is Administrator.
+        Access::Voice => vec![role(w.everyone, none, Permissions::VIEW_CHANNEL | Permissions::CONNECT), role(w.member, view | voice, none), role(w.staff, view | voice | voice_mod, none)],
         Access::Stage => vec![
             role(w.everyone, none, Permissions::VIEW_CHANNEL | Permissions::CONNECT),
             role(w.member, view | Permissions::CONNECT | Permissions::REQUEST_TO_SPEAK, none),
-            role(w.staff, view | voice | Permissions::REQUEST_TO_SPEAK, none),
+            role(w.staff, view | voice | voice_mod | Permissions::REQUEST_TO_SPEAK, none),
         ],
         Access::Staff => vec![role(w.everyone, none, view), role(w.staff, view | write, none)],
         Access::Owner => vec![role(w.everyone, none, view), user(w.owner, view | write | Permissions::ATTACH_FILES | Permissions::EMBED_LINKS)],
@@ -806,11 +808,12 @@ mod tests {
         assert!(same_overwrites(&o, &o.iter().rev().cloned().collect::<Vec<_>>()));
     }
 
-    /// Discord answers « Missing Permissions » to an overwrite that grants or denies what the bot doesn't have itself
-    /// (its role from the invite link, plus @everyone's defaults). What it has on the OnlyCase server, plus « Gérer le serveur ».
+    /// Discord answers « Missing Permissions » to an overwrite that grants or denies what the bot doesn't have itself.
+    /// The bot is Administrator since 16/12 (Hugo's choice), but keep the layout within what it had before, plus « Gérer
+    /// le serveur » and the voice moderation: losing Administrator must not break /setup more than the stage.
     #[test]
     fn overwrites_only_use_what_the_bot_has() {
-        let has = Permissions::from_bits_truncate(2_249_590_425_775_703) | Permissions::MANAGE_GUILD;
+        let has = Permissions::from_bits_truncate(2_249_590_425_775_703) | Permissions::MANAGE_GUILD | Permissions::MUTE_MEMBERS | Permissions::MOVE_MEMBERS;
         for access in ACCESSES {
             for o in overwrites(access, &who()) {
                 assert!(has.contains(o.allow | o.deny), "{access:?}: {:?}", (o.allow | o.deny) - has);
