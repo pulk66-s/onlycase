@@ -28,6 +28,7 @@ import type { OpeningFx } from "@/lib/opening-fx";
 import { isFreePlan } from "@/lib/creator-rules";
 import { FOIL_CHANCE } from "@/lib/draw/foil";
 import { StudioView } from "./studio";
+import { AdLayout, AdsProvider } from "./ads";
 import { activePlanIds, casesLabel, everyLabel, PlanList, planTerms, SUBSCRIPTIONS_ANCHOR, useMySubscriptions } from "./subscriptions";
 import { ThemeMenu } from "./theme-picker";
 import { CaseTip, CollectionTip, DuplicateTip, ExploreTip, TipsProvider, useTips, useTipsState, WelcomeTip } from "./tips";
@@ -467,6 +468,8 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const railItems = navItems.filter((n) => n.key !== "profile");
   const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "help") setHelpTopic(null); if (k === "explore") backToList(); toTop(); }} />;
   const goTab = (k: Tab) => { setTab(k); if (k === "explore") { backToList(); setExploreMode("all"); } if (k === "messages") setChatId(null); toTop(); };
+  // Sponsored slots (flag `sponsored`): admins always see them, with a design picker, to judge them while the flag is off.
+  const adsCtx = { admin: me?.role === "ADMIN", onOpenCase: openCase, onStudio: flags.studio ? () => goTab("studio") : null };
   const exploreList = tab === "explore" && !caseSlug && !creatorHandle;
   const openHelp = (topic: string | null = null) => { setHelpTopic(topic); setTab("help"); toTop(); };
 
@@ -560,6 +563,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
         </header>
 
         <div className="scroll" ref={scrollRef}>
+        <AdsProvider value={adsCtx}>
         <main className={tab === "collection" ? "main-coll" : undefined}>
           {tab === "explore" && (
             caseSlug ? (
@@ -567,9 +571,9 @@ export function App({ onLogout }: { onLogout: () => void }) {
                 <CasesView data={data} coll={coll} buyable={flags.purchases} canBuy={canBuy} onBuy={buyHere} remaining={remaining} onBack={backToList} onCreator={openCreator}
                   subscribedPlans={subscribedPlans} onSubscribe={subscribeTo} onOpenSubscription={openFromSubscription} onOpenStreak={openFromStreak}
                   onOpenReferral={flags.referrals ? openWithReferral : null} />
-            ) : <ExploreView creatorHandle={creatorHandle} mode={exploreMode} onMode={setExploreMode} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
+            ) : <AdLayout><ExploreView creatorHandle={creatorHandle} mode={exploreMode} onMode={setExploreMode} onOpenCase={openCase} onOpenCreator={openCreator} onMessage={openChat} onBack={backToList}
                   onOpenCollection={() => { setTab("collection"); backToList(); toTop(); }}
-                  onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} />
+                  onSubscribe={subscribeTo} subscribedPlans={subscribedPlans} toast={toast} /></AdLayout>
           )}
           {tab === "collection" && <CollectionsTab version={collVersion} onCraft={craft} onBuy={buyFromCollection} onOpenCase={openCase} limits={limits} buying={buying}
             waiverNeeded={!!me && !me.withdrawalWaived} railSlot={railSlot} footer={footer} onExplore={() => { setTab("explore"); backToList(); toTop(); }} />}
@@ -585,6 +589,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
           {tab === "help" && <HelpView key={helpTopic ?? ""} initialId={helpTopic} toTop={toTop} onGo={(to, section) => { if (to === "beta" && section) setBetaSection(section); setTab(to); if (to === "explore") backToList(); if (to === "messages") setChatId(null); toTop(); }} />}
           {tab === "fairness" && (fair ? <FairnessView fair={fair} stats={stats} onChange={refreshFair} toast={toast} /> : <p className="section note">{t("Loading…")}</p>)}
         </main>
+        </AdsProvider>
         {/* The Collection tab places the footer itself (under its cards, beside its sticky panel). Card combat has none: no link
             to the cases from its screens. */}
         {tab !== "collection" && tab !== "combat" && footer}

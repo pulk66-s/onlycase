@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useT } from "@/i18n/provider";
 import { Pack } from "./pack";
 import { useFlags } from "./flags";
@@ -10,6 +10,7 @@ import { prefetchCase } from "./case-cache";
 import { FavStar, StarIcon, useFavourites } from "./favourites";
 import { MARK } from "./marks";
 import { TopCreators } from "./top-creators";
+import { AdStrip, publishAdPool, useFeedSlots } from "./ads";
 import {
   ActiveChips, defaultSort, FilterBar, FilterSheet, NO_FILTERS, searchQueryOf, SortSelect, useActiveFilters, useSortLabel,
   type Filters, type Mode,
@@ -283,6 +284,11 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
     </div>
   );
 
+  // Sponsored strips (flag `sponsored`) in the list of all drops, never among the member's favourites.
+  const adSlots = useFeedSlots(mode === "favourites" || !res ? 0 : res.cases.length);
+  // The creator design previewed by admins shows one of the drops listed here.
+  useEffect(() => { if (res && mode !== "favourites") publishAdPool(res.cases); }, [res, mode]);
+
   const noFavourites = mode === "favourites" && fav.count === 0 && res?.total.cases === 0 && !q.trim() && chips.length === 0;
   const empty = res && total === 0 && !noFavourites;
 
@@ -355,7 +361,12 @@ function ExploreSearch({ mode, onMode, onOpenCase, onOpenCreator, onOpenCollecti
         <section className="xsec">
           {!onlyCases ? <h2 className="xsec-h">{t("Cases")} · {res.total.cases}</h2> : plain && reco.length > 0 ? <h2 className="reco-all">{t("All drops")}</h2> : null}
           <div className="mcases">
-            {res.cases.map((c) => <CaseCard key={c.slug} c={c} badge={badge(c)} onOpen={onOpenCase} onCreator={onOpenCreator} onCollection={onOpenCollection} />)}
+            {res.cases.map((c, i) => (
+              <Fragment key={c.slug}>
+                <CaseCard c={c} badge={badge(c)} onOpen={onOpenCase} onCreator={onOpenCreator} onCollection={onOpenCollection} />
+                {adSlots.has(i) && <AdStrip n={[...adSlots].indexOf(i)} />}
+              </Fragment>
+            ))}
           </div>
           {res.total.cases > res.cases.length && <p className="note xmore">{t("Showing {n} of {total}: refine the search to see the others.", { n: res.cases.length, total: res.total.cases })}</p>}
         </section>
