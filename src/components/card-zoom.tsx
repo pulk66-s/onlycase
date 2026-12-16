@@ -25,11 +25,15 @@ function untilt(el: HTMLElement) {
   for (const v of ["--rx", "--ry", "--hx", "--hy"]) el.style.removeProperty(v);
 }
 
+/** A key typed into a field (a report reason, a price…) is text, not a shortcut. */
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Cards full size: the whole media (not cropped), its details, and videos with their sound and controls.
- * Browse with a horizontal swipe/scroll, the arrows on screen or the keyboard; the media can go fullscreen.
+ * Browse with a horizontal swipe/scroll, the arrows on screen or the keyboard; the media can go fullscreen (button or F).
  */
 export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
   cards: ZoomCard[]; start?: number; onClose: () => void; onReport?: (card: ZoomCard) => void;
@@ -80,16 +84,6 @@ export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
   }, [idx]);
 
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { if (immersive) setImmersive(false); else if (!document.fullscreenElement) onClose(); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); go(idx + 1); }
-      else if (e.key === "ArrowLeft") { e.preventDefault(); go(idx - 1); }
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [onClose, go, idx, immersive]);
-
-  useEffect(() => {
     const root = rootRef.current;
     const h = () => setFs(root !== null && document.fullscreenElement === root);
     document.addEventListener("fullscreenchange", h);
@@ -98,7 +92,7 @@ export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
       if (root && document.fullscreenElement === root) document.exitFullscreen().catch(() => {});
     };
   }, []);
-  const toggleFullscreen = () => {
+  const toggleFullscreen = useCallback(() => {
     const root = rootRef.current;
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
     if (immersive) { setImmersive(false); return; }
@@ -107,7 +101,21 @@ export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
     const v = videos.current.get(idx) as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | undefined;
     if (v?.webkitEnterFullscreen) v.webkitEnterFullscreen();
     else setImmersive(true);
-  };
+  }, [immersive, idx]);
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { if (immersive) setImmersive(false); else if (!document.fullscreenElement) onClose(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); go(idx + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); go(idx - 1); }
+      else if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !typing(e.target)) {
+        e.preventDefault(); toggleFullscreen();
+      }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose, go, idx, immersive, toggleFullscreen]);
+
   const full = fs || immersive;
   const card = cards[idx];
 
@@ -115,7 +123,7 @@ export function CardZoom({ cards, start = 0, onClose, onReport, actions }: {
     <div ref={rootRef} className={`czoom${full ? " full" : ""}`} style={{ "--rc": card.tier.color } as CSSProperties} role="dialog" aria-modal="true" aria-label={card.title}>
       <div className="czoom-bar">
         {many && <span className="czoom-count">{idx + 1} / {cards.length}</span>}
-        <button className="btn btn-ghost btn-sm" onClick={toggleFullscreen} aria-label={full ? t("Exit full screen") : t("Full screen")} title={full ? t("Exit full screen") : t("Full screen")}>{full ? "⤡" : "⤢"}</button>
+        <button className="btn btn-ghost btn-sm" onClick={toggleFullscreen} aria-label={full ? t("Exit full screen") : t("Full screen")} title={`${full ? t("Exit full screen") : t("Full screen")} (F)`}>{full ? "⤡" : "⤢"}</button>
         {!full && <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t("Close")}>✕</button>}
       </div>
       <div ref={trackRef} className="czoom-track" onScroll={onScroll} onWheel={onWheel}>
