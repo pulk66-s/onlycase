@@ -146,6 +146,20 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                 });
             }
         }
+        // The bot's own role changed (new invite link, permissions given by hand): settings that waited for a permission
+        // (« Gérer le serveur », Administrateur for the Community mode) can be applied now, without a restart.
+        FullEvent::GuildRoleUpdate { new, .. } if new.guild_id == guild && new.tags.bot_id == Some(ctx.cache.current_user().id) => {
+            let settings: Option<u32> = store::get_state(&data.platform, "guild-settings").await?;
+            if settings != Some(setup::SETTINGS_VERSION) || !data.setup.read().await.complete() {
+                tracing::info!("own role changed: applying the waiting settings");
+                let (ctx, shared) = (ctx.clone(), framework.user_data.clone());
+                tokio::spawn(async move {
+                    if let Err(e) = setup::ensure(&ctx, &shared).await {
+                        tracing::warn!("server layout: {e}");
+                    }
+                });
+            }
+        }
         // A bot just invited: into the « 🤖 Bots » section of the member list.
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && new_member.user.bot => {
             let role = data.setup.read().await.extra(setup::Extra::Bots);
