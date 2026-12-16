@@ -10,7 +10,8 @@ import { eur, type MarketCase } from "./types";
 /*
  * Sponsored slots (flag `sponsored`, rules in src/lib/sponsored.ts): a column on the right of Explore on wide screens and a
  * strip in the Explore list. Never a pop-up: each slot sits in the page, says « Sponsored », names the advertiser, explains
- * why it is shown and can be hidden for a day. Admins see the slots even while the flag is off, with a design picker.
+ * why it is shown and can be hidden for a day. While the flag is off nobody sees them, admins included; once it is on, admins
+ * also get a design picker.
  *
  * For members, only what exists fills a slot: OnlyCase's own house ads until a campaign or a creator boost is sold; the
  * network slot stays empty until a cookie consent is wired. The other designs are shown to admins only, to be judged.
@@ -66,9 +67,10 @@ function useAds() {
   const flags = useFlags();
   const { admin } = useContext(AdsContext);
   const [preview, setPreview] = usePreview();
-  // An admin keeps the layout (and the picker) even with « off », so the slots can be shown again.
-  const active = admin || flags.sponsored;
-  return { active, admin, preview, setPreview, flagOn: flags.sponsored, shown: admin ? preview !== "off" : flags.sponsored };
+  // Nothing at all while the flag is off (Hugo, 16/12: « Enlève les pubs pour l'instant »). Once it is on, an admin keeps
+  // the layout (and the picker) even with « off », so the slots can be shown again.
+  const active = flags.sponsored;
+  return { active, admin, preview, setPreview, flagOn: flags.sponsored, shown: active && (!admin || preview !== "off") };
 }
 
 /** The design a slot shows: the admin's choice, else (members, and « member » preview) OnlyCase's own house ad. */

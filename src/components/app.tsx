@@ -468,7 +468,7 @@ export function App({ onLogout }: { onLogout: () => void }) {
   const railItems = navItems.filter((n) => n.key !== "profile");
   const footer = <Footer onNavigate={(k) => { setTab(k); if (k === "help") setHelpTopic(null); if (k === "explore") backToList(); toTop(); }} />;
   const goTab = (k: Tab) => { setTab(k); if (k === "explore") { backToList(); setExploreMode("all"); } if (k === "messages") setChatId(null); toTop(); };
-  // Sponsored slots (flag `sponsored`): admins always see them, with a design picker, to judge them while the flag is off.
+  // Sponsored slots (flag `sponsored`): shown only while the flag is on; admins then get a design picker.
   const adsCtx = { admin: me?.role === "ADMIN", onOpenCase: openCase, onStudio: flags.studio ? () => goTab("studio") : null };
   const exploreList = tab === "explore" && !caseSlug && !creatorHandle;
   const openHelp = (topic: string | null = null) => { setHelpTopic(topic); setTab("help"); toTop(); };
