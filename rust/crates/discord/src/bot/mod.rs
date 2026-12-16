@@ -133,6 +133,19 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                 }
             });
         }
+        // The owner switched the Community mode on: the forum, the stage, the announcement channel and the welcome screen
+        // can come now. Our own changes of the server also land here: `ensure` does nothing once all is in place.
+        FullEvent::GuildUpdate { new_data, .. } if new_data.id == guild && new_data.features.iter().any(|f| f == "COMMUNITY") => {
+            let settings: Option<u32> = store::get_state(&data.platform, "guild-settings").await?;
+            if settings != Some(setup::SETTINGS_VERSION) || !data.setup.read().await.complete() {
+                let (ctx, shared) = (ctx.clone(), framework.user_data.clone());
+                tokio::spawn(async move {
+                    if let Err(e) = setup::ensure(&ctx, &shared).await {
+                        tracing::warn!("server layout: {e}");
+                    }
+                });
+            }
+        }
         // A bot just invited: into the « 🤖 Bots » section of the member list.
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && new_member.user.bot => {
             let role = data.setup.read().await.extra(setup::Extra::Bots);
