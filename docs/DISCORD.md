@@ -65,7 +65,7 @@ Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposit
 (`SETTINGS_VERSION`) ont changé, ou dès que le bot reçoit « Gérer le serveur » : un déploiement suffit.
 
 Avec la permission **Gérer le serveur**, le bot règle aussi le serveur : **mode Communauté** (Discord réserve son activation aux
-administrateurs : le propriétaire clique une fois sur « Activer la Communauté », le bot voit le changement et finit seul ; salon des règles, salon des
+administrateurs : bot Administrateur, il l'active lui-même ; sinon le propriétaire clique « Activer la Communauté » et le bot finit seul ; salon des règles, salon des
 messages de Discord), français, description, **écran d'accueil** (règles, rôles, annonces, commandes, support), icône (si
 aucune), vérification « Moyenne », contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de
 Discord coupés (le bot accueille lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et
@@ -143,10 +143,12 @@ compte OnlyCase ; ils restent tant que le serveur existe.
 
 1. https://discord.com/developers/applications → *New Application* « OnlyCase ».
 2. *Bot* : *Reset Token* → c'est `DISCORD_TOKEN`. Décocher *Public Bot*. Cocher **Server Members Intent** (rien d'autre).
-3. Inviter le bot sur le serveur (le bot quitte tout autre serveur) :
-   `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot+applications.commands&permissions=1494917147766&guild_id=1582460031658627232&disable_guild_select=true`
-   (gérer le serveur, les rôles, les salons et les fils, expulser, bannir, exclure temporairement, gérer les messages, lire, écrire, intégrer des liens,
-   réactions ; pas Administrateur). Un bot déjà invité sans « Gérer le serveur » : rouvrir ce lien suffit à la lui donner.
+3. Inviter le bot sur le serveur (le bot quitte tout autre serveur), **en Administrateur** (choix de Hugo le 16/12 :
+   Discord réserve l'activation du mode Communauté aux administrateurs) :
+   `https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot+applications.commands&permissions=8&guild_id=1582460031658627232&disable_guild_select=true`
+   Rouvrir ce lien sur un bot déjà invité suffit à lui donner les droits : il le voit (son rôle change) et applique aussitôt
+   ce qui attendait une permission. Le jeton du bot donne alors tout le serveur : il ne quitte jamais `discord.env`
+   (root:onlycase 640).
 
 ### 2. Serveur OnlyCase
 
