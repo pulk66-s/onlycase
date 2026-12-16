@@ -552,8 +552,11 @@ fn same_overwrites(a: &[PermissionOverwrite], b: &[PermissionOverwrite]) -> bool
 /// without it, says what is left to do instead of failing.
 pub async fn guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Vec<String>, Error> {
     let done = match apply_guild_settings(ctx, data).await? {
-        Some(done) => {
-            store::put_state(&data.platform, SETTINGS_KEY, &SETTINGS_VERSION).await?;
+        Some((done, complete)) => {
+            // Without the Community mode, part of the settings waits: try again at the next start (or when it opens).
+            if complete {
+                store::put_state(&data.platform, SETTINGS_KEY, &SETTINGS_VERSION).await?;
+            }
             done
         }
         None => vec!["il manque au bot la permission « Gérer le serveur » : mode Communauté, icône, sécurité et AutoMod non appliqués (ils le seront dès qu'il l'aura)".into()],
@@ -561,8 +564,8 @@ pub async fn guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Vec<
     Ok(done)
 }
 
-/// `None` if the bot may not change the server's settings.
-async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Option<Vec<String>>, Error> {
+/// `None` if the bot may not change the server's settings; else what it did, and whether all of it is done.
+async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Option<(Vec<String>, bool)>, Error> {
     let guild = serenity::GuildId::new(data.config.guild_id);
     let bot_id = ctx.cache.current_user().id;
     let me = guild.member(&ctx.http, bot_id).await?;
@@ -577,7 +580,7 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
     let partial = guild.to_partial_guild(&ctx.http).await?;
     let icon = brand::AVATAR.attachment();
     let mut features = partial.features.clone();
-    let community = features.iter().any(|f| f == "COMMUNITY");
+    let mut community = features.iter().any(|f| f == "COMMUNITY");
     let mut edit = EditGuild::new()
         .verification_level(VerificationLevel::Medium)
         .explicit_content_filter(Some(ExplicitContentFilter::All))
@@ -590,13 +593,24 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
             SystemChannelFlags::SUPPRESS_JOIN_NOTIFICATIONS | SystemChannelFlags::SUPPRESS_JOIN_NOTIFICATION_REPLIES | SystemChannelFlags::SUPPRESS_GUILD_REMINDER_NOTIFICATIONS,
         );
     // Community mode: a rules channel and a channel for Discord's messages to the moderators are required.
+    // Discord lets only an Administrator switch it on: the bot isn't one (on purpose), so the owner does it once
+    // (Paramètres du serveur → Activer la Communauté) and the bot finishes the rest when it sees it (GuildUpdate).
     if let (Some(rules), Some(updates)) = (s.channel(Chan::Rules), s.channel(Chan::DiscordUpdates)) {
-        if !community {
+        if !community && can.administrator() {
             features.push("COMMUNITY".into());
             edit = edit.features(features);
             done.push("mode Communauté activé".to_string());
+            community = true;
         }
-        edit = edit.rules_channel_id(Some(rules)).public_updates_channel_id(Some(updates));
+        if community {
+            edit = edit.rules_channel_id(Some(rules)).public_updates_channel_id(Some(updates));
+        } else {
+            done.push(format!(
+                "mode Communauté : à activer par le propriétaire (Paramètres du serveur → Activer la Communauté, règles : {}, mises à jour : {}) ; le bot fait le reste ensuite",
+                Chan::Rules.spec().name,
+                Chan::DiscordUpdates.spec().name
+            ));
+        }
     }
     // The owner's own icon, if any, stays.
     if partial.icon.is_none() {
@@ -617,11 +631,14 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
     .into_iter()
     .filter_map(|(c, text, emoji)| s.channel(c).map(|id| CreateGuildWelcomeChannel::new(id, text.into()).emoji(GuildWelcomeChannelEmoji::Unicode(emoji.into()))))
     .collect();
-    match guild
-        .edit_welcome_screen(&ctx.http, EditGuildWelcomeScreen::new().enabled(true).description("Le serveur officiel d'OnlyCase : nouveautés, entraide et coulisses.").set_welcome_channels(welcome))
-        .await
-    {
-        Ok(_) => done.push("écran d'accueil".into()),
+    let welcome_screen = if !community {
+        Ok(None)
+    } else {
+        guild.edit_welcome_screen(&ctx.http, EditGuildWelcomeScreen::new().enabled(true).description("Le serveur officiel d'OnlyCase : nouveautés, entraide et coulisses.").set_welcome_channels(welcome)).await.map(Some)
+    };
+    match welcome_screen {
+        Ok(Some(_)) => done.push("écran d'accueil".into()),
+        Ok(None) => {}
         Err(e) => tracing::warn!("welcome screen: {e}"),
     }
 
@@ -658,7 +675,7 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
             Err(e) => tracing::warn!("automod {name}: {e}"),
         }
     }
-    Ok(Some(done))
+    Ok(Some((done, community)))
 }
 
 /// Layout, then settings, then the layout again if the Community mode just opened the channels that need it.
