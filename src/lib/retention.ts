@@ -25,7 +25,7 @@ export const RETENTION_DAYS = {
   connectionLog: 365,
   /** Revealed server seeds that no opening ever used (the others prove the draws and stay as long as the openings). */
   unusedRevealedSeed: 30,
-  /** Identity checks that never succeeded (pending, declined, expired), counted from their last update. */
+  /** Identity and age checks that never succeeded (pending, declined, expired), counted from their last update. */
   kycSession: 90,
   /** Beta access requests that were decided (approved or turned down) and never became an account, counted from the decision. Pending ones stay. */
   accessRequest: 365,

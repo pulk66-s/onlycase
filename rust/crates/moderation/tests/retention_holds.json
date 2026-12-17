@@ -50,6 +50,11 @@
     "where": "t.\"status\" <> 'APPROVED' AND t.\"updatedAt\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND EXISTS (SELECT 1 FROM \"Creator\" hc WHERE hc.\"id\" = t.\"creatorId\" AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = hc.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = hc.\"userId\" AND lower(hu.\"email\") = h.\"entityId\")))))"
   },
   {
+    "table": "AgeCheckSession",
+    "period": "kycSession",
+    "where": "t.\"status\" <> 'APPROVED' AND t.\"updatedAt\" < $1 AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'USER' AND h.\"entityId\" = t.\"userId\") OR (h.\"entityType\" = 'EMAIL' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = t.\"userId\" AND lower(hu.\"email\") = h.\"entityId\"))))"
+  },
+  {
     "table": "AccessRequest",
     "period": "accessRequest",
     "where": "t.\"status\" <> 'PENDING' AND t.\"userId\" IS NULL AND COALESCE(t.\"reviewedAt\", t.\"createdAt\") < $1 AND (t.\"inviteExpiresAt\" IS NULL OR t.\"inviteExpiresAt\" < $1) AND NOT EXISTS (SELECT 1 FROM \"LegalHold\" h WHERE h.\"endedAt\" IS NULL AND ((h.\"entityType\" = 'EMAIL' AND h.\"entityId\" = lower(t.\"email\")) OR (h.\"entityType\" = 'USER' AND EXISTS (SELECT 1 FROM \"User\" hu WHERE hu.\"id\" = h.\"entityId\" AND lower(hu.\"email\") = lower(t.\"email\")))))"

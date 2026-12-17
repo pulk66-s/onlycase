@@ -1,5 +1,5 @@
 //! HTTP routes of the catalogue (the `src/app/api/creator/**`, `creators`, `cases`, `photos`, `series/[slug]/cover`,
-//! `search`, `top-creators`, `me/favourites` and `me/collections` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
+//! `search`, `top-creators`, `me/favourites`, `me/collections` and `age-verification` routes). Each handler checks in the order of its Next.js twin: flag, session, rate limit, body.
 //!
 //! Not served here: `GET /api/creator` (the studio adds subscription plans and streak goals) and
 //! `GET /api/creators/{handle}` (adds plans and the member's streak): they need the engagement service, which builds
@@ -37,6 +37,8 @@ pub fn router() -> Router<AppState> {
         .route("/api/creator/kyc", post(start_kyc))
         .route("/api/creator/kyc/refresh", post(refresh_kyc))
         .route("/api/kyc/webhook/{provider}", post(kyc_webhook))
+        .route("/api/age-verification", post(start_age_verification))
+        .route("/api/age-verification/refresh", post(refresh_age_verification))
         .route("/api/creator/dashboard", get(dashboard))
         .route("/api/creator/public-page", put(public_page))
         .route("/api/creator/series", post(create_series))
@@ -243,6 +245,18 @@ async fn refresh_kyc(State(p): State<AppState>, headers: HeaderMap) -> ApiResult
 async fn kyc_webhook(State(p): State<AppState>, Path(provider): Path<String>, headers: HeaderMap, body: CappedBody<KYC_WEBHOOK_MAX_BYTES>) -> ApiResult {
     crate::kyc::handle_kyc_webhook(&p, &provider, body.bytes()?, &headers).await?;
     Ok(ok())
+}
+
+/// Starts the member's age verification: the browser is then sent to the provider's page (`url`).
+async fn start_age_verification(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(crate::age_verification::start_age_verification(&p, &user.id, platform::i18n::request_locale(&p.flags, &headers).await?).await?).into_response())
+}
+
+/// Back from the provider's page: reads the outcome of the pending age check without waiting for the webhook.
+async fn refresh_age_verification(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let user = require_user(&p, &headers).await?;
+    Ok(Json(crate::age_verification::refresh_age_verification(&p, &user.id).await?).into_response())
 }
 
 async fn disable(State(p): State<AppState>, headers: HeaderMap) -> ApiResult {

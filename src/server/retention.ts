@@ -3,6 +3,7 @@ import { completeDeferredErasures } from "./account-deletion";
 import { hold } from "./hold-sql";
 import { prisma } from "./db";
 import { isEnabled } from "./flags";
+import { eraseAgeCheckSession } from "./age-verification";
 import { eraseKycSession } from "./kyc";
 import { deleteAttachment } from "./storage";
 
@@ -47,8 +48,8 @@ type Rule = {
   lockConversation?: boolean;
   /** The row's stored file, deleted along with it. */
   file?: "storageKey";
-  /** Erased at the identity provider before the row is deleted. */
-  kyc?: boolean;
+  /** Erased at the identity provider before the row is deleted: true once done there (false keeps the row for the next run). */
+  erase?: (row: { provider: string; externalId: string }) => Promise<boolean>;
 };
 
 const handled = `t."status" <> 'OPEN' AND COALESCE(t."resolvedAt", t."createdAt") < $1`;
@@ -75,7 +76,8 @@ export const RULES: Rule[] = [
   { table: "EmailLog", period: "emailLog", where: `t."createdAt" < $1`, heldBy: hold.email('t."to"') },
   { table: "ConnectionLog", period: "connectionLog", where: `t."createdAt" < $1`, heldBy: `(${hold.account('t."userId"')} OR (h."entityType" = 'CONNECTION_LOGS' AND h."entityId" = t."userId"))` },
   { table: "ServerSeed", period: "unusedRevealedSeed", where: `t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")`, heldBy: hold.account('t."userId"') },
-  { table: "KycSession", period: "kycSession", where: `t."status" <> 'APPROVED' AND t."updatedAt" < $1`, heldBy: hold.creator('t."creatorId"'), kyc: true },
+  { table: "KycSession", period: "kycSession", where: `t."status" <> 'APPROVED' AND t."updatedAt" < $1`, heldBy: hold.creator('t."creatorId"'), erase: eraseKycSession },
+  { table: "AgeCheckSession", period: "kycSession", where: `t."status" <> 'APPROVED' AND t."updatedAt" < $1`, heldBy: hold.account('t."userId"'), erase: eraseAgeCheckSession },
   {
     table: "AccessRequest", period: "accessRequest",
     where: `t."status" <> 'PENDING' AND t."userId" IS NULL AND COALESCE(t."reviewedAt", t."createdAt") < $1 AND (t."inviteExpiresAt" IS NULL OR t."inviteExpiresAt" < $1)`,
@@ -140,14 +142,14 @@ export function batchDelete(rule: Pick<Rule, "table" | "where" | "lockConversati
 }
 
 /** Identity checks: erased at the provider one by one, the row deleted only after a confirmed erasure. */
-async function purgeKyc(rule: Rule, cutoff: string, batch: number) {
+async function purgeAtProvider(rule: Rule, erase: NonNullable<Rule["erase"]>, cutoff: string, batch: number) {
   let deleted = 0, failed = 0, after = "";
   for (;;) {
     const rows = await prisma.$queryRawUnsafe<{ id: string; provider: string; externalId: string }[]>(
       `SELECT t."id", t."provider", t."externalId" FROM "${rule.table}" t WHERE ${rule.where} AND t."id" > $2 ORDER BY t."id" LIMIT ${batch}`, cutoff, after,
     );
     for (const r of rows) {
-      if (await eraseKycSession(r)) deleted += await prisma.$executeRawUnsafe(`DELETE FROM "${rule.table}" t WHERE ${rule.where} AND t."id" = $2`, cutoff, r.id);
+      if (await erase(r)) deleted += await prisma.$executeRawUnsafe(`DELETE FROM "${rule.table}" t WHERE ${rule.where} AND t."id" = $2`, cutoff, r.id);
       else failed++;
     }
     if (rows.length < batch) return { deleted, failed };
@@ -160,7 +162,7 @@ async function purgeRule(rule: Rule, cutoff: string, dryRun: boolean, batch: num
     const [{ n }] = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${rule.table}" t WHERE ${rule.where}`, cutoff);
     return { deleted: n, failed: 0 };
   }
-  if (rule.kyc) return purgeKyc(rule, cutoff, batch);
+  if (rule.erase) return purgeAtProvider(rule, rule.erase, cutoff, batch);
   const del = batchDelete(rule, batch);
   let deleted = 0;
   for (;;) {

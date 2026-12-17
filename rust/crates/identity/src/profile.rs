@@ -66,6 +66,10 @@ pub struct Profile {
     pub member_since: NaiveDateTime,
     #[serde(with = "iso::option")]
     pub age_verified_at: Option<NaiveDateTime>,
+    /// Latest age check at the provider (`ageCheckStatus`, null = never started); `ageCheckAvailable` = an age provider is
+    /// configured (`catalog::age_verification::age_check_state`).
+    #[serde(flatten)]
+    pub age_check: catalog::age_verification::AgeCheckState,
     #[serde(with = "iso::option")]
     pub email_verified_at: Option<NaiveDateTime>,
     pub withdrawal_waived: bool,
@@ -111,6 +115,7 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         sqlx::query_as(r#"SELECT count(*), COALESCE(SUM("quantity"), 0)::bigint FROM "InventoryItem" WHERE "userId" = $1"#).bind(user_id).fetch_one(&p.pool).await?;
     let shards: i64 = sqlx::query_scalar(r#"SELECT COALESCE(SUM("balance"), 0)::bigint FROM "ShardBalance" WHERE "userId" = $1"#).bind(user_id).fetch_one(&p.pool).await?;
     let completed_series: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM "SeriesCompletion" WHERE "userId" = $1"#).bind(user_id).fetch_one(&p.pool).await?;
+    let age_check = catalog::age_verification::age_check_state(p, user_id, user.age_verified_at).await?;
 
     // Rarities are specific to each collection: they are ranked by relative level (0 = most common … 4 = rarest).
     let case_ids: Vec<String> = by_rarity.iter().map(|(c, _, _)| c.clone()).collect();
@@ -141,6 +146,7 @@ pub async fn get_profile(p: &Platform, user_id: &str) -> Result<Profile> {
         email: user.email,
         member_since: user.created_at,
         age_verified_at: user.age_verified_at,
+        age_check,
         email_verified_at: user.email_verified_at,
         withdrawal_waived: user.withdrawal_waived_at.is_some(),
         terms_outdated: terms_outdated(user.terms_version.as_deref(), &user.locale),

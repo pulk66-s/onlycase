@@ -2,8 +2,10 @@
 //! `recommendations.ts`, `storage.ts`, `kyc.ts` and the libs they use): collections, photos, rarities, drops, publication,
 //! private media storage, public creator pages, recommendations, the Explorer search and favourites (`search.ts`,
 //! `favourites.ts`), « Top créateurs » (`top-creators.ts`), people depicted and encrypted model releases
-//! (`model-releases.ts`, `release-crypto.ts`), with their HTTP routes ([`http::router`]).
+//! (`model-releases.ts`, `release-crypto.ts`), the members' age verification at a provider and the providers' monthly
+//! budget (`age-verification.ts`, `verification-budget.ts`), with their HTTP routes ([`http::router`]).
 
+pub mod age_verification;
 pub mod creator;
 pub mod creator_dashboard;
 pub mod creator_rules;
@@ -25,4 +27,5 @@ pub mod storage_quota;
 pub mod top_creators;
 pub mod upload_body;
 pub mod util;
+pub mod verification_budget;
 pub mod video_metadata;

@@ -93,6 +93,10 @@ async function seedRows() {
     const k = await prisma.kycSession.create({ data: { creatorId, provider: "test", externalId: tok(), url: "https://kyc.test", status } });
     await prisma.$executeRaw`UPDATE "KycSession" SET "updatedAt" = ${at} WHERE "id" = ${k.id}`;
   }
+  for (const [status, at] of [["DECLINED", old("kycSession")], ["EXPIRED", fresh("kycSession")], ["APPROVED", old("kycSession")], ["PENDING", new Date()]] as const) {
+    const a = await prisma.ageCheckSession.create({ data: { userId, provider: "test", externalId: tok(), url: "https://age.test", status } });
+    await prisma.$executeRaw`UPDATE "AgeCheckSession" SET "updatedAt" = ${at} WHERE "id" = ${a.id}`;
+  }
 
   await prisma.accessRequest.create({ data: { email: "rejected@x.fr", firstName: "A", lastName: "B", status: "REJECTED", reviewedAt: old("accessRequest") } });
   await prisma.accessRequest.create({ data: { email: "pending@x.fr", firstName: "A", lastName: "B", createdAt: old("accessRequest") } });
@@ -172,7 +176,7 @@ async function seedRows() {
 /** What one pass over the rows of seedRows() deletes, per table. */
 const EXPECTED = {
   Session: 1, ApiToken: 1, EmailToken: 2, TwoFactorChallenge: 1, RateLimitHit: 1, StorageUpload: 1, EmailLog: 1, ConnectionLog: 1,
-  ServerSeed: 1, KycSession: 1, AccessRequest: 1,
+  ServerSeed: 1, KycSession: 1, AgeCheckSession: 1, AccessRequest: 1,
   Message: 2, Conversation: 1, Report: 1, SeriesReport: 1, MessageReport: 2, Complaint: 1, Statement: 1, Notice: 1, Feedback: 1, FeatureRequestAttachment: 1, SpendAlert: 1,
   BudgetRequest: 1, CombatGame: 2, ClientError: 1, RetainedIdentity: 1, ModerationLog: 1,
 };
@@ -225,6 +229,7 @@ describe("retention purge", () => {
     expect(await prisma.storageUpload.count()).toBe(1); // the one of yesterday
     expect(await prisma.serverSeed.count({ where: { openings: { some: {} } } })).toBe(1);
     expect((await prisma.kycSession.findMany({ select: { status: true } })).map((k) => k.status).sort()).toEqual(["APPROVED", "EXPIRED", "PENDING"]);
+    expect((await prisma.ageCheckSession.findMany({ select: { status: true } })).map((k) => k.status).sort()).toEqual(["APPROVED", "EXPIRED", "PENDING"]);
     expect((await prisma.accessRequest.findMany({ select: { email: true }, orderBy: { email: "asc" } })).map((a) => a.email)).toEqual(["invited@x.fr", "m@test.local", "pending@x.fr", "recent@x.fr"]);
     expect(await prisma.conversation.count()).toBe(2);
     expect((await prisma.messageReport.findMany()).map((r) => `${r.reason} ${r.status}`).sort()).toEqual(["SPAM OPEN", "THREAT ACTIONED"]);

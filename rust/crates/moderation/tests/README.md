@@ -271,7 +271,7 @@ fait que compter.
 | `the_daily_job_needs_the_flag_to_delete` | Flag coupé : comptes sans suppression ; flag activé : suppression |
 | `connection_logs_are_kept_one_year` | 364 jours : gardé ; 366 et 800 jours : purgés |
 | `rows_another_transaction_is_changing_are_skipped` | Une vieille conversation qui reçoit un message (transaction ouverte) garde la conversation et ses 3 messages |
-| `identity_checks_go_only_after_the_provider_erased_them` | Faux Didit : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
+| `identity_and_age_checks_go_only_after_the_provider_erased_them` | Faux Didit, vérifications d'identité (KYC) et d'âge : effacement réussi → ligne supprimée ; échec → ligne gardée, comptée, journalisée, supprimée à la passe suivante ; la passe à blanc n'appelle pas le fournisseur |
 | `the_legal_hold_exclusion_is_the_same_sql_as_node` | Pour chaque règle, dans l'ordre : la condition complète avec l'exclusion des gels (`with_holds`) est exactement celle de Node (`tests/retention_holds.json`, écrit par `rust/tools/retention-holds-golden.ts`) |
 | `the_purge_deletes_nothing_held_rule_by_rule_until_the_holds_end` | Un gel sur chaque compte, chaque adresse et chaque photo : règle par règle, la passe à blanc et la vraie passe ne suppriment rien (ni ligne ni fichier) ; gels levés, tout ce qui est échu part |
 | `a_narrow_hold_keeps_only_what_it_covers` | Gel d'une conversation (et de ses messages), d'une adresse, des données de connexion d'un compte : seules ces lignes restent, le reste est purgé normalement |

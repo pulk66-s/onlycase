@@ -154,8 +154,9 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `defers_the_erasure_of_a_held_account_until_the_hold_is_lifted` | Compte gelé : fermé tout de suite (plus de mot de passe ni de session, adresse non vérifiée) mais identifiable, DEFER_ERASURE ; rien de plus tant que le gel tient ; gel levé : effacement terminé, COMPLETE_ERASURE |
 | `a_held_conversation_keeps_its_messages_until_the_hold_ends` | Conversation gelée : ses messages et l'identité de leur auteur restent, le reste du compte est effacé ; gel levé : messages effacés, compte pseudonymisé |
 | `a_conversation_with_a_held_party_is_kept_whole` | L'autre partie est gelée : la conversation et tous ses messages restent (même prédicat que la purge) ; une conversation non couverte est effacée |
-| `held_connection_logs_keep_the_identity_and_a_confidential_hold_is_not_told` | Données de connexion gelées : pseudo, @ de créateur et vérification d'identité gardés ; gel venu d'une réquisition confidentielle : `erasureDeferred` faux, DEFER_ERASURE note la confidentialité |
+| `held_connection_logs_keep_the_identity_and_a_confidential_hold_is_not_told` | Données de connexion gelées : pseudo, @ de créateur, vérification d'identité et vérifications d'âge gardés ; gel venu d'une réquisition confidentielle : `erasureDeferred` faux, DEFER_ERASURE note la confidentialité |
 | `dsa_notices_statements_and_complaints_are_exported_and_the_notifier_anonymised` | DSA : l'export liste les signalements faits (connecté ou avec son adresse), les exposés des motifs reçus et les réclamations ; la suppression du compte efface nom et adresse de l'auteur sur ses signalements, qui restent le temps de leur conservation |
+| `erases_the_age_checks_here_and_at_didit` | Portage de `age-verification.test.ts` : les vérifications d'âge du membre sont supprimées et effacées chez Didit (`DELETE`), celles des autres restent ; le crédit dépensé (`ProviderUsage`) reste compté |
 
 ## `profile.rs`, profil, limites et réglages
 
@@ -167,6 +168,7 @@ servant de preuve à un signalement sont vidés au lieu d'être supprimés. Les 
 | `asks_for_the_terms_again_until_the_current_version_is_accepted` | `termsOutdated` jusqu'à l'acceptation de la version courante |
 | `aggregates_statistics_and_history` | 10 ouvertures, 1 achat, 26,90 € ; un craft est une ouverture, pas un achat |
 | `a_fresh_profile_has_empty_statistics` | Profil neuf : statistiques vides |
+| `the_profile_reports_the_age_check_at_the_provider` | `ageCheckStatus` : `APPROVED` si l'âge est vérifié, sinon le statut de la dernière session (`null` sans session) ; `ageCheckAvailable` vrai seulement avec un fournisseur d'âge configuré |
 | `the_limit_goes_down_at_once_up_only_after_the_delay_and_stays_capped` | Baisse immédiate, hausse après 48 h, plafond 500 € (`INVALID_LIMIT`) |
 | `the_profile_reports_the_spending_alert_level` | Niveau d'alerte selon la dépense et la limite |
 | `exports_the_users_data_only` | L'export ne contient que les données du membre |

@@ -3,6 +3,7 @@ import { termsOutdated, termsVersionFor } from "@/lib/legal/company";
 import { fxLevel, parseTiers } from "@/lib/rarity";
 import { spendAlertLevel } from "@/lib/spend-alert";
 import { asLocale } from "@/i18n/config";
+import { ageCheckState } from "./age-verification";
 import { prisma } from "./db";
 import { mails, sendMail } from "./mail";
 import { applyDueLimit, LIMIT_RAISE_DELAY_MS } from "./limit";
@@ -30,6 +31,7 @@ export async function getProfile(userId: string) {
     prisma.shardBalance.aggregate({ where: { userId }, _sum: { balance: true } }),
     prisma.seriesCompletion.count({ where: { userId } }),
   ]);
+  const ageCheck = await ageCheckState(user);
   // Rarities are specific to each collection: they are ranked by relative level (0 = most common ... 4 = rarest).
   const cases = await prisma.case.findMany({ where: { id: { in: [...new Set(byRarity.map((b) => b.caseId))] } }, select: { id: true, series: { select: { rarities: true } } } });
   const tiersByCase = new Map(cases.map((c) => [c.id, parseTiers(c.series.rarities)]));
@@ -52,6 +54,8 @@ export async function getProfile(userId: string) {
     ageVerifiedAt: user.ageVerifiedAt,
     /** "declared": the member's country only asks for the adult box of the sign-up (rules by country, flag `jurisdictions`). */
     ageCheck: rules.ageCheck,
+    /** Latest age check at the provider (null = never started); ageCheckAvailable = an age provider is configured. */
+    ...ageCheck,
     emailVerifiedAt: user.emailVerifiedAt,
     /** Also true where the waiver isn't asked (outside the EU/EEA), so the app doesn't show it before a purchase. */
     withdrawalWaived: user.withdrawalWaivedAt !== null || !rules.withdrawalWaiver,

@@ -28,6 +28,15 @@ read the outcome from Didit's API. Only the outcome is stored (`KycSession`); ac
 Didit too. Another provider = one module implementing `KycProvider` (`src/server/kyc.ts`, `rust/crates/catalog/src/kyc.rs`)
 registered under its name.
 
+**Members' age**: with `AGE_VERIFICATION=didit` (+ `DIDIT_AGE_WORKFLOW_ID`, an age-estimation workflow in the same Didit
+account), the profile's "Verify my age" button sends the member to Didit; the KYC webhook serves both workflows and the
+outcome sets `User.ageVerifiedAt` (only the outcome is stored, `AgeCheckSession`), which buying, crafting, trading… ask for
+while the `ageVerification` flag is on (`src/server/age-verification.ts`).
+
+**Didit budget**: Didit bills each check from one monthly credit ($10 free). Every new KYC or age session adds its
+estimated cost (33 and 20 cents by default) to the month's total (`ProviderUsage`); past `DIDIT_MONTHLY_BUDGET_CENTS`
+(default 1000), new sessions are refused until the next month (UTC) with a clear message (`src/server/verification-budget.ts`).
+
 ## Accounts and sign-in
 
 An account is required for everything (API routes return 401 without a session) and its email address must be
@@ -164,7 +173,8 @@ that already has openings**: verification of past draws depends on it. New confi
 
 ## To do
 
-- Real age verification (Arcom-compliant provider) — `AGE_VERIFICATION=mock` in `src/server/accounts.ts`
+- Age verification: Didit plugged in (`AGE_VERIFICATION=didit`); whether it meets the Arcom double-anonymity framework is
+  for the lawyer (`docs/AVOCAT.md`, question 2)
 - Adult-content payment provider + signed webhook — `src/server/payments.ts`
 - Private photo storage + signed URLs — `src/app/api/photos/[id]/image/route.ts`
 - UI (port of the prototype animation), creator area, moderation back-office

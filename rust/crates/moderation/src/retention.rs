@@ -8,7 +8,7 @@
 //!   also lock their conversation, so a conversation getting a message or a report right now keeps its messages.
 //! - Never touches invoices, purchases, openings (append-only trigger), the shard ledger or accounts; a row still in use is
 //!   excluded by its rule (same SQL as Node).
-//! - Identity checks: the row goes only once the provider confirmed the erasure; a failure keeps it for the next run.
+//! - Identity and age checks: the row goes only once the provider confirmed the erasure; a failure keeps it for the next run.
 //! - Legal holds (`crate::legal`) override every period: each rule says which holds cover its rows (`held_by`), and
 //!   [`with_holds`] adds the exclusion to every rule in one place.
 //! - A real run that deleted something (or failed to) writes one RETENTION_PURGE entry in the moderation journal.
@@ -32,10 +32,29 @@ pub enum Extra {
     None,
     /// The conversation `c` is joined and locked with the row (messages).
     LockConversation,
-    /// Erased at the identity provider first (`eraseKycSession`); the row goes only once that succeeded.
-    Kyc,
+    /// Erased at the identity provider first (`erase`: `eraseKycSession`, `eraseAgeCheckSession`); the row goes only once
+    /// that succeeded (a failure keeps it for the next run).
+    Erase(Eraser),
     /// The stored file is deleted with the row (`deleteAttachment`).
     Attachment,
+}
+
+/// Who erases a rule's rows at their provider (the `erase` function of a TS rule).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Eraser {
+    /// `eraseKycSession` (`catalog::kyc::erase_kyc_session`).
+    Kyc,
+    /// `eraseAgeCheckSession` (`catalog::age_verification::erase_age_check_session`).
+    AgeCheck,
+}
+
+impl Eraser {
+    async fn erase(self, p: &Platform, name: &str, external_id: &str) -> bool {
+        match self {
+            Eraser::Kyc => catalog::kyc::erase_kyc_session(p, name, external_id).await,
+            Eraser::AgeCheck => catalog::age_verification::erase_age_check_session(p, name, external_id).await,
+        }
+    }
 }
 
 /// One rule: `filter` is a condition on the row `t`, `$1` being the cutoff (now minus the period); `held_by` the condition
@@ -67,7 +86,14 @@ pub const RULES: &[Rule] = &[
     rule("EmailLog", Period::EmailLog, r#"t."createdAt" < $1"#, held_email_log),
     rule("ConnectionLog", Period::ConnectionLog, r#"t."createdAt" < $1"#, held_connection_log),
     rule("ServerSeed", Period::UnusedRevealedSeed, r#"t."revealedAt" < $1 AND NOT EXISTS (SELECT 1 FROM "Opening" o WHERE o."serverSeedId" = t."id")"#, held_account),
-    Rule { table: "KycSession", period: Period::KycSession, filter: r#"t."status" <> 'APPROVED' AND t."updatedAt" < $1"#, held_by: held_kyc, extra: Extra::Kyc },
+    Rule { table: "KycSession", period: Period::KycSession, filter: r#"t."status" <> 'APPROVED' AND t."updatedAt" < $1"#, held_by: held_kyc, extra: Extra::Erase(Eraser::Kyc) },
+    Rule {
+        table: "AgeCheckSession",
+        period: Period::KycSession,
+        filter: r#"t."status" <> 'APPROVED' AND t."updatedAt" < $1"#,
+        held_by: held_account,
+        extra: Extra::Erase(Eraser::AgeCheck),
+    },
     rule(
         "AccessRequest",
         Period::AccessRequest,
@@ -235,8 +261,9 @@ fn cutoff_of(now: NaiveDateTime, period: Period) -> NaiveDateTime {
     now - chrono::Duration::days(period.days())
 }
 
-/// Identity checks: erased at the provider one by one, the row deleted only after a confirmed erasure.
-async fn purge_kyc(p: &Platform, rule: &Rule, cutoff: NaiveDateTime, batch: i64) -> Result<(i64, i64)> {
+/// `purgeAtProvider`: identity and age checks, erased at the provider one by one, the row deleted only after a confirmed
+/// erasure.
+async fn purge_at_provider(p: &Platform, rule: &Rule, eraser: Eraser, cutoff: NaiveDateTime, batch: i64) -> Result<(i64, i64)> {
     let (table, filter) = (rule.table, with_holds(rule));
     let (mut deleted, mut failed, mut after) = (0, 0, String::new());
     loop {
@@ -247,7 +274,7 @@ async fn purge_kyc(p: &Platform, rule: &Rule, cutoff: NaiveDateTime, batch: i64)
             .await?;
         for r in &rows {
             let (id, name, external_id): (String, String, String) = (r.get("id"), r.get("provider"), r.get("externalId"));
-            if catalog::kyc::erase_kyc_session(p, &name, &external_id).await {
+            if eraser.erase(p, &name, &external_id).await {
                 deleted += sqlx::query(&format!(r#"DELETE FROM "{table}" t WHERE {filter} AND t."id" = $2"#)).bind(cutoff).bind(&id).execute(&p.pool).await?.rows_affected() as i64;
             } else {
                 failed += 1;
@@ -267,8 +294,8 @@ async fn purge_rule(p: &Platform, rule: &Rule, cutoff: NaiveDateTime, dry_run: b
         let n: i64 = sqlx::query_scalar(&format!(r#"SELECT count(*) FROM "{table}" t WHERE {filter}"#)).bind(cutoff).fetch_one(&p.pool).await?;
         return Ok((n, 0));
     }
-    if rule.extra == Extra::Kyc {
-        return purge_kyc(p, rule, cutoff, batch).await;
+    if let Extra::Erase(eraser) = rule.extra {
+        return purge_at_provider(p, rule, eraser, cutoff, batch).await;
     }
     let delete = batch_delete(rule, batch);
     let mut total = 0;

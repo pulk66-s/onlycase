@@ -286,6 +286,21 @@
    "message": "INVALID_SIGNATURE"
   },
   {
+   "code": "AGE_PROVIDER_UNAVAILABLE",
+   "status": 503,
+   "message": "AGE_PROVIDER_UNAVAILABLE"
+  },
+  {
+   "code": "AGE_ALREADY_VERIFIED",
+   "status": 409,
+   "message": "AGE_ALREADY_VERIFIED"
+  },
+  {
+   "code": "VERIFICATION_BUDGET_REACHED",
+   "status": 503,
+   "message": "VERIFICATION_BUDGET_REACHED"
+  },
+  {
    "code": "RELEASE_KEY_UNAVAILABLE",
    "status": 503,
    "message": "RELEASE_KEY_UNAVAILABLE"
