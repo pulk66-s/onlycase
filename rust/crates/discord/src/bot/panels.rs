@@ -400,6 +400,7 @@ fn view(p: Panel, lang: Lang, config: &Config, s: &Setup, health: &Health) -> Vi
                         m(Chan::Games)
                     ),
                 })
+                .field(t("🎮 /play", "🎮 /jouer"), t("Play OnlyCase: level, quests, streaks, collection, leaderboard", "Joue à OnlyCase : niveau, quêtes, séries, collection, classement"), true)
                 .field(t("🔗 /link", "🔗 /lier"), t("Link your OnlyCase account: members' roles and channels", "Relie ton compte OnlyCase : rôles et salons des membres"), true)
                 .field(t("👤 /account", "👤 /moncompte"), t("Your linked account and your roles", "Ton compte lié et tes rôles"), true)
                 .field(t("🔓 /unlink", "🔓 /delier"), t("Undo the link", "Défait la liaison"), true)

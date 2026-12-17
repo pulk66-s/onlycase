@@ -1,11 +1,13 @@
 # Bot Discord OnlyCase
 
 Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serveur Discord d'OnlyCase
-(`1582460031658627232`). Il fait deux choses :
+(`1582460031658627232`). Il fait trois choses :
 
 1. **Gérer la communauté** : accueil, comptes liés et rôles, modération, tickets de support.
 2. **Relayer le travail fait sur OnlyCase** : brouillons pour `#devlog` (PR fusionnées) et `#news-annonces` (flags activés),
    que l'équipe publie ou ignore, et incidents dans `#status-statut`.
+3. **Faire jouer à OnlyCase depuis Discord** : `/play` (`/jouer`), le jeu du site pour les membres reliés (niveau, quêtes,
+   séries, collection, classement bêta), voir « Le jeu » plus bas (flag `discordGame`).
 
 ## Langues : anglais d'abord, français aussi
 
@@ -41,7 +43,9 @@ AutoMod existants (retrouvés par leurs anciens noms français) : rien n'est rec
   vérifié, limites, auto-exclusion, règles par pays).
 - **Rien de public sans un clic humain**, sauf les incidents de `#status-statut` (faits bruts). Un brouillon qui contient une
   adresse e-mail, une IP, un secret ou un lien hors du site **ne peut pas être publié** (`src/sensitive.rs`).
-- **Aucune action sur le site depuis Discord** : un ban Discord ne touche pas le compte OnlyCase (le staff est prévenu).
+- **Aucune action sur le site depuis Discord, sauf le jeu** (`/play`, choix de Hugo le 17/12/2026 : réclamer ses quêtes,
+  dont les points bêta comptent sur le site, et pointer sur ses séries de créateurs), par les fonctions du site et avec
+  leurs règles. Un ban Discord ne touche pas le compte OnlyCase (le staff est prévenu).
   Dans l'autre sens, un compte banni sur le site est banni de Discord.
 - **Pas d'intent « Message Content »** : le bot ne lit pas les conversations.
 
@@ -121,6 +125,7 @@ Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous 
 | `/ticket`, `/close` | tous | fil privé avec l'équipe dans `#support` (2 tickets ouverts au plus) |
 | `/warn`, `/timeout`, `/kick`, `/ban`, `/unban`, `/sanctions` | modération | sanctions Discord, message privé au membre, journal `#mod-log` |
 | clic droit → « Report to staff » | tous | signalement dans `#staff` |
+| `/play` (`/jouer`) | membres reliés | le jeu (voir « Le jeu ») |
 | `/status` | modération | comptes liés, brouillons en attente, incident, flag, webhook |
 | `/setup` | admin | crée les salons et les rôles |
 
@@ -213,6 +218,32 @@ Repo → Settings → Webhooks → *Add webhook* : URL `https://onlycase.fr/disc
 
 Activer le flag `discord` (Modération → Features).
 
+### 7. Ouvrir le jeu
+
+Activer le flag `discordGame` (Modération → Features). Un brouillon d'annonce arrive dans `#staff`, comme pour tout flag.
+
+## Le jeu (`/play`, flag `discordGame`)
+
+Le jeu du site, joué depuis Discord, **sans le combat de cartes et sans rien qui touche à l'argent ou aux tirages** :
+pas d'achat, d'ouverture ni de craft (ils restent sur le site avec l'âge vérifié, la renonciation, les limites et
+l'auto-exclusion). Réservé aux comptes reliés qui ont le rôle Membre (e-mail vérifié, case 18 ans, âge vérifié) ; tout est
+privé (visible par le joueur seul), sauf la montée de niveau.
+
+`/play` ouvre un écran avec des boutons (`src/bot/game.rs`, textes et règles dans `src/game.rs`) :
+
+| Écran | Ce qu'on y voit | Ce qu'on y fait |
+|---|---|---|
+| 🎮 Accueil | niveau bêta et barre vers le suivant, rang, série de quêtes, quêtes à réclamer, séries, collections complètes, éclats | « Tout réclamer » |
+| 🎯 Quêtes (flags `betaScore` + `quests`) | quêtes du jour et de la semaine, progression, fin de période | « Tout réclamer » : `claim_all_quests`, les points bêta comptent sur le site et dans le classement, une seule fois |
+| 🔥 Séries (flag `streaks`) | séries en cours, record, pointé ou non aujourd'hui, récompenses en attente (à ouvrir sur le site) | « Pointer » chez un créateur où une série est en cours : `check_in_streak` (âge vérifié, auto-exclusion) |
+| 🗂 Collection | progression de chaque collection (titres seulement, jamais d'image), éclats, doubles | — |
+| 🏆 Classement (flag `betaScore`) | le top 10 du concours bêta (pseudos du site, comme sur la page bêta) et sa place | — |
+
+La quête « Passer aujourd'hui » se valide en passant : ouvrir `/play` chaque jour rapporte donc au moins un point. Une
+réclamation qui fait monter de niveau est fêtée dans le salon des jeux (mention sans notification) et le rôle « Beta · … »
+suit aussitôt. Les titres des quêtes et des niveaux en français viennent du site
+(`rust/crates/discord/assets/quests-fr.json`, `npm run discord:export`, un test échoue si l'export n'est plus à jour).
+
 ## Tests
 
 ```sh
@@ -220,9 +251,9 @@ cd rust && cargo test -p discord   # règles sans Discord + base réelle (npm ru
 ```
 
 La couche Discord (`src/bot/`) est mince : elle lit, applique les règles testées (`roles`, `sensitive`, `health`,
-`github`, `guard`, `flags_watch`, `link_token`, `store`, `web`) et appelle Discord. Elle n'est pas testée contre Discord.
+`github`, `guard`, `flags_watch`, `link_token`, `store`, `web`, `game`) et appelle Discord. Le jeu est testé contre la
+base (`tests/game.rs` : qui peut jouer, quêtes réclamées une seule fois et comptées sur le site, classement). Elle n'est pas testée contre Discord.
 
 ## Pas encore fait (idées pour la suite)
 
-Feuille de route publique (`#roadmap` depuis les tâches My World), récap du lundi, `/points`, `/classement`, `/quetes`,
-`/match` (qui a le doublon qui me manque), fil de tirages sur option, outils créateurs.
+Feuille de route publique (`#roadmap` depuis les tâches My World), récap du lundi, `/match` (qui a le doublon qui me manque), fil de tirages sur option, outils créateurs.
