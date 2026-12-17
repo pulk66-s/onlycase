@@ -2,7 +2,8 @@
 //! (beta level and points, quests, creator streaks, collections, the beta leaderboard), written for Discord. The rules
 //! here have no Discord in them; `bot::game` reads the site's data, shows these screens and runs the actions.
 //!
-//! Never a photo, never a purchase, an opening or a craft: those stay on the site.
+//! Never a photo, a purchase or a craft: those stay on the site. Opening the cases a member already holds is in
+//! `crate::cases` (flag `discordCases`).
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
