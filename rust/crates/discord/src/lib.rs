@@ -12,6 +12,7 @@
 pub mod bot;
 pub mod config;
 pub mod flags_watch;
+pub mod cases;
 pub mod game;
 pub mod github;
 pub mod guard;

@@ -241,7 +241,7 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                     drafts::on_button(ctx, data, i).await?;
                 }
             } else if let Some(m) = interaction.as_modal_submit() {
-                if !panels::on_modal(ctx, data, m).await? {
+                if !game::on_modal(ctx, data, m).await? && !panels::on_modal(ctx, data, m).await? {
                     drafts::on_modal(ctx, data, m).await?;
                 }
             }
