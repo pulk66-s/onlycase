@@ -1,3 +1,21 @@
+/**
+ * Every error Next catches while serving a request (render, route handler, server action, proxy). Next's own `⨯` line
+ * carries no URL, so the monitor's journal_errors mail cannot say which page failed; this line, printed next to it, does.
+ * Path only (the query string can hold tokens), no header, no body. No `⨯` in it: the monitor counts Next's line, not
+ * this one twice. `renderType` dynamic-resume and `revalidateReason` tell a PPR resume or a background regeneration apart.
+ */
+export function onRequestError(
+  error: unknown,
+  request: { path: string; method: string },
+  context: { routePath: string; routeType: string; renderType?: string; revalidateReason?: string },
+) {
+  const path = request.path.split("?")[0];
+  const name = error instanceof Error ? error.name : typeof error;
+  const digest = typeof error === "object" && error !== null && "digest" in error ? ` digest=${String(error.digest)}` : "";
+  const extra = [context.renderType, context.revalidateReason && `revalidate:${context.revalidateReason}`].filter(Boolean).join(" ");
+  console.error(`[request-error] ${request.method} ${path} (${context.routeType} ${context.routePath}${extra ? ` ${extra}` : ""}) ${name}${digest}`);
+}
+
 /** Runs once when the server starts. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;

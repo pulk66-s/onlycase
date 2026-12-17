@@ -201,6 +201,18 @@ touch "$T/journal.fail"
 tick
 check "journalctl failure: cursor reset, logged, no alert" '[[ ! -e $T/state/journal.cursor ]] && grep -q "journalctl failed" $T/run.log && [[ $(mails) == 2 ]]'
 
+echo "== request errors give the URL"
+fresh; run
+printf ' ⨯ Error: Couldn'"'"'t find all resumable slots by key/index during replaying.\n[request-error] GET /fr/creators/x (render /[lang]/creators/[handle] dynamic-resume) Error\n' >>"$T/journal"
+tick
+check "« [request-error] »: in the samples, not counted" '[[ $(mails) == 1 ]] && body | grep -qF "1 ligne(s)" && body | grep -qF "[request-error] GET /fr/creators/x"'
+
+echo "== collection with invalid rarities"
+fresh; run
+printf '[bad-rarities] collection pistes-cyclables-absurdes: 2.label Too big\n' >>"$T/journal"
+tick
+check "« [bad-rarities] »: a journal error alert citing the collection" '[[ $(mails) == 1 ]] && body | grep -qF "1 ligne(s)" && body | grep -qF "collection pistes-cyclables-absurdes"'
+
 echo "== identity retention without its key"
 fresh; run
 printf '[identity-retention] flag retainDeletedIdentity is on but IDENTITY_RETENTION_KEY is not set: closed accounts are erased without their identity being retained.\n' >>"$T/journal"

@@ -5,7 +5,7 @@ import { drawConfigSchema, PITY_DISABLED, rareFromOf, type DrawConfig } from "@/
 import { HANDLE_RE, MAX_PHOTOS_PER_SERIES, MAX_PREVIEWS_PER_SERIES, MIN_PHOTOS_TO_PUBLISH, MIN_RATE, priceError } from "@/lib/creator-rules";
 import { isDefaultFx, openingFxSchema, readOpeningFx } from "@/lib/opening-fx";
 import { creatorShareOfSales } from "@/lib/revenue-share";
-import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersSchema, type Tier } from "@/lib/rarity";
+import { DEFAULT_TIERS, defaultRates, MAX_TIERS, MIN_TIERS, parseTiers, shardConfigFromTiers, tierKey, tiersOrNull, tiersSchema, type Tier } from "@/lib/rarity";
 import { prisma } from "./db";
 import { releasedPhoto } from "./collection";
 import { FREE_PROVIDERS } from "./draw";
@@ -713,13 +713,18 @@ export async function listMarketplace() {
     include: { series: { include: { creator: true, photos: { where: { isBonus: false, ...releasedPhoto }, select: { rarity: true } } } } },
   });
   const on = (await getFlags()).caseCovers;
-  return cases.map((c) => ({
-    slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
-    // A drop's listing shows the drop's own image when it has one (flag `caseCovers`), else the collection's cover.
-    series: { slug: c.series.slug, title: c.series.title, photoCount: c.series.photos.length, coverUrl: dropCoverUrl(c, c.series, on) },
-    creator: { handle: c.series.creator.handle, displayName: c.series.creator.displayName },
-    tiers: parseTiers(c.series.rarities).map((t) => ({ label: t.label, color: t.color, count: c.series.photos.filter((p) => p.rarity === t.key).length })),
-  }));
+  // A case whose collection has invalid stored rarities is left out (logged): it could not be opened anyway, and one bad
+  // row must not take down the marketplace and every creator's page (getCreatorPublic lists from here).
+  return cases.flatMap((c) => {
+    const tiers = tiersOrNull(c.series.rarities, `collection ${c.series.slug}`);
+    return tiers ? [{
+      slug: c.slug, name: c.name, priceCents: c.priceCents, bundlePriceCents: c.bundlePriceCents,
+      // A drop's listing shows the drop's own image when it has one (flag `caseCovers`), else the collection's cover.
+      series: { slug: c.series.slug, title: c.series.title, photoCount: c.series.photos.length, coverUrl: dropCoverUrl(c, c.series, on) },
+      creator: { handle: c.series.creator.handle, displayName: c.series.creator.displayName },
+      tiers: tiers.map((t) => ({ label: t.label, color: t.color, count: c.series.photos.filter((p) => p.rarity === t.key).length })),
+    }] : [];
+  });
 }
 
 export async function getCreatorPublic(handle: string) {

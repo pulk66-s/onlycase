@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { craftCostOf } from "@/lib/draw/config";
-import { parseTiers } from "@/lib/rarity";
+import { tiersOrNull } from "@/lib/rarity";
 import { releasedPhoto } from "./collection";
 import { prisma } from "./db";
 import { getFlags } from "./flags";
@@ -115,14 +115,17 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
   const balanceOf = new Map(balances.map((b) => [b.seriesId, b.balance]));
   const subscribedTo = new Set(subscriptions.map((s) => s.plan.creatorId));
 
-  const items = rows.map((r) => {
+  // A collection whose stored rarities are invalid is left out (logged), not the whole search.
+  const items = rows.flatMap((r) => {
     const s = r.series;
+    const tiers = tiersOrNull(s.rarities, `collection ${s.slug}`);
+    if (!tiers) return [];
     const cost = craftCostOrNull({ drawConfig: r.drawConfig, series: s });
     const total = s.photos.length;
     const mine = ownedOf.get(s.id) ?? 0;
     const complete = completed.has(s.id) || (total > 0 && mine >= total);
     const onSale = r.active && s.status === "LIVE" && s.creator.active;
-    return {
+    return [{
       row: r,
       onSale,
       status: complete ? "complete" : mine > 0 ? "started" : "not_started",
@@ -131,14 +134,14 @@ export async function searchCatalog(userId: string, filters: Partial<SearchFilte
         slug: r.slug, name: r.name, priceCents: r.priceCents, bundlePriceCents: r.bundlePriceCents, createdAt: r.createdAt,
         series: { slug: s.slug, title: s.title, photoCount: total, coverUrl: dropCoverUrl(r, s, coversOn) },
         creator: { handle: s.creator.handle, displayName: s.creator.displayName },
-        tiers: parseTiers(s.rarities).map((t) => ({ label: t.label, color: t.color, count: s.photos.filter((p) => p.rarity === t.key).length })),
+        tiers: tiers.map((t) => ({ label: t.label, color: t.color, count: s.photos.filter((p) => p.rarity === t.key).length })),
         onSale,
         isNew: now - r.createdAt.getTime() < NEW_DAYS * DAY,
         favourite: r.favourites.length > 0,
         favouritedAt: r.favourites[0]?.createdAt ?? null,
         collection: { owned: mine, total, complete },
       },
-    };
+    }];
   });
 
   // The filters, on cases (the text aside).
