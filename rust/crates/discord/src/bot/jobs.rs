@@ -1,4 +1,4 @@
-//! Background work, started once the bot is connected: events from the web side, #statut, flags switched on, and the
+//! Background work, started once the bot is connected: events from the web side, #status, flags switched on, and the
 //! periodic role sync.
 
 use std::sync::Arc;
@@ -9,7 +9,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::setup::Chan;
 use super::{brand, drafts, panels, say_in, sync, Data};
-use crate::health::{duration_fr, Health, Transition};
+use crate::health::{Health, Transition};
+use crate::lang::{both, duration, Lang};
 use crate::store::{self, DraftKind};
 use crate::{flags_watch, BotEvent};
 
@@ -69,8 +70,20 @@ async fn health_loop(ctx: serenity::Context, data: Arc<Data>) {
         let message = match health.record(ok, now) {
             Transition::None => None,
             // <t:…:t> shows the time in each reader's own time zone.
-            Transition::Opened { since } => Some((brand::ERR, format!("🔴 **OnlyCase est inaccessible** depuis <t:{since}:t>. L'équipe est prévenue, on s'en occupe."))),
-            Transition::Closed { lasted, .. } => Some((brand::OK, format!("🟢 **OnlyCase est de nouveau accessible.** Interruption : {}.", duration_fr(lasted)))),
+            Transition::Opened { since } => Some((
+                brand::ERR,
+                both(
+                    &format!("🔴 **OnlyCase is down** since <t:{since}:t>. The team knows and is on it."),
+                    &format!("**OnlyCase est inaccessible** depuis <t:{since}:t>. L'équipe est prévenue, on s'en occupe."),
+                ),
+            )),
+            Transition::Closed { lasted, .. } => Some((
+                brand::OK,
+                both(
+                    &format!("🟢 **OnlyCase is back up.** Outage: {}.", duration(lasted, Lang::En)),
+                    &format!("**OnlyCase est de nouveau accessible.** Interruption : {}.", duration(lasted, Lang::Fr)),
+                ),
+            )),
         };
         if health != before {
             if let Err(e) = store::put_state(&data.platform, HEALTH_KEY, &health).await {
@@ -81,7 +94,7 @@ async fn health_loop(ctx: serenity::Context, data: Arc<Data>) {
             panels::refresh_status(&ctx, &data, &health).await;
             let e = serenity::CreateEmbed::new().colour(colour).description(m.clone()).timestamp(serenity::Timestamp::now());
             super::post_pinging(&ctx, &data, Chan::Status, serenity::CreateMessage::new().embed(e), super::setup::Extra::Status).await;
-            say_in(&ctx, &data, Chan::Staff, colour, format!("{m}\nContrôle : {}", data.config.health_url)).await;
+            say_in(&ctx, &data, Chan::Staff, colour, format!("{m}\nCheck: {}", data.config.health_url)).await;
         }
     }
 }

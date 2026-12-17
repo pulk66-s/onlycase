@@ -99,12 +99,19 @@ async fn linking_from_start_to_end() {
     // Invalid or expired token.
     let (status, _, body) = call(&t.app, get("v1.111.0.YQ.00", Some(&session))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(body.contains("n'est pas valide"));
+    assert!(body.contains("isn&#39;t valid") || body.contains("isn't valid"), "{body}");
+    assert!(body.contains(r#"<html lang="en">"#));
 
-    // Not signed in: asked to sign in first, nothing linked.
+    // Not signed in: asked to sign in first, nothing linked. In the language of the link, else of the browser.
     let (status, _, body) = call(&t.app, get(&tok, None)).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("Connecte-toi d&#39;abord"), "{body}");
+    assert!(body.contains("Sign in first"), "{body}");
+    let mut fr = get(&tok, None);
+    fr.headers_mut().insert("accept-language", "fr-FR,fr;q=0.9,en;q=0.8".parse().unwrap());
+    assert!(call(&t.app, fr).await.2.contains("Connecte-toi d&#39;abord"));
+    let fr = Request::get(format!("/discord/lier?t={}&l=fr", url::form_urlencoded::byte_serialize(tok.as_bytes()).collect::<String>())).body(Body::empty()).unwrap();
+    let body = call(&t.app, fr).await.2;
+    assert!(body.contains("Connecte-toi d&#39;abord") && body.contains(r#"<html lang="fr">"#), "{body}");
 
     // Signed in: the confirmation, with the Discord name escaped, never framed, never cached.
     let (status, headers, body) = call(&t.app, get(&tok, Some(&session))).await;
@@ -125,8 +132,10 @@ async fn linking_from_start_to_end() {
     assert_eq!(call(&t.app, post(&tok, None, Some(APP))).await.0, StatusCode::UNAUTHORIZED);
     assert!(store::linked_by_discord(&t.p, "111").await.unwrap().is_none());
 
-    // From the site, signed in: linked, and the bot is told.
-    let (status, _, body) = call(&t.app, post(&tok, Some(&session), Some(APP))).await;
+    // From the site, signed in: linked, and the bot is told (the form keeps the page's language).
+    let mut confirm = post(&tok, Some(&session), Some(APP));
+    *confirm.body_mut() = Body::from(format!("t={}&l=fr", url::form_urlencoded::byte_serialize(tok.as_bytes()).collect::<String>()));
+    let (status, _, body) = call(&t.app, confirm).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(store::linked_by_discord(&t.p, "111").await.unwrap().unwrap().user_id, alice);
     assert_eq!(t.events.try_recv().unwrap(), BotEvent::Linked { discord_id: "111".into(), replaced: None });

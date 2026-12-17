@@ -8,6 +8,7 @@ use serenity::{GuildId, Member, UserId};
 
 use super::setup::{Chan, Setup};
 use super::{brand, say_in, Data, Error};
+use crate::lang::both;
 use crate::roles::{self, ManagedRole, RoleRules};
 use crate::store::{self, Linked, SanctionKind};
 
@@ -41,9 +42,20 @@ async fn mirror_ban(ctx: &serenity::Context, data: &Data, l: &Linked) -> Result<
     }
     let Ok(id) = l.discord_id.parse::<u64>() else { return Ok(()) };
     let guild = GuildId::new(data.config.guild_id);
-    guild.ban_with_reason(&ctx.http, UserId::new(id), 0, "Compte banni sur OnlyCase").await?;
-    store::add_sanction(&data.platform, &l.discord_id, None, SanctionKind::Ban, "Compte banni sur OnlyCase", None).await?;
-    say_in(ctx, data, Chan::ModLog, brand::ERR, format!("🔨 <@{id}> banni automatiquement : son compte OnlyCase **{}** est banni sur le site.", l.username)).await;
+    guild.ban_with_reason(&ctx.http, UserId::new(id), 0, "Account banned on OnlyCase").await?;
+    store::add_sanction(&data.platform, &l.discord_id, None, SanctionKind::Ban, "Account banned on OnlyCase", None).await?;
+    let name = &l.username;
+    say_in(
+        ctx,
+        data,
+        Chan::ModLog,
+        brand::ERR,
+        both(
+            &format!("🔨 <@{id}> banned automatically: their OnlyCase account **{name}** is banned on the site."),
+            &format!("<@{id}> banni automatiquement : son compte OnlyCase **{name}** est banni sur le site."),
+        ),
+    )
+    .await;
     Ok(())
 }
 

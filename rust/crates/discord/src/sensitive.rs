@@ -12,13 +12,13 @@ pub enum Leak {
 }
 
 impl Leak {
-    /// French explanation for the moderator.
-    pub fn explain(&self) -> String {
+    /// Explanation for the moderator, in their language.
+    pub fn explain(&self, lang: crate::lang::Lang) -> String {
         match self {
-            Leak::Email(s) => format!("une adresse e-mail ({s})"),
-            Leak::IpAddress(s) => format!("une adresse IP ({s})"),
-            Leak::Secret(s) => format!("ce qui ressemble à un secret ({}…)", s.chars().take(8).collect::<String>()),
-            Leak::ForeignLink(s) => format!("un lien hors du site ({s})"),
+            Leak::Email(s) => format!("{} ({s})", lang.pick("an e-mail address", "une adresse e-mail")),
+            Leak::IpAddress(s) => format!("{} ({s})", lang.pick("an IP address", "une adresse IP")),
+            Leak::Secret(s) => format!("{} ({}…)", lang.pick("what looks like a secret", "ce qui ressemble à un secret"), s.chars().take(8).collect::<String>()),
+            Leak::ForeignLink(s) => format!("{} ({s})", lang.pick("a link outside the site", "un lien hors du site")),
         }
     }
 }
@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn explanations_never_repeat_a_whole_secret() {
-        let e = Leak::Secret("oc_pat_abcdef123456".into()).explain();
+        let e = Leak::Secret("oc_pat_abcdef123456".into()).explain(crate::lang::Lang::Fr);
         assert!(!e.contains("123456"));
     }
 }

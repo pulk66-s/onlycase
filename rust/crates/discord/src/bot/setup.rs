@@ -18,18 +18,21 @@ use serenity::{
 
 use super::brand::{self, Tone};
 use super::{panels, Context, Data, Error};
+use crate::lang::Lang;
 use crate::roles::ManagedRole;
 use crate::store;
 
 /// Bump when the layout below changes: the bot then applies it by itself at its next start.
-pub const LAYOUT_VERSION: u32 = 4;
+pub const LAYOUT_VERSION: u32 = 5;
 const LAYOUT_KEY: &str = "layout";
 /// Bump when `guild_settings` changes; applied once the bot may (« Gérer le serveur »), even if granted later.
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 const SETTINGS_KEY: &str = "guild-settings";
 
 /// The server's description (Community mode).
-pub const DESCRIPTION: &str = "Le serveur officiel d'OnlyCase : nouveautés, entraide et coulisses du projet.";
+pub const DESCRIPTION: &str = "The official OnlyCase server: news, help and behind the scenes. 🇫🇷 Le serveur officiel d'OnlyCase.";
+/// The welcome screen's description (140 characters at most).
+const WELCOME_DESCRIPTION: &str = "The official OnlyCase server: news, help and behind the scenes. 🇫🇷 Nouveautés, entraide et coulisses du projet.";
 
 /// The channels of the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -51,6 +54,7 @@ pub enum Chan {
     Introductions,
     Suggestions,
     Lounge,
+    French,
     Support,
     Commands,
     Games,
@@ -95,7 +99,7 @@ struct Spec {
 
 impl Chan {
     /// In display order: categories first, then the channels of each category in order.
-    pub const ALL: [Chan; 26] = [
+    pub const ALL: [Chan; 27] = [
         Chan::PublicCategory,
         Chan::CommunityCategory,
         Chan::BotsCategory,
@@ -112,6 +116,7 @@ impl Chan {
         Chan::Introductions,
         Chan::Suggestions,
         Chan::Lounge,
+        Chan::French,
         Chan::Support,
         Chan::Commands,
         Chan::Games,
@@ -131,37 +136,98 @@ impl Chan {
         let (p, c, b, v, st) = (Some(PublicCategory), Some(CommunityCategory), Some(BotsCategory), Some(VoiceCategory), Some(StaffCategory));
         match self {
             PublicCategory => s("✦ OnlyCase", &["OnlyCase"], None, A::ReadOnly, ""),
-            CommunityCategory => s("💬 Communauté", &[], None, A::Support, ""),
+            CommunityCategory => s("💬 Community", &["💬 Communauté"], None, A::Support, ""),
             BotsCategory => s("🤖 Bots", &[], None, A::Commands, ""),
-            VoiceCategory => s("🔊 Vocal", &[], None, A::Voice, ""),
+            VoiceCategory => s("🔊 Voice", &["🔊 Vocal"], None, A::Voice, ""),
             StaffCategory => s("🛡️ Staff", &["Staff OnlyCase"], None, A::Staff, ""),
-            Welcome => s("👋・bienvenue", &["bienvenue"], p, A::ReadOnly, "Bienvenue sur le serveur officiel d'OnlyCase ! Commence par les règles, puis relie ton compte."),
-            Rules => s("📜・règles", &["règles"], p, A::ReadOnly, "Les règles du serveur : à lire avant tout."),
-            RolesPicker => s("🎭・rôles", &[], p, A::ReadOnly, "Choisis les notifications que tu veux recevoir : un clic pour activer, un autre pour couper."),
-            Announcements => s("📣・annonces", &["annonces"], p, A::ReadOnly, "Les nouveautés d'OnlyCase, dès qu'elles sont disponibles. Clique sur « Suivre » pour les recevoir sur ton serveur."),
-            Devlog => s("🛠️・devlog", &["devlog"], p, A::ReadOnly, "Les coulisses : ce qui vient d'être livré (parfois pas encore activé)."),
-            Status => s("📡・statut", &["statut"], p, A::ReadOnly, "Disponibilité du site, vérifiée chaque minute : pannes et retours à la normale."),
-            Faq => s("💡・faq", &[], p, A::ReadOnly, "Les réponses aux questions les plus fréquentes."),
-            General => s("💬・général", &["général"], c, A::Members, "Discussion entre membres. Aucune photo ni capture du site ici."),
-            Introductions => s("🙋・présentations", &[], c, A::Members, "Présente-toi : d'où tu viens, ce que tu collectionnes, ce qui t'amène ici."),
+            Welcome => s(
+                "👋・welcome",
+                &["👋・bienvenue", "bienvenue"],
+                p,
+                A::ReadOnly,
+                "Welcome to the official OnlyCase server! Read the rules, then link your account. · 🇫🇷 Bienvenue ! Lis les règles, puis relie ton compte.",
+            ),
+            Rules => s("📜・rules", &["📜・règles", "règles"], p, A::ReadOnly, "The server rules: read them first. · 🇫🇷 Les règles du serveur : à lire avant tout."),
+            RolesPicker => s(
+                "🎭・roles",
+                &["🎭・rôles"],
+                p,
+                A::ReadOnly,
+                "Pick the notifications you want: one click on, one click off. · 🇫🇷 Choisis tes notifications : un clic active, un autre coupe.",
+            ),
+            Announcements => s(
+                "📣・announcements",
+                &["📣・annonces", "annonces"],
+                p,
+                A::ReadOnly,
+                "What's new on OnlyCase, as soon as it's out. Click « Follow » to get it on your own server. · 🇫🇷 Les nouveautés d'OnlyCase, dès qu'elles sont disponibles.",
+            ),
+            Devlog => s("🛠️・devlog", &["devlog"], p, A::ReadOnly, "Behind the scenes: what just shipped (sometimes not switched on yet). · 🇫🇷 Les coulisses : ce qui vient d'être livré."),
+            Status => s(
+                "📡・status",
+                &["📡・statut", "statut"],
+                p,
+                A::ReadOnly,
+                "Is the site up? Checked every minute: outages and recoveries. · 🇫🇷 Disponibilité du site, vérifiée chaque minute.",
+            ),
+            Faq => s("💡・faq", &[], p, A::ReadOnly, "Answers to the most common questions. · 🇫🇷 Les réponses aux questions fréquentes."),
+            General => s(
+                "💬・general",
+                &["💬・général", "général"],
+                c,
+                A::Members,
+                "Chat between members, in English. No photo or screenshot of the site here. · 🇫🇷 Pour parler français : #🇫🇷・français.",
+            ),
+            Introductions => s(
+                "🙋・introductions",
+                &["🙋・présentations"],
+                c,
+                A::Members,
+                "Introduce yourself: where you're from, what you collect, what brings you here. · 🇫🇷 Présente-toi, en anglais ou en français.",
+            ),
             Suggestions => s(
                 "💡・suggestions",
                 &[],
                 c,
                 A::Members,
-                "Une idée pour OnlyCase ou pour le serveur ? Un post par idée, avec un titre clair. Vote avec 👍 pour celles que tu aimes : l'équipe les lit toutes et met à jour leur étiquette.",
+                "An idea for OnlyCase or for the server? One post per idea, with a clear title. Vote 👍 for the ones you like: the team reads them all and updates their tag. · 🇫🇷 Une idée ? Un post par idée, en anglais ou en français ; vote avec 👍.",
             ),
-            Lounge => s("😄・détente", &[], c, A::Members, "Hors sujet, blagues et bonne humeur. Les règles valent ici aussi."),
-            Support => s("🛟・support", &["support"], c, A::Support, "Choisis un sujet dans le menu : un fil privé s'ouvre avec l'équipe."),
-            Commands => s("🤖・commandes", &[], b, A::Commands, "Les commandes du bot OnlyCase et des autres bots : /lier, /moncompte, /ticket…"),
-            Games => s("🎲・jeux", &[], b, A::Members, "Les jeux des bots du serveur."),
-            Voice => s("🔊 Discussion", &["🔊 Vocal"], v, A::Voice, ""),
-            VoiceGames => s("🎮 Jeux", &[], v, A::Voice, ""),
-            Stage => s("🎤 Scène", &[], v, A::Stage, "Événements, sessions questions-réponses et annonces en direct."),
-            Staff => s("🛡️・staff", &["staff"], st, A::Staff, "Brouillons à publier, signalements, alertes."),
-            ModLog => s("📋・mod-log", &["mod-log"], st, A::Staff, "Journal des sanctions, des alertes AutoMod et des arrivées suspectes."),
-            DiscordUpdates => s("🔔・discord", &[], st, A::Staff, "Les messages de Discord pour les modérateurs du serveur (mode Communauté)."),
-            Console => s("🤖・console", &[], st, A::Owner, "Ta console privée avec le bot : seuls toi et lui voyez ce salon. Tape / pour les commandes."),
+            Lounge => s("😄・off-topic", &["😄・détente"], c, A::Members, "Off-topic, jokes and good vibes. The rules apply here too. · 🇫🇷 Hors sujet et bonne humeur."),
+            French => s(
+                "🇫🇷・français",
+                &[],
+                c,
+                A::Members,
+                "Le coin des francophones : ici, on parle français. Mêmes règles que partout ailleurs. · French-speaking chat.",
+            ),
+            Support => s(
+                "🛟・support",
+                &["support"],
+                c,
+                A::Support,
+                "Pick a topic in the menu: a private thread opens with the team. · 🇫🇷 Choisis un sujet : un fil privé s'ouvre avec l'équipe.",
+            ),
+            Commands => s(
+                "🤖・commands",
+                &["🤖・commandes"],
+                b,
+                A::Commands,
+                "The OnlyCase bot's commands and the other bots': /link, /account, /ticket… · 🇫🇷 Les commandes : /lier, /moncompte, /ticket…",
+            ),
+            Games => s("🎲・games", &["🎲・jeux"], b, A::Members, "The server bots' games. · 🇫🇷 Les jeux des bots du serveur."),
+            Voice => s("🔊 Hangout", &["🔊 Discussion", "🔊 Vocal"], v, A::Voice, ""),
+            VoiceGames => s("🎮 Gaming", &["🎮 Jeux"], v, A::Voice, ""),
+            Stage => s("🎤 Stage", &["🎤 Scène"], v, A::Stage, ""),
+            Staff => s("🛡️・staff", &["staff"], st, A::Staff, "Drafts to publish, reports, alerts. · 🇫🇷 Brouillons à publier, signalements, alertes."),
+            ModLog => s("📋・mod-log", &["mod-log"], st, A::Staff, "Sanctions, AutoMod alerts and suspicious arrivals. · 🇫🇷 Sanctions, alertes AutoMod et arrivées suspectes."),
+            DiscordUpdates => s("🔔・discord", &[], st, A::Staff, "Discord's messages for the server's moderators (Community mode)."),
+            Console => s(
+                "🤖・console",
+                &[],
+                st,
+                A::Owner,
+                "Your private console with the bot: only you and it see this channel. Type / for the commands. · 🇫🇷 Ta console privée avec le bot.",
+            ),
         }
     }
 
@@ -205,11 +271,32 @@ impl Extra {
 
     pub fn name(self) -> &'static str {
         match self {
-            Extra::Announcements => "🔔 Annonces",
+            Extra::Announcements => "🔔 Announcements",
             Extra::Devlog => "🛠️ Devlog",
-            Extra::Status => "📡 Statut",
-            Extra::Events => "🎉 Événements",
+            Extra::Status => "📡 Status",
+            Extra::Events => "🎉 Events",
             Extra::Bots => "🤖 Bots",
+        }
+    }
+
+    /// Names of earlier layouts: /setup finds the role by them and renames it, so members keep it.
+    pub fn legacy_names(self) -> &'static [&'static str] {
+        match self {
+            Extra::Announcements => &["🔔 Annonces"],
+            Extra::Status => &["📡 Statut"],
+            Extra::Events => &["🎉 Événements"],
+            Extra::Devlog | Extra::Bots => &[],
+        }
+    }
+
+    /// The button's label in #roles.
+    pub fn label(self, lang: Lang) -> &'static str {
+        match self {
+            Extra::Announcements => lang.pick("Announcements", "Annonces"),
+            Extra::Devlog => "Devlog",
+            Extra::Status => lang.pick("Status", "Statut"),
+            Extra::Events => lang.pick("Events", "Événements"),
+            Extra::Bots => "Bots",
         }
     }
 
@@ -227,13 +314,13 @@ impl Extra {
         Self::NOTIFICATIONS.into_iter().find(|e| e.key() == key)
     }
 
-    /// What the role brings, for the #rôles panel.
-    pub fn hint(self) -> &'static str {
+    /// What the role brings, for the #roles panel.
+    pub fn hint(self, lang: Lang) -> &'static str {
         match self {
-            Extra::Announcements => "une mention à chaque nouveauté d'OnlyCase",
-            Extra::Devlog => "une mention à chaque livraison du devlog",
-            Extra::Status => "une mention quand le site tombe et quand il revient",
-            Extra::Events => "une mention pour les événements et les sessions en direct",
+            Extra::Announcements => lang.pick("a mention for every new OnlyCase feature", "une mention à chaque nouveauté d'OnlyCase"),
+            Extra::Devlog => lang.pick("a mention for every devlog update", "une mention à chaque livraison du devlog"),
+            Extra::Status => lang.pick("a mention when the site goes down and when it's back", "une mention quand le site tombe et quand il revient"),
+            Extra::Events => lang.pick("a mention for events and live sessions", "une mention pour les événements et les sessions en direct"),
             Extra::Bots => "",
         }
     }
@@ -266,12 +353,13 @@ pub struct Setup {
 }
 
 impl Setup {
+    /// By its name, or by an earlier name until /setup renames it.
     pub fn role(&self, r: ManagedRole) -> Option<RoleId> {
-        self.roles.get(&r.name()).map(|id| RoleId::new(*id))
+        std::iter::once(r.name()).chain(r.legacy_names()).find_map(|n| self.roles.get(&n)).map(|id| RoleId::new(*id))
     }
 
     pub fn extra(&self, e: Extra) -> Option<RoleId> {
-        self.roles.get(e.name()).map(|id| RoleId::new(*id))
+        std::iter::once(e.name()).chain(e.legacy_names().iter().copied()).find_map(|n| self.roles.get(n)).map(|id| RoleId::new(*id))
     }
 
     pub fn channel(&self, c: Chan) -> Option<serenity::ChannelId> {
@@ -294,6 +382,8 @@ impl Setup {
     pub fn complete(&self) -> bool {
         ManagedRole::all().iter().all(|r| self.role(*r).is_some())
             && Extra::ALL.iter().all(|e| self.extra(*e).is_some())
+            && ManagedRole::all().iter().all(|r| self.roles.contains_key(&r.name()))
+            && Extra::ALL.iter().all(|e| self.roles.contains_key(e.name()))
             && Chan::ALL.iter().all(|c| self.channel(*c).is_some())
     }
 }
@@ -365,12 +455,43 @@ fn role_look(r: ManagedRole) -> (u32, Permissions, bool) {
     }
 }
 
-/// The forum's tags: members pick the first two, the staff sets the others.
+/// The forum's tags (name, name of an earlier layout, emoji, set by the staff only): members pick the first two, the
+/// staff sets the others. 20 characters at most.
+const SUGGESTION_TAGS: [(&str, &str, char, bool); 5] = [
+    ("Idea · Idée", "Idée", '💡', false),
+    ("Bug", "Bug", '🐞', false),
+    ("Doing · En cours", "En cours", '🛠', true),
+    ("Accepted · Adoptée", "Adoptée", '✅', true),
+    ("Declined · Refusée", "Refusée", '❌', true),
+];
+
 fn suggestion_tags() -> Vec<CreateForumTag> {
-    [("Idée", '💡', false), ("Bug", '🐞', false), ("En cours", '🛠', true), ("Adoptée", '✅', true), ("Refusée", '❌', true)]
-        .into_iter()
-        .map(|(name, emoji, moderated)| CreateForumTag::new(name).emoji(emoji).moderated(moderated))
-        .collect()
+    SUGGESTION_TAGS.into_iter().map(|(name, _, emoji, moderated)| CreateForumTag::new(name).emoji(emoji).moderated(moderated)).collect()
+}
+
+/// The forum's tags renamed in place, keeping their ids (posts keep their tag); `None` if they are already right.
+/// serenity's builder has no tag id: the caller sends this JSON itself.
+fn renamed_tags(current: &[serenity::ForumTag]) -> Option<serde_json::Value> {
+    if SUGGESTION_TAGS.iter().all(|(name, ..)| current.iter().any(|t| t.name == *name)) {
+        return None;
+    }
+    let mut tags: Vec<serde_json::Value> = SUGGESTION_TAGS
+        .iter()
+        .map(|(name, legacy, emoji, moderated)| {
+            let mut t = serde_json::json!({ "name": name, "emoji_name": emoji.to_string(), "moderated": moderated });
+            if let Some(old) = current.iter().find(|t| t.name == *name || t.name == *legacy) {
+                t["id"] = old.id.get().to_string().into();
+            }
+            t
+        })
+        .collect();
+    // Tags the staff added by hand stay.
+    for t in current {
+        if !SUGGESTION_TAGS.iter().any(|(name, legacy, ..)| t.name == *name || t.name == *legacy) {
+            tags.push(serde_json::to_value(t).ok()?);
+        }
+    }
+    Some(serde_json::json!({ "available_tags": tags }))
 }
 
 async fn has_community(ctx: &serenity::Context, guild: serenity::GuildId) -> Result<bool, Error> {
@@ -385,35 +506,43 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
 
     // Roles: keep the stored id while the role still exists, else find it by name, else create it; then its look.
     let existing_roles = guild.roles(&ctx.http).await?;
-    let wanted: Vec<(String, u32, Permissions, bool, bool)> = ManagedRole::all()
+    // (name, earlier names, colour, permissions, shown apart, mentionable)
+    let wanted: Vec<(String, Vec<String>, u32, Permissions, bool, bool)> = ManagedRole::all()
         .into_iter()
         .map(|r| {
             let (colour, perms, hoist) = role_look(r);
-            (r.name(), colour, perms, hoist, r == ManagedRole::Staff)
+            (r.name(), r.legacy_names(), colour, perms, hoist, r == ManagedRole::Staff)
         })
         .chain(Extra::ALL.into_iter().map(|e| {
             let (colour, hoist) = e.look();
-            (e.name().to_string(), colour, Permissions::empty(), hoist, false)
+            (e.name().to_string(), e.legacy_names().iter().map(|n| n.to_string()).collect(), colour, Permissions::empty(), hoist, false)
         }))
         .collect();
-    for (name, colour, perms, hoist, mentionable) in wanted {
+    for (name, legacy, colour, perms, hoist, mentionable) in wanted {
         let look = || EditRole::new().name(&name).colour(colour).permissions(perms).hoist(hoist).mentionable(mentionable);
-        let current =
-            setup.roles.get(&name).map(|id| RoleId::new(*id)).and_then(|id| existing_roles.get(&id)).or_else(|| existing_roles.values().find(|role| role.name == name));
+        let names = || std::iter::once(&name).chain(legacy.iter());
+        let current = names()
+            .find_map(|n| setup.roles.get(n))
+            .map(|id| RoleId::new(*id))
+            .and_then(|id| existing_roles.get(&id))
+            .or_else(|| names().find_map(|n| existing_roles.values().find(|role| role.name == *n)));
         let id = match current {
             Some(role) => {
-                if role.colour.0 != colour || role.hoist != hoist || role.permissions != perms {
+                if role.name != name || role.colour.0 != colour || role.hoist != hoist || role.permissions != perms {
                     guild.edit_role(&ctx.http, role.id, look()).await?;
-                    done.push(format!("rôle {name} remis en forme"));
+                    done.push(if role.name != name { format!("role {} renamed {name}", role.name) } else { format!("role {name} restyled") });
                 }
                 role.id
             }
             None => {
                 let role = guild.create_role(&ctx.http, look()).await?;
-                done.push(format!("rôle {name} créé"));
+                done.push(format!("role {name} created"));
                 role.id
             }
         };
+        for old in &legacy {
+            setup.roles.remove(old);
+        }
         setup.roles.insert(name, id.get());
     }
 
@@ -475,16 +604,23 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
                 if kind == ChannelType::Forum && ch.available_tags.is_empty() {
                     edit = edit.available_tags(suggestion_tags()).default_reaction_emoji(Some(ForumEmoji::Name("👍".into())));
                     changed = true;
+                } else if kind == ChannelType::Forum {
+                    if let Some(tags) = renamed_tags(&ch.available_tags) {
+                        match ctx.http.edit_channel(ch.id, &tags, None).await {
+                            Ok(_) => done.push(format!("{} tags renamed", spec.name)),
+                            Err(e) => tracing::warn!("forum tags: {e}"),
+                        }
+                    }
                 }
                 kept = Some(ch.id);
                 if changed {
                     match ch.id.edit(&ctx.http, edit).await {
-                        Ok(_) => done.push(format!("{} remis en ordre", spec.name)),
+                        Ok(_) => done.push(if ch.name != spec.name { format!("{} renamed {}", ch.name, spec.name) } else { format!("{} put back in order", spec.name) }),
                         // A channel the bot no longer reaches (made by an earlier layout that locked it out): make a
                         // new one rather than stop the whole layout; the old one is for a human to delete.
                         Err(e) if is_missing_access(&e) => {
                             tracing::warn!("{} ({}) unreachable: {e}", ch.name, ch.id);
-                            done.push(format!("« {} » est inaccessible au bot : remplacé, l'ancien est à supprimer à la main", ch.name));
+                            done.push(format!("« {} » is out of the bot's reach: replaced, delete the old one by hand", ch.name));
                             kept = None;
                         }
                         Err(e) => return Err(e.into()),
@@ -506,7 +642,7 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
                 if kind == ChannelType::Forum {
                     ch.id.edit(&ctx.http, EditChannel::new().available_tags(suggestion_tags()).default_reaction_emoji(Some(ForumEmoji::Name("👍".into())))).await?;
                 }
-                done.push(format!("{} créé", spec.name));
+                done.push(format!("{} created", spec.name));
                 ch.id
             }
         };
@@ -518,7 +654,7 @@ pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<Strin
         for m in guild.members(&ctx.http, Some(1000), None).await? {
             if m.user.bot && !m.roles.contains(&bots) {
                 match m.add_role(&ctx.http, bots).await {
-                    Ok(()) => done.push(format!("{} rangé avec les bots", m.user.name)),
+                    Ok(()) => done.push(format!("{} moved to the bots", m.user.name)),
                     Err(e) => tracing::warn!("bots role for {}: {e}", m.user.name),
                 }
             }
@@ -561,7 +697,7 @@ pub async fn guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Vec<
             }
             done
         }
-        None => vec!["il manque au bot la permission « Gérer le serveur » : mode Communauté, icône, sécurité et AutoMod non appliqués (ils le seront dès qu'il l'aura)".into()],
+        None => vec!["the bot lacks « Manage Server »: Community mode, icon, security and AutoMod not applied (they will be as soon as it has it)".into()],
     };
     Ok(done)
 }
@@ -587,7 +723,8 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
         .verification_level(VerificationLevel::Medium)
         .explicit_content_filter(Some(ExplicitContentFilter::All))
         .default_message_notifications(Some(serenity::DefaultMessageNotificationLevel::Mentions))
-        .preferred_locale(Some("fr".into()))
+        // English first: Discord shows the server's language in discovery and uses it for its own messages.
+        .preferred_locale(Some("en-US".into()))
         .description(DESCRIPTION)
         // Discord's own « X joined » lines would double the bot's welcome card.
         .system_channel_id(s.channel(Chan::Welcome))
@@ -601,14 +738,14 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
         if !community && can.administrator() {
             features.push("COMMUNITY".into());
             edit = edit.features(features);
-            done.push("mode Communauté activé".to_string());
+            done.push("Community mode on".to_string());
             community = true;
         }
         if community {
             edit = edit.rules_channel_id(Some(rules)).public_updates_channel_id(Some(updates));
         } else {
             done.push(format!(
-                "mode Communauté : à activer par le propriétaire (Paramètres du serveur → Activer la Communauté, règles : {}, mises à jour : {}) ; le bot fait le reste ensuite",
+                "Community mode: for the owner to switch on (Server Settings → Enable Community, rules: {}, updates: {}); the bot does the rest afterwards",
                 Chan::Rules.spec().name,
                 Chan::DiscordUpdates.spec().name
             ));
@@ -617,38 +754,31 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
     // The owner's own icon, if any, stays.
     if partial.icon.is_none() {
         edit = edit.icon(Some(&icon));
-        done.push("icône du serveur".to_string());
+        done.push("server icon".to_string());
     }
     guild.edit(&ctx.http, edit).await?;
-    done.push("sécurité : vérification moyenne, contenu explicite filtré, notifications sur mention ; serveur en français".into());
+    done.push("security: medium verification, explicit content filtered, notifications on mention; server in English".into());
 
-    // The welcome screen of the Community mode: five channels to start with.
-    let welcome: Vec<CreateGuildWelcomeChannel> = [
-        (Chan::Rules, "Les règles, à lire en premier", "📜"),
-        (Chan::RolesPicker, "Choisis tes notifications", "🎭"),
-        (Chan::Announcements, "Les nouveautés d'OnlyCase", "📣"),
-        (Chan::Commands, "Relie ton compte avec /lier", "🤖"),
-        (Chan::Support, "Une question ? L'équipe t'aide", "🛟"),
-    ]
+    // The welcome screen of the Community mode: five channels to start with (Discord's maximum).
+    let welcome: Vec<CreateGuildWelcomeChannel> = WELCOME_CHANNELS
     .into_iter()
     .filter_map(|(c, text, emoji)| s.channel(c).map(|id| CreateGuildWelcomeChannel::new(id, text.into()).emoji(GuildWelcomeChannelEmoji::Unicode(emoji.into()))))
     .collect();
     let welcome_screen = if !community {
         Ok(None)
     } else {
-        guild.edit_welcome_screen(&ctx.http, EditGuildWelcomeScreen::new().enabled(true).description("Le serveur officiel d'OnlyCase : nouveautés, entraide et coulisses.").set_welcome_channels(welcome)).await.map(Some)
+        guild.edit_welcome_screen(&ctx.http, EditGuildWelcomeScreen::new().enabled(true).description(WELCOME_DESCRIPTION).set_welcome_channels(welcome)).await.map(Some)
     };
     match welcome_screen {
-        Ok(Some(_)) => done.push("écran d'accueil".into()),
+        Ok(Some(_)) => done.push("welcome screen".into()),
         Ok(None) => {}
         Err(e) => tracing::warn!("welcome screen: {e}"),
     }
 
     // AutoMod: one rule of each kind Discord allows, only if the server has none of that kind yet.
-    use serenity::automod::{Action, EventType, KeywordPresetType, Trigger};
+    use serenity::automod::{Action, EventType, Trigger};
     let (modlog, staff_role) = (s.channel(Chan::ModLog), s.role(ManagedRole::Staff));
     let rules = guild.automod_rules(&ctx.http).await?;
-    let has = |f: fn(&Trigger) -> bool| rules.iter().any(|r| f(&r.trigger));
     let actions = |msg: &str| {
         let mut a = vec![Action::BlockMessage { custom_message: Some(msg.to_string()) }];
         if let Some(c) = modlog {
@@ -656,28 +786,62 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
         }
         a
     };
-    let mut wanted: Vec<(&str, Trigger, Vec<Action>)> = Vec::new();
-    if !has(|t| matches!(t, Trigger::Spam)) {
-        wanted.push(("OnlyCase · spam", Trigger::Spam, actions("Message bloqué : il ressemble à du spam.")));
-    }
-    if !has(|t| matches!(t, Trigger::MentionSpam { .. })) {
-        wanted.push(("OnlyCase · mentions en masse", Trigger::MentionSpam { mention_total_limit: 5 }, actions("Trop de mentions dans un seul message.")));
-    }
-    if !has(|t| matches!(t, Trigger::KeywordPreset { .. })) {
-        wanted.push((
-            "OnlyCase · contenu interdit",
-            Trigger::KeywordPreset { presets: vec![KeywordPresetType::SexualContent, KeywordPresetType::Slurs], allow_list: vec![] },
-            actions("Ce serveur est tout public : message bloqué."),
-        ));
-    }
-    for (name, trigger, actions) in wanted {
-        let b = serenity::EditAutoModRule::new().name(name).event_type(EventType::MessageSend).trigger(trigger).actions(actions).enabled(true).exempt_roles(staff_role);
+    for (name, legacy, trigger, message) in automod_rules() {
+        let same_kind = |t: &Trigger| std::mem::discriminant(t) == std::mem::discriminant(&trigger);
+        // One of ours from an earlier layout: renamed, with the bilingual message. Someone else's of that kind: left alone.
+        if let Some(old) = rules.iter().find(|r| (r.name == legacy || r.name == name) && same_kind(&r.trigger)) {
+            let shown = old.actions.iter().find_map(|a| match a {
+                Action::BlockMessage { custom_message } => custom_message.as_deref(),
+                _ => None,
+            });
+            if old.name != name || shown != Some(message) {
+                let b = serenity::EditAutoModRule::new().name(name).actions(actions(message));
+                match guild.edit_automod_rule(&ctx.http, old.id, b).await {
+                    Ok(_) => done.push(format!("AutoMod « {name} » updated")),
+                    Err(e) => tracing::warn!("automod {name}: {e}"),
+                }
+            }
+            continue;
+        }
+        if rules.iter().any(|r| same_kind(&r.trigger)) {
+            continue;
+        }
+        let b = serenity::EditAutoModRule::new().name(name).event_type(EventType::MessageSend).trigger(trigger).actions(actions(message)).enabled(true).exempt_roles(staff_role);
         match guild.create_automod_rule(&ctx.http, b).await {
             Ok(_) => done.push(format!("AutoMod « {name} »")),
             Err(e) => tracing::warn!("automod {name}: {e}"),
         }
     }
     Ok(Some((done, community)))
+}
+
+/// The welcome screen's channels: (channel, description of 42 characters at most, emoji).
+const WELCOME_CHANNELS: [(Chan, &str, &str); 5] = [
+    (Chan::Rules, "The rules: read them first", "📜"),
+    (Chan::Announcements, "What's new on OnlyCase", "📣"),
+    (Chan::Commands, "Link your account with /link", "🤖"),
+    (Chan::Support, "A question? The team is here", "🛟"),
+    (Chan::French, "Francophones : c'est par ici", "🇫🇷"),
+];
+
+/// AutoMod: (name, name of an earlier layout, trigger, message shown to the author: 150 characters at most).
+fn automod_rules() -> Vec<(&'static str, &'static str, serenity::automod::Trigger, &'static str)> {
+    use serenity::automod::{KeywordPresetType, Trigger};
+    vec![
+        ("OnlyCase · spam", "OnlyCase · spam", Trigger::Spam, "Blocked: this looks like spam. · Bloqué : ça ressemble à du spam."),
+        (
+            "OnlyCase · mass mentions",
+            "OnlyCase · mentions en masse",
+            Trigger::MentionSpam { mention_total_limit: 5 },
+            "Too many mentions in one message. · Trop de mentions dans un seul message.",
+        ),
+        (
+            "OnlyCase · banned content",
+            "OnlyCase · contenu interdit",
+            Trigger::KeywordPreset { presets: vec![KeywordPresetType::SexualContent, KeywordPresetType::Slurs], allow_list: vec![] },
+            "This server is open to all ages: message blocked. · Ce serveur est tout public : message bloqué.",
+        ),
+    ]
 }
 
 /// Layout, then settings, then the layout again if the Community mode just opened the channels that need it.
@@ -715,10 +879,17 @@ pub async fn ensure(ctx: &serenity::Context, data: &Data) -> Result<(), Error> {
     Ok(())
 }
 
-/// Met le serveur en ordre : rôles, salons, réglages, panneaux. Sans danger à relancer.
-#[poise::command(slash_command, guild_only, default_member_permissions = "ADMINISTRATOR", ephemeral)]
+/// Puts the server in order: roles, channels, settings, panels. Safe to run again.
+#[poise::command(
+    slash_command,
+    guild_only,
+    default_member_permissions = "ADMINISTRATOR",
+    ephemeral,
+    description_localized("fr", "Met le serveur en ordre : rôles, salons, réglages, panneaux. Sans danger à relancer.")
+)]
 pub async fn setup(ctx: Context<'_>) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
+    let lang = Lang::from_locale(ctx.locale().unwrap_or(""));
     let data = ctx.data();
     let sctx = ctx.serenity_context();
     let (done, settings, panels) = {
@@ -730,19 +901,19 @@ pub async fn setup(ctx: Context<'_>) -> Result<(), Error> {
     // An embed field holds 1024 characters at most.
     let list = |v: &[String]| {
         if v.is_empty() {
-            return "rien à changer".to_string();
+            return lang.pick("nothing to change", "rien à changer").to_string();
         }
         let all = v.iter().map(|s| format!("• {s}")).collect::<Vec<_>>().join("\n");
         if all.chars().count() <= 1000 {
             all
         } else {
-            format!("{}…\n({} changements en tout)", all.chars().take(960).collect::<String>(), v.len())
+            format!("{}…\n({} {})", all.chars().take(960).collect::<String>(), v.len(), lang.pick("changes in all", "changements en tout"))
         }
     };
-    let e = brand::note(Tone::Ok, "Le serveur est en ordre.")
-        .field("Rôles et salons", list(&done), false)
-        .field("Réglages du serveur", list(&settings), false)
-        .field("Panneaux", list(&panels), false);
+    let e = brand::note(Tone::Ok, lang.pick("The server is in order.", "Le serveur est en ordre."))
+        .field(lang.pick("Roles and channels", "Rôles et salons"), list(&done), false)
+        .field(lang.pick("Server settings", "Réglages du serveur"), list(&settings), false)
+        .field(lang.pick("Panels", "Panneaux"), list(&panels), false);
     ctx.send(poise::CreateReply::default().embed(e).ephemeral(true)).await?;
     Ok(())
 }
@@ -792,10 +963,61 @@ mod tests {
         assert_eq!(names.len(), ManagedRole::all().len() + Extra::ALL.len());
         for e in Extra::NOTIFICATIONS {
             assert_eq!(Extra::from_key(e.key()), Some(e));
-            assert!(!e.hint().is_empty());
+            assert!(!e.hint(Lang::En).is_empty() && !e.hint(Lang::Fr).is_empty());
+        }
+        // Earlier names never collide with the current ones.
+        for r in ManagedRole::all() {
+            assert!(r.legacy_names().iter().all(|n| !names.contains(n)), "{r:?}");
+        }
+        for e in Extra::ALL {
+            assert!(e.legacy_names().iter().all(|n| !names.contains(*n)), "{e:?}");
         }
         // The bots' role is given by the bot, never picked.
         assert_eq!(Extra::from_key(Extra::Bots.key()), None);
+    }
+
+    /// Discord's limits for what /setup sends: a refused value would fail the whole settings step.
+    #[test]
+    fn settings_fit_in_discord_limits() {
+        assert!(DESCRIPTION.chars().count() <= 120, "{}", DESCRIPTION.chars().count());
+        assert!(WELCOME_DESCRIPTION.chars().count() <= 140);
+        for (_, text, _) in WELCOME_CHANNELS {
+            assert!(text.chars().count() <= 42, "{text}");
+        }
+        for (name, _, _, message) in automod_rules() {
+            assert!(name.chars().count() <= 100 && message.chars().count() <= 150, "{name}");
+        }
+        for (name, legacy, ..) in SUGGESTION_TAGS {
+            assert!(name.chars().count() <= 20 && legacy.chars().count() <= 20, "{name}");
+        }
+    }
+
+    #[test]
+    fn forum_tags_are_renamed_in_place() {
+        let tag = |id: u64, name: &str| serde_json::from_value::<serenity::ForumTag>(serde_json::json!({ "id": id.to_string(), "name": name, "moderated": false, "emoji_id": null, "emoji_name": "💡" })).unwrap();
+        let old = [tag(1, "Idée"), tag(2, "Bug"), tag(3, "En cours"), tag(4, "Adoptée"), tag(5, "Refusée"), tag(6, "Mine")];
+        let v = renamed_tags(&old).expect("French tags change");
+        let tags = v["available_tags"].as_array().unwrap();
+        assert_eq!(tags.len(), 6);
+        assert_eq!((tags[0]["id"].as_str(), tags[0]["name"].as_str()), (Some("1"), Some("Idea · Idée")));
+        assert_eq!((tags[4]["id"].as_str(), tags[4]["name"].as_str()), (Some("5"), Some("Declined · Refusée")));
+        assert_eq!(tags[5]["name"], "Mine");
+        let new: Vec<_> = SUGGESTION_TAGS.iter().enumerate().map(|(i, (n, ..))| tag(i as u64 + 1, n)).collect();
+        assert!(renamed_tags(&new).is_none());
+    }
+
+    #[test]
+    fn earlier_channel_names_still_find_the_channels() {
+        // The French layout (until 17/12/2026): every text channel is found again by its old name, and renamed.
+        for (c, old) in [(Chan::Welcome, "👋・bienvenue"), (Chan::Rules, "📜・règles"), (Chan::RolesPicker, "🎭・rôles"), (Chan::Announcements, "📣・annonces"), (Chan::Status, "📡・statut"), (Chan::General, "💬・général"), (Chan::Introductions, "🙋・présentations"), (Chan::Lounge, "😄・détente"), (Chan::Commands, "🤖・commandes"), (Chan::Games, "🎲・jeux"), (Chan::CommunityCategory, "💬 Communauté"), (Chan::VoiceCategory, "🔊 Vocal"), (Chan::Voice, "🔊 Discussion"), (Chan::VoiceGames, "🎮 Jeux"), (Chan::Stage, "🎤 Scène")] {
+            assert!(c.spec().legacy.contains(&old), "{c:?}");
+        }
+        // A role from the French layout is still found before /setup renames it.
+        let mut s = Setup::default();
+        s.roles.insert("OnlyCase · Membre".into(), 9);
+        s.roles.insert("🔔 Annonces".into(), 8);
+        assert_eq!(s.role(ManagedRole::Member), Some(RoleId::new(9)));
+        assert_eq!(s.extra(Extra::Announcements), Some(RoleId::new(8)));
     }
 
     #[test]

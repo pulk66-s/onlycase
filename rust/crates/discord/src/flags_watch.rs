@@ -51,8 +51,8 @@ pub fn switched_on(previous: Option<&BTreeMap<String, bool>>, rows: &[FlagRow]) 
 /// English: the draft says so, and the moderator rewrites it for the members before publishing.
 pub fn announcement(key: &str) -> (String, String) {
     match Flag::from_key(key) {
-        Some(f) => (format!("✨ Nouveau sur OnlyCase : {}", f.label()), f.description().to_string()),
-        None => (format!("✨ Nouveau sur OnlyCase : {key}"), String::new()),
+        Some(f) => (format!("✨ New on OnlyCase: {}", f.label()), f.description().to_string()),
+        None => (format!("✨ New on OnlyCase: {key}"), String::new()),
     }
 }
 
@@ -87,7 +87,7 @@ mod tests {
     fn unknown_keys_count_as_off_and_announce_with_their_key() {
         let before = snapshot(&[]);
         assert_eq!(switched_on(Some(&before), &[row("fromTheFuture", true)]).len(), 1);
-        assert_eq!(announcement("fromTheFuture").0, "✨ Nouveau sur OnlyCase : fromTheFuture");
-        assert_eq!(announcement("twoFactor").0, "✨ Nouveau sur OnlyCase : Two-factor authentication");
+        assert_eq!(announcement("fromTheFuture").0, "✨ New on OnlyCase: fromTheFuture");
+        assert_eq!(announcement("twoFactor").0, "✨ New on OnlyCase: Two-factor authentication");
     }
 }

@@ -64,8 +64,14 @@ impl Config {
         platform::http::url_host(&self.app_url).unwrap_or_default()
     }
 
-    pub fn link_url(&self, token: &str) -> String {
-        format!("{}/discord/lier?t={}", self.app_url, url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>())
+    /// The link page, in the member's language (`l`: not signed, it only chooses the words).
+    pub fn link_url(&self, token: &str, lang: crate::lang::Lang) -> String {
+        format!("{}/discord/lier?t={}&l={}", self.app_url, url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>(), lang.code())
+    }
+
+    /// The help centre of the site in a language (English has no prefix).
+    pub fn help_url(&self, lang: crate::lang::Lang) -> String {
+        format!("{}{}/aide", self.app_url, lang.pick("", "/fr"))
     }
 }
 
@@ -83,7 +89,9 @@ mod tests {
         assert_eq!(c.http_addr, "127.0.0.1:4100");
         assert_eq!(c.site_host(), "onlycase.fr");
         assert!(c.github_secret.is_none() && c.token.is_none());
-        assert_eq!(c.link_url("v1.1.2.YQ.ab"), "https://onlycase.fr/discord/lier?t=v1.1.2.YQ.ab");
+        assert_eq!(c.link_url("v1.1.2.YQ.ab", crate::lang::Lang::Fr), "https://onlycase.fr/discord/lier?t=v1.1.2.YQ.ab&l=fr");
+        assert_eq!(c.help_url(crate::lang::Lang::En), "https://onlycase.fr/aide");
+        assert_eq!(c.help_url(crate::lang::Lang::Fr), "https://onlycase.fr/fr/aide");
         assert!(!format!("{c:?}").contains("xxxx"));
 
         assert_eq!(Config::from_settings(&base.clone().with("DISCORD_LINK_SECRET", "short")).unwrap_err(), ConfigError::LinkSecret);

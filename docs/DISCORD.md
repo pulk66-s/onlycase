@@ -4,8 +4,29 @@ Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serve
 (`1582460031658627232`). Il fait deux choses :
 
 1. **Gérer la communauté** : accueil, comptes liés et rôles, modération, tickets de support.
-2. **Relayer le travail fait sur OnlyCase** : brouillons pour `#devlog` (PR fusionnées) et `#annonces` (flags activés),
-   que l'équipe publie ou ignore, et incidents dans `#statut`.
+2. **Relayer le travail fait sur OnlyCase** : brouillons pour `#devlog` (PR fusionnées) et `#announcements` (flags activés),
+   que l'équipe publie ou ignore, et incidents dans `#status`.
+
+## Langues : anglais d'abord, français aussi
+
+Choix de Hugo (17/12/2026) : serveur bilingue, l'anglais en premier (`src/lang.rs`).
+
+- **Ce qu'un seul membre voit** (réponses éphémères, formulaires, menus, page de liaison) suit la langue de **son** Discord :
+  français pour un client en `fr`, anglais pour tous les autres. La page de liaison reçoit la langue dans le lien (`l=fr`),
+  sinon prend celle du navigateur.
+- **Les commandes** ont un nom anglais et un nom français, que Discord montre selon la langue du client : `/link` = `/lier`,
+  `/unlink` = `/delier`, `/account` = `/moncompte`, `/close` = `/fermer`, `/warn` = `/avertir`, `/timeout` = `/exclure`,
+  `/kick` = `/expulser`, `/ban` = `/bannir`, `/unban` = `/debannir`, `/status` = `/etat` (paramètres traduits aussi).
+- **Ce que tout le monde lit** est en anglais avec le français juste en dessous (ligne 🇫🇷 en italique) : carte d'accueil,
+  `#status`, fermeture de ticket, messages privés de sanction, alertes du staff, message AutoMod.
+- **Les panneaux** sont en anglais, avec un bouton **🇫🇷 Français** qui montre au membre qui clique la version française
+  complète (menu de tickets compris).
+- **`#🇫🇷・français`** : salon des francophones ; `#general` est en anglais. Les tickets se font dans la langue du membre.
+- **Brouillons** : à écrire en anglais puis en français, sur des lignes qui commencent par 🇫🇷 (rappel dans `#staff`).
+- Restent en anglais seul : noms des salons et des rôles, bannières, libellés du journal `#mod-log`, résumé de `/setup`.
+
+Le passage au bilingue (`LAYOUT_VERSION` 5, `SETTINGS_VERSION` 3) **renomme** les salons, rôles, tags du forum et règles
+AutoMod existants (retrouvés par leurs anciens noms français) : rien n'est recréé, les membres gardent leurs rôles.
 
 ## Ce que le bot ne fait jamais
 
@@ -13,7 +34,7 @@ Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serve
   images du bot sont ses visuels de marque (bannières, avatar), compilés dans le binaire (`rust/crates/discord/assets/`).
 - **Aucun achat, ouverture, craft ou échange** : tout ce qui touche à l'argent ou aux tirages reste sur le site (âge
   vérifié, limites, auto-exclusion, règles par pays).
-- **Rien de public sans un clic humain**, sauf les incidents de `#statut` (faits bruts). Un brouillon qui contient une
+- **Rien de public sans un clic humain**, sauf les incidents de `#status` (faits bruts). Un brouillon qui contient une
   adresse e-mail, une IP, un secret ou un lien hors du site **ne peut pas être publié** (`src/sensitive.rs`).
 - **Aucune action sur le site depuis Discord** : un ban Discord ne touche pas le compte OnlyCase (le staff est prévenu).
   Dans l'autre sens, un compte banni sur le site est banni de Discord.
@@ -21,18 +42,18 @@ Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serve
 
 ## Flag
 
-`discord` (**off** par défaut) : ouvre la liaison des comptes (`/lier` et `/discord/lier`). Éteint, la page répond 404 et
-`/lier` dit que la liaison arrive bientôt ; le reste (accueil, modération, tickets, statut, brouillons) marche, car ça ne
-concerne que le serveur Discord. Les liaisons existantes restent ; `/delier` marche toujours.
+`discord` (**off** par défaut) : ouvre la liaison des comptes (`/link` et `/discord/lier`). Éteint, la page répond 404 et
+`/link` dit que la liaison arrive bientôt ; le reste (accueil, modération, tickets, statut, brouillons) marche, car ça ne
+concerne que le serveur Discord. Les liaisons existantes restent ; `/unlink` marche toujours.
 
 ## Rôles (gérés par le bot)
 
 | Rôle | Condition |
 |---|---|
-| `OnlyCase · Membre` | compte lié, e-mail vérifié, case « 18 ans » cochée, âge vérifié (si le flag `ageVerification` est actif), ni banni ni supprimé |
-| `OnlyCase · Créateur` | + profil créateur actif et identité vérifiée (KYC) |
+| `OnlyCase · Member` | compte lié, e-mail vérifié, case « 18 ans » cochée, âge vérifié (si le flag `ageVerification` est actif), ni banni ni supprimé |
+| `OnlyCase · Creator` | + profil créateur actif et identité vérifiée (KYC) |
 | `OnlyCase · Staff` | + rôle ADMIN sur le site |
-| `Bêta · <titre>` | + niveau bêta (`level_of` des points bêta), si le flag `betaScore` est actif |
+| `Beta · <titre>` | + niveau bêta (`level_of` des points bêta), si le flag `betaScore` est actif |
 
 Un compte qui ne remplit pas la première ligne n'a **aucun** rôle. Le bot ajoute et retire seulement ces 15 rôles, jamais
 les autres. Synchronisation : à la liaison, à l'arrivée d'un membre lié, et pour tout le monde toutes les 10 minutes.
@@ -41,21 +62,21 @@ les autres. Synchronisation : à la liaison, à l'arrivée d'un membre lié, et 
 
 | Catégorie | Salons | Accès |
 |---|---|---|
-| ✦ OnlyCase | `👋・bienvenue`, `📜・règles`, `🎭・rôles`, `📣・annonces` (salon d'annonces, que d'autres serveurs peuvent suivre), `🛠️・devlog`, `📡・statut`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
-| 💬 Communauté | `💬・général`, `🙋・présentations`, `💡・suggestions` (forum : étiquettes Idée, Bug, et En cours / Adoptée / Refusée posées par le staff ; vote 👍), `😄・détente` | membres liés |
-| 💬 Communauté | `🛟・support` | tout le monde lit (un mineur ne peut pas lier son compte mais peut avoir besoin d'aide) ; on n'écrit que dans son ticket (fil privé) |
-| 🤖 Bots | `🤖・commandes` | tout le monde lit et tape les commandes (`/lier` doit marcher avant la liaison) ; les membres liés écrivent |
-| 🤖 Bots | `🎲・jeux` | membres liés |
-| 🔊 Vocal | `🔊 Discussion`, `🎮 Jeux` | membres liés |
-| 🔊 Vocal | `🎤 Scène` | membres liés écoutent et demandent la parole ; le staff parle et modère (rendre muet, déplacer, inviter à parler), comme dans les autres salons vocaux |
+| ✦ OnlyCase | `👋・welcome`, `📜・rules`, `🎭・roles`, `📣・announcements` (salon d'annonces, que d'autres serveurs peuvent suivre), `🛠️・devlog`, `📡・status`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
+| 💬 Community | `💬・general` (en anglais), `🙋・introductions`, `💡・suggestions` (forum : étiquettes Idea · Idée, Bug, et Doing · En cours / Accepted · Adoptée / Declined · Refusée posées par le staff ; vote 👍), `😄・off-topic`, `🇫🇷・français` | membres liés |
+| 💬 Community | `🛟・support` | tout le monde lit (un mineur ne peut pas lier son compte mais peut avoir besoin d'aide) ; on n'écrit que dans son ticket (fil privé) |
+| 🤖 Bots | `🤖・commands` | tout le monde lit et tape les commandes (`/link` doit marcher avant la liaison) ; les membres liés écrivent |
+| 🤖 Bots | `🎲・games` | membres liés |
+| 🔊 Voice | `🔊 Hangout`, `🎮 Gaming` | membres liés |
+| 🔊 Voice | `🎤 Stage` | membres liés écoutent et demandent la parole ; le staff parle et modère (rendre muet, déplacer, inviter à parler), comme dans les autres salons vocaux |
 | 🛡️ Staff | `🛡️・staff`, `📋・mod-log`, `🔔・discord` (messages de Discord aux modérateurs) | staff |
 | 🛡️ Staff | `🤖・console` | le propriétaire du serveur et le bot seulement : pour taper les commandes au calme |
 
-Salon d'annonces, forum et scène demandent le mode Communauté : avant lui, `#annonces` est un salon texte (converti
+Salon d'annonces, forum et scène demandent le mode Communauté : avant lui, `#announcements` est un salon texte (converti
 ensuite) et les deux autres attendent.
 
-Rôles en plus de ceux du compte : `🔔 Annonces`, `🛠️ Devlog`, `📡 Statut`, `🎉 Événements` (chacun les active ou les coupe
-d'un clic dans `#rôles` ; mentionnés à la publication d'une annonce, d'un devlog, et quand le site tombe ou revient) et
+Rôles en plus de ceux du compte : `🔔 Announcements`, `🛠️ Devlog`, `📡 Status`, `🎉 Events` (chacun les active ou les coupe
+d'un clic dans `#roles` ; mentionnés à la publication d'une annonce, d'un devlog, et quand le site tombe ou revient) et
 `🤖 Bots`, affiché à part dans la liste des membres, que le bot donne à chaque bot du serveur (à son arrivée et à chaque
 mise en place).
 
@@ -66,23 +87,23 @@ Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposit
 
 Avec la permission **Gérer le serveur**, le bot règle aussi le serveur : **mode Communauté** (Discord réserve son activation aux
 administrateurs : bot Administrateur, il l'active lui-même ; sinon le propriétaire clique « Activer la Communauté » et le bot finit seul ; salon des règles, salon des
-messages de Discord), français, description, **écran d'accueil** (règles, rôles, annonces, commandes, support), icône (si
+messages de Discord), anglais (`en-US`), description, **écran d'accueil** (règles, annonces, commandes, support, français), icône (si
 aucune), vérification « Moyenne », contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de
 Discord coupés (le bot accueille lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et
 signalés dans `#mod-log`, staff exempté).
 
 ## Panneaux et visuels
 
-En tête de `#bienvenue`, `#règles`, `#rôles`, `#annonces`, `#devlog`, `#statut`, `#faq`, `#support` et `#commandes`, le bot poste un panneau :
-une bannière aux couleurs du site, un embed et des boutons (« Relier mon compte », « Mon compte », menu « Ouvrir un
-ticket », liens vers le site et l'aide). Un panneau est posté une fois puis **modifié sur place** quand son texte ou son
+En tête de `#welcome`, `#rules`, `#roles`, `#announcements`, `#devlog`, `#status`, `#faq`, `#support` et `#commands`, le bot poste un panneau :
+une bannière aux couleurs du site, un embed et des boutons (« Link my account », « My account », menu « Open a
+ticket », liens vers le site et l'aide, « 🇫🇷 Français »). Un panneau est posté une fois puis **modifié sur place** quand son texte ou son
 image change (empreintes dans `DiscordState` « panels ») ; supprimé à la main, il revient au passage suivant. Le panneau de
-`#statut` suit l'état du site.
+`#status` suit l'état du site.
 
 Tous les messages du bot sont des embeds aux couleurs d'OnlyCase (`src/bot/brand.rs`) : accueil de chaque arrivant
 (carte avec son avatar et son rang), tickets, journal de modération, messages privés de sanction, signalements, statut.
 Le bot met aussi à jour son avatar, sa bannière de profil et sa description (« À propos ») une fois par version des
-visuels, et affiche « onlycase.fr · /ticket pour de l'aide » sous son nom.
+visuels, et affiche « onlycase.fr · /ticket for help » sous son nom.
 
 Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous licence OFL) →
 `deploy/discord/brand/render.sh` les rend en PNG dans `rust/crates/discord/assets/` (Chromium headless de Playwright).
@@ -91,16 +112,16 @@ Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous 
 
 | Commande | Qui | Effet |
 |---|---|---|
-| `/lier`, `/delier`, `/moncompte` | tous | liaison avec le compte OnlyCase (réponses visibles par soi seul) |
-| `/ticket`, `/fermer` | tous | fil privé avec l'équipe dans `#support` (2 tickets ouverts au plus) |
-| `/avertir`, `/exclure`, `/expulser`, `/bannir`, `/debannir`, `/sanctions` | modération | sanctions Discord, message privé au membre, journal `#mod-log` |
-| clic droit → « Signaler au staff » | tous | signalement dans `#staff` |
-| `/etat` | modération | comptes liés, brouillons en attente, incident, flag, webhook |
+| `/link`, `/unlink`, `/account` | tous | liaison avec le compte OnlyCase (réponses visibles par soi seul) |
+| `/ticket`, `/close` | tous | fil privé avec l'équipe dans `#support` (2 tickets ouverts au plus) |
+| `/warn`, `/timeout`, `/kick`, `/ban`, `/unban`, `/sanctions` | modération | sanctions Discord, message privé au membre, journal `#mod-log` |
+| clic droit → « Report to staff » | tous | signalement dans `#staff` |
+| `/status` | modération | comptes liés, brouillons en attente, incident, flag, webhook |
 | `/setup` | admin | crée les salons et les rôles |
 
 ## Liaison d'un compte
 
-1. Sur Discord, `/lier` répond (pour soi seul) avec un bouton vers `https://onlycase.fr/discord/lier?t=…`. Le jeton est
+1. Sur Discord, `/link` (`/lier`) répond (pour soi seul) avec un bouton vers `https://onlycase.fr/discord/lier?t=…&l=en`. Le jeton est
    signé (`DISCORD_LINK_SECRET`), valable 15 minutes, et dit seulement « ce compte Discord a demandé ».
 2. La page (servie par le bot, via nginx, sur le domaine du site : le cookie `oc_session` vient avec) demande de se
    connecter si besoin, puis affiche « Lier le compte Discord X à ton compte OnlyCase Y ? ».
@@ -112,18 +133,18 @@ Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous 
 
 La suppression d'un compte OnlyCase supprime sa liaison (TS et Rust) ; le bot retire les rôles au passage suivant.
 
-## Brouillons (`#devlog`, `#annonces`)
+## Brouillons (`#devlog`, `#announcements`)
 
 - **`#devlog`** : le webhook GitHub (`pull_request`) d'une PR **fusionnée dans `main`** crée un brouillon (titre sans le
   préfixe `feat:`, premier paragraphe de la description). Ignorées : `chore`, `ci`, `test`, `build`, `style`, `refactor`,
   et toute PR avec le label `no-devlog`.
-- **`#annonces`** : un flag qui passe à **actif** crée un brouillon (pas au premier démarrage du bot : il apprend l'état).
+- **`#announcements`** : un flag qui passe à **actif** crée un brouillon (pas au premier démarrage du bot : il apprend l'état).
   Les flags internes (ceux que la newsletter ignore, plus `discord`) ne font rien. Le texte vient de la description du
   flag, écrite pour l'admin en anglais : **à réécrire** avant de publier.
 - Dans `#staff` : **Publier** (vérifie le texte, puis publie une seule fois même si deux personnes cliquent),
   **Modifier** (formulaire titre et texte), **Ignorer**.
 
-## `#statut`
+## `#status`
 
 Le bot appelle `DISCORD_HEALTH_URL` (par défaut la page d'accueil) chaque minute. Après 3 échecs d'affilée :
 « 🔴 OnlyCase est inaccessible depuis HH:MM » ; après 2 succès : « 🟢 de nouveau accessible, interruption : N min ». Un
@@ -176,7 +197,7 @@ s'affiche à la fin). Journal : `journalctl -u onlycase-discord`.
 1. Rien : à son arrivée le bot crée les salons, les rôles et les panneaux (ou `/setup`, admin, pour tout remettre en ordre).
 2. Si le bot n'a pas « Gérer le serveur » : régler la sécurité à la main (vérification « Moyenne », AutoMod, contenu explicite
    filtré) ou lui donner la permission et relancer `/setup`.
-3. `/etat` pour vérifier.
+3. `/status` (`/etat`) pour vérifier.
 
 ### 5. GitHub (optionnel, pour `#devlog`)
 
@@ -199,4 +220,4 @@ La couche Discord (`src/bot/`) est mince : elle lit, applique les règles testé
 ## Pas encore fait (idées pour la suite)
 
 Feuille de route publique (`#roadmap` depuis les tâches My World), récap du lundi, `/points`, `/classement`, `/quetes`,
-`/match` (qui a le doublon qui me manque), fil de tirages sur option, outils créateurs, langue anglaise.
+`/match` (qui a le doublon qui me manque), fil de tirages sur option, outils créateurs.
