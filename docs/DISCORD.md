@@ -92,7 +92,7 @@ Il tourne aussi **tout seul** quand le bot rejoint le serveur et que la disposit
 
 Avec la permission **Gérer le serveur**, le bot règle aussi le serveur : **mode Communauté** (Discord réserve son activation aux
 administrateurs : bot Administrateur, il l'active lui-même ; sinon le propriétaire clique « Activer la Communauté » et le bot finit seul ; salon des règles, salon des
-messages de Discord), anglais (`en-US`), description, **écran d'accueil** (règles, annonces, commandes, support, français), icône (si
+messages de Discord), anglais (`en-US`), description, **écran d'accueil** (règles, annonces, commandes, support, rôles et langues ; seulement des salons lisibles par tous), icône (si
 aucune), vérification « Moyenne », contenu explicite filtré pour tous, notifications sur mention, messages d'arrivée de
 Discord coupés (le bot accueille lui-même) et AutoMod (spam, mentions en masse, contenu sexuel et insultes : bloqués et
 signalés dans `#mod-log`, staff exempté).
