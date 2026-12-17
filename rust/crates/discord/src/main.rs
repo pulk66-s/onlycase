@@ -20,6 +20,8 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // The Claude client (assistant) uses rustls without a built-in crypto provider: ring, like the rest of the workspace.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let settings = Settings::from_env();
     let config = Arc::new(Config::from_settings(&settings)?);
     let database_url = settings.var("DATABASE_URL").ok_or("DATABASE_URL is missing")?.to_string();

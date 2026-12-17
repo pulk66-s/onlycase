@@ -1,11 +1,13 @@
 # Bot Discord OnlyCase
 
 Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serveur Discord d'OnlyCase
-(`1582460031658627232`). Il fait deux choses :
+(`1582460031658627232`). Il fait trois choses :
 
 1. **Gérer la communauté** : accueil, comptes liés et rôles, modération, tickets de support.
 2. **Relayer le travail fait sur OnlyCase** : brouillons pour `#devlog` (PR fusionnées) et `#announcements` (flags activés),
    que l'équipe publie ou ignore, et incidents dans `#status`.
+3. **Répondre aux questions** : un assistant IA (Claude) qui connaît le guide d'aide du site et, en privé, le compte du
+   membre qui demande (voir « Assistant » plus bas, flag `discordAssistant`).
 
 ## Langues : anglais d'abord, français aussi
 
@@ -38,7 +40,9 @@ AutoMod existants (retrouvés par leurs anciens noms français) : rien n'est rec
   adresse e-mail, une IP, un secret ou un lien hors du site **ne peut pas être publié** (`src/sensitive.rs`).
 - **Aucune action sur le site depuis Discord** : un ban Discord ne touche pas le compte OnlyCase (le staff est prévenu).
   Dans l'autre sens, un compte banni sur le site est banni de Discord.
-- **Pas d'intent « Message Content »** : le bot ne lit pas les conversations.
+- **Pas d'intent « Message Content »** : le bot ne lit pas les conversations. Il reçoit les messages (intent
+  `GUILD_MESSAGES`, non privilégié) mais Discord ne lui donne le texte que de ceux qui le mentionnent : ce sont les
+  questions posées à l'assistant.
 
 ## Flag
 
@@ -116,6 +120,7 @@ Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous 
 | `/ticket`, `/close` | tous | fil privé avec l'équipe dans `#support` (2 tickets ouverts au plus) |
 | `/warn`, `/timeout`, `/kick`, `/ban`, `/unban`, `/sanctions` | modération | sanctions Discord, message privé au membre, journal `#mod-log` |
 | clic droit → « Report to staff » | tous | signalement dans `#staff` |
+| `/ask` (`/question`), mention du bot | tous | une question à l'assistant (voir « Assistant ») |
 | `/status` | modération | comptes liés, brouillons en attente, incident, flag, webhook |
 | `/setup` | admin | crée les salons et les rôles |
 
@@ -208,6 +213,42 @@ Repo → Settings → Webhooks → *Add webhook* : URL `https://onlycase.fr/disc
 
 Activer le flag `discord` (Modération → Features).
 
+### 7. Ouvrir l'assistant
+
+1. Une clé API Anthropic (console.anthropic.com → API Keys, dans un espace de travail réservé au bot, avec une limite de
+   dépense), dans `discord.env` : `ANTHROPIC_API_KEY=…`, puis `sudo systemctl restart onlycase-discord`.
+2. Activer le flag `discordAssistant` (Modération → Features).
+
+## Assistant
+
+Flag `discordAssistant` (**off** par défaut) **et** `ANTHROPIC_API_KEY` dans `discord.env`. Sans l'un des deux, `/ask`
+répond que l'assistant arrive bientôt, les mentions sont ignorées et les tickets n'ont pas de réponse automatique.
+
+| Où | Qui voit la réponse | Peut lire le compte ? |
+|---|---|---|
+| `/ask` (`/question` en français) | la personne seule | oui, le sien |
+| mention du bot dans un salon (répondre à sa réponse en le mentionnant continue la conversation) | tout le monde | non : il propose `/ask` |
+| nouveau ticket (sauf « Signaler quelqu'un ») : une première réponse en attendant l'équipe ; ensuite, en le mentionnant | la personne et l'équipe | oui, le sien |
+
+- **Ce qu'il sait** : le guide d'aide du site (`src/components/help-content.ts`, exporté en anglais et en français dans
+  `rust/crates/discord/assets/help-*.json` par `npm run discord:help` ; un test échoue si l'export n'est plus à jour),
+  limité aux pages et sections dont les flags sont actifs, la carte du serveur (salons, commandes, rôles), et trois
+  outils en lecture seule : `my_account` (ce qui manque pour le rôle Membre, rôles attendus, points bêta),
+  `my_quests` (si `betaScore` et `quests` sont actifs) et `site_status` (le contrôle de `#status`). Les deux premiers
+  refusent en public. Il n'écrit nulle part.
+- **Ce qu'il ne fait pas** (`src/assistant/prompt.rs`) : rien sur le contenu des photos ni des créateurs, aucune
+  incitation à acheter ou ouvrir, rien sur le compte de quelqu'un d'autre, aucun contournement de la vérification d'âge,
+  pas de sujets sans rapport avec OnlyCase. Chaque réponse passe par `sensitive` (e-mails, IP, secrets, liens hors du
+  site remplacés par « [retiré] ») et ne peut mentionner personne. Chaque réponse dit qu'elle est écrite par une IA.
+- **Langue** : celle de la question (anglais par défaut) ; le guide donné à Claude est celui de la langue Discord du membre.
+- **Modèle** : `claude-opus-5-5` (`DISCORD_ASSISTANT_MODEL`), effort bas, repli automatique sur un autre modèle en cas de
+  refus. Le prompt fixe (règles + guide ≈ 10 000 tokens) est mis en cache par l'API.
+- **Quotas** (en mémoire, remis à zéro au redémarrage) : 5 questions par membre en 10 minutes, 30 par jour, et
+  `DISCORD_ASSISTANT_DAILY` (300 par défaut) pour tout le serveur ; une question restée sans réponse est rendue.
+- **Données** : la question, le pseudo Discord, la carte du serveur et, en privé, les données lues par les outils partent
+  chez Anthropic (API, sans entraînement). Le journal du bot ne garde ni la question ni la réponse, seulement le lieu et
+  les outils utilisés. À mentionner dans la politique de confidentialité avant d'activer le flag.
+
 ## Tests
 
 ```sh
@@ -215,9 +256,10 @@ cd rust && cargo test -p discord   # règles sans Discord + base réelle (npm ru
 ```
 
 La couche Discord (`src/bot/`) est mince : elle lit, applique les règles testées (`roles`, `sensitive`, `health`,
-`github`, `guard`, `flags_watch`, `link_token`, `store`, `web`) et appelle Discord. Elle n'est pas testée contre Discord.
+`github`, `guard`, `flags_watch`, `link_token`, `store`, `web`, `assistant`) et appelle Discord. Les outils de
+l'assistant sont testés contre la base (`tests/assistant.rs`) ; l'appel à Claude, lui, ne l'est pas. Elle n'est pas testée contre Discord.
 
 ## Pas encore fait (idées pour la suite)
 
-Feuille de route publique (`#roadmap` depuis les tâches My World), récap du lundi, `/points`, `/classement`, `/quetes`,
-`/match` (qui a le doublon qui me manque), fil de tirages sur option, outils créateurs.
+Feuille de route publique (`#roadmap` depuis les tâches My World), récap du lundi, `/points`, `/classement`, `/quetes`
+(l'assistant répond déjà à « où en sont mes quêtes ? » en privé), `/match` (qui a le doublon qui me manque), fil de tirages sur option, outils créateurs.

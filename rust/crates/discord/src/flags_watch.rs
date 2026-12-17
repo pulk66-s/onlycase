@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use platform::Flag;
 
 /// Flags that change nothing a member would call a feature (same list as the newsletter, `src/server/newsletter.ts`),
-/// plus this bot's own flag.
-pub const INTERNAL_FLAGS: [&str; 11] = [
+/// plus this bot's own flags.
+pub const INTERNAL_FLAGS: [&str; 12] = [
     "signups", "beta", "ageVerification", "kycVerification", "retentionPurge", "clientErrors", "retainDeletedIdentity",
-    "privateMedia", "newsletter", "jurisdictions", "discord",
+    "privateMedia", "newsletter", "jurisdictions", "discord", "discordAssistant",
 ];
 
 /// One row of `FeatureFlag`.

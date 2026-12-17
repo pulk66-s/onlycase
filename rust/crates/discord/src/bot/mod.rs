@@ -1,6 +1,7 @@
 //! The Discord layer: poise commands, gateway events, background jobs. The rules it applies live in the modules
 //! without Discord (crate root); this layer only reads, decides with them, and calls Discord.
 
+pub mod assistant;
 pub mod brand;
 pub mod commands;
 pub mod drafts;
@@ -41,6 +42,8 @@ pub struct Data {
     pub setup_lock: tokio::sync::Mutex<()>,
     /// One panel update at a time (the fingerprints are read, then written).
     pub panels_lock: tokio::sync::Mutex<()>,
+    /// The assistant (`/question`, mentions, first answer in tickets).
+    pub assistant: Arc<assistant::Service>,
 }
 
 /// More than 10 arrivals in a minute: a raid, or a link shared somewhere big.
@@ -83,9 +86,11 @@ pub async fn say_in(ctx: &serenity::Context, data: &Data, chan: Chan, colour: u3
     post(ctx, data, chan, CreateMessage::new().embed(e)).await
 }
 
-/// The gateway intents: members (privileged, for roles and arrivals) and moderation (bans). No message content.
+/// The gateway intents: members (privileged, for roles and arrivals), moderation (bans) and messages (not privileged:
+/// for the mentions of the bot, the only messages whose text Discord gives without « Message Content »). No message
+/// content: the bot never reads the conversations.
 pub fn intents() -> GatewayIntents {
-    GatewayIntents::GUILDS | GatewayIntents::GUILD_MEMBERS | GatewayIntents::GUILD_MODERATION
+    GatewayIntents::GUILDS | GatewayIntents::GUILD_MEMBERS | GatewayIntents::GUILD_MODERATION | GatewayIntents::GUILD_MESSAGES
 }
 
 async fn on_error(error: poise::FrameworkError<'_, Shared, Error>) {
@@ -234,6 +239,9 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                 }
             }
         }
+        FullEvent::Message { new_message } if new_message.guild_id == Some(guild) => {
+            assistant::on_mention(ctx, data, new_message).await?;
+        }
         FullEvent::InteractionCreate { interaction } => {
             if let Some(i) = interaction.as_message_component() {
                 if !panels::on_component(ctx, data, i).await? {
@@ -255,6 +263,7 @@ pub async fn run(platform: Arc<Platform>, config: Arc<Config>, events: Unbounded
     let token = config.token.clone().ok_or("DISCORD_TOKEN is missing")?;
     let setup: Setup = store::get_state(&platform, setup::STATE_KEY).await?.unwrap_or_default();
     let data: Shared = Arc::new(Data {
+        assistant: Arc::new(assistant::Service::new(platform.clone(), config.clone())),
         platform,
         config,
         setup: RwLock::new(setup),

@@ -1,0 +1,714 @@
+[
+ {
+  "id": "basics",
+  "group": "member",
+  "title": "Se repérer dans l'app",
+  "lede": "Tout OnlyCase tient dans quelques onglets, en bas de l'écran sur mobile et à gauche sur ordinateur.",
+  "where": "Partout",
+  "sections": [
+   {
+    "h": "Les onglets",
+    "lines": [
+     "- “Explorer” : les tirages, les créateurs, la recherche et les recommandations.",
+     "- “Collection” : toutes les photos que vous avez obtenues, vos éclats et le craft.",
+     "- “Échanges” : troquer vos doublons avec d'autres membres.",
+     "- “Messages” : vos conversations avec les créateurs.",
+     "- “Studio” : devenir créateur et publier vos collections.",
+     "- “Équité” : vérifier vos tirages et consulter les statistiques publiques.",
+     "- “Profil” : compte, abonnements, séries, parrainage, limites, factures."
+    ]
+   },
+   {
+    "h": "En haut de l'écran",
+    "lines": [
+     "- Le bouton “?” ouvre ce guide, depuis n'importe quel écran.",
+     "- Le bouton “Bêta · Feedback” (🐞 sur mobile) ouvre le formulaire pour signaler un bug ou proposer une idée.",
+     "- Le menu des points bêta affiche votre niveau et vos quêtes.",
+     "- Le logo OnlyCase vous ramène toujours au menu principal.",
+     "- Des badges signalent les messages non lus, les offres d'échange reçues et les quêtes à réclamer."
+    ]
+   }
+  ],
+  "note": "Les comptes marqués [Bot] sont des créateurs de démonstration."
+ },
+ {
+  "id": "open",
+  "group": "member",
+  "flags": [
+   "purchases"
+  ],
+  "title": "Ouvrir une case",
+  "lede": "Une case vous donne une photo au hasard de la collection d'un créateur. Plus elle est rare, moins elle sort souvent.",
+  "where": "**Explorer** → une carte de tirage",
+  "sections": [
+   {
+    "h": "Ouvrir une case",
+    "lines": [
+     "1. Dans “Explorer”, sous Tous les tirages, touchez la carte d'un tirage. (La page affiche la collection, son créateur, le nombre de photos à collectionner et celles qui vous manquent.)",
+     "2. Touchez le paquet (“Touchez pour ouvrir”) ou le bouton “Ouvrir · prix” pour une seule case. (Pour dix cases d'un coup, prenez le bouton doré “×10 · prix”, moins cher qu'à l'unité.)",
+     "3. Lors de votre toute première ouverture, cochez la renonciation au droit de rétractation puis “Continuer”. (Cette étape n'apparaît qu'une fois.)",
+     "4. Pour un lot de 10, confirmez avec “Confirmer · prix”. (L'achat est irréversible, d'où la confirmation.)",
+     "5. Ouverture ×1 : touchez le paquet pour le déchirer, la carte se retourne. Ouverture ×10 : le couvercle saute, touchez chaque carte pour la retourner, ou “Tout révéler”. (“Passer ⏭” coupe l'animation. Les légendaires ont leur propre cinématique.)",
+     "6. Lisez les badges : “NOUVEAU !” pour une photo que vous n'aviez pas, “Doublon · +n ✦” pour un doublon transformé en éclats. (Le récapitulatif ×10 indique votre meilleur tirage.)",
+     "7. Touchez une carte révélée pour la voir en grand. (Plein écran, carte précédente / suivante, et “⚑ Signaler” si un contenu pose problème. Les vidéos s'y lisent avec le son.)",
+     "8. Ensuite : “Rouvrir · prix”, “×10 · prix”, ou transformez tout de suite vos doublons en éclats."
+    ]
+   },
+   {
+    "h": "Sur la page du tirage",
+    "lines": [
+     "- “Aperçu” : quelques photos floutées choisies par le créateur, pour se faire une idée.",
+     "- “Vos probabilités” : les taux annoncés et vos taux réels, pitié comprise.",
+     "- “Pitié” : combien d'ouvertures il vous reste avant la prochaine garantie.",
+     "- “Portefeuille” : vos éclats et ce que vous avez dépensé sur 7 jours.",
+     "- “⚑ Signaler cette collection” : prévient la modération si la collection entière pose problème, même sans en posséder de carte. Elle reste en ligne jusqu'à la décision d'un modérateur."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "odds",
+  "group": "member",
+  "title": "Probabilités et pitié",
+  "lede": "Chaque tirage annonce ses taux. La pitié fait monter vos chances quand la chance tarde, pour que personne ne reste bloqué.",
+  "where": "**Explorer** → un tirage → **Vos probabilités** et **Pitié**",
+  "sections": [
+   {
+    "h": "Les raretés (réglage par défaut)",
+    "lines": [
+     "| Rareté | Taux de base | Taux réel avec pitié | Éclats par doublon |",
+     "| Common | 60 % | 57,1 % | 1 |",
+     "| Uncommon | 25 % | 23,8 % | 3 |",
+     "| Rare | 10 % | 12,3 % | 10 |",
+     "| Epic | 4 % | 5,0 % | 30 |",
+     "| Legendary | 1 % | 1,8 % | 100 |"
+    ]
+   },
+   {
+    "h": "Les garanties",
+    "lines": [
+     "- Au moins une Rare ou mieux toutes les 10 ouvertures.",
+     "- Pitié douce : à partir de la 76ᵉ ouverture sans Legendary, vos chances augmentent de 6 points à chaque ouverture. Le message “Pitié douce active” apparaît.",
+     "- Legendary garantie au plus tard à la 90ᵉ ouverture.",
+     "- Dans la rareté tirée, les photos qui vous manquent sortent en priorité."
+    ]
+   },
+   {
+    "h": "Les foils",
+    "lines": [
+     "- En plus, chaque tirage a 5 % de chances d'être foil, quelle que soit sa rareté."
+    ],
+    "flags": [
+     "foils"
+    ]
+   }
+  ],
+  "note": "Un créateur peut définir ses propres raretés et garanties. Chaque tirage affiche toujours les siennes, avant l'achat."
+ },
+ {
+  "id": "collection",
+  "group": "member",
+  "title": "Votre collection",
+  "lede": "Chaque photo obtenue rejoint votre collection. Compléter une série débloque une photo bonus.",
+  "where": "Onglet **Collection**",
+  "sections": [
+   {
+    "h": "Parcourir",
+    "lines": [
+     "1. Ouvrez l'onglet “Collection” : la collection la plus récente s'affiche. Sur ordinateur, toutes vos collections sont listées dans le menu de gauche, sous Collection ; sur téléphone, touchez le titre de la série (▾) pour ouvrir la liste. (La liste a une recherche (série ou créateur) et range les séries En cours, puis Complètes, avec leur avancement. Collection vide ? “Explorer les tirages” vous emmène aux cases.)",
+     "2. L'en-tête montre votre progression (photos possédées / total), vos doublons et vos éclats ✦. (La barre passe au vert quand la série est complète.)",
+     "3. Les photos possédées viennent d'abord, de la plus rare à la plus commune, puis les manquantes (hachurées, avec leur numéro) ; filtrez avec “Toutes”, “Possédées” ou “Manquantes”, et par rareté. (×2 signale un doublon. La photo bonus reste verrouillée tant que la série n'est pas complète.)",
+     "4. Touchez une photo pour la voir en grand. (Flèches, swipe ou molette pour passer à la suivante, et bouton plein écran. Bougez la souris ou glissez le doigt de haut en bas pour incliner la carte.)"
+    ]
+   },
+   {
+    "h": "Les foils",
+    "lines": [
+     "- Chaque tirage a 5 % de chances de donner la version foil de la photo : brillante, avec un reflet arc-en-ciel qui suit l'inclinaison de la carte.",
+     "- Ça ne dépend pas de la rareté : une Common peut sortir en foil.",
+     "- Une foil est rangée avec les autres exemplaires de la photo, avec le badge “Foil”.",
+     "- Une foil n'est jamais transformée en éclats. Elle s'échange comme un doublon, et reste foil chez son nouveau propriétaire."
+    ],
+    "flags": [
+     "foils"
+    ]
+   },
+   {
+    "h": "Compléter la collection",
+    "lines": [
+     "1. Sur ordinateur, le panneau “Compléter la collection” est à droite des photos : Acheter (×1 et ×10), Fabriquer, Doublons. Sur téléphone, une barre au-dessus des onglets garde ×1 et ×10 à portée ; “Fabriquer · Doublons” ouvre le panneau complet. (Sous les boutons, une ligne donne le taux réel de chaque rareté, pitié comprise ; “Voir les probabilités” ouvre la page de la case avec le tableau complet. Une fois la série complète, le panneau se replie.)",
+     "2. Touchez “Ouvrir ×1” ou “Ouvrir ×10” : c'est le même achat que sur la page de la case (limite hebdomadaire, auto-exclusion). Sur ordinateur, ×10 demande une confirmation ; sur téléphone, chaque achat passe d'abord par l'écran “Confirmer l'achat” (prix, probabilités, mention de consentement), puis “Payer”. (Chaque ouverture est un tirage au hasard : impossible de choisir une photo, mais dans la rareté tirée, les photos manquantes passent en premier.)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shards",
+  "group": "member",
+  "title": "Éclats, craft et décraft",
+  "lede": "Les doublons ne sont jamais perdus : ils deviennent des éclats ✦, qui servent à ouvrir des cases gratuitement.",
+  "where": "Onglet **Collection**, ou juste après une ouverture",
+  "sections": [
+   {
+    "h": "Gagner des éclats",
+    "lines": [
+     "- Chaque doublon tiré vous rapporte des éclats selon sa rareté : 1, 3, 10, 30 ou 100 ✦.",
+     "- Vous pouvez aussi décrafter vos copies en trop, à tout moment."
+    ],
+    "unlessFlags": [
+     "shardsOnDecraftOnly"
+    ]
+   },
+   {
+    "h": "Gagner des éclats",
+    "lines": [
+     "- Un doublon tiré rejoint ta collection. Transforme-le en éclats quand tu veux : il rapporte selon sa rareté 1, 3, 10, 30 ou 100 ✦.",
+     "- Chaque doublon ne rapporte ses éclats qu'une fois, au moment où tu le transformes."
+    ],
+    "flags": [
+     "shardsOnDecraftOnly"
+    ]
+   },
+   {
+    "h": "Décrafter ses doublons",
+    "lines": [
+     "1. Juste après une ouverture, touchez “Transformer les doublons en éclats (+n ✦)”. (Ou plus tard, depuis l'onglet Collection.)",
+     "2. Dans la collection, touchez une photo marquée ×2 (ou plus) puis “Transformer un doublon en éclats”, ou tout d'un coup avec “Tout transformer en éclats” dans la partie “Doublons” du panneau Compléter la collection. (Une confirmation s'affiche avant de valider.)",
+     "Vous gardez toujours au moins un exemplaire de chaque photo : votre progression ne recule jamais."
+    ]
+   },
+   {
+    "h": "Fabriquer une case (craft)",
+    "lines": [
+     "1. Dans une collection, panneau “Compléter la collection”, partie “Fabriquer” (sur téléphone : “Fabriquer · Doublons” dans la barre du bas). (La jauge montre votre solde et le coût de la case en ✦, environ dix doublons moyens.)",
+     "2. S'il vous manque des éclats, le bouton indique “Il manque N ✦”. Sinon, touchez “Fabriquer et ouvrir”. (L'ouverture se déroule comme une ouverture normale, gratuitement.)",
+     "Pas assez d'éclats ? La partie “Acheter” du même panneau permet aussi d'acheter ces cases."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "trades",
+  "group": "member",
+  "flags": [
+   "trading"
+  ],
+  "title": "Échanger avec les membres",
+  "lede": "Échangez vos doublons contre ceux des autres membres pour compléter vos séries plus vite. Photo contre photo, jamais d'argent.",
+  "where": "Onglet **Échanges**",
+  "sections": [
+   {
+    "h": "Activer les échanges",
+    "lines": [
+     "1. Ouvrez “Échanges” et touchez “Commencer à échanger”. (Le statut passe à Échanges activés. “Arrêter les échanges” retire toutes vos offres ouvertes.)"
+    ]
+   },
+   {
+    "h": "Proposer un échange",
+    "lines": [
+     "1. Dans “Trouver un échange”, choisissez une collection. (OnlyCase liste les membres qui ont des doubles qui vous manquent.)",
+     "2. Touchez “Proposer” à côté d'un membre.",
+     "3. Cochez ce que vous recevez (ses doubles) et ce que vous donnez (vos doubles). (Jusqu'à 5 photos de chaque côté.)",
+     "4. Envoyez avec “Envoyer l'offre · X ⇄ Y”. (Vous pouvez la “Retirer” tant qu'elle n'est pas acceptée.)"
+    ]
+   },
+   {
+    "h": "Répondre à une offre",
+    "lines": [
+     "1. Dans “Offres reçues”, regardez ce qu'on vous propose. (Un badge sur l'onglet signale les nouvelles offres.)",
+     "2. Touchez “Accepter” ou “Refuser”. (L'échange est immédiat : les photos changent de collection.)"
+    ]
+   },
+   {
+    "h": "Règles",
+    "lines": [
+     "- Uniquement des doublons : vous gardez toujours au moins un exemplaire.",
+     "- Ni argent ni éclats, seulement des photos.",
+     "- Une offre expire au bout de 7 jours, 10 offres envoyées en attente au maximum.",
+     "- Les photos bonus ne s'échangent pas."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "explore",
+  "group": "member",
+  "title": "Trouver des créateurs",
+  "lede": "L'onglet Explorer rassemble tous les tirages en vente et les pages des créateurs.",
+  "where": "Onglet **Explorer**",
+  "sections": [
+   {
+    "h": "Chercher",
+    "lines": [
+     "1. Tapez un nom ou un @pseudo dans “Rechercher un créateur ou un @pseudo”. (Les résultats apparaissent au fil de la frappe, avec leur nombre de séries.)",
+     "2. Parcourez Recommandé pour vous. (Les badges expliquent pourquoi : À continuer, Car vous ouvrez…, Tendance ce mois-ci, Nouveauté.)"
+    ]
+   },
+   {
+    "h": "La page d'un créateur",
+    "lines": [
+     "1. Touchez le nom d'un créateur pour ouvrir sa page. (Bio, badge ✓ vérifié, tous ses tirages.)",
+     "2. Depuis sa page, vous pouvez pointer pour votre série, vous abonner ou lui écrire avec “✉ Message”."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subscriptions",
+  "group": "member",
+  "title": "S'abonner à un créateur",
+  "lede": "Un abonnement vous crédite des cases à intervalle régulier, à ouvrir quand vous voulez. Certains sont gratuits.",
+  "where": "Page d'un créateur ou d'un tirage → **S'abonner à ce tirage**",
+  "sections": [
+   {
+    "h": "S'abonner",
+    "lines": [
+     "1. Repérez le bloc S'abonner à ce tirage. (Chaque formule affiche son prix par case et la réduction par rapport à l'unité.)",
+     "2. Touchez “S'abonner · prix” ou “S'abonner gratuitement”.",
+     "3. Lisez les conditions dans la fenêtre puis confirmez. (Message : Abonnement activé ✓, avec le nombre de cases à ouvrir.)",
+     "4. Sur la page du tirage, touchez “Ouvrir avec mon abonnement” quand vous voulez. (Le bouton ×10 apparaît dès que vous avez 10 cases en réserve.)"
+    ]
+   },
+   {
+    "h": "Gérer ses abonnements",
+    "lines": [
+     "1. Allez dans “Profil” → “Mes abonnements”. (Vous y voyez la date de renouvellement et les cases à ouvrir.)",
+     "2. “Annuler” résilie : l'abonnement s'arrête à la fin de la période en cours. “Reprendre” le réactive. (Les cases déjà créditées restent à vous.)"
+    ]
+   }
+  ],
+  "note": "Les renouvellements comptent dans votre limite de dépense hebdomadaire. Un renouvellement qui la dépasserait, ou une auto-exclusion, arrête l'abonnement."
+ },
+ {
+  "id": "streaks",
+  "group": "member",
+  "flags": [
+   "streaks"
+  ],
+  "title": "Séries quotidiennes",
+  "lede": "Passez chaque jour sur la page d'un créateur pour faire grimper votre série 🔥. Il la récompense avec des cases offertes.",
+  "where": "Page d'un créateur → **Série**, ou **Profil** → **Mes séries**",
+  "sections": [
+   {
+    "h": "Pointer",
+    "lines": [
+     "1. Sur la page d'un créateur, touchez “Pointer aujourd'hui”. (Le bouton devient Pointé aujourd'hui ✓. Le panneau montre votre série, votre record et les objectifs.)",
+     "2. Revenez le lendemain. Depuis “Profil” → “Mes séries”, le bouton “Pointer” permet de le faire sans passer par la page. (Rappel affiché : Pointez aujourd'hui pour la garder.)"
+    ]
+   },
+   {
+    "h": "Récupérer sa récompense",
+    "lines": [
+     "1. Quand vous atteignez un objectif, un message vous annonce les cases gagnées 🎁.",
+     "2. Sur la page du tirage concerné, touchez “Ouvrir ma récompense”."
+    ]
+   }
+  ],
+  "note": "Un jour manqué et la série repart de zéro. Les journées suivent l'heure de Paris."
+ },
+ {
+  "id": "referrals",
+  "group": "member",
+  "flags": [
+   "referrals"
+  ],
+  "title": "Parrainer ses amis",
+  "lede": "Chaque ami qui crée son compte avec votre lien et confirme son e-mail vous offre une case gratuite, sur le tirage de votre choix.",
+  "where": "**Profil** → **Parrainage**",
+  "sections": [
+   {
+    "h": "Partager son lien",
+    "lines": [
+     "1. Dans “Profil” → “Parrainage”, touchez “Copier” ou “Partager”. (Votre code est aussi affiché, avec vos compteurs : crédits à utiliser, comptes créés, récompensés.)",
+     "2. Envoyez le lien à vos amis. (Le crédit arrive quand leur e-mail est confirmé.)"
+    ]
+   },
+   {
+    "h": "Utiliser un crédit",
+    "lines": [
+     "1. Ouvrez n'importe quel tirage. (Un encadré indique vos crédits de parrainage disponibles.)",
+     "2. Touchez “Ouvrir avec un crédit de parrainage”."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "messages",
+  "group": "member",
+  "flags": [
+   "messaging"
+  ],
+  "title": "Messagerie",
+  "lede": "Écrivez directement aux créateurs. Ils vous répondent dans le même fil.",
+  "where": "Page d'un créateur → **✉ Message**, puis onglet **Messages**",
+  "sections": [
+   {
+    "h": "Écrire",
+    "lines": [
+     "1. Sur la page d'un créateur, touchez “✉ Message”. (Les membres écrivent aux créateurs, et les créateurs répondent.)",
+     "2. Tapez dans “Écrire un message…” puis “Envoyer”. (2 000 caractères au maximum.)",
+     "3. Retrouvez toutes vos conversations dans l'onglet “Messages”. (Une bulle flottante signale les messages non lus où que vous soyez.)"
+    ]
+   },
+   {
+    "h": "Signaler ou bloquer",
+    "lines": [
+     "1. Touchez “Signaler” sur un message et choisissez le motif. (Harcèlement, contenu sexuel non désiré, menaces, spam ou arnaque, implique un mineur, autre chose.)",
+     "2. Décrivez ce qui s'est passé puis “Envoyer le signalement”. (L'équipe de modération reçoit le message et son contexte.)",
+     "3. Pour couper le contact, touchez “Bloquer”. (Plus personne ne peut écrire dans la conversation. “Débloquer” annule.)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fairness",
+  "group": "member",
+  "title": "Tirage vérifiable",
+  "lede": "Chaque tirage est prouvablement équitable : OnlyCase s'engage sur une graine avant vos tirages, vous choisissez la vôtre après, et tout peut être recalculé.",
+  "where": "Onglet **Équité**",
+  "sections": [
+   {
+    "h": "Comment ça marche",
+    "lines": [
+     "- L'empreinte de la graine serveur est publiée avant vos tirages : elle ne peut plus changer.",
+     "- Votre graine client est choisie après : le serveur ne peut pas en tenir compte.",
+     "- Chaque tirage combine les deux avec un numéro qui augmente à chaque ouverture (HMAC-SHA256)."
+    ]
+   },
+   {
+    "h": "Vérifier ses tirages",
+    "lines": [
+     "1. Dans “Équité”, modifiez si vous le souhaitez “Votre graine client” puis “Enregistrer”.",
+     "2. Ouvrez quelques cases normalement.",
+     "3. Touchez “Révéler et renouveler la graine”. (La graine est dévoilée et tous ses tirages sont recalculés : rareté, photo et foil.)",
+     "4. Sous “Graines révélées”, “Vérifier” relance la vérification d'une ancienne graine à tout moment."
+    ]
+   },
+   {
+    "h": "Statistiques publiques",
+    "lines": [
+     "- Pour chaque rareté : taux annoncé, taux réel avec la pitié, taux observé sur toutes les ouvertures."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "account",
+  "group": "member",
+  "title": "Profil et compte",
+  "lede": "Votre profil regroupe vos réglages, votre historique et vos documents.",
+  "where": "Onglet **Profil**",
+  "sections": [
+   {
+    "h": "Paramètres du compte",
+    "lines": [
+     "- Nom d'utilisateur : 3 à 20 caractères.",
+     "- Mot de passe : “Changer le mot de passe”, ou “Ajouter un mot de passe” si vous vous connectez avec Google. 10 caractères minimum, vos autres appareils sont déconnectés.",
+     "- Langue : français ou anglais, aussi pour les e-mails.",
+     "- Notifications par e-mail : les alertes quand vous approchez de votre limite de dépense."
+    ]
+   },
+   {
+    "h": "Suivi",
+    "lines": [
+     "- Vos tirages par rang de rareté.",
+     "- “Historique” : vos 50 dernières ouvertures, avec recherche et filtres.",
+     "- “Mes factures” : “Voir” ou “Télécharger”. Un reçu arrive aussi par e-mail après chaque achat."
+    ]
+   },
+   {
+    "h": "Vos données",
+    "lines": [
+     "1. “Télécharger mes données” exporte tout votre compte en un fichier.",
+     "2. “Supprimer mon compte”, puis votre mot de passe et “Supprimer définitivement”. (La suppression est immédiate et irréversible.)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "control",
+  "group": "member",
+  "title": "Garder le contrôle",
+  "lede": "Fixez vous-même vos limites. OnlyCase les applique sans exception.",
+  "where": "**Profil** → **Ma limite de dépenses** et **Auto-exclusion**",
+  "sections": [
+   {
+    "h": "Limite de dépense",
+    "lines": [
+     "1. Dans “Profil” → “Ma limite de dépenses”, choisissez un montant ou un préréglage : 10, 25, 50 ou 100 €. (Calculée sur 7 jours glissants, entre 0 et 500 €. “Pause (0 €)” bloque tout achat.)",
+     "2. Touchez “Définir”. (Une baisse s'applique tout de suite. Une hausse attend 48 h.)"
+    ]
+   },
+   {
+    "h": "Auto-exclusion",
+    "lines": [
+     "1. Dans “Auto-exclusion”, choisissez 7, 30, 90 ou 180 jours.",
+     "2. Confirmez avec “M’exclure”. (Achats, craft et abonnements sont bloqués. Impossible de lever l'exclusion avant la fin, seulement de la prolonger.)"
+    ]
+   }
+  ],
+  "note": "Besoin d'aide ? Joueurs Info Service : 09 74 75 13 13."
+ },
+ {
+  "id": "become-creator",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Devenir créateur",
+  "lede": "N'importe quel membre peut publier ses propres collections. Vous pouvez revenir à un compte classique à tout moment.",
+  "where": "Onglet **Studio**",
+  "sections": [
+   {
+    "h": "Activer le mode créateur",
+    "lines": [
+     "1. Ouvrez “Studio” → “Devenir créateur”.",
+     "2. Choisissez votre identifiant public. (3 à 24 caractères : a-z, 0-9, _. Il est définitif.)",
+     "3. Renseignez votre nom affiché (2 à 40 caractères) et une bio facultative (300 caractères).",
+     "4. Acceptez les conditions créateurs puis touchez “Activer le mode créateur”."
+    ]
+   },
+   {
+    "h": "Revenir en arrière",
+    "lines": [
+     "- “Revenir à un compte classique” retire vos tirages de la vente. Les collections déjà obtenues par les membres restent intactes.",
+     "- “Réactiver” vous redonne votre espace. Vos anciens tirages restent désactivés jusqu'à ce que vous les remettiez en vente."
+    ]
+   }
+  ],
+  "note": "Pendant la bêta, toutes les photos publiées doivent rester tout public (SFW)."
+ },
+ {
+  "id": "new-collection",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Créer une collection",
+  "lede": "La vue simple suffit pour publier une première collection en quelques minutes.",
+  "where": "**Studio** → **Mes collections**",
+  "sections": [
+   {
+    "h": "Étape par étape",
+    "lines": [
+     "1. Saisissez un titre dans “Titre de la nouvelle collection” puis “+ Créer”.",
+     "2. Touchez “+ Ajouter des photos”. (JPEG, PNG ou WebP, 12 Mo maximum par photo. Au moins 5 photos, 60 au plus.)",
+     "3. Choisissez la rareté de chaque photo dans sa liste. (Le studio affiche le pourcentage des ouvertures pour chaque rareté. Les photos de même rareté ont la même chance.)",
+     "4. Dans Prix, saisissez le “Prix par ouverture (€)” puis “Enregistrer le prix”. (Entre 0,99 et 99,99 €. Le lot de 10 est proposé automatiquement à −10 %.)",
+     "5. Cochez la certification des droits puis “Soumettre pour revue”. (Vous certifiez détenir les droits, et que les personnes représentées sont majeures et consentantes.)",
+     "6. Un modérateur relit la collection avant sa mise en ligne. (Statuts : Brouillon, En cours de revue, En ligne. Si elle vous est renvoyée, la note du modérateur s'affiche. Pour la modifier pendant la revue : “Retirer de la revue”.)",
+     "7. Une fois en ligne, vous pouvez encore ajouter des photos avec “+ Ajouter des photos”. (Seulement dans une rareté qui a déjà des photos. Chaque nouvelle photo est validée par un modérateur avant d'entrer dans le tirage ; les probabilités ne changent pas.)"
+    ]
+   }
+  ],
+  "note": "Une fois soumise, les photos déjà présentes et les raretés ne changent plus, seuls les titres restent modifiables."
+ },
+ {
+  "id": "customize",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Plus de personnalisation",
+  "lede": "Le bouton Plus de personnalisation ouvre la vue complète du studio, pour régler chaque détail de votre collection.",
+  "where": "**Studio** → une collection → **Plus de personnalisation**",
+  "sections": [
+   {
+    "h": "Présentation",
+    "lines": [
+     "- Description : 500 caractères maximum.",
+     "- Couverture : affichée dans Explorer, choisissez une image non explicite.",
+     "- Médias : en plus des photos, les GIF (animés) et les vidéos MP4 ou WebM jusqu'à 50 Mo."
+    ]
+   },
+   {
+    "h": "Raretés et photos",
+    "lines": [
+     "- De 2 à 7 raretés, chacune avec son nom, sa couleur et ses éclats par doublon, ordonnées avec Monter / Descendre.",
+     "- Rareté par défaut : appliquée aux nouveaux envois.",
+     "- “Aperçu (flouté)” : jusqu'à 6 photos montrées floutées sur la page du tirage.",
+     "- “Bonus” : une photo réservée à ceux qui complètent la série."
+    ]
+   },
+   {
+    "h": "Tirages en vente",
+    "lines": [
+     "- Plusieurs tirages possibles par collection, chacun avec son prix ×1 et ×10. Le ×10 doit coûter entre 5 et 10 fois le prix unitaire.",
+     "- Probabilités : “Suggestion automatique” ou réglage à la main, et “Compléter la dernière à 100 %”. Elles se verrouillent dès le premier achat.",
+     "- Garanties : rareté maximale garantie à l'ouverture n° 10 à 1000, et une rareté minimale garantie toutes les 2 à 1000 ouvertures."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "effects",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Studio d'effets",
+  "lede": "Donnez à chaque tirage une ouverture qui lui ressemble : particules, sons, secousses et flashs.",
+  "where": "Vue complète → **Effets d'ouverture** → **Personnaliser l'ouverture (avancé)**",
+  "sections": [
+   {
+    "h": "Construire son effet",
+    "lines": [
+     "1. Partez d'un thème, ou “Copier depuis un autre tirage”.",
+     "2. Choisissez l'étape à modifier. (Toucher, Charge, Paliers de rareté, Suspense, Ouverture, Révélation des cartes, Collection complète.)",
+     "3. Pour chaque étape, choisissez un mode : Plateforme, Ajouter, Remplacer ou Aucun. (Plateforme garde l'effet standard, Ajouter s'y superpose, Remplacer le remplace.)",
+     "4. Ajoutez jusqu'à 4 couches de particules et 4 couches de son, plus des effets d'écran. (Tremblement, zoom, flash, vibration.)",
+     "5. Testez avec “Aperçu ×1” et “Aperçu ×10”."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "creator-offers",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Abonnements et objectifs",
+  "lede": "Fidélisez vos membres avec des cases livrées régulièrement et des récompenses pour leur assiduité.",
+  "where": "Onglet **Studio**",
+  "sections": [
+   {
+    "h": "Créer un abonnement",
+    "lines": [
+     "1. Touchez “+ Nouvel abonnement”. (Vous devez avoir au moins un tirage en vente.)",
+     "2. Renseignez le nom, le tirage, le “Prix par période (€)” et les “Cases par période”. (0 € pour un abonnement gratuit, sinon 0,99 à 199,99 €. De 1 à 30 cases.)",
+     "3. Choisissez la fréquence : chaque jour, semaine, mois, ou personnalisée (1 à 90 jours).",
+     "4. Enregistrez. Vous suivez ensuite le nombre d'abonnés et vos revenus. (“Retirer” arrête les nouvelles inscriptions. Les abonnés en cours vont jusqu'au bout de leur période.)",
+     "5 abonnements actifs au maximum. Une modification ne s'applique qu'aux nouveaux abonnés."
+    ]
+   },
+   {
+    "h": "Créer un objectif de série",
+    "lines": [
+     "1. Touchez “+ Nouvel objectif de série”.",
+     "2. Choisissez le tirage offert, les jours d'affilée (2 à 365) et le nombre de cases offertes (1 à 10).",
+     "3. Cochez “Répéter” pour récompenser à nouveau à chaque palier tant que la série continue, puis “Créer l'objectif”. (Le studio affiche combien de membres sont en série chez vous.)",
+     "5 objectifs actifs au maximum."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sales",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Page publique et ventes",
+  "lede": "Suivez ce qui se vend, et soignez la page que vos membres voient.",
+  "where": "Onglet **Studio**",
+  "sections": [
+   {
+    "h": "Votre page publique",
+    "lines": [
+     "- “Ma page publique” montre votre page telle que les membres la voient : bio, tirages, abonnements, séries.",
+     "- Les membres vous écrivent depuis cette page. Leurs messages arrivent dans l'onglet Messages."
+    ]
+   },
+   {
+    "h": "Tableau de bord des ventes",
+    "lines": [
+     "- Les 30 derniers jours, comparés aux 30 précédents.",
+     "- Chiffre d'affaires, votre part, nombre d'achats, panier moyen.",
+     "- Acheteurs, nouveaux acheteurs, part de ceux qui rachètent, collections complétées.",
+     "- Vos meilleures ventes."
+    ]
+   }
+  ],
+  "note": "Les versements ne sont pas encore branchés : votre part (80 % du prix hors TVA et hors frais de paiement, par défaut) est indicative pendant la bêta."
+ },
+ {
+  "id": "feedback",
+  "group": "beta",
+  "flags": [
+   "feedback"
+  ],
+  "title": "Signaler un bug ou une idée",
+  "lede": "Vous voyez un bug ou vous avez une idée ? Dites-le nous en deux clics, depuis n'importe quel écran.",
+  "where": "Bouton **Bêta · Feedback** en haut (🐞 sur mobile)",
+  "sections": [
+   {
+    "h": "Envoyer un retour",
+    "lines": [
+     "1. Touchez “Bêta · Feedback”. (L'écran où vous êtes est joint automatiquement.)",
+     "2. Choisissez le type : 🐞 Un problème, 💡 Une idée ou 💬 Autre chose.",
+     "3. Écrivez votre message puis “Envoyer”. (2 000 caractères maximum.)"
+    ]
+   },
+   {
+    "h": "Ce que ça rapporte",
+    "lines": [
+     "- Chaque retour est noté par l'équipe et vous rapporte des points bêta : Mineur 5, Utile 15, Majeur 30, Critique 50."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "feature-board",
+  "group": "beta",
+  "flags": [
+   "featureRequests"
+  ],
+  "title": "Proposer une fonctionnalité",
+  "lede": "Proposez une fonctionnalité et suivez son avancement sur le tableau public.",
+  "where": "**Espace bêta** → **💡 Idées de fonctionnalités**",
+  "sections": [
+   {
+    "h": "Proposer",
+    "lines": [
+     "1. Touchez “Proposer une fonctionnalité”.",
+     "2. Donnez un titre et une description.",
+     "3. Ajoutez si besoin des images ou un zip avec “Ajouter des images ou un zip”. (Jusqu'à 8 fichiers, 50 Mo au total, 12 Mo par image. Le zip n'est visible que par vous et l'équipe.)"
+    ]
+   },
+   {
+    "h": "Suivre",
+    "lines": [
+     "- Filtres : Toutes, En attente, En cours, Acceptée, Refusée, Les miennes.",
+     "- Statuts : En attente, Acceptée, En développement, En test, Livrée, Refusée (avec la raison).",
+     "- +10 points quand votre idée est acceptée, +20 de plus quand elle est livrée."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "quests",
+  "group": "beta",
+  "flags": [
+   "betaScore",
+   "quests"
+  ],
+  "title": "Quêtes, points et classement",
+  "lede": "Chaque action compte : les quêtes et vos retours vous font gagner des points bêta et monter au classement.",
+  "where": "Menu des points en haut, ou **Espace bêta**",
+  "sections": [
+   {
+    "h": "Les quêtes",
+    "lines": [
+     "- 3 quêtes du jour (+1 à +3 points) : passer aujourd'hui, ouvrir des cases, découvrir de nouvelles photos, pointer chez un créateur, décrafter, crafter, écrire à un créateur, proposer un échange. Toutes réclamées : +3.",
+     "- 3 quêtes de la semaine (+5 à +15) : ouvrir 50 cases, tirer 3 Rares ou mieux, compléter une collection, conclure 2 échanges, tenir une série de 5 jours… Toutes réclamées : +10.",
+     "- L'arbre des quêtes : des défis uniques de +3 à +40, jusqu'à Maître d'OnlyCase."
+    ]
+   },
+   {
+    "h": "Réclamer ses points",
+    "lines": [
+     "1. Ouvrez le menu des points (ou 🎯 Quêtes dans l'Espace bêta). (Un badge signale les quêtes terminées.)",
+     "2. Touchez “Réclamer +N” sur une quête, ou “Tout réclamer”."
+    ]
+   },
+   {
+    "h": "Score et classement",
+    "lines": [
+     "- Vos points bêta, votre niveau (de Nouveau venu à Mythique) et votre rang parmi les testeurs.",
+     "- Le 🏆 Classement montre les meilleurs testeurs."
+    ]
+   }
+  ]
+ }
+]

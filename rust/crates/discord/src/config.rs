@@ -21,6 +21,12 @@ pub struct Config {
     pub app_url: String,
     /// `DISCORD_HEALTH_URL`: what #statut checks every minute (default: the site's home page).
     pub health_url: String,
+    /// `ANTHROPIC_API_KEY`: the assistant's key; without it the assistant stays closed even with its flag on.
+    pub anthropic_key: Option<String>,
+    /// `DISCORD_ASSISTANT_MODEL`: the Claude model of the assistant (default `claude-opus-5-5`).
+    pub assistant_model: String,
+    /// `DISCORD_ASSISTANT_DAILY`: questions the assistant answers per day for the whole server (default 300).
+    pub assistant_daily: usize,
 }
 
 impl std::fmt::Debug for Config {
@@ -32,6 +38,8 @@ impl std::fmt::Debug for Config {
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {
+    #[error("DISCORD_ASSISTANT_DAILY is not a number")]
+    AssistantDaily,
     #[error("DISCORD_LINK_SECRET is missing or shorter than 32 characters (openssl rand -hex 32)")]
     LinkSecret,
     #[error("DISCORD_GUILD_ID is not a Discord id")]
@@ -54,6 +62,12 @@ impl Config {
             link_secret,
             github_secret: s.var("GITHUB_WEBHOOK_SECRET").filter(|v| !v.is_empty()).map(|v| v.as_bytes().to_vec()),
             http_addr: s.var("DISCORD_HTTP_ADDR").filter(|v| !v.is_empty()).unwrap_or("127.0.0.1:4100").to_string(),
+            anthropic_key: s.var("ANTHROPIC_API_KEY").filter(|v| !v.trim().is_empty()).map(|v| v.trim().to_string()),
+            assistant_model: s.var("DISCORD_ASSISTANT_MODEL").filter(|v| !v.is_empty()).unwrap_or(crate::assistant::claude::DEFAULT_MODEL).to_string(),
+            assistant_daily: match s.var("DISCORD_ASSISTANT_DAILY").filter(|v| !v.is_empty()) {
+                Some(v) => v.parse().map_err(|_| ConfigError::AssistantDaily)?,
+                None => 300,
+            },
             health_url: s.var("DISCORD_HEALTH_URL").filter(|v| !v.is_empty()).map(str::to_string).unwrap_or_else(|| format!("{app_url}/")),
             app_url,
         })
@@ -88,10 +102,15 @@ mod tests {
         assert_eq!(c.health_url, "https://onlycase.fr/");
         assert_eq!(c.http_addr, "127.0.0.1:4100");
         assert_eq!(c.site_host(), "onlycase.fr");
-        assert!(c.github_secret.is_none() && c.token.is_none());
         assert_eq!(c.link_url("v1.1.2.YQ.ab", crate::lang::Lang::Fr), "https://onlycase.fr/discord/lier?t=v1.1.2.YQ.ab&l=fr");
         assert_eq!(c.help_url(crate::lang::Lang::En), "https://onlycase.fr/aide");
         assert_eq!(c.help_url(crate::lang::Lang::Fr), "https://onlycase.fr/fr/aide");
+        assert!(c.github_secret.is_none() && c.token.is_none() && c.anthropic_key.is_none());
+        assert_eq!((c.assistant_model.as_str(), c.assistant_daily), ("claude-opus-5-5", 300));
+        let a = Config::from_settings(&base.clone().with("ANTHROPIC_API_KEY", "sk-ant-x").with("DISCORD_ASSISTANT_DAILY", "50")).unwrap();
+        assert_eq!((a.anthropic_key.as_deref(), a.assistant_daily), (Some("sk-ant-x"), 50));
+        assert!(!format!("{a:?}").contains("sk-ant"));
+        assert_eq!(Config::from_settings(&base.clone().with("DISCORD_ASSISTANT_DAILY", "many")).unwrap_err(), ConfigError::AssistantDaily);
         assert!(!format!("{c:?}").contains("xxxx"));
 
         assert_eq!(Config::from_settings(&base.clone().with("DISCORD_LINK_SECRET", "short")).unwrap_err(), ConfigError::LinkSecret);

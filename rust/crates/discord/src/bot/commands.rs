@@ -377,6 +377,8 @@ pub async fn open_ticket(
                 ),
         )
         .await?;
+    let server = super::assistant::server_map(&*data.setup.read().await);
+    super::assistant::first_answer(ctx.clone(), data.assistant.clone(), server, thread.id, me.clone(), cat, subject.to_string(), lang);
     Ok(Ok(thread.id))
 }
 
@@ -1014,6 +1016,7 @@ pub fn all() -> Vec<poise::Command<super::Shared, Error>> {
         account(),
         ticket(),
         close(),
+        super::assistant::ask(),
         warn(),
         timeout(),
         kick(),

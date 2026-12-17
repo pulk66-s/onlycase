@@ -1,0 +1,714 @@
+[
+ {
+  "id": "basics",
+  "group": "member",
+  "title": "Finding your way",
+  "lede": "All of OnlyCase fits in a few tabs, at the bottom of the screen on a phone and on the left on a computer.",
+  "where": "Everywhere",
+  "sections": [
+   {
+    "h": "The tabs",
+    "lines": [
+     "- “Explore”: drops, creators, search and recommendations.",
+     "- “Collection”: every photo you have obtained, your shards and crafting.",
+     "- “Trades”: swap your duplicates with other members.",
+     "- “Messages”: your conversations with creators.",
+     "- “Studio”: become a creator and publish your collections.",
+     "- “Fairness”: verify your draws and read the public statistics.",
+     "- “Profile”: account, subscriptions, streaks, referrals, limits, invoices."
+    ]
+   },
+   {
+    "h": "At the top of the screen",
+    "lines": [
+     "- The “?” button opens this guide, from any screen.",
+     "- The “Beta · Feedback” button (🐞 on a phone) opens the form to report a bug or suggest an idea.",
+     "- The beta points menu shows your level and your quests.",
+     "- The OnlyCase logo always takes you back to the main menu.",
+     "- Badges flag unread messages, trade offers waiting for you and quests to claim."
+    ]
+   }
+  ],
+  "note": "Accounts marked [Bot] are demo creators."
+ },
+ {
+  "id": "open",
+  "group": "member",
+  "flags": [
+   "purchases"
+  ],
+  "title": "Opening a case",
+  "lede": "A case gives you a random photo from a creator's collection. The rarer it is, the less often it comes out.",
+  "where": "**Explore** → a drop card",
+  "sections": [
+   {
+    "h": "Open a case",
+    "lines": [
+     "1. In “Explore”, under All drops, tap a drop's card. (The page shows the collection, its creator, how many photos there are to collect and how many you are missing.)",
+     "2. Tap the pack (“Tap to open”) or the “Open · price” button for a single case. (For ten cases at once, take the gold “×10 · price” button, cheaper than one at a time.)",
+     "3. On your very first opening, tick the waiver of the right of withdrawal, then “Continue”. (This step only appears once.)",
+     "4. For a ×10, confirm with “Confirm · price”. (The purchase cannot be undone, hence the confirmation.)",
+     "5. ×1 opening: tap the pack to tear it, the card flips over. ×10 opening: the lid pops off, tap each card to flip it, or “Reveal all”. (“Skip ⏭” cuts the animation. Legendaries get their own cinematic.)",
+     "6. Read the badges: “NEW!” for a photo you didn't have, “Duplicate · +n ✦” for a duplicate turned into shards. (The ×10 summary shows your best pull.)",
+     "7. Tap a revealed card to see it full size. (Full screen, previous / next card, and “⚑ Report” if a content is a problem. Videos play with sound.)",
+     "8. Then: “Open again · price”, “×10 · price”, or turn your duplicates into shards right away."
+    ]
+   },
+   {
+    "h": "On the drop page",
+    "lines": [
+     "- “Sneak peek”: a few blurred photos picked by the creator, to get an idea.",
+     "- “Your odds”: the advertised rates and your actual rates, pity included.",
+     "- “Pity”: how many openings are left before the next guarantee.",
+     "- “Wallet”: your shards and what you spent over 7 days.",
+     "- “⚑ Report this collection”: alerts the moderators when the whole collection is a problem, even if you don't own any of its cards. It stays up until a moderator decides."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "odds",
+  "group": "member",
+  "title": "Odds and pity",
+  "lede": "Every drop states its rates. Pity raises your odds when luck is slow to come, so nobody stays stuck.",
+  "where": "**Explore** → a drop → **Your odds** and **Pity**",
+  "sections": [
+   {
+    "h": "Rarities (default setting)",
+    "lines": [
+     "| Rarity | Base rate | Actual rate with pity | Shards per duplicate |",
+     "| Common | 60 % | 57.1 % | 1 |",
+     "| Uncommon | 25 % | 23.8 % | 3 |",
+     "| Rare | 10 % | 12.3 % | 10 |",
+     "| Epic | 4 % | 5.0 % | 30 |",
+     "| Legendary | 1 % | 1.8 % | 100 |"
+    ]
+   },
+   {
+    "h": "Guarantees",
+    "lines": [
+     "- At least one Rare or better every 10 openings.",
+     "- Soft pity: from the 76th opening without a Legendary, your odds go up by 6 points with every opening. The “Soft pity active” message appears.",
+     "- Legendary guaranteed by the 90th opening at the latest.",
+     "- Within the rarity drawn, the photos you are missing come out first."
+    ]
+   },
+   {
+    "h": "Foils",
+    "lines": [
+     "- On top of that, every draw has a 5% chance of being foil, whatever its rarity."
+    ],
+    "flags": [
+     "foils"
+    ]
+   }
+  ],
+  "note": "A creator can set their own rarities and guarantees. Every drop always shows its own, before you buy."
+ },
+ {
+  "id": "collection",
+  "group": "member",
+  "title": "Your collection",
+  "lede": "Every photo you get joins your collection. Completing a series unlocks a bonus photo.",
+  "where": "**Collection** tab",
+  "sections": [
+   {
+    "h": "Browse",
+    "lines": [
+     "1. Open the “Collection” tab: your most recent collection shows. On a computer, all your collections are listed in the left menu, under Collection; on a phone, tap the series title (▾) to open the list. (The list has a search (series or creator) and sorts the series In progress, then Complete, with their progress. Empty collection? “Explore drops” takes you to the cases.)",
+     "2. The header shows your progress (photos owned / total), your duplicates and your shards ✦. (The bar turns green once the series is complete.)",
+     "3. Owned photos come first, rarest first, then the missing ones (striped, with their number); filter with “All”, “Owned” or “Missing”, and by rarity. (×2 marks a duplicate. The bonus photo stays locked until the series is complete.)",
+     "4. Tap a photo to see it full size. (Arrows, swipe or mouse wheel to move to the next one, and a full-screen button. Move the mouse, or drag a finger up and down, to tilt the card.)"
+    ]
+   },
+   {
+    "h": "Foils",
+    "lines": [
+     "- Every draw has a 5% chance of giving the foil version of the photo: shiny, with a rainbow sheen that follows the card as it tilts.",
+     "- It doesn't depend on the rarity: a Common can come out foil.",
+     "- A foil sits with the other copies of the photo, with the “Foil” badge.",
+     "- A foil is never turned into shards. It can be traded like a duplicate, and stays foil for its new owner."
+    ],
+    "flags": [
+     "foils"
+    ]
+   },
+   {
+    "h": "Completing the collection",
+    "lines": [
+     "1. On a computer, the “Complete the collection” panel sits right of the photos: Buy (×1 and ×10), Craft, Duplicates. On a phone, a bar above the tabs keeps ×1 and ×10 within reach; “Craft · Duplicates” opens the full panel. (Under the buttons, one line gives each rarity's actual rate, pity included; “See the odds” opens the case's page with the full table. Once the series is complete, the panel folds away.)",
+     "2. Tap “Open ×1” or “Open ×10”: it is the same purchase as on the case's page (weekly limit, self-exclusion). On a computer, ×10 asks for a confirmation; on a phone, every purchase first goes through the “Confirm the purchase” screen (price, odds, consent note), then “Pay”. (Each opening is a random draw: you cannot choose a photo, but within the drawn rarity, missing photos come first.)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "shards",
+  "group": "member",
+  "title": "Shards, crafting and decrafting",
+  "lede": "Duplicates are never lost: they become shards ✦, which open cases for free.",
+  "where": "**Collection** tab, or right after an opening",
+  "sections": [
+   {
+    "h": "Earning shards",
+    "lines": [
+     "- Every duplicate you pull gives you shards according to its rarity: 1, 3, 10, 30 or 100 ✦.",
+     "- You can also decraft your spare copies at any time."
+    ],
+    "unlessFlags": [
+     "shardsOnDecraftOnly"
+    ]
+   },
+   {
+    "h": "Earning shards",
+    "lines": [
+     "- A duplicate you pull joins your collection. Turn it into shards whenever you like: it gives 1, 3, 10, 30 or 100 ✦ according to its rarity.",
+     "- Each duplicate gives its shards once, when you turn it into shards."
+    ],
+    "flags": [
+     "shardsOnDecraftOnly"
+    ]
+   },
+   {
+    "h": "Decrafting duplicates",
+    "lines": [
+     "1. Right after an opening, tap “Turn duplicates into shards (+n ✦)”. (Or later, from the Collection tab.)",
+     "2. In the collection, tap a photo marked ×2 (or more), then “Turn a copy into shards”, or all at once with “Turn all into shards” in the “Duplicates” part of the Complete the collection panel. (A confirmation shows before it goes through.)",
+     "You always keep at least one copy of every photo: your progress never goes backwards."
+    ]
+   },
+   {
+    "h": "Crafting a case",
+    "lines": [
+     "1. In a collection, “Complete the collection” panel, “Craft” part (on a phone: “Craft · Duplicates” in the bottom bar). (The gauge shows your balance and the case's cost in ✦, about ten average duplicates.)",
+     "2. If you are short of shards, the button says “Missing N ✦”. Otherwise, tap “Craft & open”. (The opening plays like a normal one, for free.)",
+     "Not enough shards? The “Buy” part of the same panel lets you buy these cases too."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "trades",
+  "group": "member",
+  "flags": [
+   "trading"
+  ],
+  "title": "Trading with members",
+  "lede": "Swap your duplicates with other members' to complete your series faster. Photo for photo, never money.",
+  "where": "**Trades** tab",
+  "sections": [
+   {
+    "h": "Turn trading on",
+    "lines": [
+     "1. Open “Trades” and tap “Start trading”. (Your status switches to trading on. “Stop trading” withdraws all your open offers.)"
+    ]
+   },
+   {
+    "h": "Offer a trade",
+    "lines": [
+     "1. In “Find a trade”, pick a collection. (OnlyCase lists the members who have spares of the photos you are missing.)",
+     "2. Tap “Offer” next to a member.",
+     "3. Tick what you get (their spares) and what you give (yours). (Up to 5 photos on each side.)",
+     "4. Send with “Send the offer · X ⇄ Y”. (You can “Withdraw” it as long as it hasn't been accepted.)"
+    ]
+   },
+   {
+    "h": "Answer an offer",
+    "lines": [
+     "1. In “Offers for you”, look at what you are offered. (A badge on the tab flags new offers.)",
+     "2. Tap “Accept” or “Decline”. (The trade is immediate: the photos change collection.)"
+    ]
+   },
+   {
+    "h": "Rules",
+    "lines": [
+     "- Duplicates only: you always keep at least one copy.",
+     "- No money and no shards, only photos.",
+     "- An offer expires after 7 days, with at most 10 sent offers pending.",
+     "- Bonus photos can't be traded."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "explore",
+  "group": "member",
+  "title": "Finding creators",
+  "lede": "The Explore tab gathers every drop on sale and the creators' pages.",
+  "where": "**Explore** tab",
+  "sections": [
+   {
+    "h": "Search",
+    "lines": [
+     "1. Type a name or a @username in “Search for a creator or a @username”. (Results appear as you type, with their number of series.)",
+     "2. Browse Recommended for you. (The badges say why: Continue, Because you open…, Trending this month, New drop.)"
+    ]
+   },
+   {
+    "h": "A creator's page",
+    "lines": [
+     "1. Tap a creator's name to open their page. (Bio, ✓ verified badge, all their drops.)",
+     "2. From their page, you can check in for your streak, subscribe or write to them with “✉ Message”."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "subscriptions",
+  "group": "member",
+  "title": "Subscribing to a creator",
+  "lede": "A subscription credits you cases at a regular interval, to open whenever you like. Some are free.",
+  "where": "A creator's or a drop's page → **Subscribe to this drop**",
+  "sections": [
+   {
+    "h": "Subscribe",
+    "lines": [
+     "1. Find the Subscribe to this drop block. (Each plan shows its price per case and the discount compared to buying one at a time.)",
+     "2. Tap “Subscribe · price” or “Subscribe for free”.",
+     "3. Read the terms in the window, then confirm. (Message: Subscribed ✓, with the number of cases to open.)",
+     "4. On the drop page, tap “Open with my subscription” whenever you like. (The ×10 button appears once you have 10 cases in stock.)"
+    ]
+   },
+   {
+    "h": "Managing subscriptions",
+    "lines": [
+     "1. Go to “Profile” → “My subscriptions”. (You see the renewal date and the cases to open.)",
+     "2. “Cancel” ends it: the subscription stops at the end of the current period. “Resume” turns it back on. (Cases already credited stay yours.)"
+    ]
+   }
+  ],
+  "note": "Renewals count towards your weekly spending limit. A renewal that would exceed it, or a self-exclusion, stops the subscription."
+ },
+ {
+  "id": "streaks",
+  "group": "member",
+  "flags": [
+   "streaks"
+  ],
+  "title": "Daily streaks",
+  "lede": "Come by a creator's page every day to grow your streak 🔥. They reward it with free cases.",
+  "where": "A creator's page → **Streak**, or **Profile** → **My streaks**",
+  "sections": [
+   {
+    "h": "Check in",
+    "lines": [
+     "1. On a creator's page, tap “Check in today”. (The button turns into Checked in today ✓. The panel shows your streak, your record and the goals.)",
+     "2. Come back the next day. From “Profile” → “My streaks”, the “Check in” button does it without visiting the page. (Reminder shown: Check in today to keep it.)"
+    ]
+   },
+   {
+    "h": "Collecting your reward",
+    "lines": [
+     "1. When you reach a goal, a message tells you the cases you won 🎁.",
+     "2. On the drop's page, tap “Open my reward”."
+    ]
+   }
+  ],
+  "note": "Miss a day and the streak starts over. Days follow Paris time."
+ },
+ {
+  "id": "referrals",
+  "group": "member",
+  "flags": [
+   "referrals"
+  ],
+  "title": "Referring friends",
+  "lede": "Every friend who creates their account with your link and confirms their email gives you a free case, on the drop of your choice.",
+  "where": "**Profile** → **Referrals**",
+  "sections": [
+   {
+    "h": "Share your link",
+    "lines": [
+     "1. In “Profile” → “Referrals”, tap “Copy” or “Share”. (Your code is shown too, with your counters: credits to use, accounts created, rewarded.)",
+     "2. Send the link to your friends. (The credit arrives once their email is confirmed.)"
+    ]
+   },
+   {
+    "h": "Use a credit",
+    "lines": [
+     "1. Open any drop. (A box shows your available referral credits.)",
+     "2. Tap “Open with a referral credit”."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "messages",
+  "group": "member",
+  "flags": [
+   "messaging"
+  ],
+  "title": "Messaging",
+  "lede": "Write to creators directly. They answer you in the same thread.",
+  "where": "A creator's page → **✉ Message**, then the **Messages** tab",
+  "sections": [
+   {
+    "h": "Write",
+    "lines": [
+     "1. On a creator's page, tap “✉ Message”. (Members write to creators, and creators answer.)",
+     "2. Type in “Write a message…”, then “Send”. (2,000 characters at most.)",
+     "3. Find all your conversations in the “Messages” tab. (A floating bubble flags unread messages wherever you are.)"
+    ]
+   },
+   {
+    "h": "Report or block",
+    "lines": [
+     "1. Tap “Report” on a message and pick the reason. (Harassment, unwanted sexual content, threats, spam or scam, involves a minor, something else.)",
+     "2. Describe what happened, then “Send report”. (The moderation team receives the message and its context.)",
+     "3. To cut contact, tap “Block”. (Nobody can write in the conversation anymore. “Unblock” undoes it.)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fairness",
+  "group": "member",
+  "title": "Verifiable draws",
+  "lede": "Every draw is provably fair: OnlyCase commits to a seed before your draws, you pick yours after, and everything can be recomputed.",
+  "where": "**Fairness** tab",
+  "sections": [
+   {
+    "h": "How it works",
+    "lines": [
+     "- The server seed's hash is published before your draws: it can no longer change.",
+     "- Your client seed is picked after: the server can't take it into account.",
+     "- Every draw combines both with a number that goes up with every opening (HMAC-SHA256)."
+    ]
+   },
+   {
+    "h": "Verify your draws",
+    "lines": [
+     "1. In “Fairness”, change “Your client seed” if you like, then “Save”.",
+     "2. Open a few cases as usual.",
+     "3. Tap “Reveal and renew the seed”. (The seed is disclosed and all its draws are recomputed: rarity, photo and foil.)",
+     "4. Under “Revealed seeds”, “Verify” reruns the check of an old seed at any time."
+    ]
+   },
+   {
+    "h": "Public statistics",
+    "lines": [
+     "- For each rarity: advertised rate, actual rate with pity, rate observed across all openings."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "account",
+  "group": "member",
+  "title": "Profile and account",
+  "lede": "Your profile gathers your settings, your history and your documents.",
+  "where": "**Profile** tab",
+  "sections": [
+   {
+    "h": "Account settings",
+    "lines": [
+     "- Username: 3 to 20 characters.",
+     "- Password: “Change password”, or “Add a password” if you sign in with Google. 10 characters minimum, your other devices are signed out.",
+     "- Language: French or English, emails included.",
+     "- Email notifications: the alerts when you get close to your spending limit."
+    ]
+   },
+   {
+    "h": "Tracking",
+    "lines": [
+     "- Your pulls by rarity rank.",
+     "- “History”: your last 50 openings, with search and filters.",
+     "- “My invoices”: “View” or “Download”. A receipt also comes by email after each purchase."
+    ]
+   },
+   {
+    "h": "Your data",
+    "lines": [
+     "1. “Download my data” exports your whole account to one file.",
+     "2. “Delete my account”, then your password and “Delete forever”. (Deletion is immediate and cannot be undone.)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "control",
+  "group": "member",
+  "title": "Staying in control",
+  "lede": "Set your own limits. OnlyCase enforces them without exception.",
+  "where": "**Profile** → **My spending limit** and **Self-exclusion**",
+  "sections": [
+   {
+    "h": "Spending limit",
+    "lines": [
+     "1. In “Profile” → “My spending limit”, pick an amount or a preset: €10, €25, €50 or €100. (Counted over a rolling 7 days, between €0 and €500. “Pause (€0)” blocks every purchase.)",
+     "2. Tap “Set”. (A decrease applies right away. An increase waits 48 h.)"
+    ]
+   },
+   {
+    "h": "Self-exclusion",
+    "lines": [
+     "1. In “Self-exclusion”, pick 7, 30, 90 or 180 days.",
+     "2. Confirm with “Exclude me”. (Purchases, crafting and subscriptions are blocked. The exclusion can't be lifted before it ends, only extended.)"
+    ]
+   }
+  ],
+  "note": "Need help? Joueurs Info Service (France): 09 74 75 13 13."
+ },
+ {
+  "id": "become-creator",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Becoming a creator",
+  "lede": "Any member can publish their own collections. You can switch back to a regular account at any time.",
+  "where": "**Studio** tab",
+  "sections": [
+   {
+    "h": "Turn creator mode on",
+    "lines": [
+     "1. Open “Studio” → “Become a creator”.",
+     "2. Pick your public handle. (3 to 24 characters: a-z, 0-9, _. It is final.)",
+     "3. Fill in your display name (2 to 40 characters) and an optional bio (300 characters).",
+     "4. Accept the creator terms, then tap “Enable creator mode”."
+    ]
+   },
+   {
+    "h": "Going back",
+    "lines": [
+     "- “Switch to a regular account” takes your drops off sale. Collections members already obtained stay intact.",
+     "- “Reactivate” gives you your space back. Your old drops stay off until you put them back on sale."
+    ]
+   }
+  ],
+  "note": "During the beta, every published photo must stay safe for work (SFW)."
+ },
+ {
+  "id": "new-collection",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Creating a collection",
+  "lede": "The simple view is enough to publish a first collection in a few minutes.",
+  "where": "**Studio** → **My collections**",
+  "sections": [
+   {
+    "h": "Step by step",
+    "lines": [
+     "1. Type a title in “New collection title”, then “+ Create”.",
+     "2. Tap “+ Add photos”. (JPEG, PNG or WebP, 12 MB at most per photo. At least 5 photos, 60 at most.)",
+     "3. Pick each photo's rarity from its list. (The studio shows the share of openings for each rarity. Photos of the same rarity have the same chance.)",
+     "4. Under Price, enter the “Price per opening (€)”, then “Save price”. (Between €0.99 and €99.99. The ×10 is offered automatically at −10%.)",
+     "5. Tick the rights certification, then “Submit for review”. (You certify that you hold the rights, and that the people depicted are adults and consenting.)",
+     "6. A moderator reviews the collection before it goes live. (Statuses: Draft, In review, Live. If it is sent back, the moderator's note is shown. To change it during the review: “Withdraw from review”.)",
+     "7. Once live, you can still add photos with “+ Add photos”. (Only to a rarity that already has photos. A moderator approves each new photo before it enters the draw; the odds don't change.)"
+    ]
+   }
+  ],
+  "note": "Once submitted, the photos already in it and the rarities no longer change, only titles stay editable."
+ },
+ {
+  "id": "customize",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "More customization",
+  "lede": "The More customization button opens the studio's full view, to tune every detail of your collection.",
+  "where": "**Studio** → a collection → **More customization**",
+  "sections": [
+   {
+    "h": "Presentation",
+    "lines": [
+     "- Description: 500 characters at most.",
+     "- Cover: shown in Explore, pick a non-explicit image.",
+     "- Media: besides photos, (animated) GIFs and MP4 or WebM videos up to 50 MB."
+    ]
+   },
+   {
+    "h": "Rarities and photos",
+    "lines": [
+     "- From 2 to 7 rarities, each with its name, colour and shards per duplicate, ordered with Up / Down.",
+     "- Default rarity: applied to new uploads.",
+     "- “Teaser (blurred)”: up to 6 photos shown blurred on the drop page.",
+     "- “Bonus”: a photo kept for those who complete the series."
+    ]
+   },
+   {
+    "h": "Drops on sale",
+    "lines": [
+     "- Several drops per collection, each with its ×1 and ×10 price. The ×10 must cost between 5 and 10 times the single price.",
+     "- Odds: “Auto-suggest” or set by hand, and “Fill the last one to 100%”. They lock at the first purchase.",
+     "- Guarantees: top rarity guaranteed at opening no. 10 to 1000, and a minimum rarity guaranteed every 2 to 1000 openings."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "effects",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Effects studio",
+  "lede": "Give each drop an opening that fits it: particles, sounds, shakes and flashes.",
+  "where": "Full view → **Opening effects** → **Customize the opening (advanced)**",
+  "sections": [
+   {
+    "h": "Build your effect",
+    "lines": [
+     "1. Start from a theme, or “Copy from another drop”.",
+     "2. Pick the stage to edit. (Tap, Charge, Rarity tiers, Suspense, Opening, Card reveal, Collection complete.)",
+     "3. For each stage, pick a mode: Platform, Add, Replace or None. (Platform keeps the standard effect, Add plays on top of it, Replace swaps it out.)",
+     "4. Add up to 4 particle layers and 4 sound layers, plus screen effects. (Shake, zoom, flash, vibration.)",
+     "5. Test with “Preview ×1” and “Preview ×10”."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "creator-offers",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Subscriptions and goals",
+  "lede": "Keep your members coming back with cases delivered on a schedule and rewards for showing up.",
+  "where": "**Studio** tab",
+  "sections": [
+   {
+    "h": "Create a subscription",
+    "lines": [
+     "1. Tap “+ New subscription”. (You need at least one drop on sale.)",
+     "2. Fill in the name, the drop, the “Price per period (€)” and the “Cases per period”. (€0 for a free subscription, otherwise €0.99 to €199.99. From 1 to 30 cases.)",
+     "3. Pick the frequency: every day, week, month, or custom (1 to 90 days).",
+     "4. Save. You then follow the number of subscribers and your revenue. (“Withdraw” stops new sign-ups. Current subscribers go until the end of their period.)",
+     "5 active subscriptions at most. A change only applies to new subscribers."
+    ]
+   },
+   {
+    "h": "Create a streak goal",
+    "lines": [
+     "1. Tap “+ New streak goal”.",
+     "2. Pick the drop given, the days in a row (2 to 365) and the number of free cases (1 to 10).",
+     "3. Tick “Repeat” to reward again at every step while the streak goes on, then “Create the goal”. (The studio shows how many members are on a streak with you.)",
+     "5 active goals at most."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sales",
+  "group": "creator",
+  "flags": [
+   "studio"
+  ],
+  "title": "Public page and sales",
+  "lede": "Follow what sells, and take care of the page your members see.",
+  "where": "**Studio** tab",
+  "sections": [
+   {
+    "h": "Your public page",
+    "lines": [
+     "- “My public page” shows your page as members see it: bio, drops, subscriptions, streaks.",
+     "- Members write to you from this page. Their messages arrive in the Messages tab."
+    ]
+   },
+   {
+    "h": "Sales dashboard",
+    "lines": [
+     "- The last 30 days, compared with the 30 before.",
+     "- Revenue, your share, number of purchases, average basket.",
+     "- Buyers, new buyers, share of repeat buyers, collections completed.",
+     "- Your best sellers."
+    ]
+   }
+  ],
+  "note": "Payouts are not connected yet: your share (80% of the price excluding VAT and payment fees, by default) is indicative during the beta."
+ },
+ {
+  "id": "feedback",
+  "group": "beta",
+  "flags": [
+   "feedback"
+  ],
+  "title": "Reporting a bug or an idea",
+  "lede": "Spotted a bug or have an idea? Tell us in two clicks, from any screen.",
+  "where": "**Beta · Feedback** button at the top (🐞 on a phone)",
+  "sections": [
+   {
+    "h": "Send feedback",
+    "lines": [
+     "1. Tap “Beta · Feedback”. (The screen you are on is attached automatically.)",
+     "2. Pick the type: 🐞 A problem, 💡 An idea or 💬 Something else.",
+     "3. Write your message, then “Send”. (2,000 characters at most.)"
+    ]
+   },
+   {
+    "h": "What it earns you",
+    "lines": [
+     "- Each report is rated by the team and earns you beta points: Minor 5, Useful 15, Major 30, Critical 50."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "feature-board",
+  "group": "beta",
+  "flags": [
+   "featureRequests"
+  ],
+  "title": "Suggesting a feature",
+  "lede": "Suggest a feature and follow its progress on the public board.",
+  "where": "**Beta space** → **💡 Feature ideas**",
+  "sections": [
+   {
+    "h": "Suggest",
+    "lines": [
+     "1. Tap “Suggest a feature”.",
+     "2. Give it a title and a description.",
+     "3. Attach images or a zip if needed with “Add images or a zip”. (Up to 8 files, 50 MB in total, 12 MB per image. The zip is only visible to you and the team.)"
+    ]
+   },
+   {
+    "h": "Follow",
+    "lines": [
+     "- Filters: All, Pending, In progress, Accepted, Turned down, Mine.",
+     "- Statuses: Pending, Accepted, In development, In testing, Shipped, Turned down (with the reason).",
+     "- +10 points when your idea is accepted, +20 more when it ships."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "quests",
+  "group": "beta",
+  "flags": [
+   "betaScore",
+   "quests"
+  ],
+  "title": "Quests, points and leaderboard",
+  "lede": "Everything counts: quests and your feedback earn you beta points and move you up the leaderboard.",
+  "where": "Points menu at the top, or **Beta space**",
+  "sections": [
+   {
+    "h": "Quests",
+    "lines": [
+     "- 3 daily quests (+1 to +3 points): come by today, open cases, discover new photos, check in at a creator's, decraft, craft, write to a creator, offer a trade. All claimed: +3.",
+     "- 3 weekly quests (+5 to +15): open 50 cases, pull 3 Rares or better, complete a collection, close 2 trades, keep a 5-day streak… All claimed: +10.",
+     "- The quest tree: one-time challenges from +3 to +40, up to OnlyCase Master."
+    ]
+   },
+   {
+    "h": "Claim your points",
+    "lines": [
+     "1. Open the points menu (or 🎯 Quests in the Beta space). (A badge flags finished quests.)",
+     "2. Tap “Claim +N” on a quest, or “Claim all”."
+    ]
+   },
+   {
+    "h": "Score and leaderboard",
+    "lines": [
+     "- Your beta points, your level (from Newcomer to Mythic) and your rank among testers.",
+     "- The 🏆 Leaderboard shows the best testers."
+    ]
+   }
+  ]
+ }
+]

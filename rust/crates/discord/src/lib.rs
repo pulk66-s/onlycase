@@ -9,6 +9,7 @@
 //! `flags_watch`) and in `store` (the database); `bot` is the thin Discord layer on top, `web` the link page and the
 //! GitHub webhook.
 
+pub mod assistant;
 pub mod bot;
 pub mod config;
 pub mod flags_watch;
