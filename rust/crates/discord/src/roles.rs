@@ -28,8 +28,8 @@ impl ManagedRole {
     /// Name of the role on Discord (also its key in the stored setup).
     pub fn name(self) -> String {
         match self {
-            ManagedRole::Member => "OnlyCase · Member".into(),
-            ManagedRole::Creator => "OnlyCase · Creator".into(),
+            ManagedRole::Member => "OnlyCase · Member · Membre".into(),
+            ManagedRole::Creator => "OnlyCase · Creator · Créateur".into(),
             ManagedRole::Staff => "OnlyCase · Staff".into(),
             ManagedRole::Level(n) => format!("Beta · {}", Self::title(n)),
         }
@@ -39,8 +39,8 @@ impl ManagedRole {
     /// keep it.
     pub fn legacy_names(self) -> Vec<String> {
         match self {
-            ManagedRole::Member => vec!["OnlyCase · Membre".into()],
-            ManagedRole::Creator => vec!["OnlyCase · Créateur".into()],
+            ManagedRole::Member => vec!["OnlyCase · Member".into(), "OnlyCase · Membre".into()],
+            ManagedRole::Creator => vec!["OnlyCase · Creator".into(), "OnlyCase · Créateur".into()],
             ManagedRole::Staff => vec![],
             ManagedRole::Level(n) => vec![format!("Bêta · {}", Self::title(n))],
         }

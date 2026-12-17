@@ -11,7 +11,7 @@ use serenity::{
     CreateAllowedMentions, CreateButton, CreateEmbed, CreateInputText, CreateInteractionResponse,
     CreateInteractionResponseFollowup, CreateInteractionResponseMessage, CreateMessage,
     CreateModal, CreateSelectMenu, CreateSelectMenuKind, CreateSelectMenuOption, EditAttachments,
-    EditMessage, InputTextStyle, ModalInteraction,
+    EditMessage, InputTextStyle, ModalInteraction, ReactionType,
 };
 
 use super::brand::{self, Image, Tone};
@@ -120,7 +120,7 @@ impl Panel {
 /// The posted panel: English, plus the « 🇫🇷 Français » button (in the last row of buttons if there is room).
 fn public_view(p: Panel, config: &Config, s: &Setup, health: &Health) -> View {
     let mut v = view(p, Lang::En, config, s, health);
-    let french = CreateButton::new(format!("{FRENCH}{}", p.code())).label("Français").emoji(serenity::ReactionType::Unicode("🇫🇷".into())).style(ButtonStyle::Secondary);
+    let french = CreateButton::new(format!("{FRENCH}{}", p.code())).label("Français").emoji(ReactionType::Unicode("🇫🇷".into())).style(ButtonStyle::Secondary);
     match v.components.last_mut() {
         Some(CreateActionRow::Buttons(b)) if b.len() < 5 => b.push(french),
         _ => v.components.push(CreateActionRow::Buttons(vec![french])),
@@ -358,22 +358,34 @@ fn view(p: Panel, lang: Lang, config: &Config, s: &Setup, health: &Health) -> Vi
                 CreateButton::new_link(app).label("onlycase.fr").emoji('🌐'),
             ])],
         },
-        Panel::Roles => View {
-            image: brand::HEADER_ROLES,
-            embeds: vec![Extra::NOTIFICATIONS.iter().fold(
-                brand::card_for(config, brand::EPIC).title(t("🎭 Your notifications", "🎭 Tes notifications")).description(t(
-                    "By default, the server only mentions you when someone talks to you. Pick here what deserves a notification: **one click on, one click off**.",
-                    "Par défaut, le serveur ne te mentionne que si quelqu'un s'adresse à toi. Choisis ici ce qui mérite une notification : **un clic active, un autre coupe**.",
+        Panel::Roles => {
+            let button = |x: &Extra| {
+                CreateButton::new(format!("{ROLE}{}", x.key())).label(x.label(lang)).emoji(ReactionType::Unicode(x.emoji().into())).style(ButtonStyle::Secondary)
+            };
+            let card = Extra::NOTIFICATIONS.iter().fold(
+                brand::card_for(config, brand::EPIC).title(t("🎭 Your roles", "🎭 Tes rôles")).description(t(
+                    "By default, the server only mentions you when someone talks to you. Pick here what deserves a notification, and the languages you speak: **one click on, one click off**.",
+                    "Par défaut, le serveur ne te mentionne que si quelqu'un s'adresse à toi. Choisis ici ce qui mérite une notification, et les langues que tu parles : **un clic active, un autre coupe**.",
                 )),
                 |e, x| e.field(format!("{} {}", x.emoji(), x.label(lang)), format!("{}.", capitalize(x.hint(lang))), true),
-            )],
-            components: vec![CreateActionRow::Buttons(
-                Extra::NOTIFICATIONS
-                    .iter()
-                    .map(|x| CreateButton::new(format!("{ROLE}{}", x.key())).label(x.label(lang)).emoji(x.emoji()).style(ButtonStyle::Secondary))
-                    .collect(),
-            )],
-        },
+            );
+            let card = card.field(
+                t("🌍 Your languages", "🌍 Tes langues"),
+                t(
+                    "🇬🇧 **English** and/or 🇫🇷 **Français**: shown on your profile, so others know which language to use with you.",
+                    "🇬🇧 **English** et/ou 🇫🇷 **Français** : affiché sur ton profil, pour que les autres sachent dans quelle langue te parler.",
+                ),
+                false,
+            );
+            View {
+                image: brand::HEADER_ROLES,
+                embeds: vec![card],
+                components: vec![
+                    CreateActionRow::Buttons(Extra::NOTIFICATIONS.iter().map(button).collect()),
+                    CreateActionRow::Buttons(Extra::LANGUAGES.iter().map(button).collect()),
+                ],
+            }
+        }
         Panel::Commands => View {
             image: brand::HEADER_BOTS,
             embeds: vec![brand::card_for(config, brand::CYAN)
@@ -593,31 +605,37 @@ pub async fn on_component(
                 i.create_response(&ctx.http, ephemeral(brand::note(Tone::No, lang.pick("This role isn't set up yet.", "Ce rôle n'est pas encore installé.")), vec![])).await?;
                 return Ok(true);
             };
-            let reason = Some("Notifications picked in #roles");
-            let e = if i.member.as_ref().is_some_and(|m| m.roles.contains(&role)) {
+            let reason = Some("Picked in #roles");
+            let had = i.member.as_ref().is_some_and(|m| m.roles.contains(&role));
+            if had {
                 ctx.http.remove_member_role(guild, i.user.id, role, reason).await?;
-                brand::note(
-                    Tone::Info,
-                    match lang {
-                        Lang::En => format!("🔕 Off: no more **{}** mentions.", x.label(lang)),
-                        Lang::Fr => format!("🔕 C'est coupé : plus de mention **{}**.", x.label(lang)),
-                    },
-                )
             } else {
                 ctx.http.add_member_role(guild, i.user.id, role, reason).await?;
-                brand::note(
-                    Tone::Ok,
-                    match lang {
-                        Lang::En => format!("On: you'll get {}.", x.hint(lang)),
-                        Lang::Fr => format!("C'est activé : tu recevras {}.", x.hint(lang)),
-                    },
-                )
-            };
+            }
+            let (tone, text) = role_toggled(x, had, lang);
+            let e = brand::note(tone, text);
             i.create_response(&ctx.http, ephemeral(e, vec![])).await?;
         }
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// What a click in #roles did: the role was there (`had`) and is gone, or the other way round.
+fn role_toggled(x: Extra, had: bool, lang: Lang) -> (Tone, String) {
+    let language = Extra::LANGUAGES.contains(&x);
+    let name = x.label(lang);
+    let text = match (language, had, lang) {
+        (true, false, Lang::En) => format!("{} **{name}** is now on your profile.", x.emoji()),
+        (true, false, Lang::Fr) => format!("{} **{name}** est maintenant sur ton profil.", x.emoji()),
+        (true, true, Lang::En) => format!("**{name}** removed from your profile."),
+        (true, true, Lang::Fr) => format!("**{name}** retiré de ton profil."),
+        (false, false, Lang::En) => format!("On: you'll get {}.", x.hint(lang)),
+        (false, false, Lang::Fr) => format!("C'est activé : tu recevras {}.", x.hint(lang)),
+        (false, true, Lang::En) => format!("🔕 Off: no more **{name}** mentions."),
+        (false, true, Lang::Fr) => format!("🔕 C'est coupé : plus de mention **{name}**."),
+    };
+    (if had { Tone::Info } else { Tone::Ok }, text)
 }
 
 /// The ticket form was sent; `false` if the form isn't a panel's.
@@ -791,6 +809,14 @@ mod tests {
         let down = Health { incident_since: Some(1_800_000_000), ..Health::default() };
         let fr = serde_json::to_string(&view(Panel::Status, Lang::Fr, &config(), &Setup::default(), &down).embeds).unwrap();
         assert!(fr.contains("inaccessible"));
+    }
+
+    #[test]
+    fn language_roles_say_profile_not_mention() {
+        assert!(role_toggled(Extra::French, false, Lang::Fr).1.contains("profil"));
+        assert!(role_toggled(Extra::Devlog, false, Lang::En).1.contains("you'll get"));
+        let rows = serde_json::to_string(&public_view(Panel::Roles, &config(), &Setup::default(), &Health::default()).components).unwrap();
+        assert!(rows.contains("panel:role:lang-fr") && rows.contains("panel:role:lang-en"));
     }
 
     #[test]

@@ -25,7 +25,7 @@ fn target(d: &Draft) -> Chan {
 
 fn target_name(d: &Draft) -> &'static str {
     if d.kind == "announcement" {
-        "#announcements"
+        "#news-annonces"
     } else {
         "#devlog"
     }
@@ -33,7 +33,7 @@ fn target_name(d: &Draft) -> &'static str {
 
 /// The public form of a draft.
 pub fn public_embed(d: &Draft) -> CreateEmbed {
-    let (colour, label) = if d.kind == "announcement" { (super::brand::GOLD, "📣 Announcement") } else { (super::brand::DEEP, "🛠️ Devlog") };
+    let (colour, label) = if d.kind == "announcement" { (super::brand::GOLD, "📣 Announcement · Annonce") } else { (super::brand::DEEP, "🛠️ Devlog") };
     let mut e = CreateEmbed::new().author(serenity::CreateEmbedAuthor::new(label)).title(&d.title).colour(colour).timestamp(serenity::Timestamp::now());
     if !d.body.is_empty() {
         e = e.description(&d.body);
@@ -68,14 +68,14 @@ fn staff_embed(d: &Draft, site_host: &str, footer: &str) -> CreateEmbed {
 
 fn buttons(id: &str) -> Vec<CreateActionRow> {
     vec![CreateActionRow::Buttons(vec![
-        CreateButton::new(format!("{PREFIX}publish:{id}")).label("Publish").style(ButtonStyle::Success),
-        CreateButton::new(format!("{PREFIX}edit:{id}")).label("Edit").style(ButtonStyle::Primary),
-        CreateButton::new(format!("{PREFIX}ignore:{id}")).label("Ignore").style(ButtonStyle::Secondary),
+        CreateButton::new(format!("{PREFIX}publish:{id}")).label("Publish · Publier").style(ButtonStyle::Success),
+        CreateButton::new(format!("{PREFIX}edit:{id}")).label("Edit · Modifier").style(ButtonStyle::Primary),
+        CreateButton::new(format!("{PREFIX}ignore:{id}")).label("Ignore · Ignorer").style(ButtonStyle::Secondary),
     ])]
 }
 
 fn pending_footer(d: &Draft) -> String {
-    format!("Draft for {} ({}) · nothing is public before « Publish »", target_name(d), d.source_ref)
+    format!("Draft for {} ({}) · nothing is public before « Publish » · rien n'est public avant « Publier »", target_name(d), d.source_ref)
 }
 
 /// Shows a pending draft in the staff channel (once).
@@ -137,7 +137,7 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
                 let list: Vec<String> = leaks.iter().map(|l| l.explain(lang)).collect();
                 let text = match lang {
                     Lang::En => format!("Can't publish: the text contains {}. Click « Edit » to fix it.", list.join(", ")),
-                    Lang::Fr => format!("Impossible de publier : le texte contient {}. Clique sur « Edit » pour le corriger.", list.join(", ")),
+                    Lang::Fr => format!("Impossible de publier : le texte contient {}. Clique sur « Modifier » pour le corriger.", list.join(", ")),
                 };
                 reply(ctx, i, text).await?;
                 return Ok(true);
@@ -166,7 +166,7 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
             match channel.send_message(&ctx.http, msg).await {
                 Ok(m) => {
                     store::set_published_message(&data.platform, &d.id, &m.id.to_string()).await?;
-                    let footer = format!("Published in {} by {}", target_name(&d), i.user.name);
+                    let footer = format!("✅ Published · Publié · {} · {}", target_name(&d), i.user.name);
                     i.create_response(
                         &ctx.http,
                         CreateInteractionResponse::UpdateMessage(CreateInteractionResponseMessage::new().embed(public_embed(&d).footer(CreateEmbedFooter::new(footer))).components(vec![])),
@@ -185,7 +185,7 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
         }
         "ignore" => {
             if store::decide_draft(&data.platform, &d.id, "IGNORED", &who.to_string()).await?.is_some() {
-                let footer = format!("Ignored by {}", i.user.name);
+                let footer = format!("Ignored · Ignoré · {}", i.user.name);
                 i.create_response(
                     &ctx.http,
                     CreateInteractionResponse::UpdateMessage(CreateInteractionResponseMessage::new().embed(public_embed(&d).footer(CreateEmbedFooter::new(footer))).components(vec![])),
@@ -236,7 +236,7 @@ pub async fn on_modal(ctx: &serenity::Context, data: &Data, m: &ModalInteraction
         return Ok(true);
     }
     let Some(d) = store::get_draft(&data.platform, id).await? else { return Ok(true) };
-    let footer = format!("{} · edited by {}", pending_footer(&d), m.user.name);
+    let footer = format!("{} · ✏️ {}", pending_footer(&d), m.user.name);
     m.create_response(
         &ctx.http,
         CreateInteractionResponse::UpdateMessage(CreateInteractionResponseMessage::new().embed(staff_embed(&d, &data.config.site_host(), &footer)).components(buttons(&d.id))),

@@ -504,7 +504,7 @@ async fn notify(ctx: &Context<'_>, user: &User, colour: u32, title: (&str, &str)
     }
 }
 
-/// One line of the moderation log, as a card (staff channel: English).
+/// One line of the moderation log, as a card (labels in both languages).
 async fn log(
     ctx: &Context<'_>,
     colour: u32,
@@ -516,12 +516,12 @@ async fn log(
     let mut e = brand::card(ctx.data(), colour)
         .author(CreateEmbedAuthor::new(target.name.clone()).icon_url(target.face()))
         .title(title)
-        .field("Member", target.id.mention().to_string(), true)
-        .field("By", ctx.author().id.mention().to_string(), true);
+        .field("Member · Membre", target.id.mention().to_string(), true)
+        .field("By · Par", ctx.author().id.mention().to_string(), true);
     if let Some(x) = extra {
-        e = e.field("Length", x, true);
+        e = e.field("Length · Durée", x, true);
     }
-    e = e.field("Reason", reason, false).timestamp(Timestamp::now());
+    e = e.field("Reason · Raison", reason, false).timestamp(Timestamp::now());
     post(
         ctx.serenity_context(),
         ctx.data(),
@@ -596,7 +596,7 @@ pub async fn warn(
         &reason,
     )
     .await;
-    log(&ctx, brand::WARN, "⚠️ Warning", &member, &reason, None).await;
+    log(&ctx, brand::WARN, "⚠️ Warning · Avertissement", &member, &reason, None).await;
     tell(
         &ctx,
         Tone::Ok,
@@ -675,7 +675,7 @@ pub async fn timeout(
         &reason,
     )
     .await;
-    log(&ctx, brand::WARN, "⏸️ Timeout", &member, &reason, Some(lang::minutes(minutes, Lang::En))).await;
+    log(&ctx, brand::WARN, "⏸️ Timeout · Exclusion", &member, &reason, Some(lang::minutes(minutes, Lang::En))).await;
     let done = match lang {
         Lang::En => format!("{} is timed out for {}.", member.name, lang::minutes(minutes, lang)),
         Lang::Fr => format!("{} est exclu pour {}.", member.name, lang::minutes(minutes, lang)),
@@ -728,7 +728,7 @@ pub async fn kick(
         None,
     )
     .await?;
-    log(&ctx, brand::ERR, "👢 Kick", &member, &reason, None).await;
+    log(&ctx, brand::ERR, "👢 Kick · Expulsion", &member, &reason, None).await;
     let done = match lang {
         Lang::En => format!("{} is kicked.", member.name),
         Lang::Fr => format!("{} est expulsé.", member.name),
@@ -790,7 +790,7 @@ pub async fn ban(
         None,
     )
     .await?;
-    log(&ctx, brand::ERR, "🔨 Ban", &member, &reason, None).await;
+    log(&ctx, brand::ERR, "🔨 Ban · Bannissement", &member, &reason, None).await;
     let done = match lang {
         Lang::En => format!("{} is banned from the Discord server. Their OnlyCase account isn't touched.", member.name),
         Lang::Fr => format!("{} est banni du serveur Discord. Son compte OnlyCase n'est pas touché.", member.name),
@@ -830,7 +830,7 @@ pub async fn unban(
         None,
     )
     .await?;
-    log(&ctx, brand::OK, "🕊️ Unban", &member, &reason, None).await;
+    log(&ctx, brand::OK, "🕊️ Unban · Débannissement", &member, &reason, None).await;
     let done = match lang {
         Lang::En => format!("{} is no longer banned.", member.name),
         Lang::Fr => format!("{} n'est plus banni.", member.name),
@@ -925,20 +925,20 @@ pub async fn report(ctx: Context<'_>, message: serenity::Message) -> Result<(), 
     let excerpt: String = message.content.chars().take(400).collect();
     let e = brand::card(ctx.data(), brand::ERR)
         .author(CreateEmbedAuthor::new(message.author.name.clone()).icon_url(message.author.face()))
-        .title("🚩 Message reported")
+        .title("🚩 Message reported · Message signalé")
         .description(if excerpt.is_empty() {
-            "*(no text)*".to_string()
+            "*(no text · sans texte)*".to_string()
         } else {
             format!("> {}", excerpt.replace('\n', "\n> "))
         })
-        .field("Author", message.author.id.mention().to_string(), true)
-        .field("Reported by", ctx.author().id.mention().to_string(), true)
-        .field("Channel", message.channel_id.mention().to_string(), true)
+        .field("Author · Auteur", message.author.id.mention().to_string(), true)
+        .field("Reported by · Signalé par", ctx.author().id.mention().to_string(), true)
+        .field("Channel · Salon", message.channel_id.mention().to_string(), true)
         .timestamp(Timestamp::now());
     let rows = vec![CreateActionRow::Buttons(vec![CreateButton::new_link(
         message.link(),
     )
-    .label("See the message")
+    .label("See the message · Voir le message")
     .emoji('🔎')])];
     post(
         ctx.serenity_context(),

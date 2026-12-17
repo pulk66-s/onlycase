@@ -4,8 +4,8 @@ Un bot en Rust (`rust/crates/discord`, binaire `onlycase-discord`) pour le serve
 (`1582460031658627232`). Il fait deux choses :
 
 1. **Gérer la communauté** : accueil, comptes liés et rôles, modération, tickets de support.
-2. **Relayer le travail fait sur OnlyCase** : brouillons pour `#devlog` (PR fusionnées) et `#announcements` (flags activés),
-   que l'équipe publie ou ignore, et incidents dans `#status`.
+2. **Relayer le travail fait sur OnlyCase** : brouillons pour `#devlog` (PR fusionnées) et `#news-annonces` (flags activés),
+   que l'équipe publie ou ignore, et incidents dans `#status-statut`.
 
 ## Langues : anglais d'abord, français aussi
 
@@ -18,12 +18,17 @@ Choix de Hugo (17/12/2026) : serveur bilingue, l'anglais en premier (`src/lang.r
   `/unlink` = `/delier`, `/account` = `/moncompte`, `/close` = `/fermer`, `/warn` = `/avertir`, `/timeout` = `/exclure`,
   `/kick` = `/expulser`, `/ban` = `/bannir`, `/unban` = `/debannir`, `/status` = `/etat` (paramètres traduits aussi).
 - **Ce que tout le monde lit** est en anglais avec le français juste en dessous (ligne 🇫🇷 en italique) : carte d'accueil,
-  `#status`, fermeture de ticket, messages privés de sanction, alertes du staff, message AutoMod.
+  `#status-statut`, fermeture de ticket, messages privés de sanction, alertes du staff, message AutoMod.
 - **Les panneaux** sont en anglais, avec un bouton **🇫🇷 Français** qui montre au membre qui clique la version française
   complète (menu de tickets compris).
 - **`#🇫🇷・français`** : salon des francophones ; `#general` est en anglais. Les tickets se font dans la langue du membre.
 - **Brouillons** : à écrire en anglais puis en français, sur des lignes qui commencent par 🇫🇷 (rappel dans `#staff`).
-- Restent en anglais seul : noms des salons et des rôles, bannières, libellés du journal `#mod-log`, résumé de `/setup`.
+- **Le serveur lui-même** est bilingue : noms des salons, catégories et rôles en anglais et en français quand les mots
+  diffèrent (`📜・rules-règles`, `💬 Community · Communauté`, `OnlyCase · Member · Membre`), bannières avec un sous-titre
+  français, libellés de `#mod-log` et `#staff` dans les deux langues, écran d'accueil bilingue.
+- **Rôles de langue** `🇬🇧 English` et `🇫🇷 Français`, à choisir (l'un, l'autre ou les deux) dans `#roles-rôles` : affichés sur
+  le profil, pour savoir dans quelle langue parler à quelqu'un.
+- Reste en anglais seul : le compte rendu de `/setup` (liste technique pour l'admin), les titres de niveaux bêta.
 
 Le passage au bilingue (`LAYOUT_VERSION` 5, `SETTINGS_VERSION` 3) **renomme** les salons, rôles, tags du forum et règles
 AutoMod existants (retrouvés par leurs anciens noms français) : rien n'est recréé, les membres gardent leurs rôles.
@@ -34,7 +39,7 @@ AutoMod existants (retrouvés par leurs anciens noms français) : rien n'est rec
   images du bot sont ses visuels de marque (bannières, avatar), compilés dans le binaire (`rust/crates/discord/assets/`).
 - **Aucun achat, ouverture, craft ou échange** : tout ce qui touche à l'argent ou aux tirages reste sur le site (âge
   vérifié, limites, auto-exclusion, règles par pays).
-- **Rien de public sans un clic humain**, sauf les incidents de `#status` (faits bruts). Un brouillon qui contient une
+- **Rien de public sans un clic humain**, sauf les incidents de `#status-statut` (faits bruts). Un brouillon qui contient une
   adresse e-mail, une IP, un secret ou un lien hors du site **ne peut pas être publié** (`src/sensitive.rs`).
 - **Aucune action sur le site depuis Discord** : un ban Discord ne touche pas le compte OnlyCase (le staff est prévenu).
   Dans l'autre sens, un compte banni sur le site est banni de Discord.
@@ -50,8 +55,8 @@ concerne que le serveur Discord. Les liaisons existantes restent ; `/unlink` mar
 
 | Rôle | Condition |
 |---|---|
-| `OnlyCase · Member` | compte lié, e-mail vérifié, case « 18 ans » cochée, âge vérifié (si le flag `ageVerification` est actif), ni banni ni supprimé |
-| `OnlyCase · Creator` | + profil créateur actif et identité vérifiée (KYC) |
+| `OnlyCase · Member · Membre` | compte lié, e-mail vérifié, case « 18 ans » cochée, âge vérifié (si le flag `ageVerification` est actif), ni banni ni supprimé |
+| `OnlyCase · Creator · Créateur` | + profil créateur actif et identité vérifiée (KYC) |
 | `OnlyCase · Staff` | + rôle ADMIN sur le site |
 | `Beta · <titre>` | + niveau bêta (`level_of` des points bêta), si le flag `betaScore` est actif |
 
@@ -62,21 +67,21 @@ les autres. Synchronisation : à la liaison, à l'arrivée d'un membre lié, et 
 
 | Catégorie | Salons | Accès |
 |---|---|---|
-| ✦ OnlyCase | `👋・welcome`, `📜・rules`, `🎭・roles`, `📣・announcements` (salon d'annonces, que d'autres serveurs peuvent suivre), `🛠️・devlog`, `📡・status`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
-| 💬 Community | `💬・general` (en anglais), `🙋・introductions`, `💡・suggestions` (forum : étiquettes Idea · Idée, Bug, et Doing · En cours / Accepted · Adoptée / Declined · Refusée posées par le staff ; vote 👍), `😄・off-topic`, `🇫🇷・français` | membres liés |
-| 💬 Community | `🛟・support` | tout le monde lit (un mineur ne peut pas lier son compte mais peut avoir besoin d'aide) ; on n'écrit que dans son ticket (fil privé) |
-| 🤖 Bots | `🤖・commands` | tout le monde lit et tape les commandes (`/link` doit marcher avant la liaison) ; les membres liés écrivent |
-| 🤖 Bots | `🎲・games` | membres liés |
-| 🔊 Voice | `🔊 Hangout`, `🎮 Gaming` | membres liés |
-| 🔊 Voice | `🎤 Stage` | membres liés écoutent et demandent la parole ; le staff parle et modère (rendre muet, déplacer, inviter à parler), comme dans les autres salons vocaux |
+| ✦ OnlyCase | `👋・welcome-bienvenue`, `📜・rules-règles`, `🎭・roles-rôles`, `📣・news-annonces` (salon d'annonces, que d'autres serveurs peuvent suivre), `🛠️・devlog`, `📡・status-statut`, `💡・faq` | tout le monde lit, personne n'écrit (sauf le bot et les admins) |
+| 💬 Community · Communauté | `💬・general` (en anglais), `🙋・introductions-présentations`, `💡・suggestions` (forum : étiquettes Idea · Idée, Bug, et Doing · En cours / Accepted · Adoptée / Declined · Refusée posées par le staff ; vote 👍), `😄・off-topic-détente`, `🇫🇷・français` | membres liés |
+| 💬 Community · Communauté | `🛟・support` | tout le monde lit (un mineur ne peut pas lier son compte mais peut avoir besoin d'aide) ; on n'écrit que dans son ticket (fil privé) |
+| 🤖 Bots | `🤖・commands-commandes` | tout le monde lit et tape les commandes (`/link` doit marcher avant la liaison) ; les membres liés écrivent |
+| 🤖 Bots | `🎲・games-jeux` | membres liés |
+| 🔊 Voice · Vocal | `🔊 Hangout · Discussion`, `🎮 Gaming · Jeux` | membres liés |
+| 🔊 Voice · Vocal | `🎤 Stage · Scène` | membres liés écoutent et demandent la parole ; le staff parle et modère (rendre muet, déplacer, inviter à parler), comme dans les autres salons vocaux |
 | 🛡️ Staff | `🛡️・staff`, `📋・mod-log`, `🔔・discord` (messages de Discord aux modérateurs) | staff |
 | 🛡️ Staff | `🤖・console` | le propriétaire du serveur et le bot seulement : pour taper les commandes au calme |
 
-Salon d'annonces, forum et scène demandent le mode Communauté : avant lui, `#announcements` est un salon texte (converti
+Salon d'annonces, forum et scène demandent le mode Communauté : avant lui, `#news-annonces` est un salon texte (converti
 ensuite) et les deux autres attendent.
 
-Rôles en plus de ceux du compte : `🔔 Announcements`, `🛠️ Devlog`, `📡 Status`, `🎉 Events` (chacun les active ou les coupe
-d'un clic dans `#roles` ; mentionnés à la publication d'une annonce, d'un devlog, et quand le site tombe ou revient) et
+Rôles en plus de ceux du compte : `🔔 Announcements · Annonces`, `🛠️ Devlog`, `📡 Status · Statut`, `🎉 Events · Événements` (chacun les active ou les coupe
+d'un clic dans `#roles-rôles` ; mentionnés à la publication d'une annonce, d'un devlog, et quand le site tombe ou revient) et
 `🤖 Bots`, affiché à part dans la liste des membres, que le bot donne à chaque bot du serveur (à son arrivée et à chaque
 mise en place).
 
@@ -94,11 +99,11 @@ signalés dans `#mod-log`, staff exempté).
 
 ## Panneaux et visuels
 
-En tête de `#welcome`, `#rules`, `#roles`, `#announcements`, `#devlog`, `#status`, `#faq`, `#support` et `#commands`, le bot poste un panneau :
+En tête de `#welcome-bienvenue`, `#rules-règles`, `#roles-rôles`, `#news-annonces`, `#devlog`, `#status-statut`, `#faq`, `#support` et `#commands-commandes`, le bot poste un panneau :
 une bannière aux couleurs du site, un embed et des boutons (« Link my account », « My account », menu « Open a
 ticket », liens vers le site et l'aide, « 🇫🇷 Français »). Un panneau est posté une fois puis **modifié sur place** quand son texte ou son
 image change (empreintes dans `DiscordState` « panels ») ; supprimé à la main, il revient au passage suivant. Le panneau de
-`#status` suit l'état du site.
+`#status-statut` suit l'état du site.
 
 Tous les messages du bot sont des embeds aux couleurs d'OnlyCase (`src/bot/brand.rs`) : accueil de chaque arrivant
 (carte avec son avatar et son rang), tickets, journal de modération, messages privés de sanction, signalements, statut.
@@ -133,18 +138,18 @@ Visuels : `deploy/discord/brand/` (gabarits HTML, police Schibsted Grotesk sous 
 
 La suppression d'un compte OnlyCase supprime sa liaison (TS et Rust) ; le bot retire les rôles au passage suivant.
 
-## Brouillons (`#devlog`, `#announcements`)
+## Brouillons (`#devlog`, `#news-annonces`)
 
 - **`#devlog`** : le webhook GitHub (`pull_request`) d'une PR **fusionnée dans `main`** crée un brouillon (titre sans le
   préfixe `feat:`, premier paragraphe de la description). Ignorées : `chore`, `ci`, `test`, `build`, `style`, `refactor`,
   et toute PR avec le label `no-devlog`.
-- **`#announcements`** : un flag qui passe à **actif** crée un brouillon (pas au premier démarrage du bot : il apprend l'état).
+- **`#news-annonces`** : un flag qui passe à **actif** crée un brouillon (pas au premier démarrage du bot : il apprend l'état).
   Les flags internes (ceux que la newsletter ignore, plus `discord`) ne font rien. Le texte vient de la description du
   flag, écrite pour l'admin en anglais : **à réécrire** avant de publier.
 - Dans `#staff` : **Publier** (vérifie le texte, puis publie une seule fois même si deux personnes cliquent),
   **Modifier** (formulaire titre et texte), **Ignorer**.
 
-## `#status`
+## `#status-statut`
 
 Le bot appelle `DISCORD_HEALTH_URL` (par défaut la page d'accueil) chaque minute. Après 3 échecs d'affilée :
 « 🔴 OnlyCase est inaccessible depuis HH:MM » ; après 2 succès : « 🟢 de nouveau accessible, interruption : N min ». Un
