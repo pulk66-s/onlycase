@@ -15,22 +15,11 @@ pub fn parse_duration(s: &str) -> Option<i64> {
         "" | "m" | "min" | "mn" => 1,
         "h" => 60,
         "j" | "d" => 24 * 60,
-        "sem" | "w" => 7 * 24 * 60,
+        "sem" | "w" | "wk" => 7 * 24 * 60,
         _ => return None,
     };
     let minutes = n.checked_mul(per)?;
     (1..=MAX_TIMEOUT_MINUTES).contains(&minutes).then_some(minutes)
-}
-
-/// « 10 min », « 2 h », « 3 j ».
-pub fn minutes_fr(m: i64) -> String {
-    if m % (24 * 60) == 0 {
-        format!("{} j", m / (24 * 60))
-    } else if m % 60 == 0 {
-        format!("{} h", m / 60)
-    } else {
-        format!("{m} min")
-    }
 }
 
 /// Unix milliseconds a Discord account was created at, read from its id (snowflake).
@@ -89,13 +78,11 @@ mod tests {
         assert_eq!(parse_duration("1j"), Some(1440));
         assert_eq!(parse_duration("1D"), Some(1440));
         assert_eq!(parse_duration("2sem"), Some(20160));
+        assert_eq!(parse_duration("1w"), Some(10080));
         assert_eq!(parse_duration("28j"), Some(MAX_TIMEOUT_MINUTES));
         for bad in ["29j", "0", "", "h", "-5m", "5y", "99999999999999999999m"] {
             assert_eq!(parse_duration(bad), None, "{bad}");
         }
-        assert_eq!(minutes_fr(10), "10 min");
-        assert_eq!(minutes_fr(120), "2 h");
-        assert_eq!(minutes_fr(2880), "2 j");
     }
 
     #[test]

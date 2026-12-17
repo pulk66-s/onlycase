@@ -28,11 +28,26 @@ impl ManagedRole {
     /// Name of the role on Discord (also its key in the stored setup).
     pub fn name(self) -> String {
         match self {
-            ManagedRole::Member => "OnlyCase · Membre".into(),
-            ManagedRole::Creator => "OnlyCase · Créateur".into(),
+            ManagedRole::Member => "OnlyCase · Member · Membre".into(),
+            ManagedRole::Creator => "OnlyCase · Creator · Créateur".into(),
             ManagedRole::Staff => "OnlyCase · Staff".into(),
-            ManagedRole::Level(n) => format!("Bêta · {}", LEVEL_TITLES[(n.clamp(1, LEVEL_TITLES.len() as u8) - 1) as usize]),
+            ManagedRole::Level(n) => format!("Beta · {}", Self::title(n)),
         }
+    }
+
+    /// Names of earlier layouts (French until 17/12/2026): /setup finds the role by them and renames it, so members
+    /// keep it.
+    pub fn legacy_names(self) -> Vec<String> {
+        match self {
+            ManagedRole::Member => vec!["OnlyCase · Member".into(), "OnlyCase · Membre".into()],
+            ManagedRole::Creator => vec!["OnlyCase · Creator".into(), "OnlyCase · Créateur".into()],
+            ManagedRole::Staff => vec![],
+            ManagedRole::Level(n) => vec![format!("Bêta · {}", Self::title(n))],
+        }
+    }
+
+    fn title(n: u8) -> &'static str {
+        LEVEL_TITLES[(n.clamp(1, LEVEL_TITLES.len() as u8) - 1) as usize]
     }
 }
 
@@ -136,7 +151,8 @@ mod tests {
             desired(&a, STRICT),
             BTreeSet::from([ManagedRole::Member, ManagedRole::Creator, ManagedRole::Staff, ManagedRole::Level(4)])
         );
-        assert_eq!(ManagedRole::Level(4).name(), "Bêta · Bug hunter");
+        assert_eq!(ManagedRole::Level(4).name(), "Beta · Bug hunter");
+        assert_eq!(ManagedRole::Level(4).legacy_names(), ["Bêta · Bug hunter"]);
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! The OnlyCase Discord bot (docs/DISCORD.md).
 //!
 //! Community management (welcome, linked accounts and their roles, moderation, tickets) and the public echo of the work
-//! on OnlyCase (#devlog and #annonces drafts a moderator publishes, incidents in #statut). The bot never shows a photo
+//! on OnlyCase (#devlog and #announcements drafts a moderator publishes, incidents in #status). English first, French
+//! as well (`lang`). The bot never shows a photo
 //! and never sells, opens or crafts anything: everything that touches money or draws stays on the site.
 //!
 //! The rules live in modules without Discord (`roles`, `link_token`, `sensitive`, `health`, `github`, `guard`,
@@ -14,6 +15,7 @@ pub mod flags_watch;
 pub mod github;
 pub mod guard;
 pub mod health;
+pub mod lang;
 pub mod link_token;
 pub mod roles;
 pub mod sensitive;
