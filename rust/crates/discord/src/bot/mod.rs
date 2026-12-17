@@ -4,6 +4,7 @@
 pub mod brand;
 pub mod commands;
 pub mod drafts;
+pub mod game;
 pub mod jobs;
 pub mod panels;
 pub mod setup;
@@ -236,7 +237,7 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
         }
         FullEvent::InteractionCreate { interaction } => {
             if let Some(i) = interaction.as_message_component() {
-                if !panels::on_component(ctx, data, i).await? {
+                if !game::on_component(ctx, data, i).await? && !panels::on_component(ctx, data, i).await? {
                     drafts::on_button(ctx, data, i).await?;
                 }
             } else if let Some(m) = interaction.as_modal_submit() {

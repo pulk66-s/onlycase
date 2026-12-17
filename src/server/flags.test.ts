@@ -53,7 +53,7 @@ describe("feature flags", () => {
   it("lists the 39 flags, all on by default but ageGate, mcp, retentionPurge, onboardingTips, privateMedia, combat, shardsOnDecraftOnly, lang_es, modelReleases, clientErrors, storageQuota, twoFactor, loginAlerts, subscriptionCancellation, excludeHiddenFromDraws, dsa, retainDeletedIdentity, newsletter, jurisdictions, discord, caseCovers and sponsored", async () => {
     const list = await listFlags();
     expect(list).toHaveLength(39);
-    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity", "newsletter", "jurisdictions", "discord", "caseCovers", "sponsored"]);
+    expect(list.filter((f) => !f.default).map((f) => f.key)).toEqual(["ageGate", "mcp", "retentionPurge", "onboardingTips", "privateMedia", "combat", "shardsOnDecraftOnly", "lang_es", "modelReleases", "clientErrors", "storageQuota", "twoFactor", "loginAlerts", "subscriptionCancellation", "excludeHiddenFromDraws", "dsa", "retainDeletedIdentity", "newsletter", "jurisdictions", "discord", "caseCovers", "sponsored", "discordGame"]);
     expect(list.at(-1)).toMatchObject({ key: "sponsored", label: "Sponsored slots", enabled: false });
   });
 

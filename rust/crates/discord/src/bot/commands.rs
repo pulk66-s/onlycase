@@ -1013,6 +1013,7 @@ pub fn all() -> Vec<poise::Command<super::Shared, Error>> {
         unlink(),
         account(),
         ticket(),
+        super::game::play(),
         close(),
         warn(),
         timeout(),
