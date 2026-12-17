@@ -13,7 +13,7 @@
 # Checks (thresholds in /etc/default/onlycase-monitor, see deploy/monitor/onlycase-monitor.default):
 #   nginx_5xx       5xx answers in the nginx access log (combined format) over the last NGINX_5XX_WINDOW_MIN minutes,
 #                   read from a byte-offset cursor (inode + offset), following a rotation to <log>.1;
-#   journal_errors  « Failed to proxy », « EPROTO », « ⨯ » or « [identity-retention] » in journalctl -u 'onlycase@*', read after a journald cursor;
+#   journal_errors  « Failed to proxy », « EPROTO », « ⨯ », « [identity-retention] » or « [bad-rarities] » in journalctl -u 'onlycase@*', read after a journald cursor;
 #   restarts        automatic restarts after a crash only, over RESTART_WINDOW_MIN: « <unit>: Scheduled restart job »
 #                   lines (systemd logs them for Restart= only, never for a systemctl start/stop/restart, so never for
 #                   onlycase-deploy), or NRestarts of the live instance going up (same restarts: max of the two per pass);
@@ -254,11 +254,14 @@ read_journal() {
   # restart counter is at N. », one per automatic restart. « Main process exited », « Failed with result », « Started »
   # and « Stopped » are not counted: a crash counts once, a deploy's start or stop never. The app's « [client-error] »
   # lines (browser errors, flag clientErrors) are counted apart, never as journal errors whatever their message says;
-  # their samples come after a « @@client » line.
+  # their samples come after a « @@client » line. The app's « [request-error] » lines (src/instrumentation.ts: the method
+  # and path of a request Next failed, printed next to Next's own « ⨯ » line, which has no URL) join the samples, at most
+  # three, never the count.
   out=$(journalctl "${JOURNAL_ARGS[@]}" "${from[@]}" --cursor-file="$cf" -o cat -q --no-pager 2>&1 \
     | awk '
       /\[client-error\] / { c++; if (c <= 3) cs = cs "\n    " substr($0, 1, 240); next }
-      /Failed to proxy|EPROTO|⨯|\[identity-retention\] / { e++; if (e <= 3) s = s "\n    " substr($0, 1, 240) }
+      /\[request-error\] / { if (r < 3) { r++; s = s "\n    " substr($0, 1, 240) }; next }
+      /Failed to proxy|EPROTO|⨯|\[identity-retention\] |\[bad-rarities\] / { e++; if (e <= 3) s = s "\n    " substr($0, 1, 240) }
       /: Scheduled restart job/ { st++ }
       END { printf "%d %d %d%s\n@@client%s\n", e, st, c, s, cs }') || rc=$?
   if (( rc != 0 )); then
@@ -324,7 +327,7 @@ check_journal_errors() {
   [[ -n $J_NOTE ]] && { RESULT=skip; return; }
   bucket_add journal_errors "$J_ERRORS" "$JOURNAL_WINDOW_MIN"; sum=$BSUM
   if (( sum >= JOURNAL_ERRORS_THRESHOLD )); then
-    RESULT=bad DETAIL="$sum ligne(s) « Failed to proxy », « EPROTO », « ⨯ » ou « [identity-retention] » en $JOURNAL_WINDOW_MIN min (journalctl ${JOURNAL_ARGS[*]})"
+    RESULT=bad DETAIL="$sum ligne(s) « Failed to proxy », « EPROTO », « ⨯ », « [identity-retention] » ou « [bad-rarities] » en $JOURNAL_WINDOW_MIN min (journalctl ${JOURNAL_ARGS[*]})"
     if [[ -n $J_SAMPLES ]]; then DETAIL+=$'\n'"  dernières :"$'\n'"$J_SAMPLES"; fi
   fi
 }

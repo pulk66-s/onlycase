@@ -1,5 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { parseTiers } from "@/lib/rarity";
+import { tiersOrNull } from "@/lib/rarity";
 import { prisma } from "./db";
 import { BOT_PREFIX } from "@/lib/demo";
 import { AppError } from "./errors";
@@ -62,12 +62,16 @@ export async function getPublicCreator(handle: string) {
     },
   });
   if (!c) throw new AppError("NOT_FOUND");
-  const series = c.series.map((s) => ({
-    slug: s.slug, title: s.title, description: s.description, createdAt: s.createdAt,
-    photoCount: s.photos.length, hasBonus: s._count.photos > 0,
-    tiers: parseTiers(s.rarities).map((t) => ({ label: t.label, color: t.color, count: s.photos.filter((p) => p.rarity === t.key).length })),
-    cases: s.cases,
-  }));
+  // A collection whose stored rarities are invalid is left out (logged), not the whole page.
+  const series = c.series.flatMap((s) => {
+    const tiers = tiersOrNull(s.rarities, `collection ${s.slug}`);
+    return tiers ? [{
+      slug: s.slug, title: s.title, description: s.description, createdAt: s.createdAt,
+      photoCount: s.photos.length, hasBonus: s._count.photos > 0,
+      tiers: tiers.map((t) => ({ label: t.label, color: t.color, count: s.photos.filter((p) => p.rarity === t.key).length })),
+      cases: s.cases,
+    }] : [];
+  });
   const prices = series.flatMap((s) => s.cases.map((x) => x.priceCents));
   return {
     handle: c.handle, displayName: c.displayName, bio: c.bio, verified: c.kycVerifiedAt !== null, demo: isDemo(c.displayName),

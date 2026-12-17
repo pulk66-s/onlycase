@@ -33,6 +33,19 @@ export const tiersSchema = z.array(tierSchema).min(MIN_TIERS).max(MAX_TIERS).ref
 );
 export const parseTiers = (raw: unknown): Tier[] => tiersSchema.parse(raw);
 
+/**
+ * `parseTiers` for the readers that list many collections (search, creator pages, marketplace): one collection whose
+ * stored rarities fail the schema is left out of the list instead of failing it whole (2026-12-08: one demo label over
+ * the limit broke the search and every creator page). It is logged as `[bad-rarities]`, which the monitor's
+ * journal_errors check counts, so the bad row is still reported. `where` names the collection (never personal data).
+ */
+export function tiersOrNull(raw: unknown, where: string): Tier[] | null {
+  const r = tiersSchema.safeParse(raw);
+  if (r.success) return r.data;
+  console.error(`[bad-rarities] ${where}: ${r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+  return null;
+}
+
 /** Effects level (0 = subtle ... 4 = legendary) of a rarity: the highest always triggers the maximum effects. */
 export const fxLevel = (index: number, count: number) => (count <= 1 ? 0 : Math.round((index * 4) / (count - 1)));
 
