@@ -26,7 +26,7 @@ use crate::store;
 pub const LAYOUT_VERSION: u32 = 5;
 const LAYOUT_KEY: &str = "layout";
 /// Bump when `guild_settings` changes; applied once the bot may (« Gérer le serveur »), even if granted later.
-pub const SETTINGS_VERSION: u32 = 3;
+pub const SETTINGS_VERSION: u32 = 4;
 const SETTINGS_KEY: &str = "guild-settings";
 
 /// The server's description (Community mode).
@@ -780,15 +780,23 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
     .into_iter()
     .filter_map(|(c, text, emoji)| s.channel(c).map(|id| CreateGuildWelcomeChannel::new(id, text.into()).emoji(GuildWelcomeChannelEmoji::Unicode(emoji.into()))))
     .collect();
+    let mut welcome_ok = false;
     let welcome_screen = if !community {
         Ok(None)
     } else {
         guild.edit_welcome_screen(&ctx.http, EditGuildWelcomeScreen::new().enabled(true).description(WELCOME_DESCRIPTION).set_welcome_channels(welcome)).await.map(Some)
     };
     match welcome_screen {
-        Ok(Some(_)) => done.push("welcome screen".into()),
+        Ok(Some(_)) => {
+            welcome_ok = true;
+            done.push("welcome screen".into())
+        }
         Ok(None) => {}
-        Err(e) => tracing::warn!("welcome screen: {e}"),
+        // Not marked as done: tried again at the next start.
+        Err(e) => {
+            tracing::warn!("welcome screen: {e}");
+            done.push(format!("welcome screen refused by Discord: {e}"));
+        }
     }
 
     // AutoMod: one rule of each kind Discord allows, only if the server has none of that kind yet.
@@ -828,16 +836,17 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
             Err(e) => tracing::warn!("automod {name}: {e}"),
         }
     }
-    Ok(Some((done, community)))
+    Ok(Some((done, community && welcome_ok)))
 }
 
-/// The welcome screen's channels: (channel, description of 42 characters at most, emoji).
+/// The welcome screen's channels: (channel, description of 42 characters at most, emoji). Discord refuses a channel
+/// that everyone can't read (see the test): never a members' channel such as #🇫🇷・français.
 const WELCOME_CHANNELS: [(Chan, &str, &str); 5] = [
     (Chan::Rules, "Read first · À lire en premier", "📜"),
     (Chan::Announcements, "What's new · Les nouveautés", "📣"),
     (Chan::Commands, "/link your account · /lier ton compte", "🤖"),
     (Chan::Support, "Need help? · Besoin d'aide ?", "🛟"),
-    (Chan::French, "Francophones : c'est par ici", "🇫🇷"),
+    (Chan::RolesPicker, "Languages, notifs · Langues, notifs", "🎭"),
 ];
 
 /// AutoMod: (name, name of an earlier layout, trigger, message shown to the author: 150 characters at most).
@@ -1000,8 +1009,10 @@ mod tests {
     fn settings_fit_in_discord_limits() {
         assert!(DESCRIPTION.chars().count() <= 120, "{}", DESCRIPTION.chars().count());
         assert!(WELCOME_DESCRIPTION.chars().count() <= 140);
-        for (_, text, _) in WELCOME_CHANNELS {
+        for (c, text, _) in WELCOME_CHANNELS {
             assert!(text.chars().count() <= 42, "{text}");
+            // « Welcome channels must be readable by everyone » (refused in prod on 17/12/2026 for #🇫🇷・français).
+            assert!(matches!(c.spec().access, Access::ReadOnly | Access::Support | Access::Commands), "{c:?} isn't readable by everyone");
         }
         for (name, _, _, message) in automod_rules() {
             assert!(name.chars().count() <= 100 && message.chars().count() <= 150, "{name}");
