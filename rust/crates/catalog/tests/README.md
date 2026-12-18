@@ -6,7 +6,7 @@ Ces tests vérifient le **studio créateur** (mode créateur, collections, photo
 le **Top créateurs**, le **tableau de bord des ventes**, et toutes les **routes HTTP** correspondantes. Ils reprennent tous les tests de
 `creator.test.ts`, `creator-search.test.ts`, `public-creators.test.ts`, `recommendations.test.ts`, `search.test.ts`,
 `favourites.test.ts`, `top-creators.test.ts`, `storage.test.ts`, `video-metadata.test.ts`, `dashboard.test.ts` (partie créateur),
-`src/lib/dashboard.test.ts`, `src/lib/top-creators.test.ts` et `src/lib/opening-fx.test.ts`, puis couvrent chaque refus et chaque route.
+`age-verification.test.ts`, `src/lib/dashboard.test.ts`, `src/lib/top-creators.test.ts` et `src/lib/opening-fx.test.ts`, puis couvrent chaque refus et chaque route.
 
 ```bash
 npm run db:start                         # le Postgres de dev
@@ -369,6 +369,44 @@ suppressions de session et journalise chaque appel.
 | `erases_the_sessions_at_didit` | Suppression de compte : `DELETE` chez Didit, fournisseurs inconnus ignorés |
 | `maps_decisions_an_approved_session_needs_an_adult_id_document` | `Approved` sans pièce d'identité d'un majeur = refusé |
 | `accepts_the_canonical_v2_signature_even_on_a_re_encoded_body` | `X-Signature-V2` : clés triées, compact, non-ASCII tel quel, flottants entiers écrits en entiers |
+
+## `age_verification.rs`, la vérification d'âge des membres (Didit) et le budget mensuel
+
+**Fonctionnalité.** Le membre est envoyé depuis son profil sur la page de Didit (workflow d'âge,
+`DIDIT_AGE_WORKFLOW_ID`) ; le webhook KYC partagé renvoie ici les sessions qui ne sont pas un KYC, et le résultat est
+toujours lu dans l'API de Didit. Une session approuvée avec un âge adulte (estimation de la liveness ou pièce d'identité)
+renseigne `User.ageVerifiedAt`. Chaque nouvelle session, KYC ou âge, puise dans le crédit mensuel de Didit
+(`DIDIT_MONTHLY_BUDGET_CENTS`, coûts `DIDIT_KYC_COST_CENTS` et `DIDIT_AGE_COST_CENTS`) : au-delà, la session est
+refusée (503 `VERIFICATION_BUDGET_REACHED`) sans appeler Didit. Port de `src/server/age-verification.test.ts` (le test de
+la suppression de compte est dans `identity/tests/account_deletion.rs`, celui du profil dans `identity/tests/profile.rs`).
+
+**Méthode.** Le même faux Didit que pour le KYC, qui peut en plus faire échouer la création de session. Un réglage
+changé au milieu d'un test TS (`vi.stubEnv`) devient une seconde `Platform` sur la même base.
+
+| Test | Comportement attendu |
+|---|---|
+| `opens_a_session_on_the_age_workflow_and_reuses_it_while_it_is_pending` | Corps exact envoyé à Didit (workflow d'âge, membre, retour `#age`, langue, e-mail) ; une session en cours est réutilisée sans nouvel appel ; état `PENDING` |
+| `a_pending_session_older_than_an_hour_is_not_reused` | Après une heure, nouvelle session (et nouveau coût) |
+| `verifies_the_age_on_the_shared_kyc_webhook_reading_the_outcome_from_didit` | Signature fausse : `INVALID_SIGNATURE` ; webhook valide (route HTTP) : statut lu chez Didit, âge vérifié ; ensuite `AGE_ALREADY_VERIFIED` |
+| `authenticates_the_webhook_with_the_secret_alone_when_only_the_age_workflow_is_configured` | Sans `DIDIT_WORKFLOW_ID`, le webhook d'une vérification d'âge passe quand même |
+| `the_webhook_needs_the_secret` | Sans `DIDIT_WEBHOOK_SECRET` : `KYC_PROVIDER_UNAVAILABLE`, aucun appel |
+| `ignores_a_webhook_about_a_session_we_dont_know` | Session ni KYC ni âge : acquittée sans appel ; `handle_age_webhook` faux pour une session ou un fournisseur inconnus |
+| `refreshes_on_return_a_declined_check_leaves_the_age_unverified_and_a_new_attempt_opens_a_new_session` | Retour : `PENDING` puis `DECLINED` (approuvé mais âge estimé 16) ; âge non vérifié ; nouvelle tentative = nouvelle session |
+| `refresh_without_a_pending_session_only_reports_the_state` | Sans session en cours : aucun appel, état seul (`null` ou `APPROVED`) |
+| `takes_the_verification_back_when_didit_declines_an_approved_check_on_review` | Une session approuvée puis refusée à la relecture retire la vérification |
+| `an_approval_skips_a_deleted_account_and_keeps_an_earlier_date` | Un compte supprimé n'est jamais vérifié (la session passe quand même à `APPROVED`) |
+| `is_unavailable_without_a_configured_provider_and_switched_off_with_the_age_verification_flag` | `mock` : `AGE_PROVIDER_UNAVAILABLE`, `ageCheckAvailable` faux ; Didit sans workflow d'âge : `AGE_PROVIDER_UNAVAILABLE` ; flag `ageVerification` coupé : `FEATURE_DISABLED` au démarrage et au rafraîchissement ; Didit jamais appelé |
+| `opens_at_most_five_new_sessions_a_day` | 5 nouvelles sessions par jour et par membre, puis `RATE_LIMITED` ; une session réutilisée ne compte pas |
+| `erases_the_sessions_at_didit` | `DELETE` chez Didit, fournisseurs inconnus ignorés (vrai) ; un échec (Didit non configuré) renvoie faux |
+| `routes_need_a_session_and_answer_the_url_then_the_state` | `POST /api/age-verification` et `/refresh` : 401 sans session ; `{ url }` puis `{ ageCheckStatus, ageCheckAvailable }` ; 409 `AGE_ALREADY_VERIFIED` |
+| `counts_each_new_sessions_cost_not_the_reused_ones_and_refuses_a_session_past_the_budget` | 20 centimes par session d'âge, rien pour une session réutilisée ; au-delà du budget : 503 `VERIFICATION_BUDGET_REACHED` (message exact, route HTTP comprise) sans appel à Didit ni session ; un budget relevé laisse passer |
+| `is_shared_with_the_creators_kyc_at_its_own_cost` | Le KYC (33 centimes) et l'âge puisent dans le même budget, dans les deux sens |
+| `starts_again_from_zero_the_next_month` | Les dépenses d'un autre mois ne comptent pas |
+| `the_month_follows_the_clock_in_utc` | Mois calendaire UTC de l'horloge (`p.now()`) : 31/12 23 h 59 en décembre, 1/1 0 h en janvier, budget remis à zéro |
+| `counts_nothing_when_didit_fails_to_open_the_session` | Échec de Didit : erreur 500, rien compté, aucune session |
+| `lets_only_one_of_two_concurrent_sessions_take_the_last_of_the_budget` | Deux démarrages simultanés pour le dernier crédit : un seul passe (ligne du mois verrouillée), l'autre `VERIFICATION_BUDGET_REACHED`, un seul appel à Didit |
+| `reads_the_budget_settings_and_skips_providers_without_a_budget` | Centimes entiers positifs (espaces retirés), sinon la valeur par défaut ; un fournisseur sans budget ouvre sa session sans rien compter |
+| `needs_an_adult_age_a_liveness_estimate_or_an_id_document` | `diditAgeOutcome` : approuvé seulement avec un âge ≥ 18 (estimation ou pièce d'identité) ; autres statuts comme le KYC |
 
 ## `model_releases.rs`, personnes représentées et autorisations signées chiffrées
 

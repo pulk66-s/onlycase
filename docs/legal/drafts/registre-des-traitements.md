@@ -73,11 +73,15 @@ sécurité. Les mesures de sécurité communes sont regroupées au § 3.
   créateur (réglage `ageVerification`).
 - **Base légale** : obligation légale (LCEN art. 10 / loi SREN si contenu pornographique, [AVOCAT]) ; déclaration de majorité
   à l'inscription : contrat.
-- **Données** : `User.adultDeclaredAt`, `User.ageVerifiedAt` (résultat seulement) ; cookie `oc_age` du mur d'âge déclaratif
+- **Données** : `User.adultDeclaredAt`, `User.ageVerifiedAt` (résultat seulement) ; `AgeCheckSession` (identifiant de
+  session chez le prestataire et statut, aucune image ni date de naissance) ; cookie `oc_age` du mur d'âge déclaratif
   (réglage `ageGate`, coupé).
-- **Destinataires** : prestataire de vérification d'âge [À DÉCIDER].
-- **Durée** : durée de vie du compte.
-- **État** : aucun prestataire ; le mode `AGE_VERIFICATION=mock` est ignoré en production (`src/server/accounts.ts`).
+- **Destinataires** : Didit (`AGE_VERIFICATION=didit`, estimation d'âge par selfie ou pièce d'identité), sous-traitant ;
+  DPA à signer, comme pour le KYC.
+- **Durée** : `ageVerifiedAt` pendant la vie du compte ; sessions non abouties purgées après 90 jours (chez Didit aussi) ;
+  toutes effacées chez Didit à la suppression du compte.
+- **État** : Didit branché, réglage `ageVerification` coupé en production pendant la bêta ; conformité au référentiel
+  Arcom (double anonymat) [AVOCAT]. Le mode `AGE_VERIFICATION=mock` est ignoré en production (`src/server/accounts.ts`).
 
 ### T4. Créateurs et vérification d'identité (KYC)
 - **Finalité** : vérifier l'identité et la majorité de qui publie ; profil public du créateur ; rémunération.

@@ -139,6 +139,30 @@ async fn a_fresh_profile_has_empty_statistics() {
     assert_eq!(p.weekly_spend_limit_cents, Some(5000));
 }
 
+/// The profile carries the age check at the provider: APPROVED once the age is verified, else the latest session's status
+/// (null = never started), and whether an age provider is configured (`ageCheckStatus`, `ageCheckAvailable`).
+#[tokio::test]
+async fn the_profile_reports_the_age_check_at_the_provider() {
+    let t = profile_setup().await;
+    let v = serde_json::to_value(get_profile(&t.ctx.p, &t.user).await.unwrap()).unwrap();
+    assert_eq!((&v["ageCheckStatus"], &v["ageCheckAvailable"]), (&serde_json::json!("APPROVED"), &serde_json::json!(false)));
+    let minor = test_support::create_user(t.ctx.pool(), test_support::NewUser { email: "m@test.local", username: "m", ..Default::default() }).await;
+    let v = serde_json::to_value(get_profile(&t.ctx.p, &minor).await.unwrap()).unwrap();
+    assert_eq!((&v["ageCheckStatus"], &v["ageCheckAvailable"]), (&serde_json::Value::Null, &serde_json::json!(false)));
+
+    let didit = common::setup_with(common::settings().with("AGE_VERIFICATION", "didit")).await;
+    let max = test_support::create_user(didit.pool(), test_support::NewUser { email: "max@test.local", username: "max", ..Default::default() }).await;
+    for (id, status, at) in [("a1", "DECLINED", "now() - interval '1 hour'"), ("a2", "PENDING", "now()")] {
+        didit
+            .exec(&format!(
+                r#"INSERT INTO "AgeCheckSession" ("id", "userId", "provider", "externalId", "url", "status", "createdAt", "updatedAt") VALUES ('{id}', '{max}', 'didit', '{id}', 'https://age.test', '{status}', {at}, {at})"#
+            ))
+            .await;
+    }
+    let p = get_profile(&didit.p, &max).await.unwrap();
+    assert_eq!(p.age_check, catalog::age_verification::AgeCheckState { age_check_status: Some("PENDING".into()), age_check_available: true });
+}
+
 /// The limit goes down at once, up only after the delay, cancels a pending raise when lowered, and is capped.
 #[tokio::test]
 async fn the_limit_goes_down_at_once_up_only_after_the_delay_and_stays_capped() {

@@ -3,6 +3,7 @@ import { AppError } from "./errors";
 import { featureRequestFilesOf } from "./feature-requests";
 import { hold, isHeldSql } from "./hold-sql";
 import { payloadOf, retainedIdentityRow } from "./identity-retention";
+import { eraseAgeCheckSessions } from "./age-verification";
 import { eraseKycSessions } from "./kyc";
 import { verifyPassword } from "./password";
 import { deleteAttachment } from "./storage";
@@ -86,6 +87,8 @@ const ACCOUNT_HELD = isHeldSql(hold.account("$1"));
 const IDENTITY_HELD = isHeldSql(OWN_DATA);
 const ANY_CONFIDENTIAL = isHeldSql(`(${hold.account("$1")} OR ${OWN_DATA} OR ${OWN_CONVERSATIONS}) AND ${CONFIDENTIAL}`);
 
+type ProviderSession = { provider: string; externalId: string };
+
 async function flag(tx: Tx, sql: string, userId: string) {
   const [row] = await tx.$queryRawUnsafe<{ v: boolean }[]>(`SELECT ${sql} AS v`, userId);
   return row.v;
@@ -111,7 +114,7 @@ export async function eraseAccountData(userId: string): Promise<{ erasureDeferre
         await tx.user.update({ where: { id: userId }, data: { erasureDeferredAt: now } });
         await tx.moderationLog.create({ data: { action: "DEFER_ERASURE", targetType: "user", targetId: userId, targetLabel: user.username, note: why("Account under a legal hold: erasure deferred").slice(0, 300) } });
       }
-      return { erasureDeferred: true, confidential, filesGone: false, kyc: [] as { provider: string; externalId: string }[] };
+      return { erasureDeferred: true, confidential, filesGone: false, kyc: [] as ProviderSession[], age: [] as ProviderSession[] };
     }
 
     const creatorId = user.creator?.id;
@@ -155,7 +158,12 @@ export async function eraseAccountData(userId: string): Promise<{ erasureDeferre
     await tx.rateLimitHit.deleteMany({ where: { key: `login-alert:${userId}` } }); // the new sign-in alert's hourly counter
     await tx.emailLog.deleteMany({ where: { to: user.email.toLowerCase() } });
 
-    let kyc: { provider: string; externalId: string }[] = [];
+    let kyc: ProviderSession[] = [], age: ProviderSession[] = [];
+    if (!keepIdentity) {
+      // Age checks at the provider: part of the identity, like the creator's KYC below.
+      age = await tx.ageCheckSession.findMany({ where: { userId }, select: { provider: true, externalId: true } });
+      await tx.ageCheckSession.deleteMany({ where: { userId } });
+    }
     if (creatorId && !keepIdentity) {
       kyc = await tx.kycSession.findMany({ where: { creatorId }, select: { provider: true, externalId: true } });
       await tx.creator.update({ where: { id: creatorId }, data: { active: false, displayName: "Deleted creator", handle: `deleted-${creatorId}`, bio: null } });
@@ -183,11 +191,12 @@ export async function eraseAccountData(userId: string): Promise<{ erasureDeferre
     if (!keepIdentity && wasDeferred) {
       await tx.moderationLog.create({ data: { action: "COMPLETE_ERASURE", targetType: "user", targetId: userId, targetLabel: `deleted-${userId}`, note: "Deferred erasure completed" } });
     }
-    return { erasureDeferred: keepIdentity, confidential, filesGone: true, kyc };
+    return { erasureDeferred: keepIdentity, confidential, filesGone: true, kyc, age };
   });
   // The feature requests (and their attachment rows) are gone unless the whole account is held.
   if (out.filesGone) await Promise.all(requestFiles.map(deleteAttachment));
   await eraseKycSessions(out.kyc);
+  await eraseAgeCheckSessions(out.age);
   return { erasureDeferred: out.erasureDeferred, confidential: out.confidential };
 }
 

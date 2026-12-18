@@ -305,13 +305,14 @@ async fn a_conversation_with_a_held_party_is_kept_whole() {
     assert_eq!(ctx.user_by_id(&fan.id).await.email, "ivy@test.local");
 }
 
-/// Held connection logs: the identity and the identity checks stay; a confidential hold: plain closure, journal says why.
+/// Held connection logs: the identity and the identity and age checks stay; a confidential hold: plain closure, journal says why.
 #[tokio::test]
 async fn held_connection_logs_keep_the_identity_and_a_confidential_hold_is_not_told() {
     let ctx = setup().await;
     let creator = ctx.member("lea", None).await;
     ctx.exec(&format!(r#"INSERT INTO "Creator" ("id", "userId", "handle", "displayName") VALUES ('cr-lea', '{}', 'lea', 'Lea')"#, creator.id)).await;
     ctx.exec(r#"INSERT INTO "KycSession" ("id", "creatorId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('k', 'cr-lea', 'mock', 'k', 'https://kyc.test', 'APPROVED', now())"#).await;
+    ctx.exec(&format!(r#"INSERT INTO "AgeCheckSession" ("id", "userId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('a', '{}', 'mock', 'a', 'https://age.test', 'APPROVED', now())"#, creator.id)).await;
     ctx.exec(r#"INSERT INTO "Requisition" ("id", "authority", "reference", "receivedAt", "subject", "dataConcerned", "confidential", "updatedAt") VALUES ('rq', 'OFMIN', 'C-1', now(), 's', '', true, now())"#).await;
     ctx.exec(&format!(r#"INSERT INTO "LegalHold" ("id", "entityType", "entityId", "label", "reason", "requisitionId") VALUES ('h', 'CONNECTION_LOGS', '{}', 'l', 'r', 'rq')"#, creator.id)).await;
     // Deferred, but the member is not told (confidential).
@@ -320,5 +321,46 @@ async fn held_connection_logs_keep_the_identity_and_a_confidential_hold_is_not_t
     assert_eq!(u.username, "lea");
     assert_eq!(ctx.count("Creator", r#""handle" = 'lea'"#).await, 1);
     assert_eq!(ctx.count("KycSession", "").await, 1);
+    assert_eq!(ctx.count("AgeCheckSession", "").await, 1);
     assert_eq!(ctx.count("ModerationLog", r#""action" = 'DEFER_ERASURE' AND "note" LIKE '%confidential%'"#).await, 1);
+}
+
+/// The member's age checks are deleted here and erased at Didit; the credit they used stays spent (`ProviderUsage`).
+#[tokio::test]
+async fn erases_the_age_checks_here_and_at_didit() {
+    use std::sync::{Arc, Mutex};
+    let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+    let app = axum::Router::new()
+        .route(
+            "/v3/session/{id}/delete/",
+            axum::routing::delete(|axum::extract::State(c): axum::extract::State<Arc<Mutex<Vec<String>>>>, axum::extract::Path(id): axum::extract::Path<String>| async move {
+                c.lock().unwrap().push(id);
+                axum::http::StatusCode::NO_CONTENT
+            }),
+        )
+        .with_state(calls.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let ctx = common::setup_with(
+        common::settings()
+            .with("AGE_VERIFICATION", "didit")
+            .with("DIDIT_API_KEY", "key_test")
+            .with("DIDIT_AGE_WORKFLOW_ID", "wf_age")
+            .with("DIDIT_WEBHOOK_SECRET", "s")
+            .with("DIDIT_API_URL", &url),
+    )
+    .await;
+    let max = ctx.member("max", None).await;
+    let other = ctx.member("zoe", None).await;
+    for (id, user) in [("sess-1", &max.id), ("sess-2", &max.id), ("sess-3", &other.id)] {
+        ctx.exec(&format!(r#"INSERT INTO "AgeCheckSession" ("id", "userId", "provider", "externalId", "url", "updatedAt") VALUES ('{id}', '{user}', 'didit', '{id}', 'https://age.test', now())"#)).await;
+    }
+    ctx.exec(r#"INSERT INTO "ProviderUsage" ("provider", "month", "spentCents", "sessions", "updatedAt") VALUES ('didit', '2026-12', 60, 3, now())"#).await;
+    delete_account(&ctx.p, &max.id, None).await.unwrap();
+    assert_eq!(ctx.count("AgeCheckSession", "").await, 1);
+    let mut erased = calls.lock().unwrap().clone();
+    erased.sort();
+    assert_eq!(erased, ["sess-1", "sess-2"]);
+    assert_eq!(ctx.count("ProviderUsage", r#""spentCents" = 60 AND "sessions" = 3"#).await, 1);
 }

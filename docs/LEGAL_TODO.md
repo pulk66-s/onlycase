@@ -18,6 +18,11 @@
 
 ### Âge
 - [ ] Intégrer un prestataire conforme au référentiel Arcom/CNIL (double anonymat) – loi SREN 2024
+  - Didit branché pour l'âge des membres (`AGE_VERIFICATION=didit`, estimation d'âge par selfie, 17 décembre 2026), avec
+    un plafond mensuel de dépense Didit partagé avec le KYC (`DIDIT_MONTHLY_BUDGET_CENTS`). Didit voit l'utilisateur et
+    sait qu'il vient d'OnlyCase : **pas de double anonymat**. À faire valider par l'avocat (question 2 d'`AVOCAT.md`)
+    avant d'activer `ageVerification` en production pour un contenu pornographique.
+  - [ ] Créer le workflow d'âge dans la console Didit, renseigner `DIDIT_AGE_WORKFLOW_ID` en production
 - [ ] Mur d'âge sur toutes les pages publiques (landing, inscription, covers)
 
 ### Contenus illicites et modération

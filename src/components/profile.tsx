@@ -14,6 +14,41 @@ import { MyStreaksSection } from "./streaks";
 import { MySubscriptionsSection } from "./subscriptions";
 import { api, eur, LEVEL_COLORS, LEVEL_NAMES, wholeEur, type Profile } from "./types";
 
+/**
+ * Age badge, and the button that sends the member to the age provider's page (when one is configured). Back from it
+ * (#age), the outcome of the pending check is read at once.
+ */
+function AgeCheck({ p, toast, reload }: { p: Profile; toast: (m: string) => void; reload: () => Promise<void> }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const pending = !p.ageVerifiedAt && p.ageCheckStatus === "PENDING";
+  useEffect(() => {
+    if (!pending) return;
+    const post = { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" };
+    api<{ ageCheckStatus: string | null }>("/api/age-verification/refresh", post).then((r) => { if (r.ageCheckStatus !== "PENDING") void reload(); }).catch(() => {});
+  }, [pending, reload]);
+
+  if (p.ageVerifiedAt) return <span className="status ok">{t("✓ Age verified")}</span>;
+  const label = pending ? t("Age verification in progress") : p.ageCheckStatus === "DECLINED" ? t("Age verification declined") : p.ageCheckStatus === "EXPIRED" ? t("Age verification expired") : t("Age not verified");
+  async function start() {
+    setBusy(true);
+    try {
+      const r = await api<{ url: string }>("/api/age-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      window.location.assign(r.url);
+    } catch (e) { toast((e as Error).message); setBusy(false); }
+  }
+  return (
+    <>
+      <span className={`status ${pending ? "draft" : "ko"}`}>{label}</span>
+      {p.ageCheckAvailable && (
+        <>{" "}<button className="btn btn-sm" disabled={busy} onClick={() => void start()}>
+          {pending ? t("Continue the age verification") : p.ageCheckStatus ? t("Try the age verification again") : t("Verify my age")}
+        </button></>
+      )}
+    </>
+  );
+}
+
 export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCreator, onHelp, onFeedback, onCombat }: {
   toast: (m: string) => void; onChanged: () => Promise<void>; onLogout: () => void; onOpenCase: (slug: string) => void; onOpenCreator: (handle: string) => void;
   /** « Help and tips »: the help guide, and the feedback form (null while feedback is switched off). */
@@ -85,7 +120,7 @@ export function ProfileView({ toast, onChanged, onLogout, onOpenCase, onOpenCrea
           <h1>@{p.username}</h1>
           <p className="note">{p.email} · {t("member since {date}", { date: new Date(p.memberSince).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) })}</p>
           <span className={`status ${p.emailVerifiedAt ? "ok" : "ko"}`}>{p.emailVerifiedAt ? t("✓ Email verified") : t("Email not verified")}</span>{" "}
-          {flags.ageVerification && p.ageCheck === "verified" && <span className={`status ${p.ageVerifiedAt ? "ok" : "ko"}`}>{p.ageVerifiedAt ? t("✓ Age verified") : t("Age not verified")}</span>}
+          {flags.ageVerification && p.ageCheck === "verified" && <AgeCheck p={p} toast={toast} reload={refresh} />}
           <p className="note">{t("Sign-in: {methods}", { methods: [p.hasPassword && t("email + password"), p.googleLinked && "Google"].filter(Boolean).join(" · ") })}</p>
         </div>
       </section>

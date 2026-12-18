@@ -170,6 +170,12 @@ export function App({ onLogout }: { onLogout: () => void }) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
       return;
     }
+    // Back from the age verification page of the age provider (it may append its own query parameters).
+    if (hash.startsWith("#age")) {
+      queueMicrotask(() => setTab("profile"));
+      history.replaceState(null, "", window.location.pathname);
+      return;
+    }
     // Back from the identity verification page of the KYC provider (it may append its own query parameters).
     if (hash.startsWith("#studio")) {
       queueMicrotask(() => setTab("studio"));

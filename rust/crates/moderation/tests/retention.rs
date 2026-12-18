@@ -34,6 +34,7 @@ const EXPECTED: &[(&str, i64)] = &[
     ("ConnectionLog", 1),
     ("ServerSeed", 1),
     ("KycSession", 1),
+    ("AgeCheckSession", 1),
     ("AccessRequest", 1),
     ("Message", 2),
     ("Conversation", 1),
@@ -139,6 +140,9 @@ async fn seed_rows(ctx: &Ctx, dir: &std::path::Path) -> Vec<String> {
 
     for (status, at) in [("DECLINED", old(Period::KycSession)), ("EXPIRED", fresh(Period::KycSession)), ("APPROVED", old(Period::KycSession)), ("PENDING", "now()".into())] {
         set(pool, &format!(r#"INSERT INTO "KycSession" ("id", "creatorId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('{}', '{creator}', 'test', '{}', 'https://kyc.test', '{status}', {at})"#, id(), id())).await;
+    }
+    for (status, at) in [("DECLINED", old(Period::KycSession)), ("EXPIRED", fresh(Period::KycSession)), ("APPROVED", old(Period::KycSession)), ("PENDING", "now()".into())] {
+        set(pool, &format!(r#"INSERT INTO "AgeCheckSession" ("id", "userId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('{}', '{user}', 'test', '{}', 'https://age.test', '{status}', {at})"#, id(), id())).await;
     }
 
     let (ar_old, ar_fresh) = (old(Period::AccessRequest), fresh(Period::AccessRequest));
@@ -422,6 +426,8 @@ async fn a_real_run_deletes_only_what_is_past_its_period_and_is_idempotent() {
     assert_eq!(count(pool, r#"SELECT count(*) FROM "StorageUpload""#).await, 1);
     let kyc: Vec<String> = sqlx::query_scalar(r#"SELECT "status"::text FROM "KycSession" ORDER BY 1"#).fetch_all(pool).await.unwrap();
     assert_eq!(kyc, ["APPROVED", "EXPIRED", "PENDING"]);
+    let age: Vec<String> = sqlx::query_scalar(r#"SELECT "status"::text FROM "AgeCheckSession" ORDER BY 1"#).fetch_all(pool).await.unwrap();
+    assert_eq!(age, ["APPROVED", "EXPIRED", "PENDING"]);
     let requests: Vec<String> = sqlx::query_scalar(r#"SELECT "email" FROM "AccessRequest" ORDER BY 1"#).fetch_all(pool).await.unwrap();
     assert_eq!(requests, ["fan0@test.local", "invited@x.fr", "pending@x.fr", "recent@x.fr"]);
     let reports: Vec<String> = sqlx::query_scalar(r#"SELECT "reason"::text || ' ' || "status"::text FROM "MessageReport" ORDER BY 1"#).fetch_all(pool).await.unwrap();
@@ -492,10 +498,10 @@ async fn rows_another_transaction_is_changing_are_skipped() {
     assert_eq!(purge_expired_data(&ctx.p, false, BATCH).await.unwrap().count("Conversation"), 0);
 }
 
-/// An identity check is deleted only once the provider erased it; a failed erasure keeps the row, is counted and journaled,
-/// and is retried on the next run; a dry run never calls the provider.
+/// An identity or age check is deleted only once the provider erased it; a failed erasure keeps the row, is counted and
+/// journaled, and is retried on the next run; a dry run never calls the provider.
 #[tokio::test]
-async fn identity_checks_go_only_after_the_provider_erased_them() {
+async fn identity_and_age_checks_go_only_after_the_provider_erased_them() {
     use axum::extract::{Path, State};
     use axum::http::StatusCode;
     use std::sync::{Arc, Mutex};
@@ -521,7 +527,7 @@ async fn identity_checks_go_only_after_the_provider_erased_them() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let ctx = setup_with(
-        Settings::development().with("DIDIT_API_KEY", "k").with("DIDIT_WORKFLOW_ID", "w").with("DIDIT_WEBHOOK_SECRET", "s").with("DIDIT_API_URL", &url),
+        Settings::development().with("DIDIT_API_KEY", "k").with("DIDIT_WORKFLOW_ID", "w").with("DIDIT_AGE_WORKFLOW_ID", "wa").with("DIDIT_WEBHOOK_SECRET", "s").with("DIDIT_API_URL", &url),
     )
     .await;
     let pool = ctx.pool();
@@ -536,20 +542,36 @@ async fn identity_checks_go_only_after_the_provider_erased_them() {
         )
         .await;
     }
+    for ext in ["ok-2", "fail-2"] {
+        set(
+            pool,
+            &format!(
+                r#"INSERT INTO "AgeCheckSession" ("id", "userId", "provider", "externalId", "url", "status", "updatedAt") VALUES ('a-{ext}', '{}', 'didit', '{ext}', 'https://age.test', 'DECLINED', {})"#,
+                ctx.fans[0],
+                old(Period::KycSession)
+            ),
+        )
+        .await;
+    }
     let first = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
     assert_eq!((first.count("KycSession"), first.failures("KycSession")), (1, 1));
+    assert_eq!((first.count("AgeCheckSession"), first.failures("AgeCheckSession")), (1, 1));
     let left: Vec<String> = sqlx::query_scalar(r#"SELECT "externalId" FROM "KycSession""#).fetch_all(pool).await.unwrap();
     assert_eq!(left, ["fail-1"]);
+    let left: Vec<String> = sqlx::query_scalar(r#"SELECT "externalId" FROM "AgeCheckSession""#).fetch_all(pool).await.unwrap();
+    assert_eq!(left, ["fail-2"]);
     let mut calls = fake.lock().unwrap().calls.clone();
     calls.sort();
-    assert_eq!(calls, ["fail-1", "ok-1"]);
+    assert_eq!(calls, ["fail-1", "fail-2", "ok-1", "ok-2"]);
     let note: String = sqlx::query_scalar(r#"SELECT "note" FROM "ModerationLog" WHERE "action" = 'RETENTION_PURGE'"#).fetch_one(pool).await.unwrap();
-    assert_eq!(note, "1 rows: KycSession 1 · KycSession erasure failed 1");
+    assert_eq!(note, "2 rows: KycSession 1 · AgeCheckSession 1 · KycSession erasure failed 1 · AgeCheckSession erasure failed 1");
 
     fake.lock().unwrap().failing = false;
     let second = purge_expired_data(&ctx.p, false, BATCH).await.unwrap();
     assert_eq!((second.count("KycSession"), second.failures("KycSession")), (1, 0));
+    assert_eq!((second.count("AgeCheckSession"), second.failures("AgeCheckSession")), (1, 0));
     assert_eq!(count(pool, r#"SELECT count(*) FROM "KycSession""#).await, 0);
+    assert_eq!(count(pool, r#"SELECT count(*) FROM "AgeCheckSession""#).await, 0);
     fake.lock().unwrap().calls.clear();
     purge_expired_data(&ctx.p, true, BATCH).await.unwrap();
     assert!(fake.lock().unwrap().calls.is_empty());

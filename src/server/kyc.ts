@@ -1,10 +1,12 @@
 import type { KycStatus } from "@/generated/prisma/client";
 import type { Locale } from "@/i18n/config";
 import { prisma } from "./db";
+import { handleAgeWebhook } from "./age-verification";
 import { AppError } from "./errors";
 import { requireFlag } from "./flags";
 import { diditProvider } from "./kyc-didit";
 import { rateLimit } from "./ratelimit";
+import { withinBudget } from "./verification-budget";
 
 /**
  * Creator identity verification (KYC) at an external provider. The creator is sent to the provider's hosted page (ID
@@ -66,9 +68,12 @@ export async function startKyc(userId: string, locale: Locale): Promise<{ url: s
   await rateLimit(`kyc:${userId}`, 5, 86_400_000);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
   const returnUrl = `${process.env.APP_URL ?? "http://localhost:3000"}/#studio`;
-  const session = await provider(name).createSession({ reference: creator.id, email: user.email, locale, returnUrl });
-  await prisma.kycSession.create({ data: { creatorId: creator.id, provider: name, externalId: session.externalId, url: session.url } });
-  return { url: session.url };
+  // A new session draws on the provider's monthly budget (verification-budget.ts).
+  return withinBudget(name, "kyc", async () => {
+    const session = await provider(name).createSession({ reference: creator.id, email: user.email, locale, returnUrl });
+    await prisma.kycSession.create({ data: { creatorId: creator.id, provider: name, externalId: session.externalId, url: session.url } });
+    return { url: session.url };
+  });
 }
 
 /** Status shown in the studio: verified, or the latest session's (null = never started). */
@@ -92,15 +97,18 @@ export async function refreshKyc(userId: string) {
   return kycState(await prisma.creator.findUniqueOrThrow({ where: { id: creator.id } }));
 }
 
-/** Webhook of a provider: authenticated by its signature, then the outcome is read back from the provider's API. */
+/**
+ * Webhook of a provider: authenticated by its signature, then the outcome is read back from the provider's API. The provider
+ * has one webhook for all its workflows: a session that isn't a creator's KYC may be a member's age check (age-verification.ts).
+ */
 export async function handleKycWebhook(name: string, rawBody: string, headers: Headers) {
   const p = provider(name);
   const externalId = p.webhookSession(rawBody, headers);
   if (!externalId) throw new AppError("INVALID_SIGNATURE", "Invalid signature.");
   const session = await prisma.kycSession.findUnique({ where: { provider_externalId: { provider: name, externalId } } });
-  // A session we don't know (another environment sharing the provider account): acknowledged, nothing to do.
-  if (!session) return;
-  await applyOutcome(session.id, await p.fetchOutcome(externalId));
+  if (session) return applyOutcome(session.id, await p.fetchOutcome(externalId));
+  // Neither (another environment sharing the provider account): acknowledged, nothing to do.
+  await handleAgeWebhook(name, externalId);
 }
 
 /**

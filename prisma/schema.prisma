@@ -267,6 +267,9 @@ model User {
 
   // Discord bot (flag discord, rust/crates/discord).
   discordLink DiscordLink?
+
+  // Age verification at a provider (AGE_VERIFICATION, src/server/age-verification.ts).
+  ageCheckSessions AgeCheckSession[]
 }
 
 /// Login session. Only the token hash is stored; the token itself lives in an httpOnly cookie.
@@ -371,6 +374,39 @@ model KycSession {
   @@unique([provider, externalId])
   @@index([creatorId, createdAt])
   @@index([status, updatedAt])
+}
+
+/// An age verification of a member at the age provider (AGE_VERIFICATION). Holds no personal data: the document or selfie
+/// stays at the provider, which only reports the outcome. An APPROVED session sets User.ageVerifiedAt.
+model AgeCheckSession {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Provider name, as in AGE_VERIFICATION ("didit"…).
+  provider   String
+  /// The session's id at the provider.
+  externalId String
+  /// Hosted verification page the member is sent to.
+  url        String
+  status     KycStatus @default(PENDING)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([userId, createdAt])
+}
+
+/// Money committed at a paid verification provider in one month (sessions opened × their cost), for the monthly budget of
+/// verification-budget.ts. Kept apart from the sessions: deleting an account must not give the spent credit back.
+model ProviderUsage {
+  provider   String
+  /// Calendar month, UTC: "2026-12".
+  month      String
+  spentCents Int      @default(0)
+  sessions   Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([provider, month])
 }
 
 model Series {

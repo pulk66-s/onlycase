@@ -216,6 +216,12 @@ pub async fn erase_account_data(p: &Platform, user_id: &str) -> Result<(bool, bo
         .await?;
 
     let mut kyc_sessions: Vec<(String, String)> = Vec::new();
+    let mut age_sessions: Vec<(String, String)> = Vec::new();
+    if !keep_identity {
+        // Age checks at the provider: part of the identity, like the creator's KYC below.
+        age_sessions = sqlx::query_as(r#"SELECT "provider", "externalId" FROM "AgeCheckSession" WHERE "userId" = $1"#).bind(user_id).fetch_all(&mut *tx).await?;
+        sqlx::query(r#"DELETE FROM "AgeCheckSession" WHERE "userId" = $1"#).bind(user_id).execute(&mut *tx).await?;
+    }
     if let (Some(creator_id), false) = (&creator_id, keep_identity) {
         kyc_sessions = sqlx::query_as(r#"SELECT "provider", "externalId" FROM "KycSession" WHERE "creatorId" = $1"#).bind(creator_id).fetch_all(&mut *tx).await?;
         sqlx::query(r#"UPDATE "Creator" SET "active" = false, "displayName" = 'Deleted creator', "handle" = $2, "bio" = NULL WHERE "id" = $1"#)
@@ -251,6 +257,7 @@ pub async fn erase_account_data(p: &Platform, user_id: &str) -> Result<(bool, bo
         catalog::storage::delete_attachment(p, key).await;
     }
     catalog::kyc::erase_kyc_sessions(p, &kyc_sessions).await;
+    catalog::age_verification::erase_age_check_sessions(p, &age_sessions).await;
     Ok((keep_identity, confidential))
 }
 
