@@ -120,7 +120,7 @@ async fn linking_from_start_to_end() {
     assert!(body.contains("<b>alice</b>"), "the OnlyCase username");
     assert_eq!(headers["x-frame-options"], "DENY");
     assert_eq!(headers["cache-control"], "no-store");
-    assert_eq!(headers["referrer-policy"], "no-referrer");
+    assert_eq!(headers["referrer-policy"], "same-origin");
     assert!(headers["content-security-policy"].to_str().unwrap().contains("frame-ancestors 'none'"));
     assert!(store::linked_by_discord(&t.p, "111").await.unwrap().is_none());
 

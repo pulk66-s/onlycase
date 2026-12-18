@@ -56,7 +56,12 @@ fn escape(s: &str) -> String {
 }
 
 /// A self-contained page: no script, no external resource, never framed (the confirm button must not be clickjacked),
-/// never cached, and the token in the address never leaves in a Referer.
+/// never cached, and the token in the address never leaves for another site in a Referer.
+///
+/// `same-origin`, not `no-referrer`: under `no-referrer` the browser sends `Origin: null` with the confirm form (Fetch
+/// standard), and [`strict_same_origin`] then refuses every link (« Cette demande ne vient pas du site OnlyCase »).
+const REFERRER_POLICY: &str = "same-origin";
+
 fn page(lang: Lang, status: StatusCode, title: &str, body_html: &str) -> Response {
     let html = format!(
         r#"<!DOCTYPE html><html lang="{l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{t} · OnlyCase</title>
@@ -69,7 +74,7 @@ fn page(lang: Lang, status: StatusCode, title: &str, body_html: &str) -> Respons
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static(REFERRER_POLICY));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     h.insert(
         header::CONTENT_SECURITY_POLICY,
@@ -138,8 +143,8 @@ async fn link_page(State(s): State<WebState>, headers: HeaderMap, Query(q): Quer
     let Some(user) = user else {
         let app = escape(&format!("{}{}", s.config.app_url, lang.pick("/", "/fr")));
         let body = match lang {
-            Lang::En => format!(r#"<p>To link your Discord account <b>{name}</b>, sign in to OnlyCase in this browser, then reload this page.</p><p><a class="b" href="{app}" target="_blank" rel="noopener">Open OnlyCase</a></p>"#),
-            Lang::Fr => format!(r#"<p>Pour lier ton compte Discord <b>{name}</b>, connecte-toi à OnlyCase dans ce navigateur, puis recharge cette page.</p><p><a class="b" href="{app}" target="_blank" rel="noopener">Ouvrir OnlyCase</a></p>"#),
+            Lang::En => format!(r#"<p>To link your Discord account <b>{name}</b>, sign in to OnlyCase in this browser, then reload this page.</p><p><a class="b" href="{app}" target="_blank" rel="noopener noreferrer">Open OnlyCase</a></p>"#),
+            Lang::Fr => format!(r#"<p>Pour lier ton compte Discord <b>{name}</b>, connecte-toi à OnlyCase dans ce navigateur, puis recharge cette page.</p><p><a class="b" href="{app}" target="_blank" rel="noopener noreferrer">Ouvrir OnlyCase</a></p>"#),
         };
         return page(lang, StatusCode::OK, lang.pick("Sign in first", "Connecte-toi d'abord"), &body);
     };
@@ -261,6 +266,15 @@ mod tests {
     #[test]
     fn escaping() {
         assert_eq!(escape(r#"<b>"x" & 'y'</b>"#), "&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;");
+    }
+
+    #[test]
+    fn the_confirm_form_keeps_its_origin() {
+        // Under `no-referrer` (or `origin`-less policies) browsers send `Origin: null` with a form post, which
+        // strict_same_origin refuses: the link could never be confirmed.
+        assert_eq!(REFERRER_POLICY, "same-origin");
+        let r = page(Lang::En, StatusCode::OK, "t", "");
+        assert_eq!(r.headers().get(header::REFERRER_POLICY).unwrap(), "same-origin");
     }
 
     #[test]
