@@ -20,6 +20,7 @@ use tokio::sync::RwLock;
 
 use crate::config::Config;
 use crate::guard::{is_new_account, snowflake_created_ms, JoinFlood};
+use crate::lang::{both, french, ordinal, Lang};
 use crate::store;
 use crate::BotEvent;
 use setup::{Chan, Setup};
@@ -55,7 +56,7 @@ pub async fn post(ctx: &serenity::Context, data: &Data, chan: Chan, msg: CreateM
     }
 }
 
-/// Posts in one of the bot's channels and mentions one role (and only it), for those who asked for it in #rôles.
+/// Posts in one of the bot's channels and mentions one role (and only it), for those who asked for it in #roles.
 pub async fn post_pinging(ctx: &serenity::Context, data: &Data, chan: Chan, msg: CreateMessage, role: setup::Extra) {
     let (id, role) = {
         let s = data.setup.read().await;
@@ -82,15 +83,6 @@ pub async fn say_in(ctx: &serenity::Context, data: &Data, chan: Chan, colour: u3
     post(ctx, data, chan, CreateMessage::new().embed(e)).await
 }
 
-/// "1er", "2e", "3e"…
-fn ordinal_fr(n: u64) -> String {
-    if n == 1 {
-        "1er".into()
-    } else {
-        format!("{n}e")
-    }
-}
-
 /// The gateway intents: members (privileged, for roles and arrivals) and moderation (bans). No message content.
 pub fn intents() -> GatewayIntents {
     GatewayIntents::GUILDS | GatewayIntents::GUILD_MEMBERS | GatewayIntents::GUILD_MODERATION
@@ -100,7 +92,11 @@ async fn on_error(error: poise::FrameworkError<'_, Shared, Error>) {
     match error {
         poise::FrameworkError::Command { error, ctx, .. } => {
             tracing::warn!("/{}: {error}", ctx.command().qualified_name);
-            let _ = ctx.send(poise::CreateReply::default().content("Oups, ça n'a pas marché. Réessaie, ou préviens l'équipe si ça continue.").ephemeral(true)).await;
+            let text = Lang::from_locale(ctx.locale().unwrap_or("")).pick(
+                "Oops, that didn't work. Try again, or tell the team if it keeps happening.",
+                "Oups, ça n'a pas marché. Réessaie, ou préviens l'équipe si ça continue.",
+            );
+            let _ = ctx.send(poise::CreateReply::default().content(text).ephemeral(true)).await;
         }
         other => {
             if let Err(e) = poise::builtins::on_error(other).await {
@@ -147,7 +143,7 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
             }
         }
         // The bot's own role changed (new invite link, permissions given by hand): settings that waited for a permission
-        // (« Gérer le serveur », Administrateur for the Community mode) can be applied now, without a restart.
+        // (« Manage Server », Administrator for the Community mode) can be applied now, without a restart.
         FullEvent::GuildRoleUpdate { new, .. } if new.guild_id == guild && new.tags.bot_id == Some(ctx.cache.current_user().id) => {
             let settings: Option<u32> = store::get_state(&data.platform, "guild-settings").await?;
             if settings != Some(setup::SETTINGS_VERSION) || !data.setup.read().await.complete() {
@@ -171,30 +167,52 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
         }
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && !new_member.user.bot => {
             let id = new_member.user.id;
-            let (rules, support) = {
+            let (rules, support, fr_chan) = {
                 let s = data.setup.read().await;
-                (s.mention(Chan::Rules), s.mention(Chan::Support))
+                (s.mention(Chan::Rules), s.mention(Chan::Support), s.mention(Chan::French))
             };
             let count = ctx.cache.guild(guild).map(|g| g.member_count).filter(|n| *n > 0);
-            let rank = count.map(|n| format!("Tu es le **{}** membre du serveur 🎉\n\n", ordinal_fr(n))).unwrap_or_default();
+            // Everyone reads the welcome channel: English, then French.
+            let rank = count
+                .map(|n| both(&format!("You're the server's **{}** member 🎉", ordinal(n, Lang::En)), &format!("Tu es le **{}** membre du serveur 🎉", ordinal(n, Lang::Fr))) + "\n\n")
+                .unwrap_or_default();
             let card = brand::card(data, brand::ACCENT)
-                .author(CreateEmbedAuthor::new("Nouveau membre").icon_url(format!("{}/icon", data.config.app_url)))
-                .title(format!("Bienvenue, {} !", new_member.display_name()))
+                .author(CreateEmbedAuthor::new("New member · Nouveau membre").icon_url(format!("{}/icon", data.config.app_url)))
+                .title(format!("Welcome, {}!", new_member.display_name()))
                 .description(format!(
-                    "{rank}{} 👋\n\n📜 Commence par lire {rules}\n🔗 Relie ton compte OnlyCase avec **/lier** (ou le bouton tout en haut)\n🛟 Une question ? Tout se passe dans {support}",
-                    id.mention()
+                    "{rank}{} 👋\n\n📜 Start by reading {rules}\n🔗 Link your OnlyCase account with **/link** (or the button at the very top)\n🛟 A question? It all happens in {support}\n\n{}",
+                    id.mention(),
+                    french(&format!("Bienvenue ! Lis {rules}, relie ton compte avec **/lier**, et viens parler français dans {fr_chan}."))
                 ))
                 .thumbnail(new_member.face())
                 .timestamp(Timestamp::now());
             post(ctx, data, Chan::Welcome, CreateMessage::new().embed(card)).await;
             let now_ms = data.platform.clock.now().and_utc().timestamp_millis();
             if is_new_account(id.get(), now_ms) {
-                say(ctx, data, Chan::ModLog, format!("🆕 {} vient d'arriver avec un compte Discord créé <t:{}:R>.", id.mention(), snowflake_created_ms(id.get()) / 1000)).await;
+                let created = snowflake_created_ms(id.get()) / 1000;
+                say(
+                    ctx,
+                    data,
+                    Chan::ModLog,
+                    both(
+                        &format!("🆕 {} just arrived with a Discord account created <t:{created}:R>.", id.mention()),
+                        &format!("{} vient d'arriver avec un compte Discord créé <t:{created}:R>.", id.mention()),
+                    ),
+                )
+                .await;
             }
             let flood = data.flood.lock().unwrap().join(now_ms);
             if flood {
-                say(ctx, data, Chan::Staff, format!("⚠️ Afflux : plus de {FLOOD_LIMIT} arrivées en une minute. Si c'est un raid : Paramètres du serveur → Sécurité → « Suspendre les invitations »."))
-                    .await;
+                say(
+                    ctx,
+                    data,
+                    Chan::Staff,
+                    both(
+                        &format!("⚠️ Flood: more than {FLOOD_LIMIT} arrivals in one minute. If it's a raid: Server Settings → Safety Setup → « Pause Invites »."),
+                        &format!("Afflux : plus de {FLOOD_LIMIT} arrivées en une minute. Si c'est un raid : Paramètres du serveur → Sécurité → « Suspendre les invitations »."),
+                    ),
+                )
+                .await;
             }
             // A member who linked before leaving gets their roles back at once (and a banned account its ban).
             sync::sync_one(ctx, data, &id.to_string()).await?;
@@ -202,8 +220,17 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
         FullEvent::GuildBanAddition { guild_id, banned_user } if *guild_id == guild => {
             if let Some(l) = store::linked_by_discord(&data.platform, &banned_user.id.to_string()).await? {
                 if !l.state.banned {
-                    say(ctx, data, Chan::Staff, format!("🔨 {} a été banni de Discord ; son compte OnlyCase **{}** n'est pas touché. À examiner sur le site si besoin.", banned_user.mention(), l.username))
-                        .await;
+                    let (who, name) = (banned_user.mention(), &l.username);
+                    say(
+                        ctx,
+                        data,
+                        Chan::Staff,
+                        both(
+                            &format!("🔨 {who} was banned from Discord; their OnlyCase account **{name}** isn't touched. Look at it on the site if needed."),
+                            &format!("{who} a été banni de Discord ; son compte OnlyCase **{name}** n'est pas touché. À examiner sur le site si besoin."),
+                        ),
+                    )
+                    .await;
                 }
             }
         }

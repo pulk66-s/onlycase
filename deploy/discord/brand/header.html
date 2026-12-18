@@ -1,11 +1,13 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
 <style>
   body { width: 1600px; height: 560px; position: relative; }
-  .left { position: absolute; left: 96px; top: 0; bottom: 0; width: 900px; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+  .left { position: absolute; left: 96px; top: 130px; bottom: 96px; width: 900px; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
   .top { position: absolute; left: 96px; top: 64px; font-size: 44px; }
   .pill { font-size: 20px; align-self: flex-start; }
   h1 { font-size: 112px; font-weight: 900; line-height: .95; letter-spacing: -.04em; text-shadow: 0 10px 40px rgba(0,10,30,.35); }
   p { font-size: 34px; font-weight: 500; opacity: .88; max-width: 860px; line-height: 1.25; }
+  .fr { font-size: 26px; opacity: .7; margin-top: -10px; }
+  .fr b { font-size: 16px; letter-spacing: .12em; border: 1.5px solid currentColor; border-radius: 6px; padding: 2px 7px; margin-right: 8px; vertical-align: 3px; }
   .dots { position: absolute; left: 96px; bottom: 64px; }
   .site { position: absolute; right: 96px; bottom: 58px; font-size: 26px; font-weight: 700; opacity: .75; letter-spacing: .02em; }
 </style>
@@ -15,24 +17,25 @@
 <div class="card" style="width:250px;height:330px;right:110px;top:110px;transform:rotate(10deg);opacity:.7"></div>
 <div class="card" id="main" style="width:290px;height:370px;right:200px;top:90px;transform:rotate(-2deg)"><div class="emoji" id="e" style="font-size:150px"></div></div>
 <div class="top word">Only<span>Case</span></div>
-<div class="left"><div class="pill"><i></i><span id="k"></span></div><h1 id="t"></h1><p id="s"></p></div>
+<div class="left"><div class="pill"><i></i><span id="k"></span></div><h1 id="t"></h1><p id="s"></p><p class="fr"><b>FR</b> <span id="f"></span></p></div>
 <div class="dots"><b style="color:var(--common)"></b><b style="color:var(--uncommon)"></b><b style="color:var(--rare)"></b><b style="color:var(--epic)"></b><b style="color:var(--legendary)"></b></div>
 <div class="site">onlycase.fr</div>
 <script>
 const P = {
-  bienvenue: ["Serveur officiel", "Bienvenue&nbsp;!", "La communauté d'OnlyCase : nouveautés, entraide et coulisses du projet.", "👋", "#8fe6ff"],
-  regles: ["À lire avant tout", "Les règles", "Un serveur sympa, sûr et ouvert à tous : quelques règles simples.", "📜", "#ffb800"],
-  support: ["On est là pour toi", "Support", "Un souci, une question ? Ouvre un ticket privé avec l'équipe.", "🛟", "#22c55e"],
-  faq: ["Questions fréquentes", "FAQ", "Les réponses aux questions qu'on nous pose le plus souvent.", "💡", "#a855f7"],
-  statut: ["Surveillé chaque minute", "Statut", "La disponibilité d'OnlyCase, en direct et automatiquement.", "📡", "#22c55e"],
-  annonces: ["Ne rate rien", "Annonces", "Les nouveautés d'OnlyCase, dès qu'elles sont disponibles.", "📣", "#ffb800"],
-  devlog: ["Les coulisses", "Devlog", "Ce qui vient d'être livré, au fil des mises à jour.", "🛠️", "#3b82f6"],
-  roles: ["À toi de choisir", "Tes rôles", "Choisis les notifications que tu veux recevoir, en un clic.", "🎭", "#a855f7"],
-  bots: ["Commandes et jeux", "Les bots", "Ton compte, tes tickets et les jeux du serveur, ici.", "🤖", "#8fe6ff"],
+  bienvenue: ["Official server", "Welcome!", "The OnlyCase community: news, help, behind the scenes.", "👋", "#8fe6ff", "Bienvenue ! Nouveautés, entraide et coulisses du projet."],
+  regles: ["Read this first", "The rules", "A friendly, safe server, open to everyone.", "📜", "#ffb800", "Les règles : un serveur sympa, sûr et ouvert à tous."],
+  support: ["We're here for you", "Support", "A question? Open a private ticket with the team.", "🛟", "#22c55e", "Un souci ? Ouvre un ticket privé avec l'équipe."],
+  faq: ["Frequent questions", "FAQ", "Answers to the questions we get the most.", "💡", "#a855f7", "Les réponses aux questions les plus fréquentes."],
+  statut: ["Checked every minute", "Status", "OnlyCase's availability, live and automatic.", "📡", "#22c55e", "La disponibilité d'OnlyCase, en direct."],
+  annonces: ["Don't miss a thing", "News", "What's new on OnlyCase, as soon as it's out.", "📣", "#ffb800", "Les nouveautés d'OnlyCase, dès leur sortie."],
+  devlog: ["Behind the scenes", "Devlog", "What just shipped, update after update.", "🛠️", "#3b82f6", "Les coulisses : ce qui vient d'être livré."],
+  roles: ["Your choice", "Your roles", "Your notifications and languages, in one click.", "🎭", "#a855f7", "Tes notifications et tes langues, en un clic."],
+  bots: ["Commands and games", "The bots", "Your account, your tickets and the server's games.", "🤖", "#8fe6ff", "Ton compte, tes tickets et les jeux du serveur."],
 };
-const [k, t, s, e, g] = P[location.hash.slice(1)];
+const [k, t, s, e, g, f] = P[location.hash.slice(1)];
 document.getElementById("k").textContent = k; document.getElementById("t").innerHTML = t;
 document.getElementById("s").textContent = s; document.getElementById("e").textContent = e;
 document.getElementById("g").style.background = g;
+document.getElementById("f").textContent = f;
 document.getElementById("main").style.borderColor = g;
 </script>

@@ -53,17 +53,6 @@ impl Health {
     }
 }
 
-/// « 1 h 05 min », « 4 min », « moins d'une minute ».
-pub fn duration_fr(seconds: i64) -> String {
-    let minutes = seconds.max(0) / 60;
-    match (minutes / 60, minutes % 60) {
-        (0, 0) => "moins d'une minute".into(),
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m:02} min"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,13 +86,5 @@ mod tests {
         assert_eq!(h.record(false, 180), Transition::None);
         assert_eq!(h.record(false, 240), Transition::None);
         assert_eq!(h.record(false, 300), Transition::Opened { since: 180 });
-    }
-
-    #[test]
-    fn durations() {
-        assert_eq!(duration_fr(30), "moins d'une minute");
-        assert_eq!(duration_fr(240), "4 min");
-        assert_eq!(duration_fr(3600), "1 h");
-        assert_eq!(duration_fr(3900), "1 h 05 min");
     }
 }
