@@ -9,7 +9,6 @@ use serenity::{
 
 use super::setup::Chan;
 use super::{Data, Error};
-use crate::lang::Lang;
 use crate::sensitive;
 use crate::store::{self, Draft};
 
@@ -33,7 +32,7 @@ fn target_name(d: &Draft) -> &'static str {
 
 /// The public form of a draft.
 pub fn public_embed(d: &Draft) -> CreateEmbed {
-    let (colour, label) = if d.kind == "announcement" { (super::brand::GOLD, "📣 Announcement · Annonce") } else { (super::brand::DEEP, "🛠️ Devlog") };
+    let (colour, label) = if d.kind == "announcement" { (super::brand::GOLD, "📣 Announcement") } else { (super::brand::DEEP, "🛠️ Devlog") };
     let mut e = CreateEmbed::new().author(serenity::CreateEmbedAuthor::new(label)).title(&d.title).colour(colour).timestamp(serenity::Timestamp::now());
     if !d.body.is_empty() {
         e = e.description(&d.body);
@@ -45,37 +44,29 @@ fn staff_embed(d: &Draft, site_host: &str, footer: &str) -> CreateEmbed {
     let leaks = sensitive::leaks(&format!("{}\n{}", d.title, d.body), site_host);
     let mut e = public_embed(d).footer(CreateEmbedFooter::new(footer));
     if !leaks.is_empty() {
-        let list: Vec<String> = leaks.iter().map(|l| format!("• {}", l.explain(Lang::En))).collect();
-        e = e.field("⛔ Can't be published while the text contains · Publication bloquée tant que le texte contient", list.join("\n"), false);
+        let list: Vec<String> = leaks.iter().map(|l| format!("• {}", l.explain())).collect();
+        e = e.field("⛔ Can't be published while the text contains", list.join("\n"), false);
     }
     if d.kind == "announcement" {
         e = e.field(
-            "To rewrite · À réécrire",
-            crate::lang::both(
-                "The text comes from the flag's description (written for the admin): rewrite it for members before publishing.",
-                "Le texte vient de la description du flag (pour l'admin) : à réécrire pour les membres avant de publier.",
-            ),
+            "To rewrite",
+            String::from("The text comes from the flag's description (written for the admin): rewrite it for members before publishing."),
             false,
         );
     }
-    e = e.field(
-        "🌍 English, then French · Anglais, puis français",
-        "English first, then the French under it on lines starting with 🇫🇷.\n🇫🇷 _L'anglais d'abord, puis le français en dessous, sur des lignes qui commencent par 🇫🇷._",
-        false,
-    );
     e
 }
 
 fn buttons(id: &str) -> Vec<CreateActionRow> {
     vec![CreateActionRow::Buttons(vec![
-        CreateButton::new(format!("{PREFIX}publish:{id}")).label("Publish · Publier").style(ButtonStyle::Success),
-        CreateButton::new(format!("{PREFIX}edit:{id}")).label("Edit · Modifier").style(ButtonStyle::Primary),
-        CreateButton::new(format!("{PREFIX}ignore:{id}")).label("Ignore · Ignorer").style(ButtonStyle::Secondary),
+        CreateButton::new(format!("{PREFIX}publish:{id}")).label("Publish").style(ButtonStyle::Success),
+        CreateButton::new(format!("{PREFIX}edit:{id}")).label("Edit").style(ButtonStyle::Primary),
+        CreateButton::new(format!("{PREFIX}ignore:{id}")).label("Ignore").style(ButtonStyle::Secondary),
     ])]
 }
 
 fn pending_footer(d: &Draft) -> String {
-    format!("Draft for {} ({}) · nothing is public before « Publish » · rien n'est public avant « Publier »", target_name(d), d.source_ref)
+    format!("Draft for {} ({}) · nothing is public before « Publish »", target_name(d), d.source_ref)
 }
 
 /// Shows a pending draft in the staff channel (once).
@@ -99,8 +90,8 @@ pub async fn post_unposted(ctx: &serenity::Context, data: &Data) -> Result<(), E
     Ok(())
 }
 
-fn already(lang: Lang) -> &'static str {
-    lang.pick("This draft was already handled.", "Ce brouillon a déjà été traité.")
+fn already() -> &'static str {
+    "This draft was already handled."
 }
 
 fn is_staff(perms: Option<Permissions>) -> bool {
@@ -116,17 +107,16 @@ async fn reply(ctx: &serenity::Context, i: &ComponentInteraction, text: impl Int
 pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentInteraction) -> Result<bool, Error> {
     let Some(rest) = i.data.custom_id.strip_prefix(PREFIX) else { return Ok(false) };
     let Some((action, id)) = rest.split_once(':') else { return Ok(false) };
-    let lang = Lang::from_locale(&i.locale);
     if !is_staff(i.member.as_ref().and_then(|m| m.permissions)) {
-        reply(ctx, i, lang.pick("For the team only.", "Réservé à l'équipe.")).await?;
+        reply(ctx, i, "For the team only.").await?;
         return Ok(true);
     }
     let Some(d) = store::get_draft(&data.platform, id).await? else {
-        reply(ctx, i, lang.pick("This draft no longer exists.", "Ce brouillon n'existe plus.")).await?;
+        reply(ctx, i, "This draft no longer exists.").await?;
         return Ok(true);
     };
     if d.status != "PENDING" {
-        reply(ctx, i, already(lang)).await?;
+        reply(ctx, i, already()).await?;
         return Ok(true);
     }
     let who = i.user.id;
@@ -134,27 +124,24 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
         "publish" => {
             let leaks = sensitive::leaks(&format!("{}\n{}", d.title, d.body), &data.config.site_host());
             if !leaks.is_empty() {
-                let list: Vec<String> = leaks.iter().map(|l| l.explain(lang)).collect();
-                let text = match lang {
-                    Lang::En => format!("Can't publish: the text contains {}. Click « Edit » to fix it.", list.join(", ")),
-                    Lang::Fr => format!("Impossible de publier : le texte contient {}. Clique sur « Modifier » pour le corriger.", list.join(", ")),
-                };
+                let list: Vec<String> = leaks.iter().map(|l| l.explain()).collect();
+                let text = format!("Can't publish: the text contains {}. Click « Edit » to fix it.", list.join(", "));
                 reply(ctx, i, text).await?;
                 return Ok(true);
             }
             let Some(channel) = data.setup.read().await.channel(target(&d)) else {
-                reply(ctx, i, lang.pick("The target channel doesn't exist: run /setup.", "Le salon de destination n'existe pas : lance /setup.")).await?;
+                reply(ctx, i, "The target channel doesn't exist: run /setup.").await?;
                 return Ok(true);
             };
             // The decision is taken first (atomically), so two clicks never publish twice.
             let Some(d) = store::decide_draft(&data.platform, &d.id, "PUBLISHED", &who.to_string()).await? else {
-                reply(ctx, i, already(lang)).await?;
+                reply(ctx, i, already()).await?;
                 return Ok(true);
             };
             // Rewritten by someone else between the check and the decision: check the decided text again.
             if !sensitive::leaks(&format!("{}\n{}", d.title, d.body), &data.config.site_host()).is_empty() {
                 store::reopen_draft(&data.platform, &d.id).await?;
-                reply(ctx, i, lang.pick("The text was just edited and can't be published as is: read it again.", "Le texte vient d'être modifié et ne peut pas être publié tel quel : relis-le.")).await?;
+                reply(ctx, i, "The text was just edited and can't be published as is: read it again.").await?;
                 return Ok(true);
             }
             // Those who asked for it in #roles get a mention.
@@ -166,7 +153,7 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
             match channel.send_message(&ctx.http, msg).await {
                 Ok(m) => {
                     store::set_published_message(&data.platform, &d.id, &m.id.to_string()).await?;
-                    let footer = format!("✅ Published · Publié · {} · {}", target_name(&d), i.user.name);
+                    let footer = format!("✅ Published · {} · {}", target_name(&d), i.user.name);
                     i.create_response(
                         &ctx.http,
                         CreateInteractionResponse::UpdateMessage(CreateInteractionResponseMessage::new().embed(public_embed(&d).footer(CreateEmbedFooter::new(footer))).components(vec![])),
@@ -175,36 +162,33 @@ pub async fn on_button(ctx: &serenity::Context, data: &Data, i: &ComponentIntera
                 }
                 Err(e) => {
                     store::reopen_draft(&data.platform, &d.id).await?;
-                    let text = match lang {
-                        Lang::En => format!("Publishing failed ({e}). The draft stays pending."),
-                        Lang::Fr => format!("La publication a échoué ({e}). Le brouillon reste en attente."),
-                    };
+                    let text = format!("Publishing failed ({e}). The draft stays pending.");
                     reply(ctx, i, text).await?;
                 }
             }
         }
         "ignore" => {
             if store::decide_draft(&data.platform, &d.id, "IGNORED", &who.to_string()).await?.is_some() {
-                let footer = format!("Ignored · Ignoré · {}", i.user.name);
+                let footer = format!("Ignored · {}", i.user.name);
                 i.create_response(
                     &ctx.http,
                     CreateInteractionResponse::UpdateMessage(CreateInteractionResponseMessage::new().embed(public_embed(&d).footer(CreateEmbedFooter::new(footer))).components(vec![])),
                 )
                 .await?;
             } else {
-                reply(ctx, i, already(lang)).await?;
+                reply(ctx, i, already()).await?;
             }
         }
         "edit" => {
-            let modal = CreateModal::new(format!("{PREFIX}save:{}", d.id), lang.pick("Edit the draft", "Modifier le brouillon")).components(vec![
-                CreateActionRow::InputText(CreateInputText::new(InputTextStyle::Short, lang.pick("Title", "Titre"), "title").value(&d.title).max_length(256).required(true)),
+            let modal = CreateModal::new(format!("{PREFIX}save:{}", d.id), "Edit the draft").components(vec![
+                CreateActionRow::InputText(CreateInputText::new(InputTextStyle::Short, "Title", "title").value(&d.title).max_length(256).required(true)),
                 CreateActionRow::InputText(
-                    CreateInputText::new(InputTextStyle::Paragraph, lang.pick("Text (English, then 🇫🇷 French)", "Texte (anglais, puis 🇫🇷 français)"), "body").value(&d.body).max_length(4000).required(false),
+                    CreateInputText::new(InputTextStyle::Paragraph, "Text (in English)", "body").value(&d.body).max_length(4000).required(false),
                 ),
             ]);
             i.create_response(&ctx.http, CreateInteractionResponse::Modal(modal)).await?;
         }
-        _ => reply(ctx, i, lang.pick("Unknown action.", "Action inconnue.")).await?,
+        _ => reply(ctx, i, "Unknown action.").await?,
     }
     Ok(true)
 }
@@ -225,14 +209,13 @@ fn input(m: &ModalInteraction, id: &str) -> String {
 pub async fn on_modal(ctx: &serenity::Context, data: &Data, m: &ModalInteraction) -> Result<bool, Error> {
     let Some(id) = m.data.custom_id.strip_prefix(PREFIX).and_then(|r| r.strip_prefix("save:")) else { return Ok(false) };
     let respond = |text: String| CreateInteractionResponse::Message(CreateInteractionResponseMessage::new().content(text).ephemeral(true));
-    let lang = Lang::from_locale(&m.locale);
     if !is_staff(m.member.as_ref().and_then(|mb| mb.permissions)) {
-        m.create_response(&ctx.http, respond(lang.pick("For the team only.", "Réservé à l'équipe.").into())).await?;
+        m.create_response(&ctx.http, respond("For the team only.".into())).await?;
         return Ok(true);
     }
     let (title, body) = (input(m, "title").trim().to_string(), input(m, "body").trim().to_string());
     if title.is_empty() || !store::edit_draft(&data.platform, id, &title, &body).await? {
-        m.create_response(&ctx.http, respond(lang.pick("This draft was already handled (or the title is empty).", "Ce brouillon a déjà été traité (ou le titre est vide).").into())).await?;
+        m.create_response(&ctx.http, respond("This draft was already handled (or the title is empty).".into())).await?;
         return Ok(true);
     }
     let Some(d) = store::get_draft(&data.platform, id).await? else { return Ok(true) };

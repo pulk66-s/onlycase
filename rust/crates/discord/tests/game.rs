@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use discord::game;
-use discord::lang::Lang;
 use discord::store;
 use engagement::beta_score::beta_scoreboard;
 use engagement::quests::{claim_all_quests, quest_board};
@@ -51,8 +50,8 @@ async fn quests_claimed_from_discord_count_on_the_site_once() {
     assert!(b.claimable >= 1);
     let waiting = game::claimable_points(&b);
     assert!(waiting >= 1);
-    let screen: Vec<String> = b.daily.quests.iter().map(|q| game::quest_line(q, Lang::Fr)).collect();
-    assert!(screen.iter().any(|l| l.contains("Passer aujourd'hui") && l.contains("à réclamer")), "{screen:?}");
+    let screen: Vec<String> = b.daily.quests.iter().map(game::quest_line).collect();
+    assert!(screen.iter().any(|l| l.contains("to claim")), "{screen:?}");
 
     let before = store::linked_by_discord(&p, "777").await.unwrap().unwrap().state.beta_points;
     let got = claim_all_quests(&p, &id).await.unwrap().points;
@@ -64,11 +63,11 @@ async fn quests_claimed_from_discord_count_on_the_site_once() {
     assert_eq!(claim_all_quests(&p, &id).await.unwrap().points, 0);
     let b = quest_board(&p, &id).await.unwrap();
     assert_eq!(game::claimable_points(&b), 0);
-    assert!(b.daily.quests.iter().any(|q| q.claimed && game::quest_line(q, Lang::En).starts_with('✅')));
+    assert!(b.daily.quests.iter().any(|q| q.claimed && game::quest_line(q).starts_with('✅')));
 
     // The member is on the board now, under their site username.
     let s = beta_scoreboard(&p, &id).await.unwrap();
-    let lines = game::leaderboard_lines(&s, Lang::En);
+    let lines = game::leaderboard_lines(&s);
     assert!(lines.iter().any(|l| l.contains("quentin") && l.contains("← you")), "{lines:?}");
 }
 
@@ -80,10 +79,10 @@ async fn an_empty_collection_and_a_fresh_board() {
     assert!(cs.is_empty());
     assert_eq!(game::completed(&cs), (0, 0));
     let s = beta_scoreboard(&p, &id).await.unwrap();
-    let lines = game::leaderboard_lines(&s, Lang::Fr);
-    assert!(lines.last().unwrap().contains("réclame une quête"), "{lines:?}");
+    let lines = game::leaderboard_lines(&s);
+    assert!(lines.last().unwrap().contains("claim a quest"), "{lines:?}");
     let streaks = engagement::streaks::list_my_streaks(&p, &id).await.unwrap();
-    assert!(game::streak_lines(&streaks, Lang::En).is_empty());
+    assert!(game::streak_lines(&streaks).is_empty());
 }
 
 /// The bot runs without the site's keys (systemd hides them, docs/DISCORD.md): in production settings with no
@@ -143,6 +142,6 @@ async fn collections_match_the_site() {
     assert_eq!((b.title.as_str(), b.creator_name.as_str()), (s.title.as_str(), s.creator.display_name.as_str()));
     assert_eq!((b.owned, b.total, b.duplicates, b.shard_balance, b.completed), (s.owned, s.total, s.duplicates, s.shard_balance, s.completed_at.is_some()));
     assert_eq!((b.owned, b.total, b.duplicates, b.shard_balance), (2, 18, 2, 7), "the bonus photo is left out");
-    let lines = game::collection_lines(&bot, Lang::En);
+    let lines = game::collection_lines(&bot);
     assert!(lines[0].contains("`2/18`") && lines[0].contains("✦ 7") && lines[0].contains("2 spare"), "{lines:?}");
 }

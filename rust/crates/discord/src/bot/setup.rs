@@ -18,21 +18,20 @@ use serenity::{
 
 use super::brand::{self, Tone};
 use super::{panels, Context, Data, Error};
-use crate::lang::Lang;
 use crate::roles::ManagedRole;
 use crate::store;
 
 /// Bump when the layout below changes: the bot then applies it by itself at its next start.
-pub const LAYOUT_VERSION: u32 = 5;
+pub const LAYOUT_VERSION: u32 = 6;
 const LAYOUT_KEY: &str = "layout";
 /// Bump when `guild_settings` changes; applied once the bot may (« Gérer le serveur »), even if granted later.
-pub const SETTINGS_VERSION: u32 = 4;
+pub const SETTINGS_VERSION: u32 = 5;
 const SETTINGS_KEY: &str = "guild-settings";
 
 /// The server's description (Community mode).
-pub const DESCRIPTION: &str = "The official OnlyCase server: news, help and behind the scenes. 🇫🇷 Le serveur officiel d'OnlyCase.";
+pub const DESCRIPTION: &str = "The official OnlyCase server: news, help and behind the scenes.";
 /// The welcome screen's description (140 characters at most).
-const WELCOME_DESCRIPTION: &str = "The official OnlyCase server: news, help and behind the scenes. 🇫🇷 Nouveautés, entraide et coulisses du projet.";
+const WELCOME_DESCRIPTION: &str = "The official OnlyCase server: news, help and behind the scenes.";
 
 /// The channels of the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -54,7 +53,6 @@ pub enum Chan {
     Introductions,
     Suggestions,
     Lounge,
-    French,
     Support,
     Commands,
     Games,
@@ -99,7 +97,7 @@ struct Spec {
 
 impl Chan {
     /// In display order: categories first, then the channels of each category in order.
-    pub const ALL: [Chan; 27] = [
+    pub const ALL: [Chan; 26] = [
         Chan::PublicCategory,
         Chan::CommunityCategory,
         Chan::BotsCategory,
@@ -116,7 +114,6 @@ impl Chan {
         Chan::Introductions,
         Chan::Suggestions,
         Chan::Lounge,
-        Chan::French,
         Chan::Support,
         Chan::Commands,
         Chan::Games,
@@ -136,97 +133,90 @@ impl Chan {
         let (p, c, b, v, st) = (Some(PublicCategory), Some(CommunityCategory), Some(BotsCategory), Some(VoiceCategory), Some(StaffCategory));
         match self {
             PublicCategory => s("✦ OnlyCase", &["OnlyCase"], None, A::ReadOnly, ""),
-            CommunityCategory => s("💬 Community · Communauté", &["💬 Community", "💬 Communauté"], None, A::Support, ""),
+            CommunityCategory => s("💬 Community", &["💬 Community · Communauté", "💬 Communauté"], None, A::Support, ""),
             BotsCategory => s("🤖 Bots", &[], None, A::Commands, ""),
-            VoiceCategory => s("🔊 Voice · Vocal", &["🔊 Voice", "🔊 Vocal"], None, A::Voice, ""),
+            VoiceCategory => s("🔊 Voice", &["🔊 Voice · Vocal", "🔊 Vocal"], None, A::Voice, ""),
             StaffCategory => s("🛡️ Staff", &["Staff OnlyCase"], None, A::Staff, ""),
             Welcome => s(
-                "👋・welcome-bienvenue",
-                &["👋・welcome", "👋・bienvenue", "bienvenue"],
+                "👋・welcome",
+                &["👋・welcome-bienvenue", "👋・bienvenue", "bienvenue"],
                 p,
                 A::ReadOnly,
-                "Welcome to the official OnlyCase server! Read the rules, then link your account. · 🇫🇷 Bienvenue ! Lis les règles, puis relie ton compte.",
+                "Welcome to the official OnlyCase server! Read the rules, then link your account.",
             ),
-            Rules => s("📜・rules-règles", &["📜・rules", "📜・règles", "règles"], p, A::ReadOnly, "The server rules: read them first. · 🇫🇷 Les règles du serveur : à lire avant tout."),
+            Rules => s("📜・rules", &["📜・rules-règles", "📜・règles", "règles"], p, A::ReadOnly, "The server rules: read them first."),
             RolesPicker => s(
-                "🎭・roles-rôles",
-                &["🎭・roles", "🎭・rôles"],
+                "🎭・roles",
+                &["🎭・roles-rôles", "🎭・rôles"],
                 p,
                 A::ReadOnly,
-                "Pick the notifications you want: one click on, one click off. · 🇫🇷 Choisis tes notifications : un clic active, un autre coupe.",
+                "Pick the notifications you want: one click on, one click off.",
             ),
             Announcements => s(
-                "📣・news-annonces",
-                &["📣・announcements", "📣・annonces", "annonces"],
+                "📣・news",
+                &["📣・news-annonces", "📣・announcements", "📣・annonces", "annonces"],
                 p,
                 A::ReadOnly,
-                "What's new on OnlyCase, as soon as it's out. Click « Follow » to get it on your own server. · 🇫🇷 Les nouveautés d'OnlyCase, dès qu'elles sont disponibles.",
+                "What's new on OnlyCase, as soon as it's out. Click « Follow » to get it on your own server.",
             ),
-            Devlog => s("🛠️・devlog", &["devlog"], p, A::ReadOnly, "Behind the scenes: what just shipped (sometimes not switched on yet). · 🇫🇷 Les coulisses : ce qui vient d'être livré."),
+            Devlog => s("🛠️・devlog", &["devlog"], p, A::ReadOnly, "Behind the scenes: what just shipped (sometimes not switched on yet)."),
             Status => s(
-                "📡・status-statut",
-                &["📡・status", "📡・statut", "statut"],
+                "📡・status",
+                &["📡・status-statut", "📡・statut", "statut"],
                 p,
                 A::ReadOnly,
-                "Is the site up? Checked every minute: outages and recoveries. · 🇫🇷 Disponibilité du site, vérifiée chaque minute.",
+                "Is the site up? Checked every minute: outages and recoveries.",
             ),
-            Faq => s("💡・faq", &[], p, A::ReadOnly, "Answers to the most common questions. · 🇫🇷 Les réponses aux questions fréquentes."),
+            Faq => s("💡・faq", &[], p, A::ReadOnly, "Answers to the most common questions."),
             General => s(
                 "💬・general",
                 &["💬・général", "général"],
                 c,
                 A::Members,
-                "Chat between members, in English. No photo or screenshot of the site here. · 🇫🇷 Pour parler français : #🇫🇷・français.",
+                "Chat between members, in English. No photo or screenshot of the site here.",
             ),
             Introductions => s(
-                "🙋・introductions-présentations",
-                &["🙋・introductions", "🙋・présentations"],
+                "🙋・introductions",
+                &["🙋・introductions-présentations", "🙋・présentations"],
                 c,
                 A::Members,
-                "Introduce yourself: where you're from, what you collect, what brings you here. · 🇫🇷 Présente-toi, en anglais ou en français.",
+                "Introduce yourself: where you're from, what you collect, what brings you here.",
             ),
             Suggestions => s(
                 "💡・suggestions",
                 &[],
                 c,
                 A::Members,
-                "An idea for OnlyCase or for the server? One post per idea, with a clear title. Vote 👍 for the ones you like: the team reads them all and updates their tag. · 🇫🇷 Une idée ? Un post par idée, en anglais ou en français ; vote avec 👍.",
+                "An idea for OnlyCase or for the server? One post per idea, with a clear title. Vote 👍 for the ones you like: the team reads them all and updates their tag.",
             ),
-            Lounge => s("😄・off-topic-détente", &["😄・off-topic", "😄・détente"], c, A::Members, "Off-topic, jokes and good vibes. The rules apply here too. · 🇫🇷 Hors sujet et bonne humeur."),
-            French => s(
-                "🇫🇷・français",
-                &[],
-                c,
-                A::Members,
-                "Le coin des francophones : ici, on parle français. Mêmes règles que partout ailleurs. · French-speaking chat.",
-            ),
+            Lounge => s("😄・off-topic", &["😄・off-topic-détente", "😄・détente"], c, A::Members, "Off-topic, jokes and good vibes. The rules apply here too."),
             Support => s(
                 "🛟・support",
                 &["support"],
                 c,
                 A::Support,
-                "Pick a topic in the menu: a private thread opens with the team. · 🇫🇷 Choisis un sujet : un fil privé s'ouvre avec l'équipe.",
+                "Pick a topic in the menu: a private thread opens with the team.",
             ),
             Commands => s(
-                "🤖・commands-commandes",
-                &["🤖・commands", "🤖・commandes"],
+                "🤖・commands",
+                &["🤖・commands-commandes", "🤖・commandes"],
                 b,
                 A::Commands,
-                "The OnlyCase bot's commands and the other bots': /link, /account, /ticket… · 🇫🇷 Les commandes : /lier, /moncompte, /ticket…",
+                "The OnlyCase bot's commands and the other bots': /link, /account, /play, /showcase, /ticket…",
             ),
-            Games => s("🎲・games-jeux", &["🎲・games", "🎲・jeux"], b, A::Members, "The server bots' games. · 🇫🇷 Les jeux des bots du serveur."),
-            Voice => s("🔊 Hangout · Discussion", &["🔊 Hangout", "🔊 Discussion", "🔊 Vocal"], v, A::Voice, ""),
-            VoiceGames => s("🎮 Gaming · Jeux", &["🎮 Gaming", "🎮 Jeux"], v, A::Voice, ""),
-            Stage => s("🎤 Stage · Scène", &["🎤 Stage", "🎤 Scène"], v, A::Stage, ""),
-            Staff => s("🛡️・staff", &["staff"], st, A::Staff, "Drafts to publish, reports, alerts. · 🇫🇷 Brouillons à publier, signalements, alertes."),
-            ModLog => s("📋・mod-log", &["mod-log"], st, A::Staff, "Sanctions, AutoMod alerts and suspicious arrivals. · 🇫🇷 Sanctions, alertes AutoMod et arrivées suspectes."),
+            Games => s("🎲・games", &["🎲・games-jeux", "🎲・jeux"], b, A::Members, "Members only: /play OnlyCase, show your collection with /showcase, and the other bots' games."),
+            Voice => s("🔊 Hangout", &["🔊 Hangout · Discussion", "🔊 Discussion", "🔊 Vocal"], v, A::Voice, ""),
+            VoiceGames => s("🎮 Gaming", &["🎮 Gaming · Jeux", "🎮 Jeux"], v, A::Voice, ""),
+            Stage => s("🎤 Stage", &["🎤 Stage · Scène", "🎤 Scène"], v, A::Stage, ""),
+            Staff => s("🛡️・staff", &["staff"], st, A::Staff, "Drafts to publish, reports, alerts."),
+            ModLog => s("📋・mod-log", &["mod-log"], st, A::Staff, "Sanctions, AutoMod alerts and suspicious arrivals."),
             DiscordUpdates => s("🔔・discord", &[], st, A::Staff, "Discord's messages for the server's moderators (Community mode)."),
             Console => s(
                 "🤖・console",
                 &[],
                 st,
                 A::Owner,
-                "Your private console with the bot: only you and it see this channel. Type / for the commands. · 🇫🇷 Ta console privée avec le bot.",
+                "Your private console with the bot: only you and it see this channel. Type / for the commands.",
             ),
         }
     }
@@ -262,50 +252,41 @@ pub enum Extra {
     Status,
     Events,
     Bots,
-    /// « I speak English » / « je parle français »: shown on the profile, picked in #roles.
-    English,
-    French,
 }
 
 impl Extra {
-    pub const ALL: [Extra; 7] = [Extra::Announcements, Extra::Devlog, Extra::Status, Extra::Events, Extra::Bots, Extra::English, Extra::French];
+    pub const ALL: [Extra; 5] = [Extra::Announcements, Extra::Devlog, Extra::Status, Extra::Events, Extra::Bots];
     /// The notifications members pick in #roles.
     pub const NOTIFICATIONS: [Extra; 4] = [Extra::Announcements, Extra::Devlog, Extra::Status, Extra::Events];
-    /// The languages members say they speak, in #roles (one, the other or both).
-    pub const LANGUAGES: [Extra; 2] = [Extra::English, Extra::French];
 
     pub fn name(self) -> &'static str {
         match self {
-            Extra::Announcements => "🔔 Announcements · Annonces",
+            Extra::Announcements => "🔔 Announcements",
             Extra::Devlog => "🛠️ Devlog",
-            Extra::Status => "📡 Status · Statut",
-            Extra::Events => "🎉 Events · Événements",
+            Extra::Status => "📡 Status",
+            Extra::Events => "🎉 Events",
             Extra::Bots => "🤖 Bots",
-            Extra::English => "🇬🇧 English",
-            Extra::French => "🇫🇷 Français",
         }
     }
 
     /// Names of earlier layouts: /setup finds the role by them and renames it, so members keep it.
     pub fn legacy_names(self) -> &'static [&'static str] {
         match self {
-            Extra::Announcements => &["🔔 Announcements", "🔔 Annonces"],
-            Extra::Status => &["📡 Status", "📡 Statut"],
-            Extra::Events => &["🎉 Events", "🎉 Événements"],
-            Extra::Devlog | Extra::Bots | Extra::English | Extra::French => &[],
+            Extra::Announcements => &["🔔 Announcements · Annonces", "🔔 Annonces"],
+            Extra::Status => &["📡 Status · Statut", "📡 Statut"],
+            Extra::Events => &["🎉 Events · Événements", "🎉 Événements"],
+            Extra::Devlog | Extra::Bots => &[],
         }
     }
 
     /// The button's label in #roles.
-    pub fn label(self, lang: Lang) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Extra::Announcements => lang.pick("Announcements", "Annonces"),
+            Extra::Announcements => "Announcements",
             Extra::Devlog => "Devlog",
-            Extra::Status => lang.pick("Status", "Statut"),
-            Extra::Events => lang.pick("Events", "Événements"),
+            Extra::Status => "Status",
+            Extra::Events => "Events",
             Extra::Bots => "Bots",
-            Extra::English => "English",
-            Extra::French => "Français",
         }
     }
 
@@ -316,25 +297,21 @@ impl Extra {
             Extra::Status => "status",
             Extra::Events => "events",
             Extra::Bots => "bots",
-            Extra::English => "lang-en",
-            Extra::French => "lang-fr",
         }
     }
 
     /// A role members pick in #roles, by its key (never the bots' role).
     pub fn from_key(key: &str) -> Option<Self> {
-        Self::NOTIFICATIONS.into_iter().chain(Self::LANGUAGES).find(|e| e.key() == key)
+        Self::NOTIFICATIONS.into_iter().find(|e| e.key() == key)
     }
 
     /// What the role brings, for the #roles panel.
-    pub fn hint(self, lang: Lang) -> &'static str {
+    pub fn hint(self) -> &'static str {
         match self {
-            Extra::Announcements => lang.pick("a mention for every new OnlyCase feature", "une mention à chaque nouveauté d'OnlyCase"),
-            Extra::Devlog => lang.pick("a mention for every devlog update", "une mention à chaque livraison du devlog"),
-            Extra::Status => lang.pick("a mention when the site goes down and when it's back", "une mention quand le site tombe et quand il revient"),
-            Extra::Events => lang.pick("a mention for events and live sessions", "une mention pour les événements et les sessions en direct"),
-            Extra::English => lang.pick("shows the others you speak English", "montre aux autres que tu parles anglais"),
-            Extra::French => lang.pick("shows the others you speak French", "montre aux autres que tu parles français"),
+            Extra::Announcements => "a mention for every new OnlyCase feature",
+            Extra::Devlog => "a mention for every devlog update",
+            Extra::Status => "a mention when the site goes down and when it's back",
+            Extra::Events => "a mention for events and live sessions",
             Extra::Bots => "",
         }
     }
@@ -346,8 +323,6 @@ impl Extra {
             Extra::Status => "📡",
             Extra::Events => "🎉",
             Extra::Bots => "🤖",
-            Extra::English => "🇬🇧",
-            Extra::French => "🇫🇷",
         }
     }
 
@@ -365,7 +340,15 @@ impl Extra {
 pub struct Setup {
     /// Role name (`ManagedRole::name`, `Extra::name`) → role id.
     pub roles: BTreeMap<String, u64>,
+    /// Channels of an earlier layout that the bot no longer manages (#🇫🇷・français until 18/12/2026) are dropped
+    /// when read, rather than failing the whole state.
+    #[serde(deserialize_with = "known_channels")]
     pub channels: BTreeMap<Chan, u64>,
+}
+
+fn known_channels<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<Chan, u64>, D::Error> {
+    let raw: BTreeMap<String, u64> = Deserialize::deserialize(d)?;
+    Ok(raw.into_iter().filter_map(|(k, v)| serde_json::from_value(serde_json::Value::String(k)).ok().map(|c| (c, v))).collect())
 }
 
 impl Setup {
@@ -471,14 +454,14 @@ fn role_look(r: ManagedRole) -> (u32, Permissions, bool) {
     }
 }
 
-/// The forum's tags (name, name of an earlier layout, emoji, set by the staff only): members pick the first two, the
+/// The forum's tags (name, names of earlier layouts, emoji, set by the staff only): members pick the first two, the
 /// staff sets the others. 20 characters at most.
-const SUGGESTION_TAGS: [(&str, &str, char, bool); 5] = [
-    ("Idea · Idée", "Idée", '💡', false),
-    ("Bug", "Bug", '🐞', false),
-    ("Doing · En cours", "En cours", '🛠', true),
-    ("Accepted · Adoptée", "Adoptée", '✅', true),
-    ("Declined · Refusée", "Refusée", '❌', true),
+const SUGGESTION_TAGS: [(&str, &[&str], char, bool); 5] = [
+    ("Idea", &["Idea · Idée", "Idée"], '💡', false),
+    ("Bug", &[], '🐞', false),
+    ("Doing", &["Doing · En cours", "En cours"], '🛠', true),
+    ("Accepted", &["Accepted · Adoptée", "Adoptée"], '✅', true),
+    ("Declined", &["Declined · Refusée", "Refusée"], '❌', true),
 ];
 
 fn suggestion_tags() -> Vec<CreateForumTag> {
@@ -495,7 +478,7 @@ fn renamed_tags(current: &[serenity::ForumTag]) -> Option<serde_json::Value> {
         .iter()
         .map(|(name, legacy, emoji, moderated)| {
             let mut t = serde_json::json!({ "name": name, "emoji_name": emoji.to_string(), "moderated": moderated });
-            if let Some(old) = current.iter().find(|t| t.name == *name || t.name == *legacy) {
+            if let Some(old) = current.iter().find(|t| t.name == *name || legacy.contains(&t.name.as_str())) {
                 t["id"] = old.id.get().to_string().into();
             }
             t
@@ -503,7 +486,7 @@ fn renamed_tags(current: &[serenity::ForumTag]) -> Option<serde_json::Value> {
         .collect();
     // Tags the staff added by hand stay.
     for t in current {
-        if !SUGGESTION_TAGS.iter().any(|(name, legacy, ..)| t.name == *name || t.name == *legacy) {
+        if !SUGGESTION_TAGS.iter().any(|(name, legacy, ..)| t.name == *name || legacy.contains(&t.name.as_str())) {
             tags.push(serde_json::to_value(t).ok()?);
         }
     }
@@ -514,7 +497,7 @@ async fn has_community(ctx: &serenity::Context, guild: serenity::GuildId) -> Res
     Ok(guild.to_partial_guild(&ctx.http).await?.features.iter().any(|f| f == "COMMUNITY"))
 }
 
-/// Roles and channels: creates what is missing, brings back what drifted. Returns a French summary of the changes.
+/// Roles and channels: creates what is missing, brings back what drifted. Returns a summary of the changes.
 pub async fn run_setup(ctx: &serenity::Context, data: &Data) -> Result<Vec<String>, Error> {
     let guild = serenity::GuildId::new(data.config.guild_id);
     let mut setup = data.setup.read().await.clone();
@@ -840,31 +823,31 @@ async fn apply_guild_settings(ctx: &serenity::Context, data: &Data) -> Result<Op
 }
 
 /// The welcome screen's channels: (channel, description of 42 characters at most, emoji). Discord refuses a channel
-/// that everyone can't read (see the test): never a members' channel such as #🇫🇷・français.
+/// that everyone can't read (see the test): never a members' channel such as #games.
 const WELCOME_CHANNELS: [(Chan, &str, &str); 5] = [
-    (Chan::Rules, "Read first · À lire en premier", "📜"),
-    (Chan::Announcements, "What's new · Les nouveautés", "📣"),
-    (Chan::Commands, "/link your account · /lier ton compte", "🤖"),
-    (Chan::Support, "Need help? · Besoin d'aide ?", "🛟"),
-    (Chan::RolesPicker, "Languages, notifs · Langues, notifs", "🎭"),
+    (Chan::Rules, "Read first", "📜"),
+    (Chan::Announcements, "What's new", "📣"),
+    (Chan::Commands, "/link your account", "🤖"),
+    (Chan::Support, "Need help?", "🛟"),
+    (Chan::RolesPicker, "Pick your notifications", "🎭"),
 ];
 
 /// AutoMod: (name, name of an earlier layout, trigger, message shown to the author: 150 characters at most).
 fn automod_rules() -> Vec<(&'static str, &'static str, serenity::automod::Trigger, &'static str)> {
     use serenity::automod::{KeywordPresetType, Trigger};
     vec![
-        ("OnlyCase · spam", "OnlyCase · spam", Trigger::Spam, "Blocked: this looks like spam. · Bloqué : ça ressemble à du spam."),
+        ("OnlyCase · spam", "OnlyCase · spam", Trigger::Spam, "Blocked: this looks like spam."),
         (
             "OnlyCase · mass mentions",
             "OnlyCase · mentions en masse",
             Trigger::MentionSpam { mention_total_limit: 5 },
-            "Too many mentions in one message. · Trop de mentions dans un seul message.",
+            "Too many mentions in one message.",
         ),
         (
             "OnlyCase · banned content",
             "OnlyCase · contenu interdit",
             Trigger::KeywordPreset { presets: vec![KeywordPresetType::SexualContent, KeywordPresetType::Slurs], allow_list: vec![] },
-            "This server is open to all ages: message blocked. · Ce serveur est tout public : message bloqué.",
+            "This server is open to all ages: message blocked.",
         ),
     ]
 }
@@ -909,12 +892,10 @@ pub async fn ensure(ctx: &serenity::Context, data: &Data) -> Result<(), Error> {
     slash_command,
     guild_only,
     default_member_permissions = "ADMINISTRATOR",
-    ephemeral,
-    description_localized("fr", "Met le serveur en ordre : rôles, salons, réglages, panneaux. Sans danger à relancer.")
+    ephemeral
 )]
 pub async fn setup(ctx: Context<'_>) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    let lang = Lang::from_locale(ctx.locale().unwrap_or(""));
     let data = ctx.data();
     let sctx = ctx.serenity_context();
     let (done, settings, panels) = {
@@ -926,19 +907,19 @@ pub async fn setup(ctx: Context<'_>) -> Result<(), Error> {
     // An embed field holds 1024 characters at most.
     let list = |v: &[String]| {
         if v.is_empty() {
-            return lang.pick("nothing to change", "rien à changer").to_string();
+            return "nothing to change".to_string();
         }
         let all = v.iter().map(|s| format!("• {s}")).collect::<Vec<_>>().join("\n");
         if all.chars().count() <= 1000 {
             all
         } else {
-            format!("{}…\n({} {})", all.chars().take(960).collect::<String>(), v.len(), lang.pick("changes in all", "changements en tout"))
+            format!("{}…\n({} {})", all.chars().take(960).collect::<String>(), v.len(), "changes in all")
         }
     };
-    let e = brand::note(Tone::Ok, lang.pick("The server is in order.", "Le serveur est en ordre."))
-        .field(lang.pick("Roles and channels", "Rôles et salons"), list(&done), false)
-        .field(lang.pick("Server settings", "Réglages du serveur"), list(&settings), false)
-        .field(lang.pick("Panels", "Panneaux"), list(&panels), false);
+    let e = brand::note(Tone::Ok, "The server is in order.")
+        .field("Roles and channels", list(&done), false)
+        .field("Server settings", list(&settings), false)
+        .field("Panels", list(&panels), false);
     ctx.send(poise::CreateReply::default().embed(e).ephemeral(true)).await?;
     Ok(())
 }
@@ -988,10 +969,7 @@ mod tests {
         assert_eq!(names.len(), ManagedRole::all().len() + Extra::ALL.len());
         for e in Extra::NOTIFICATIONS {
             assert_eq!(Extra::from_key(e.key()), Some(e));
-            assert!(!e.hint(Lang::En).is_empty() && !e.hint(Lang::Fr).is_empty());
-        }
-        for e in Extra::LANGUAGES {
-            assert_eq!(Extra::from_key(e.key()), Some(e));
+            assert!(!e.hint().is_empty());
         }
         // Earlier names never collide with the current ones.
         for r in ManagedRole::all() {
@@ -1017,20 +995,22 @@ mod tests {
         for (name, _, _, message) in automod_rules() {
             assert!(name.chars().count() <= 100 && message.chars().count() <= 150, "{name}");
         }
-        for (name, legacy, ..) in SUGGESTION_TAGS {
-            assert!(name.chars().count() <= 20 && legacy.chars().count() <= 20, "{name}");
+        for (name, ..) in SUGGESTION_TAGS {
+            assert!(name.chars().count() <= 20, "{name}");
         }
     }
 
     #[test]
     fn forum_tags_are_renamed_in_place() {
         let tag = |id: u64, name: &str| serde_json::from_value::<serenity::ForumTag>(serde_json::json!({ "id": id.to_string(), "name": name, "moderated": false, "emoji_id": null, "emoji_name": "💡" })).unwrap();
-        let old = [tag(1, "Idée"), tag(2, "Bug"), tag(3, "En cours"), tag(4, "Adoptée"), tag(5, "Refusée"), tag(6, "Mine")];
-        let v = renamed_tags(&old).expect("French tags change");
+        // The bilingual tags (17–18/12/2026), and the French ones before them.
+        let old = [tag(1, "Idea · Idée"), tag(2, "Bug"), tag(3, "En cours"), tag(4, "Accepted · Adoptée"), tag(5, "Refusée"), tag(6, "Mine")];
+        let v = renamed_tags(&old).expect("the tags change");
         let tags = v["available_tags"].as_array().unwrap();
         assert_eq!(tags.len(), 6);
-        assert_eq!((tags[0]["id"].as_str(), tags[0]["name"].as_str()), (Some("1"), Some("Idea · Idée")));
-        assert_eq!((tags[4]["id"].as_str(), tags[4]["name"].as_str()), (Some("5"), Some("Declined · Refusée")));
+        assert_eq!((tags[0]["id"].as_str(), tags[0]["name"].as_str()), (Some("1"), Some("Idea")));
+        assert_eq!((tags[2]["id"].as_str(), tags[2]["name"].as_str()), (Some("3"), Some("Doing")));
+        assert_eq!((tags[4]["id"].as_str(), tags[4]["name"].as_str()), (Some("5"), Some("Declined")));
         assert_eq!(tags[5]["name"], "Mine");
         let new: Vec<_> = SUGGESTION_TAGS.iter().enumerate().map(|(i, (n, ..))| tag(i as u64 + 1, n)).collect();
         assert!(renamed_tags(&new).is_none());
@@ -1038,12 +1018,16 @@ mod tests {
 
     #[test]
     fn earlier_channel_names_still_find_the_channels() {
-        // The French layout (until 17/12/2026): every text channel is found again by its old name, and renamed.
-        // The channel names: English and French where the words differ (within Discord's 100 characters).
+        // The French layout (until 17/12/2026) and the bilingual one (until 18/12/2026): every channel is found again
+        // by its old name, and renamed in English.
         for c in Chan::ALL {
             assert!(c.spec().name.chars().count() <= 100, "{c:?}");
+            assert!(!c.spec().topic.contains("🇫🇷"), "{c:?}");
         }
-        assert_eq!(Chan::Rules.spec().name, "📜・rules-règles");
+        assert_eq!(Chan::Rules.spec().name, "📜・rules");
+        for (c, old) in [(Chan::Welcome, "👋・welcome-bienvenue"), (Chan::Rules, "📜・rules-règles"), (Chan::RolesPicker, "🎭・roles-rôles"), (Chan::Announcements, "📣・news-annonces"), (Chan::Status, "📡・status-statut"), (Chan::Introductions, "🙋・introductions-présentations"), (Chan::Lounge, "😄・off-topic-détente"), (Chan::Commands, "🤖・commands-commandes"), (Chan::Games, "🎲・games-jeux"), (Chan::CommunityCategory, "💬 Community · Communauté"), (Chan::VoiceCategory, "🔊 Voice · Vocal"), (Chan::Voice, "🔊 Hangout · Discussion"), (Chan::VoiceGames, "🎮 Gaming · Jeux"), (Chan::Stage, "🎤 Stage · Scène")] {
+            assert!(c.spec().legacy.contains(&old), "{c:?}");
+        }
         for (c, old) in [(Chan::Welcome, "👋・bienvenue"), (Chan::Rules, "📜・règles"), (Chan::RolesPicker, "🎭・rôles"), (Chan::Announcements, "📣・annonces"), (Chan::Status, "📡・statut"), (Chan::General, "💬・général"), (Chan::Introductions, "🙋・présentations"), (Chan::Lounge, "😄・détente"), (Chan::Commands, "🤖・commandes"), (Chan::Games, "🎲・jeux"), (Chan::CommunityCategory, "💬 Communauté"), (Chan::VoiceCategory, "🔊 Vocal"), (Chan::Voice, "🔊 Discussion"), (Chan::VoiceGames, "🎮 Jeux"), (Chan::Stage, "🎤 Scène")] {
             assert!(c.spec().legacy.contains(&old), "{c:?}");
         }
@@ -1051,8 +1035,14 @@ mod tests {
         let mut s = Setup::default();
         s.roles.insert("OnlyCase · Membre".into(), 9);
         s.roles.insert("🔔 Annonces".into(), 8);
+        s.roles.insert("OnlyCase · Creator · Créateur".into(), 7);
         assert_eq!(s.role(ManagedRole::Member), Some(RoleId::new(9)));
+        assert_eq!(s.role(ManagedRole::Creator), Some(RoleId::new(7)));
         assert_eq!(s.extra(Extra::Announcements), Some(RoleId::new(8)));
+        // What the bot remembered of the bilingual layout still reads (#🇫🇷・français is no longer the bot's).
+        let old: Setup = serde_json::from_value(serde_json::json!({ "roles": {}, "channels": { "rules": 1, "french": 2 } })).unwrap();
+        assert_eq!(old.channel(Chan::Rules), Some(serenity::ChannelId::new(1)));
+        assert_eq!(old.channels.len(), 1);
     }
 
     #[test]

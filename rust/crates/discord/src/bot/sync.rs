@@ -8,7 +8,6 @@ use serenity::{GuildId, Member, UserId};
 
 use super::setup::{Chan, Setup};
 use super::{brand, say_in, Data, Error};
-use crate::lang::both;
 use crate::roles::{self, ManagedRole, RoleRules};
 use crate::store::{self, Linked, SanctionKind};
 
@@ -50,10 +49,7 @@ async fn mirror_ban(ctx: &serenity::Context, data: &Data, l: &Linked) -> Result<
         data,
         Chan::ModLog,
         brand::ERR,
-        both(
-            &format!("🔨 <@{id}> banned automatically: their OnlyCase account **{name}** is banned on the site."),
-            &format!("<@{id}> banni automatiquement : son compte OnlyCase **{name}** est banni sur le site."),
-        ),
+        String::from(&format!("🔨 <@{id}> banned automatically: their OnlyCase account **{name}** is banned on the site.")),
     )
     .await;
     Ok(())

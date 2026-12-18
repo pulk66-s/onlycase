@@ -1,6 +1,6 @@
 //! # Feature: the link page and the GitHub webhook (rust/crates/discord/src/web.rs)
 //!
-//! `/discord/lier` only exists with the `discord` flag; it needs a valid token from /lier and the member signed in on
+//! `/discord/link` only exists with the `discord` flag; it needs a valid token from /link and the member signed in on
 //! the site; the confirmation only counts when it comes from the site itself. `/discord/github` only exists with a
 //! secret, checks the signature, and turns a merged pull request into one draft.
 //!
@@ -62,7 +62,7 @@ fn token(t: &T, discord_id: &str, name: &str) -> String {
 }
 
 fn get(t: &str, cookie: Option<&str>) -> Request<Body> {
-    let mut b = Request::get(format!("/discord/lier?t={}", url::form_urlencoded::byte_serialize(t.as_bytes()).collect::<String>()));
+    let mut b = Request::get(format!("/discord/link?t={}", url::form_urlencoded::byte_serialize(t.as_bytes()).collect::<String>()));
     if let Some(c) = cookie {
         b = b.header("cookie", format!("oc_session={c}"));
     }
@@ -70,7 +70,7 @@ fn get(t: &str, cookie: Option<&str>) -> Request<Body> {
 }
 
 fn post(t: &str, cookie: Option<&str>, origin: Option<&str>) -> Request<Body> {
-    let mut b = Request::post("/discord/lier").header("content-type", "application/x-www-form-urlencoded");
+    let mut b = Request::post("/discord/link").header("content-type", "application/x-www-form-urlencoded");
     if let Some(c) = cookie {
         b = b.header("cookie", format!("oc_session={c}"));
     }
@@ -102,20 +102,22 @@ async fn linking_from_start_to_end() {
     assert!(body.contains("isn&#39;t valid") || body.contains("isn't valid"), "{body}");
     assert!(body.contains(r#"<html lang="en">"#));
 
-    // Not signed in: asked to sign in first, nothing linked. In the language of the link, else of the browser.
+    // Not signed in: asked to sign in first, nothing linked. In English, whatever the browser's language.
     let (status, _, body) = call(&t.app, get(&tok, None)).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("Sign in first"), "{body}");
     let mut fr = get(&tok, None);
     fr.headers_mut().insert("accept-language", "fr-FR,fr;q=0.9,en;q=0.8".parse().unwrap());
-    assert!(call(&t.app, fr).await.2.contains("Connecte-toi d&#39;abord"));
-    let fr = Request::get(format!("/discord/lier?t={}&l=fr", url::form_urlencoded::byte_serialize(tok.as_bytes()).collect::<String>())).body(Body::empty()).unwrap();
-    let body = call(&t.app, fr).await.2;
-    assert!(body.contains("Connecte-toi d&#39;abord") && body.contains(r#"<html lang="fr">"#), "{body}");
+    assert!(call(&t.app, fr).await.2.contains("Sign in first"));
+    // The links sent before 18/12/2026 (`/discord/lier?…&l=fr`) still open the page.
+    let old = Request::get(format!("/discord/lier?t={}&l=fr", url::form_urlencoded::byte_serialize(tok.as_bytes()).collect::<String>())).body(Body::empty()).unwrap();
+    let body = call(&t.app, old).await.2;
+    assert!(body.contains("Sign in first") && body.contains(r#"<html lang="en">"#), "{body}");
 
     // Signed in: the confirmation, with the Discord name escaped, never framed, never cached.
     let (status, headers, body) = call(&t.app, get(&tok, Some(&session))).await;
     assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(r#"action="/discord/link""#), "{body}");
     assert!(body.contains("&lt;b&gt;alice&lt;/b&gt;") && !body.contains("<b><b>"), "{body}");
     assert!(body.contains("<b>alice</b>"), "the OnlyCase username");
     assert_eq!(headers["x-frame-options"], "DENY");
@@ -132,7 +134,7 @@ async fn linking_from_start_to_end() {
     assert_eq!(call(&t.app, post(&tok, None, Some(APP))).await.0, StatusCode::UNAUTHORIZED);
     assert!(store::linked_by_discord(&t.p, "111").await.unwrap().is_none());
 
-    // From the site, signed in: linked, and the bot is told (the form keeps the page's language).
+    // From the site, signed in: linked, and the bot is told. A form of the old page (with `l=fr`) still counts.
     let mut confirm = post(&tok, Some(&session), Some(APP));
     *confirm.body_mut() = Body::from(format!("t={}&l=fr", url::form_urlencoded::byte_serialize(tok.as_bytes()).collect::<String>()));
     let (status, _, body) = call(&t.app, confirm).await;
@@ -140,7 +142,7 @@ async fn linking_from_start_to_end() {
     assert_eq!(store::linked_by_discord(&t.p, "111").await.unwrap().unwrap().user_id, alice);
     assert_eq!(t.events.try_recv().unwrap(), BotEvent::Linked { discord_id: "111".into(), replaced: None });
     // create_fan has not ticked the adult box: the page says the members' channels wait for the verified age.
-    assert!(body.contains("âge sera vérifié"), "{body}");
+    assert!(body.contains("as soon as your age is verified"), "{body}");
 
     // Someone else can't take that Discord account.
     let bob = create_fan(&t.p.pool, "b@x.test", "bob").await;

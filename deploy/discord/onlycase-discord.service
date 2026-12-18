@@ -1,5 +1,5 @@
 # Installed as /etc/systemd/system/onlycase-discord.service by deploy/discord/install.sh (docs/DISCORD.md).
-# The Discord bot and its small web side (/discord/lier, /discord/github) in one Rust binary, built on the PC (the server
+# The Discord bot and its small web side (/discord/link, /discord/github) in one Rust binary, built on the PC (the server
 # never builds) and copied to /srv/onlycase/discord/onlycase-discord.
 # Its whole environment is /srv/onlycase/discord.env (root:onlycase, 640): the four variables of the site it needs
 # (DATABASE_URL, APP_URL, NODE_ENV, SUPER_ADMIN_EMAIL, copied by install.sh) and its own (DISCORD_TOKEN,

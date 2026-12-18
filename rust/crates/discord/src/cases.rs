@@ -11,9 +11,8 @@ use economy::draw::FulfillResult;
 use engagement::referrals::open_with_referral_credits;
 use engagement::streaks::open_from_streak_reward;
 use engagement::subscriptions::open_from_subscription;
-use platform::{Error, ErrorCode, Locale, Platform, Result};
+use platform::{Error, ErrorCode, Platform, Result};
 
-use crate::lang::Lang;
 
 /// Where a case to open comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,17 +135,17 @@ pub fn key_of(interaction_id: u64) -> String {
 }
 
 /// The opening, as text: one line per draw (rarity, title, number, new, foil, shards), then the collection.
-pub fn draw_lines(r: &FulfillResult, lang: Lang) -> Vec<String> {
+pub fn draw_lines(r: &FulfillResult) -> Vec<String> {
     let mut lines: Vec<String> = r
         .openings
         .iter()
         .map(|d| {
             let mut l = format!("{} **{}** · {} #{}", rarity_icon(d.tier.level), d.tier.label, d.photo.title, d.photo.number);
             if d.is_new {
-                l.push_str(lang.pick(" · 🆕 **new!**", " · 🆕 **nouvelle !**"));
+                l.push_str(" · 🆕 **new!**");
             }
             if d.foil {
-                l.push_str(lang.pick(" · ✨ foil", " · ✨ brillante"));
+                l.push_str(" · ✨ foil");
             }
             if d.shards_gained > 0 {
                 l.push_str(&format!(" · +{} ✦", d.shards_gained));
@@ -154,20 +153,17 @@ pub fn draw_lines(r: &FulfillResult, lang: Lang) -> Vec<String> {
             l
         })
         .collect();
-    lines.push(lang.pick(format!("✦ {} shards in this collection", r.shard_balance), format!("✦ {} éclats dans cette collection", r.shard_balance)));
+    lines.push(format!("✦ {} shards in this collection", r.shard_balance));
     if r.series_completed {
-        lines.push(lang.pick("🏅 **Collection complete!**".to_string(), "🏅 **Collection complète !**".to_string()));
+        lines.push("🏅 **Collection complete!**".to_string());
     }
     lines
 }
 
-/// What went wrong, in the member's language (the site's own messages and their French translations). `None` for an
-/// unexpected error (the bot then says so without details).
-pub fn error_text(e: &Error, lang: Lang) -> Option<String> {
+/// What went wrong, in the site's own words. `None` for an unexpected error (the bot then says so without details).
+pub fn error_text(e: &Error) -> Option<String> {
     match e {
-        Error::App { template, vars, .. } => {
-            Some(platform::i18n::translate(if lang == Lang::Fr { Locale::FR } else { Locale::EN }, template, vars))
-        }
+        Error::App { .. } => Some(e.message()),
         _ => None,
     }
 }
@@ -222,13 +218,11 @@ mod tests {
     }
 
     #[test]
-    fn errors_in_french() {
+    fn errors_in_the_sites_words() {
         let e = Error::msg(ErrorCode::CLIENT_SEED_REQUIRED, "Choose your client seed before opening a case.");
         assert!(needs_seed(&e));
-        assert_eq!(error_text(&e, Lang::En).as_deref(), Some("Choose your client seed before opening a case."));
-        let fr = error_text(&e, Lang::Fr).unwrap();
-        assert_ne!(fr, "Choose your client seed before opening a case.", "translated");
-        assert!(error_text(&Error::internal("boom"), Lang::En).is_none());
+        assert_eq!(error_text(&e).as_deref(), Some("Choose your client seed before opening a case."));
+        assert!(error_text(&Error::internal("boom")).is_none());
     }
 
     #[test]

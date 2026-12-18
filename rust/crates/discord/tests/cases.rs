@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use discord::cases::{self, Source};
-use discord::lang::Lang;
 use platform::{ErrorCode, Platform, Settings};
 use test_support::{create_demo_series, create_fan, new_id, DemoSeries, TestDb};
 
@@ -63,7 +62,7 @@ async fn a_streak_reward_opens_from_discord_once_per_click() {
     let source = Source::from_code(&held[0].source.code()).unwrap();
     let e = cases::open(&p, &fan, &source, &cases::key_of(1)).await.unwrap_err();
     assert!(cases::needs_seed(&e));
-    assert!(cases::error_text(&e, Lang::Fr).is_some());
+    assert!(cases::error_text(&e).is_some());
     let seed = cases::clean_seed("ma graine").unwrap();
     economy::Economy::new(p.clone()).set_client_seed(&fan, &seed).await.unwrap();
 
@@ -79,7 +78,7 @@ async fn a_streak_reward_opens_from_discord_once_per_click() {
     assert_eq!(count(&p, r#"SELECT count(*) FROM "Invoice""#).await, 0);
 
     // Shown as text: the photo's title and number, never its image.
-    let lines = cases::draw_lines(&a, Lang::En);
+    let lines = cases::draw_lines(&a);
     let d = &a.openings[0];
     assert!(lines[0].contains(&format!("{} #{}", d.photo.title, d.photo.number)), "{lines:?}");
     assert!(lines[0].contains("new!"));

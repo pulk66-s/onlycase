@@ -10,7 +10,6 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use super::setup::Chan;
 use super::{brand, drafts, panels, say_in, sync, Data};
 use crate::health::{Health, Transition};
-use crate::lang::{both, duration, Lang};
 use crate::store::{self, DraftKind};
 use crate::{flags_watch, BotEvent};
 
@@ -72,17 +71,11 @@ async fn health_loop(ctx: serenity::Context, data: Arc<Data>) {
             // <t:…:t> shows the time in each reader's own time zone.
             Transition::Opened { since } => Some((
                 brand::ERR,
-                both(
-                    &format!("🔴 **OnlyCase is down** since <t:{since}:t>. The team knows and is on it."),
-                    &format!("**OnlyCase est inaccessible** depuis <t:{since}:t>. L'équipe est prévenue, on s'en occupe."),
-                ),
+                String::from(&format!("🔴 **OnlyCase is down** since <t:{since}:t>. The team knows and is on it.")),
             )),
             Transition::Closed { lasted, .. } => Some((
                 brand::OK,
-                both(
-                    &format!("🟢 **OnlyCase is back up.** Outage: {}.", duration(lasted, Lang::En)),
-                    &format!("**OnlyCase est de nouveau accessible.** Interruption : {}.", duration(lasted, Lang::Fr)),
-                ),
+                String::from(&format!("🟢 **OnlyCase is back up.** Outage: {}.", crate::text::duration(lasted))),
             )),
         };
         if health != before {

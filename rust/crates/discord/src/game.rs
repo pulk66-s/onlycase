@@ -5,8 +5,6 @@
 //! Never a photo, a purchase or a craft: those stay on the site. Opening the cases a member already holds is in
 //! `crate::cases` (flag `discordCases`).
 
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 use engagement::beta_score::Scoreboard;
 use engagement::quests::{QuestBoard, QuestState};
@@ -15,27 +13,11 @@ use engagement::streaks::MyStreaks;
 
 use platform::{Platform, Result};
 
-use crate::lang::Lang;
 use crate::roles::{in_good_standing, AccountState, RoleRules};
 
-static QUESTS_FR: &str = include_str!("../assets/quests-fr.json");
-
-fn fr_dict() -> &'static BTreeMap<String, String> {
-    static DICT: OnceLock<BTreeMap<String, String>> = OnceLock::new();
-    DICT.get_or_init(|| serde_json::from_str(QUESTS_FR).expect("assets/quests-fr.json"))
-}
-
-/// A title of the site's quests or levels (English in the code) in the member's language.
-pub fn tr(en: &str, lang: Lang) -> String {
-    match lang {
-        Lang::En => en.to_string(),
-        Lang::Fr => fr_dict().get(en).cloned().unwrap_or_else(|| en.to_string()),
-    }
-}
-
 /// A quest title with its target: "Open {n} cases" → "Open 3 cases".
-pub fn quest_title(q: &QuestState, lang: Lang) -> String {
-    tr(q.title, lang).replace("{n}", &q.target.to_string())
+pub fn quest_title(q: &QuestState) -> String {
+    q.title.replace("{n}", &q.target.to_string())
 }
 
 /// A progress bar: `filled` out of `width` blocks.
@@ -53,16 +35,10 @@ pub enum Blocked {
 }
 
 impl Blocked {
-    pub fn text(self, lang: Lang) -> &'static str {
+    pub fn text(self) -> &'static str {
         match self {
-            Blocked::NotLinked => lang.pick(
-                "Link your OnlyCase account first with **/link**: the game uses your real collection, quests and points.",
-                "Relie d'abord ton compte OnlyCase avec **/lier** : le jeu utilise ta vraie collection, tes quêtes et tes points.",
-            ),
-            Blocked::NotMember => lang.pick(
-                "The game is for members whose account is fully set up (verified e-mail, 18+ box, verified age). **/account** says what's missing.",
-                "Le jeu est réservé aux membres dont le compte est complet (e-mail vérifié, case 18 ans, âge vérifié). **/moncompte** te dit ce qui manque.",
-            ),
+            Blocked::NotLinked => "Link your OnlyCase account first with **/link**: the game uses your real collection, quests and points.",
+            Blocked::NotMember => "The game is for members whose account is fully set up (verified e-mail, 18+ box, verified age). **/account** says what's missing.",
         }
     }
 }
@@ -82,19 +58,19 @@ pub fn level_up(before: i64, after: i64) -> Option<Level> {
 }
 
 /// "Level 4 · Bug hunter" in the member's language.
-pub fn level_line(l: &Level, lang: Lang) -> String {
-    format!("{} {} · {}", lang.pick("Level", "Niveau"), l.level, tr(l.title, lang))
+pub fn level_line(l: &Level) -> String {
+    format!("Level {} · {}", l.level, l.title)
 }
 
 /// Points to the next level, with its bar.
-pub fn level_progress(l: &Level, lang: Lang) -> String {
+pub fn level_progress(l: &Level) -> String {
     let span = (l.to - l.from).max(1);
     let left = (l.to - l.points).max(0);
-    format!("{} `{} / {}`\n{}", bar(l.points - l.from, span, 12), l.points, l.to, lang.pick(format!("{left} pts to level {}", l.level + 1), format!("Encore {left} pts pour le niveau {}", l.level + 1)))
+    format!("{} `{} / {}`\n{left} pts to level {}", bar(l.points - l.from, span, 12), l.points, l.to, l.level + 1)
 }
 
 /// One quest: done or not, title, progress, points.
-pub fn quest_line(q: &QuestState, lang: Lang) -> String {
+pub fn quest_line(q: &QuestState) -> String {
     let mark = match (q.done, q.claimed) {
         (_, true) => "✅",
         (true, false) => "🎁",
@@ -102,13 +78,13 @@ pub fn quest_line(q: &QuestState, lang: Lang) -> String {
     };
     let progress = if q.metric == "sweep" || q.target <= 1 { String::new() } else { format!(" · `{}/{}`", q.progress, q.target) };
     let state = if q.claimed {
-        lang.pick(" · claimed", " · réclamée")
+        " · claimed"
     } else if q.done {
-        lang.pick(" · **to claim**", " · **à réclamer**")
+        " · **to claim**"
     } else {
         ""
     };
-    format!("{mark} {} {}{progress} · +{} pts{state}", q.icon, quest_title(q, lang), q.points)
+    format!("{mark} {} {}{progress} · +{} pts{state}", q.icon, quest_title(q), q.points)
 }
 
 /// Points waiting in the finished quests not claimed yet (the sweeps and the tree come on top when claimed).
@@ -117,14 +93,14 @@ pub fn claimable_points(b: &QuestBoard) -> i64 {
 }
 
 /// The streaks screen: one line per creator, with today's check-in.
-pub fn streak_lines(s: &MyStreaks, lang: Lang) -> Vec<String> {
+pub fn streak_lines(s: &MyStreaks) -> Vec<String> {
     s.streaks
         .iter()
         .take(15)
         .map(|st| {
-            let today = if st.checked_in_today { lang.pick(" · ✅ today", " · ✅ aujourd'hui") } else { lang.pick(" · ⏳ not yet today", " · ⏳ pas encore aujourd'hui") };
-            let days = lang.pick(if st.current == 1 { "day" } else { "days" }, if st.current == 1 { "jour" } else { "jours" });
-            format!("🔥 **{}** · {} {days} ({} {}){today}", st.creator.display_name, st.current, lang.pick("best", "record"), st.best)
+            let today = if st.checked_in_today { " · ✅ today" } else { " · ⏳ not yet today" };
+            let days = if st.current == 1 { "day" } else { "days" };
+            format!("🔥 **{}** · {} {days} ({} {}){today}", st.creator.display_name, st.current, "best", st.best)
         })
         .collect()
 }
@@ -172,16 +148,47 @@ pub async fn my_collections(p: &Platform, user_id: &str) -> Result<Vec<Collectio
 }
 
 /// The collections screen: progress of each collection, shards and spare copies. Titles only, never an image.
-pub fn collection_lines(cs: &[Collection], lang: Lang) -> Vec<String> {
+pub fn collection_lines(cs: &[Collection]) -> Vec<String> {
     cs.iter()
         .take(12)
         .map(|c| {
             let done = if c.completed { " 🏅" } else { "" };
             let shards = if c.shard_balance > 0 { format!(" · ✦ {}", c.shard_balance) } else { String::new() };
-            let spares = if c.duplicates > 0 { format!(" · {} {}", c.duplicates, lang.pick("spare", "en double")) } else { String::new() };
+            let spares = if c.duplicates > 0 { format!(" · {} {}", c.duplicates, "spare") } else { String::new() };
             format!("**{}**{done} · {}\n{} `{}/{}`{shards}{spares}", c.title, c.creator_name, bar(c.owned, c.total, 10), c.owned, c.total)
         })
         .collect()
+}
+
+/// How often a member may show their collection in #games: once every 10 minutes.
+pub const SHOWCASE_COOLDOWN_S: i64 = 10 * 60;
+
+/// Seconds left before the member may show their collection again, from when they last did.
+pub fn showcase_wait(last: Option<i64>, now: i64) -> Option<i64> {
+    last.map(|t| t + SHOWCASE_COOLDOWN_S - now).filter(|left| *left > 0)
+}
+
+/// What the other members see of a collection in #games: titles, creators and progress only. Never a photo (the
+/// server is open from 13), never the shards or spares (the member's own business). The most complete first.
+pub fn showcase_lines(cs: &[Collection]) -> Vec<String> {
+    let mut sorted: Vec<&Collection> = cs.iter().collect();
+    sorted.sort_by(|a, b| {
+        let ratio = |c: &Collection| if c.total > 0 { c.owned as f64 / c.total as f64 } else { 0.0 };
+        b.completed.cmp(&a.completed).then(ratio(b).total_cmp(&ratio(a))).then(b.owned.cmp(&a.owned))
+    });
+    sorted
+        .into_iter()
+        .take(8)
+        .map(|c| {
+            let done = if c.completed { " 🏅" } else { "" };
+            format!("**{}**{done} · {}\n{} `{}/{}`", c.title, c.creator_name, bar(c.owned, c.total, 10), c.owned, c.total)
+        })
+        .collect()
+}
+
+/// Photos owned across every collection.
+pub fn owned_total(cs: &[Collection]) -> i64 {
+    cs.iter().map(|c| c.owned).sum()
 }
 
 /// Collections completed out of those started.
@@ -190,7 +197,7 @@ pub fn completed(cs: &[Collection]) -> (usize, usize) {
 }
 
 /// The leaderboard screen: the top of the beta contest, the member's own line under it when they are not in it.
-pub fn leaderboard_lines(s: &Scoreboard, lang: Lang) -> Vec<String> {
+pub fn leaderboard_lines(s: &Scoreboard) -> Vec<String> {
     let medal = |r: usize| match r {
         1 => "🥇".to_string(),
         2 => "🥈".to_string(),
@@ -202,14 +209,14 @@ pub fn leaderboard_lines(s: &Scoreboard, lang: Lang) -> Vec<String> {
         .iter()
         .take(10)
         .map(|r| {
-            let me = if r.me { lang.pick(" ← you", " ← toi") } else { "" };
+            let me = if r.me { " ← you" } else { "" };
             format!("{} **{}** · {} pts{me}", medal(r.rank), r.username, r.points)
         })
         .collect();
     if !s.leaderboard.iter().take(10).any(|r| r.me) {
         lines.push(match s.me.rank {
-            Some(r) => lang.pick(format!("…\n`{r:>2}` **you** · {} pts", s.me.points), format!("…\n`{r:>2}` **toi** · {} pts", s.me.points)),
-            None => lang.pick("…\nYou're not on the board yet: claim a quest to enter.".to_string(), "…\nTu n'es pas encore classé : réclame une quête pour entrer.".to_string()),
+            Some(r) => format!("…\n`{r:>2}` **you** · {} pts", s.me.points),
+            None => "…\nYou're not on the board yet: claim a quest to enter.".to_string(),
         });
     }
     lines
@@ -225,25 +232,18 @@ mod tests {
     }
 
     #[test]
-    fn titles_in_both_languages() {
-        assert_eq!(quest_title(&quest("Open {n} cases", 3, 0, false), Lang::En), "Open 3 cases");
-        assert_eq!(quest_title(&quest("Open {n} cases", 3, 0, false), Lang::Fr), "Ouvrir 3 cases");
-        assert_eq!(tr("Bug hunter", Lang::Fr), "Chasseur de bugs");
-        assert_eq!(tr("Not translated", Lang::Fr), "Not translated");
-        // Every level has its French title.
-        for t in engagement::rules::quests::LEVEL_TITLES {
-            assert_ne!(tr(t, Lang::Fr), "", "{t}");
-            assert!(fr_dict().contains_key(t), "{t}");
-        }
+    fn titles() {
+        assert_eq!(quest_title(&quest("Open {n} cases", 3, 0, false)), "Open 3 cases");
+        assert_eq!(quest_title(&quest("Come by today", 1, 0, false)), "Come by today");
     }
 
     #[test]
     fn quest_lines() {
-        let todo = quest_line(&quest("Open {n} cases", 3, 1, false), Lang::En);
+        let todo = quest_line(&quest("Open {n} cases", 3, 1, false));
         assert!(todo.starts_with("⬜") && todo.contains("`1/3`") && todo.contains("+3 pts"));
-        let ready = quest_line(&quest("Open {n} cases", 3, 3, false), Lang::Fr);
-        assert!(ready.starts_with("🎁") && ready.contains("à réclamer"));
-        assert!(quest_line(&quest("Come by today", 1, 1, true), Lang::En).starts_with("✅"));
+        let ready = quest_line(&quest("Open {n} cases", 3, 3, false));
+        assert!(ready.starts_with("🎁") && ready.contains("to claim"));
+        assert!(quest_line(&quest("Come by today", 1, 1, true)).starts_with("✅"));
     }
 
     #[test]
@@ -257,7 +257,26 @@ mod tests {
         let next = engagement::rules::quests::level_threshold(first.level + 1);
         assert_eq!(level_up(next - 1, next).map(|l| l.level), Some(first.level + 1));
         assert!(level_up(next, next + 1).is_none());
-        assert!(level_line(&level_of(next), Lang::Fr).starts_with(&format!("Niveau {}", first.level + 1)));
+        assert!(level_line(&level_of(next)).starts_with(&format!("Level {}", first.level + 1)));
+    }
+
+    fn coll(title: &str, owned: i64, total: i64, completed: bool) -> Collection {
+        Collection { title: title.into(), creator_name: "Ana".into(), owned, total, shard_balance: 40, duplicates: 3, completed }
+    }
+
+    #[test]
+    fn showcase() {
+        assert_eq!(showcase_wait(None, 1000), None);
+        assert_eq!(showcase_wait(Some(1000), 1000 + 60), Some(SHOWCASE_COOLDOWN_S - 60));
+        assert_eq!(showcase_wait(Some(1000), 1000 + SHOWCASE_COOLDOWN_S), None);
+        let cs = [coll("Half", 5, 10, false), coll("Done", 4, 4, true), coll("Most", 9, 10, false)];
+        let lines = showcase_lines(&cs);
+        assert!(lines[0].starts_with("**Done** 🏅") && lines[1].starts_with("**Most**") && lines[2].starts_with("**Half**"), "{lines:?}");
+        // Neither shards nor spares in public.
+        assert!(lines.iter().all(|l| !l.contains('✦') && !l.contains("spare")));
+        assert_eq!(owned_total(&cs), 18);
+        let many: Vec<Collection> = (0..20).map(|i| coll(&format!("C{i}"), 1, 10, false)).collect();
+        assert_eq!(showcase_lines(&many).len(), 8);
     }
 
     #[test]
@@ -268,6 +287,6 @@ mod tests {
         assert_eq!(blocked(Some(&ok), rules), None);
         assert_eq!(blocked(Some(&AccountState { age_verified: false, ..ok.clone() }), rules), Some(Blocked::NotMember));
         assert_eq!(blocked(Some(&AccountState { banned: true, ..ok.clone() }), rules), Some(Blocked::NotMember));
-        assert!(Blocked::NotLinked.text(Lang::Fr).contains("/lier"));
+        assert!(Blocked::NotLinked.text().contains("/link"));
     }
 }

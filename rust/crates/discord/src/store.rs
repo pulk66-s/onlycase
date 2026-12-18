@@ -153,16 +153,15 @@ impl SanctionKind {
         }
     }
 
-    pub fn label(code: &str, lang: crate::lang::Lang) -> &'static str {
-        let (en, fr) = match code {
-            "WARN" => ("Warning", "Avertissement"),
-            "TIMEOUT" => ("Timeout", "Exclusion temporaire"),
-            "KICK" => ("Kick", "Expulsion"),
-            "BAN" => ("Ban", "Bannissement"),
-            "UNBAN" => ("Unban", "Débannissement"),
-            _ => ("Sanction", "Sanction"),
-        };
-        lang.pick(en, fr)
+    pub fn label(code: &str) -> &'static str {
+        match code {
+            "WARN" => "Warning",
+            "TIMEOUT" => "Timeout",
+            "KICK" => "Kick",
+            "BAN" => "Ban",
+            "UNBAN" => "Unban",
+            _ => "Sanction",
+        }
     }
 }
 
