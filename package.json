@@ -23,6 +23,7 @@
     "db:seed-fans": "tsx prisma/seed-fans.ts",
     "admin:grant": "tsx prisma/grant-admin.ts",
     "mcp:token": "tsx prisma/mcp-token.ts",
+    "discord:export": "tsx tools/discord/export.ts",
     "media:strip-video-metadata": "tsx prisma/strip-video-metadata.ts",
     "media:strip-demo-exif": "tsx prisma/strip-demo-exif.ts",
     "retention:purge": "tsx prisma/retention-purge.ts",
