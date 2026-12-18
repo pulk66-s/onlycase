@@ -128,7 +128,7 @@ pub fn reply(tone: Tone, text: impl AsRef<str>) -> CreateReply {
 /* ---------- The bot's own profile ---------- */
 
 /// « About me » of the bot (the application's description, 400 characters at most).
-pub const ABOUT: &str = "The official OnlyCase server bot 💙\n\n🔗 /link · link your OnlyCase account\n🎫 /ticket · talk to the team privately\n👤 /account · your account and roles\n\n🇫🇷 Le bot officiel d'OnlyCase : /lier, /ticket, /moncompte. Il te répond dans la langue de ton Discord.\n\nonlycase.fr";
+pub const ABOUT: &str = "The official OnlyCase server bot 💙\n\n🔗 /link · link your OnlyCase account\n🎮 /play · play OnlyCase · 🗂 /showcase · show your collection\n🎫 /ticket · talk to the team privately\n👤 /account · your account and roles\n\nonlycase.fr";
 
 /// What the members see under the bot's name.
 pub const PRESENCE: &str = "onlycase.fr · /ticket for help";

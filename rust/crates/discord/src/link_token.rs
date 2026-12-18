@@ -1,4 +1,4 @@
-//! The link sent by `/lier`: `<APP_URL>/discord/lier?t=<token>`.
+//! The link sent by `/link`: `<APP_URL>/discord/link?t=<token>`.
 //!
 //! The token proves which Discord account asked for the link, so the web page can't be used to link someone else's
 //! Discord account: `v1.<discord id>.<expiry, unix seconds>.<discord name, base64url>.<HMAC-SHA256, hex>`, signed with

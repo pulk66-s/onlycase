@@ -21,7 +21,6 @@ use tokio::sync::RwLock;
 
 use crate::config::Config;
 use crate::guard::{is_new_account, snowflake_created_ms, JoinFlood};
-use crate::lang::{both, french, ordinal, Lang};
 use crate::store;
 use crate::BotEvent;
 use setup::{Chan, Setup};
@@ -93,10 +92,7 @@ async fn on_error(error: poise::FrameworkError<'_, Shared, Error>) {
     match error {
         poise::FrameworkError::Command { error, ctx, .. } => {
             tracing::warn!("/{}: {error}", ctx.command().qualified_name);
-            let text = Lang::from_locale(ctx.locale().unwrap_or("")).pick(
-                "Oops, that didn't work. Try again, or tell the team if it keeps happening.",
-                "Oups, ça n'a pas marché. Réessaie, ou préviens l'équipe si ça continue.",
-            );
+            let text = "Oops, that didn't work. Try again, or tell the team if it keeps happening.";
             let _ = ctx.send(poise::CreateReply::default().content(text).ephemeral(true)).await;
         }
         other => {
@@ -168,22 +164,20 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
         }
         FullEvent::GuildMemberAddition { new_member } if new_member.guild_id == guild && !new_member.user.bot => {
             let id = new_member.user.id;
-            let (rules, support, fr_chan) = {
+            let (rules, support) = {
                 let s = data.setup.read().await;
-                (s.mention(Chan::Rules), s.mention(Chan::Support), s.mention(Chan::French))
+                (s.mention(Chan::Rules), s.mention(Chan::Support))
             };
             let count = ctx.cache.guild(guild).map(|g| g.member_count).filter(|n| *n > 0);
-            // Everyone reads the welcome channel: English, then French.
             let rank = count
-                .map(|n| both(&format!("You're the server's **{}** member 🎉", ordinal(n, Lang::En)), &format!("Tu es le **{}** membre du serveur 🎉", ordinal(n, Lang::Fr))) + "\n\n")
+                .map(|n| String::from(&format!("You're the server's **{}** member 🎉", crate::text::ordinal(n))) + "\n\n")
                 .unwrap_or_default();
             let card = brand::card(data, brand::ACCENT)
-                .author(CreateEmbedAuthor::new("New member · Nouveau membre").icon_url(format!("{}/icon", data.config.app_url)))
+                .author(CreateEmbedAuthor::new("New member").icon_url(format!("{}/icon", data.config.app_url)))
                 .title(format!("Welcome, {}!", new_member.display_name()))
                 .description(format!(
-                    "{rank}{} 👋\n\n📜 Start by reading {rules}\n🔗 Link your OnlyCase account with **/link** (or the button at the very top)\n🛟 A question? It all happens in {support}\n\n{}",
+                    "{rank}{} 👋\n\n📜 Start by reading {rules}\n🔗 Link your OnlyCase account with **/link** (or the button at the very top)\n🛟 A question? It all happens in {support}",
                     id.mention(),
-                    french(&format!("Bienvenue ! Lis {rules}, relie ton compte avec **/lier**, et viens parler français dans {fr_chan}."))
                 ))
                 .thumbnail(new_member.face())
                 .timestamp(Timestamp::now());
@@ -195,10 +189,7 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                     ctx,
                     data,
                     Chan::ModLog,
-                    both(
-                        &format!("🆕 {} just arrived with a Discord account created <t:{created}:R>.", id.mention()),
-                        &format!("{} vient d'arriver avec un compte Discord créé <t:{created}:R>.", id.mention()),
-                    ),
+                    String::from(&format!("🆕 {} just arrived with a Discord account created <t:{created}:R>.", id.mention())),
                 )
                 .await;
             }
@@ -208,10 +199,7 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                     ctx,
                     data,
                     Chan::Staff,
-                    both(
-                        &format!("⚠️ Flood: more than {FLOOD_LIMIT} arrivals in one minute. If it's a raid: Server Settings → Safety Setup → « Pause Invites »."),
-                        &format!("Afflux : plus de {FLOOD_LIMIT} arrivées en une minute. Si c'est un raid : Paramètres du serveur → Sécurité → « Suspendre les invitations »."),
-                    ),
+                    String::from(&format!("⚠️ Flood: more than {FLOOD_LIMIT} arrivals in one minute. If it's a raid: Server Settings → Safety Setup → « Pause Invites ».")),
                 )
                 .await;
             }
@@ -226,10 +214,7 @@ async fn on_event(framework: poise::FrameworkContext<'_, Shared, Error>, event: 
                         ctx,
                         data,
                         Chan::Staff,
-                        both(
-                            &format!("🔨 {who} was banned from Discord; their OnlyCase account **{name}** isn't touched. Look at it on the site if needed."),
-                            &format!("{who} a été banni de Discord ; son compte OnlyCase **{name}** n'est pas touché. À examiner sur le site si besoin."),
-                        ),
+                        String::from(&format!("🔨 {who} was banned from Discord; their OnlyCase account **{name}** isn't touched. Look at it on the site if needed.")),
                     )
                     .await;
                 }
