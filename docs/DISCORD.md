@@ -263,6 +263,13 @@ Un écran **📦 Cases** dans `/play` (`src/cases.rs` pour les règles, `src/bot
 - **Avoir plus de cases** : tenir une série (les objectifs des créateurs donnent des cases), son lien de parrainage, et un
   lien « Acheter sur OnlyCase » vers le site. Aucun abonnement n'est renouvelé et rien n'est facturé depuis le bot.
 
+**Avant d'activer `discordCases` : la clé des tirages.** Un tirage dérive la graine serveur de `SEED_MASTER_KEY`
+(`economy/src/seeds.rs`), que le bot n'a pas : systemd lui cache les clés du site (§ 2). Sans elle, « Ouvrir » répond
+« un souci est survenu ». L'ouvrir demande donc d'abord de décider de donner cette clé au bot (ajouter
+`SEED_MASTER_KEY` à `/srv/onlycase/discord.env`, même valeur que le `.env` du site), ce qui élargit ce qu'une fuite du
+bot exposerait. Le reste de `/play` n'en a pas besoin : les collections sont lues sans adresse de média
+(`game::my_collections`, testé en réglages de production sans clé, médias privés allumés).
+
 Activer `discordCases` (après `discordGame`) dans Modération → Features.
 
 ## Tests

@@ -76,7 +76,7 @@ async fn quests_claimed_from_discord_count_on_the_site_once() {
 async fn an_empty_collection_and_a_fresh_board() {
     let (_db, p) = platform().await;
     let id = create_fan(&p.pool, "c@x.test", "camille").await;
-    let cs = catalog::creator::list_my_collections(&p, &id).await.unwrap();
+    let cs = game::my_collections(&p, &id).await.unwrap();
     assert!(cs.is_empty());
     assert_eq!(game::completed(&cs), (0, 0));
     let s = beta_scoreboard(&p, &id).await.unwrap();
@@ -84,4 +84,65 @@ async fn an_empty_collection_and_a_fresh_board() {
     assert!(lines.last().unwrap().contains("réclame une quête"), "{lines:?}");
     let streaks = engagement::streaks::list_my_streaks(&p, &id).await.unwrap();
     assert!(game::streak_lines(&streaks, Lang::En).is_empty());
+}
+
+/// The bot runs without the site's keys (systemd hides them, docs/DISCORD.md): in production settings with no
+/// SEED_MASTER_KEY and private media on, every screen of /play still reads (18/12: the collections signed thumbnail addresses and /play
+/// failed with « SEED_MASTER_KEY is missing »).
+#[tokio::test]
+async fn play_needs_none_of_the_sites_keys() {
+    let db = TestDb::new().await;
+    let settings = Settings::development().with("NODE_ENV", "production").without("SEED_MASTER_KEY");
+    let p = Arc::new(Platform::for_tests(db.pool.clone(), settings));
+    let demo = test_support::create_demo_series(&p.pool, "", None).await;
+    let id = create_fan(&p.pool, "k@x.test", "kim").await;
+    // One photo of the demo collection, twice.
+    sqlx::query(r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source") SELECT $1, "id", 2, 'DRAW' FROM "Photo" WHERE "seriesId" = $2 AND "number" = 1"#)
+        .bind(&id)
+        .bind(&demo.series_id)
+        .execute(&p.pool)
+        .await
+        .unwrap();
+
+    // As in production: private media on, so the site signs its media addresses.
+    p.flags.set(&id, platform::Flag::PrivateMedia, true, test_support::now()).await.unwrap();
+    // The site's listing needs the key; the bot's doesn't.
+    assert!(catalog::creator::list_my_collections(&p, &id).await.is_err());
+    let cs = game::my_collections(&p, &id).await.unwrap();
+    assert_eq!(cs.len(), 1);
+    quest_board(&p, &id).await.unwrap();
+    engagement::streaks::list_my_streaks(&p, &id).await.unwrap();
+    beta_scoreboard(&p, &id).await.unwrap();
+    engagement::referrals::get_my_referrals(&p, &id).await.unwrap();
+    discord::cases::openable(&p, &id).await.unwrap();
+    discord::cases::referral_credits(&p, &id).await.unwrap();
+    discord::cases::on_sale(&p, &id).await.unwrap();
+}
+
+/// The bot's collections give the site's numbers.
+#[tokio::test]
+async fn collections_match_the_site() {
+    let (_db, p) = platform().await;
+    let demo = test_support::create_demo_series(&p.pool, "", None).await;
+    let id = create_fan(&p.pool, "m@x.test", "mia").await;
+    sqlx::query(
+        r#"INSERT INTO "InventoryItem" ("userId", "photoId", "quantity", "source")
+           SELECT $1, "id", CASE WHEN "number" = 2 THEN 3 ELSE 1 END, 'DRAW' FROM "Photo" WHERE "seriesId" = $2 AND "number" IN (1, 2, 99)"#,
+    )
+    .bind(&id)
+    .bind(&demo.series_id)
+    .execute(&p.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO "ShardBalance" ("userId", "seriesId", "balance") VALUES ($1, $2, 7)"#).bind(&id).bind(&demo.series_id).execute(&p.pool).await.unwrap();
+
+    let site = catalog::creator::list_my_collections(&p, &id).await.unwrap();
+    let bot = game::my_collections(&p, &id).await.unwrap();
+    assert_eq!(bot.len(), site.len());
+    let (s, b) = (&site[0], &bot[0]);
+    assert_eq!((b.title.as_str(), b.creator_name.as_str()), (s.title.as_str(), s.creator.display_name.as_str()));
+    assert_eq!((b.owned, b.total, b.duplicates, b.shard_balance, b.completed), (s.owned, s.total, s.duplicates, s.shard_balance, s.completed_at.is_some()));
+    assert_eq!((b.owned, b.total, b.duplicates, b.shard_balance), (2, 18, 2, 7), "the bonus photo is left out");
+    let lines = game::collection_lines(&bot, Lang::En);
+    assert!(lines[0].contains("`2/18`") && lines[0].contains("✦ 7") && lines[0].contains("2 spare"), "{lines:?}");
 }

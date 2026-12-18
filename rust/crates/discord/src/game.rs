@@ -8,11 +8,12 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use catalog::creator::MyCollection;
 use engagement::beta_score::Scoreboard;
 use engagement::quests::{QuestBoard, QuestState};
 use engagement::rules::quests::{level_of, Level};
 use engagement::streaks::MyStreaks;
+
+use platform::{Platform, Result};
 
 use crate::lang::Lang;
 use crate::roles::{in_good_standing, AccountState, RoleRules};
@@ -128,22 +129,64 @@ pub fn streak_lines(s: &MyStreaks, lang: Lang) -> Vec<String> {
         .collect()
 }
 
+/// One of the member's collections, as `/play` shows it: the numbers of the site's « my collections » without any
+/// media address. `catalog::creator::list_my_collections` signs thumbnail addresses with SEED_MASTER_KEY, which the bot
+/// doesn't hold (systemd hides the site's keys from it, docs/DISCORD.md), and the bot never shows images anyway.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Collection {
+    pub title: String,
+    pub creator_name: String,
+    /// Photos owned (bonus excluded).
+    pub owned: i64,
+    /// Drawable photos of the collection (bonus and photos still pending excluded), like the site.
+    pub total: i64,
+    pub shard_balance: i32,
+    /// Spare copies (bonus excluded).
+    pub duplicates: i64,
+    pub completed: bool,
+}
+
+/// The member's collections, most recently obtained first, collections taken down left out (same rules as
+/// `list_my_collections`).
+pub async fn my_collections(p: &Platform, user_id: &str) -> Result<Vec<Collection>> {
+    let rows: Vec<(String, String, i64, i64, i64, i32, bool)> = sqlx::query_as(
+        r#"SELECT s."title", cr."displayName", o."owned", o."spares",
+                  (SELECT count(*) FROM "Photo" ph WHERE ph."seriesId" = s."id" AND ph."isBonus" = false AND ph."pendingAt" IS NULL),
+                  COALESCE(b."balance", 0), sc."completedAt" IS NOT NULL
+             FROM (SELECT p."seriesId", count(*) AS "owned", sum(i."quantity" - 1)::bigint AS "spares", max(i."firstObtainedAt") AS "last"
+                     FROM "InventoryItem" i JOIN "Photo" p ON p."id" = i."photoId"
+                    WHERE i."userId" = $1 AND p."isBonus" = false GROUP BY p."seriesId") o
+             JOIN "Series" s ON s."id" = o."seriesId" AND s."takenDownAt" IS NULL
+             JOIN "Creator" cr ON cr."id" = s."creatorId"
+             LEFT JOIN "ShardBalance" b ON b."userId" = $1 AND b."seriesId" = s."id"
+             LEFT JOIN "SeriesCompletion" sc ON sc."userId" = $1 AND sc."seriesId" = s."id"
+            ORDER BY o."last" DESC"#,
+    )
+    .bind(user_id)
+    .fetch_all(&p.pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(title, creator_name, owned, duplicates, total, shard_balance, completed)| Collection { title, creator_name, owned, total, shard_balance, duplicates, completed })
+        .collect())
+}
+
 /// The collections screen: progress of each collection, shards and spare copies. Titles only, never an image.
-pub fn collection_lines(cs: &[MyCollection], lang: Lang) -> Vec<String> {
+pub fn collection_lines(cs: &[Collection], lang: Lang) -> Vec<String> {
     cs.iter()
         .take(12)
         .map(|c| {
-            let done = if c.completed_at.is_some() { " 🏅" } else { "" };
+            let done = if c.completed { " 🏅" } else { "" };
             let shards = if c.shard_balance > 0 { format!(" · ✦ {}", c.shard_balance) } else { String::new() };
             let spares = if c.duplicates > 0 { format!(" · {} {}", c.duplicates, lang.pick("spare", "en double")) } else { String::new() };
-            format!("**{}**{done} · {}\n{} `{}/{}`{shards}{spares}", c.title, c.creator.display_name, bar(c.owned, c.total, 10), c.owned, c.total)
+            format!("**{}**{done} · {}\n{} `{}/{}`{shards}{spares}", c.title, c.creator_name, bar(c.owned, c.total, 10), c.owned, c.total)
         })
         .collect()
 }
 
 /// Collections completed out of those started.
-pub fn completed(cs: &[MyCollection]) -> (usize, usize) {
-    (cs.iter().filter(|c| c.completed_at.is_some()).count(), cs.len())
+pub fn completed(cs: &[Collection]) -> (usize, usize) {
+    (cs.iter().filter(|c| c.completed).count(), cs.len())
 }
 
 /// The leaderboard screen: the top of the beta contest, the member's own line under it when they are not in it.

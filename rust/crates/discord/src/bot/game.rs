@@ -6,7 +6,6 @@
 //! With `discordCases` too: a « Cases » screen to open the cases the member already holds (streak rewards, subscription
 //! cases, referral credits; `crate::cases`), their client seed typed in a form, and links to buy on the site.
 
-use catalog::creator::list_my_collections;
 use engagement::beta_score::beta_scoreboard;
 use engagement::quests::{claim_all_quests, quest_board};
 use engagement::rules::quests::level_of;
@@ -153,7 +152,7 @@ async fn home(data: &Data, l: &Linked, lang: Lang, live: &Live, banner: Option<S
         };
         e = e.field(lang.pick("🔥 Streaks", "🔥 Séries"), text, true);
     }
-    let cs = list_my_collections(p, &l.user_id).await?;
+    let cs = game::my_collections(p, &l.user_id).await?;
     let (done, started) = game::completed(&cs);
     let shards: i64 = cs.iter().map(|c| i64::from(c.shard_balance)).sum();
     e = e.field(
@@ -236,7 +235,7 @@ fn clip(s: &str, n: usize) -> String {
 }
 
 async fn collection(data: &Data, l: &Linked, lang: Lang, live: &Live) -> Result<Screen, Error> {
-    let cs = list_my_collections(&data.platform, &l.user_id).await?;
+    let cs = game::my_collections(&data.platform, &l.user_id).await?;
     let (done, started) = game::completed(&cs);
     let lines = game::collection_lines(&cs, lang);
     let desc = if lines.is_empty() {
